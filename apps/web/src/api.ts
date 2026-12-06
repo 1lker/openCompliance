@@ -30,6 +30,11 @@ export class ApiError extends Error {
 }
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
+/** Every status the API reports for a check, as a decoder accepts it. */
+export function isCheckStatus(value: unknown): value is CheckStatus {
+  return typeof value === "string" && validCheckStatuses.has(value);
+}
+
 const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
@@ -127,6 +132,9 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
     ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
   };
 }
 
@@ -190,7 +198,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
   };
 }
 
-const selfReportedCoverage: ReadonlySet<string> = new Set(["complete", "incomplete", "not_stated"]);
+const selfReportedCoverage: ReadonlySet<string> = new Set<SelfReportedSource["coverage"]>(["complete", "incomplete", "not_stated"]);
 
 /** The custom rule and API token behind a self-reported check, which a script pushed. */
 export function decodeSelfReported(value: unknown): SelfReportedSource {
@@ -209,9 +217,20 @@ export function decodeSelfReported(value: unknown): SelfReportedSource {
     ruleId: value.ruleId,
     ruleTitle: value.ruleTitle,
     tokenName: value.tokenName,
-    coverage: value.coverage,
+    coverage: value.coverage as SelfReportedSource["coverage"],
     coverageReason: value.coverageReason,
   };
+}
+
+/** Whether a payload's self-reported source is absent, as on a connector check, or well formed. */
+export function isOptionalSelfReported(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  try {
+    decodeSelfReported(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function decodeCheck(value: unknown): Check {

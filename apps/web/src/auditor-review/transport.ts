@@ -1,4 +1,4 @@
-import { decodeCheckSource, decodeObservationIdentifiers, decodeSelfReported, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
+import { decodeCheckSource, decodeObservationIdentifiers, decodeSelfReported, isCheckStatus, type Check, type Observation, type WorkspaceAccess } from "../api";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import {
   ReviewApiError,
@@ -19,8 +19,6 @@ import {
   type ReviewResponse,
   type ReviewRole,
 } from "./types";
-
-const checkStatuses = new Set<string>(["passed", "failed", "insufficient_evidence"]);
 
 const recordedDispositions = new Set<string>([
   "accepted",
@@ -97,8 +95,7 @@ function parseEvidenceCheck(value: unknown, expectedCheckId?: string): Check {
     || typeof value.description !== "string"
     || !isNonEmptyString(value.repository)
     || !isValidTimestamp(value.checkedAt)
-    || typeof value.status !== "string"
-    || !checkStatuses.has(value.status)
+    || !isCheckStatus(value.status)
     || typeof value.rule !== "string"
     || !Array.isArray(value.observations)
     || (value.bundleAvailable !== undefined
@@ -114,7 +111,7 @@ function parseEvidenceCheck(value: unknown, expectedCheckId?: string): Check {
     description: value.description,
     repository: value.repository,
     checkedAt: value.checkedAt,
-    status: value.status as CheckStatus,
+    status: value.status,
     rule: value.rule,
     observations: value.observations.map(parseObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),

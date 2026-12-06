@@ -1,4 +1,4 @@
-import { ApiError, decodeSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { ApiError, decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isPersonOf, peopleOf } from "../people/personRecord";
@@ -71,8 +71,9 @@ function isReportOutcome(value: unknown): value is ReportOutcome {
 /** A selection as the engagement detail sends it: with the title people know it by. */
 export function isPinnedSelection(value: unknown): value is PinnedSelection {
   if (!isAuditSelection(value)) return false;
-  const { title, revisionNumber } = value as Record<string, unknown>;
-  return isNonEmptyString(title) && (value.kind === "check" || (Number.isInteger(revisionNumber) && Number(revisionNumber) > 0));
+  const { title, revisionNumber, selfReported } = value as Record<string, unknown>;
+  if (value.kind === "check") return isNonEmptyString(title) && isOptionalSelfReported(selfReported);
+  return isNonEmptyString(title) && Number.isInteger(revisionNumber) && Number(revisionNumber) > 0;
 }
 
 export function isAuditSelection(value: unknown): value is AuditSelection {
@@ -257,10 +258,6 @@ function isObservation(value: unknown): value is Observation {
     && typeof value.detail === "string"
     && isTimestamp(value.recordedAt)
     && typeof value.source === "string";
-}
-
-function isCheckStatus(value: unknown): value is Check["status"] {
-  return value === "passed" || value === "failed" || value === "insufficient_evidence";
 }
 
 /** Validates whether an opaque `Receipt.evidence` payload matches the standard `Check` shape. */

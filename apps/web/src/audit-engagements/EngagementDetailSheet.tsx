@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -445,6 +446,7 @@ export function EngagementDetailSheet({
               const key = selectionKey(selection);
               const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
               const label = pinnedSelectionLabel(selection);
+              const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
               return (
                 <Button
                   key={key}
@@ -455,7 +457,13 @@ export function EngagementDetailSheet({
                   className="engagements-selection-button"
                   onClick={() => onSelectItem(selection)}
                 >
-                  <Text type="label" weight="semibold">{label}</Text>
+                  <Text type="label" weight="semibold" display={selfReported ? "block" : undefined}>{label}</Text>
+                  {selfReported ? (
+                    <>
+                      {" "}
+                      <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">{SELF_REPORTED}</Text>
+                    </>
+                  ) : null}
                 </Button>
               );
             })}

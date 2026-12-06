@@ -1,4 +1,4 @@
-import type { SelfReportedSource, WorkspaceAccess } from "../api";
+import { isCheckStatus, isOptionalSelfReported, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
 import { ReviewApiError, type ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
@@ -18,7 +18,6 @@ export class PinnedEvidenceIntegrityError extends Error {
   }
 }
 
-const statuses = new Set(["passed", "failed", "insufficient_evidence"]);
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -40,7 +39,7 @@ function timestamp(value: unknown): value is string {
 function isCheckSummary(value: unknown): value is CheckSummary {
   return record(value) && id(value.id) && typeof value.title === "string"
     && typeof value.repository === "string" && timestamp(value.checkedAt)
-    && typeof value.status === "string" && statuses.has(value.status);
+    && isCheckStatus(value.status) && isOptionalSelfReported(value.selfReported);
 }
 
 function isLink(value: unknown): value is EvidenceLink {
@@ -48,8 +47,8 @@ function isLink(value: unknown): value is EvidenceLink {
     && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision)
     && value.controlRevision > 0 && timestamp(value.checkedAt) && timestamp(value.linkedAt)
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
-    && typeof value.result === "string" && statuses.has(value.result) && id(value.linkedByMemberId)
-    && isPersonOf(value.linkedBy, value.linkedByMemberId);
+    && isCheckStatus(value.result) && id(value.linkedByMemberId)
+    && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported);
 }
 
 function evidencePath(controlId: string) {
