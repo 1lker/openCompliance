@@ -1,12 +1,14 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import { ControlApiError, ControlScopeError, requestControlResponse } from "../controls/transport";
 import { isCheckId } from "../evidence/exceptionRoute";
 import type { paths } from "../generated/schema";
 import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
-import { decodeRiskAcceptance, RiskAcceptanceShapeError, type RiskAcceptance, type RiskAcceptanceReason } from "./acceptance";
+import {
+  decodeRiskAcceptance, riskApproverRefusals, RiskAcceptanceShapeError, type RiskAcceptance, type RiskAcceptanceReason,
+} from "./acceptance";
 
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
@@ -257,13 +259,28 @@ export async function proposeRiskAcceptance(
   return risk;
 }
 
+/**
+ * The server refused this member as approver of the acceptance: a refusal of the decision, which the form shows at
+ * the choice it refuses, not a refusal of the session.
+ */
+export class RiskApproverRefusal extends Error {
+  constructor(readonly code: keyof typeof riskApproverRefusals) {
+    super(code);
+  }
+}
+
 /** Records an approver's decision on the risk's pending acceptance. */
 export async function decideRiskAcceptance(
   access: WorkspaceAccess, current: Risk, acceptanceId: string, input: AcceptanceDecision, requestId: string, signal: AbortSignal,
 ): Promise<Risk> {
   const body = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...input };
   const path = `${acceptancesPath(current.id)}/${encodeURIComponent(acceptanceId)}/decision`;
-  const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal);
+  const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal).catch((failure: unknown) => {
+    if (failure instanceof ControlApiError && failure.status === 403 && failure.code && Object.hasOwn(riskApproverRefusals, failure.code)) {
+      throw new RiskApproverRefusal(failure.code as keyof typeof riskApproverRefusals);
+    }
+    throw failure;
+  });
   const { decision } = acceptance;
   if (acceptance.id !== acceptanceId || !decision || decision.decision !== input.decision || decision.reason !== input.reason
     || decision.decidedByMemberId !== access.memberId || decision.singleOperator !== (input.singleOperator === true)) {

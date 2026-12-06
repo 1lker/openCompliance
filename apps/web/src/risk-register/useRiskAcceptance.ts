@@ -9,7 +9,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { acceptanceOpen, riskApproverRefusals } from "./acceptance";
 import { riskRegisterKeys } from "./queries";
 import {
-  decideRiskAcceptance, proposeRiskAcceptance, type AcceptanceDecision, type AcceptanceProposal, type Risk,
+  decideRiskAcceptance, proposeRiskAcceptance, RiskApproverRefusal, type AcceptanceDecision, type AcceptanceProposal, type Risk,
 } from "./transport";
 import { riskRequestId } from "./useRiskRegister";
 
@@ -92,10 +92,9 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   function failed(next: Write, key: string, failure: unknown) {
     const code = failure instanceof ControlApiError ? failure.code : undefined;
     const status = failure instanceof ControlApiError ? failure.status : undefined;
-    if (next.kind === "decide" && status === 403 && code && Object.hasOwn(riskApproverRefusals, code)) {
-      const reason = code as NotIndependent;
-      setRefused({ acceptanceId: next.acceptanceId, reason });
-      setApproverError(riskApproverRefusals[reason]);
+    if (next.kind === "decide" && failure instanceof RiskApproverRefusal) {
+      setRefused({ acceptanceId: next.acceptanceId, reason: failure.code });
+      setApproverError(riskApproverRefusals[failure.code]);
       return;
     }
     // A marked approval from a member the server finds independent: the risk's owner has changed since.

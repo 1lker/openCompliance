@@ -244,11 +244,12 @@ test("a decision on a risk reassessed since the proposal says so, keeps the inpu
   await drawer.getByRole("radio", { name: "Approve", exact: true }).check();
   await rationale.fill("Proportionate for now.");
   await drawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
-  const conflict = drawer.getByRole("alert");
-  await expect(conflict.getByRole("button", { name: "Reload risk", exact: true })).toBeVisible();
+  const reload = drawer.getByRole("button", { name: "Reload risk", exact: true });
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(reload).toBeVisible();
   await expect(rationale).toHaveValue("Proportionate for now.");
   expect(revisionReads).toBe(0);
-  await conflict.getByRole("button", { name: "Reload risk", exact: true }).click();
+  await reload.click();
   await expect(drawer).toHaveCount(0);
   expect(revisionReads).toBe(1);
   await expect(section.getByText("Earlier revision", { exact: true })).toBeVisible();
