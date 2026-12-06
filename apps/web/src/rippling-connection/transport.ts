@@ -7,7 +7,7 @@ export type RipplingRun = components["schemas"]["RipplingRun"];
 export type RipplingDevice = components["schemas"]["RipplingDeviceResult"];
 export type RipplingSchedule = components["schemas"]["RipplingSchedule"];
 export type HrPerson = components["schemas"]["HrPerson"];
-export type HrJoinersAndLeavers = components["schemas"]["HrJoinersAndLeavers"];
+export type RipplingJoinersAndLeavers = components["schemas"]["RipplingJoinersAndLeavers"];
 
 export const RIPPLING_PATH = "/api/connectors/rippling";
 
@@ -104,12 +104,12 @@ function decodeConnection(payload: unknown): RipplingConnection {
   return payload as unknown as RipplingConnection;
 }
 
-function decodeJoinersAndLeavers(payload: unknown): HrJoinersAndLeavers {
+function decodeJoinersAndLeavers(payload: unknown): RipplingJoinersAndLeavers {
   if (!isRecord(payload) || !Array.isArray(payload.joiners) || !payload.joiners.every(isPerson)
     || !Array.isArray(payload.leavers) || !payload.leavers.every(isPerson)) {
     throw new Error("Invalid joiners and leavers");
   }
-  return payload as unknown as HrJoinersAndLeavers;
+  return payload as unknown as RipplingJoinersAndLeavers;
 }
 
 function post(access: WorkspaceAccess, path: string, body: object) {
@@ -130,7 +130,7 @@ export async function loadRipplingJoinersAndLeavers(
   from: string,
   to: string,
   signal: AbortSignal,
-): Promise<HrJoinersAndLeavers> {
+): Promise<RipplingJoinersAndLeavers> {
   const query = new URLSearchParams({ from, to });
   return decodeJoinersAndLeavers(await requestControlPayload(`${RIPPLING_PATH}/joiners-and-leavers?${query}`, access, { signal }));
 }

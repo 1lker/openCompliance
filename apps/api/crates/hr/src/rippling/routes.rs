@@ -27,7 +27,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    hr_roster::{JoinersAndLeavers, Roster},
+    hr_roster::{JoinersAndLeavers, Person, Roster},
 };
 
 /// What each scope lets the connector read, as the connection screen and the setup document
@@ -133,6 +133,18 @@ pub struct Connection {
     /// The people roster the latest run read; null before the first run.
     #[schema(required = true)]
     roster: Option<Roster>,
+}
+
+/// The joiners and leavers of a period, for the member who asked.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = RipplingJoinersAndLeavers)]
+pub struct PeriodPeople {
+    access: Member,
+    /// People whose start date falls in the period, earliest first.
+    joiners: Vec<Person>,
+    /// People whose end date falls in the period, earliest first.
+    leavers: Vec<Person>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -332,7 +344,7 @@ pub async fn read(
     operation_id = "listRipplingJoinersAndLeavers",
     params(Period),
     responses(
-        (status = 200, description = "The people whose start or end date falls in the period, from the roster of the latest run", body = JoinersAndLeavers),
+        (status = 200, description = "The people whose start or end date falls in the period, from the roster of the latest run", body = PeriodPeople),
         (status = 400, description = "Invalid period", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access is required", body = ApiError),
@@ -346,7 +358,7 @@ pub async fn joiners_and_leavers(
     rippling: Rippling,
     headers: HeaderMap,
     period: Result<Query<Period>, QueryRejection>,
-) -> Result<Json<JoinersAndLeavers>, ApiFailure> {
+) -> Result<Json<PeriodPeople>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(period) = period.map_err(|_| invalid())?;
     if period.to < period.from {
@@ -361,10 +373,14 @@ pub async fn joiners_and_leavers(
     if failure.is_some() {
         return Err(api_error(StatusCode::CONFLICT, "roster_incomplete"));
     }
-    rules::roster(&receipt.inputs)
+    let JoinersAndLeavers { joiners, leavers } = rules::roster(&receipt.inputs)
         .joiners_and_leavers(period.from, period.to)
-        .map(Json)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "roster_incomplete"))
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "roster_incomplete"))?;
+    Ok(Json(PeriodPeople {
+        access: member,
+        joiners,
+        leavers,
+    }))
 }
 
 #[utoipa::path(

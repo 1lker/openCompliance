@@ -8332,7 +8332,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HrJoinersAndLeavers"
+                  "$ref": "#/components/schemas/RipplingJoinersAndLeavers"
                 }
               }
             }
@@ -37104,30 +37104,6 @@
           "audit_engagement"
         ]
       },
-      "HrJoinersAndLeavers": {
-        "type": "object",
-        "description": "The people who joined or left in a period, with the dates the HR system holds.",
-        "required": [
-          "joiners",
-          "leavers"
-        ],
-        "properties": {
-          "joiners": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HrPerson"
-            },
-            "description": "People whose start date falls in the period, earliest first."
-          },
-          "leavers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HrPerson"
-            },
-            "description": "People whose end date falls in the period, earliest first."
-          }
-        }
-      },
       "HrPerson": {
         "type": "object",
         "description": "One person of the roster. No personal email, address, birth date or pay is read.",
@@ -44805,6 +44781,34 @@
           "not_decided",
           "out_of_scope"
         ]
+      },
+      "RipplingJoinersAndLeavers": {
+        "type": "object",
+        "description": "The joiners and leavers of a period, for the member who asked.",
+        "required": [
+          "access",
+          "joiners",
+          "leavers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "joiners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose start date falls in the period, earliest first."
+          },
+          "leavers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose end date falls in the period, earliest first."
+          }
+        }
       },
       "RipplingOperatorRequest": {
         "type": "object",

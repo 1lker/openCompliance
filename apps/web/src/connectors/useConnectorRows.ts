@@ -73,7 +73,7 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
   const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
-  const rippling = useQuery({ ...ripplingConnectionQuery(access), enabled, retry: retryUnlessRefused });
+  const rippling = useQuery({ ...ripplingConnectionQuery(access), enabled });
   // A read the server refused (a 401 is already handled for every query) goes through the session's access path
   // once, as the inventory's own read does; one the scope check refused reads as not available, like the
   // inventory's, and neither is asked again unless the person presses Retry.

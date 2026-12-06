@@ -7327,13 +7327,6 @@ export interface components {
          * @enum {string}
          */
         HolderKind: "control" | "audit_engagement";
-        /** @description The people who joined or left in a period, with the dates the HR system holds. */
-        HrJoinersAndLeavers: {
-            /** @description People whose start date falls in the period, earliest first. */
-            joiners: components["schemas"]["HrPerson"][];
-            /** @description People whose end date falls in the period, earliest first. */
-            leavers: components["schemas"]["HrPerson"][];
-        };
         /** @description One person of the roster. No personal email, address, birth date or pay is read. */
         HrPerson: {
             department: string | null;
@@ -9492,6 +9485,14 @@ export interface components {
          * @enum {string}
          */
         RipplingDeviceStanding: "encrypted" | "not_encrypted" | "encryption_unknown" | "sync_stale" | "management_unknown" | "not_decided" | "out_of_scope";
+        /** @description The joiners and leavers of a period, for the member who asked. */
+        RipplingJoinersAndLeavers: {
+            access: components["schemas"]["Member"];
+            /** @description People whose start date falls in the period, earliest first. */
+            joiners: components["schemas"]["HrPerson"][];
+            /** @description People whose end date falls in the period, earliest first. */
+            leavers: components["schemas"]["HrPerson"][];
+        };
         RipplingOperatorRequest: {
             memberId: string;
             workspaceId: string;
@@ -17800,7 +17801,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HrJoinersAndLeavers"];
+                    "application/json": components["schemas"]["RipplingJoinersAndLeavers"];
                 };
             };
             /** @description Invalid period */

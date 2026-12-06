@@ -177,7 +177,7 @@ test("joiners and leavers are asked for only once both days are chosen, with exa
   const asked: string[] = [];
   await page.route(periodPath, (route) => {
     asked.push(new URL(route.request().url()).search);
-    return route.fulfill({ json: { joiners: [people[1]], leavers: [people[2]] } });
+    return route.fulfill({ json: { access: operator, joiners: [people[1]], leavers: [people[2]] } });
   });
   await page.goto("/rippling");
   const region = page.getByRole("region", { name: "Joiners and leavers" });
@@ -227,7 +227,8 @@ test("a roster the API calls incomplete for the period shows no table and no API
   await region.getByLabel("To").fill("2026-03-31");
   await region.getByRole("button", { name: "Show" }).click();
   await expect(region.getByRole("table")).toHaveCount(0);
-  await expect(region.getByRole("alert")).toHaveCount(0);
+  // An incomplete roster is an answer, not a failure: nothing offers to read it again.
+  await expect(region.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByText("roster_incomplete")).toHaveCount(0);
 });
 
