@@ -43,10 +43,10 @@ export type MarkKind = "framework" | "connector";
 export type MarkRef = { kind: MarkKind; id: string };
 
 /**
- * One file in `./assets`, as the owner published it. `theme` is the appearance it is drawn in: an owner that offers
- * a light and a dark version gets one entry for each, and `any` is a file that reads on both. `width` and `height`
- * are the file's own view box (an SVG's) or pixel size (a PNG's), so the image has its place before the file
- * arrives and the name beside it does not move.
+ * One file in `./assets`: the owner's logo or symbol, taken from its official file. `theme` is the appearance it is
+ * drawn in: an owner that offers a light and a dark version gets one entry for each, and `any` is a file that reads on
+ * both. `width` and `height` are the file's own view box (an SVG's) or pixel size (a PNG's), so the image has its place
+ * before the file arrives and the name beside it does not move.
  */
 export type MarkAsset = Provenance & {
   file: string;
@@ -57,21 +57,21 @@ export type MarkAsset = Provenance & {
   height: number;
 };
 
-/** ISO publishes no logo file; its media kit hands the logo to its press team on request. */
-const isoNoFile = {
+/** ISO's own logo from iso.org, shared across the ISO/IEC standards. */
+const isoLogo = {
   owner: "International Organization for Standardization (ISO), jointly with the International Electrotechnical Commission (IEC) for ISO/IEC standards",
-  sourceUrl: "not_offered: https://www.iso.org/media-kit.html gives the logo on request only",
+  sourceUrl: "https://committee.iso.org/iso-name-and-logo.html",
   guidelinesUrl: "https://www.iso.org/iso-name-and-logo.html (mirror: https://committee.iso.org/iso-name-and-logo.html)",
-  rule: "ISO offers no logo file for download, so the text tile is shown.",
+  rule: "ISO's own logo from iso.org, one colour file that reads on both light and dark.",
   checkedOn: "2026-12-06",
 } as const;
 
-/** An EU regulation has no logo of its own. */
-const euNoLogo = {
+/** The official European Union emblem, shared across EU regulations. */
+const euLogo = {
   owner: "European Union",
   sourceUrl: "https://european-union.europa.eu/principles-countries-history/symbols/european-flag_en",
   guidelinesUrl: "https://european-union.europa.eu/legal-notice_en",
-  rule: "The regulation has no logo of its own, so the text tile is shown.",
+  rule: "The official European Union emblem from european-union.europa.eu, one colour file that reads on both light and dark.",
   checkedOn: "2026-12-06",
 } as const;
 
@@ -80,24 +80,24 @@ const noPackYet = "No pack ships for this framework yet, so the text tile is sho
 
 export const frameworkMarks: Record<string, FrameworkMark> = {
   "aicpa-soc2-security": {
-    decision: "monogram",
+    decision: "file",
     text: "SOC 2",
     owner: "American Institute of Certified Public Accountants (AICPA, part of AICPA & CIMA)",
-    sourceUrl: "https://aicpa-cima.com/resources/download/soc-for-service-organizations-logo-guidelines-for-service-organization",
-    guidelinesUrl: "https://aicpa-cima.com/resources/download/soc-for-service-organizations-logo-guidelines-for-service-organization",
-    rule: "AICPA & CIMA hands out its SOC logo files only after signing in to an account, so there is no public file and the text tile is shown.",
+    sourceUrl: "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
+    guidelinesUrl: "https://www.aicpa-cima.com/resources/download/soc-for-service-organizations-logo-guidelines-for-service-organization",
+    rule: "The AICPA SOC 2 logo from AICPA & CIMA's public SOC page, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-06",
   },
-  "iso-iec-27001": { ...isoNoFile, decision: "monogram", text: "ISO 27001" },
-  "iso-iec-27701": { ...isoNoFile, decision: "monogram", text: "ISO 27701" },
-  "iso-iec-42001": { ...isoNoFile, decision: "monogram", text: "ISO 42001" },
-  "iso-iec-27017": { ...isoNoFile, decision: "monogram", text: "ISO 27017" },
-  "iso-iec-27018": { ...isoNoFile, decision: "monogram", text: "ISO 27018" },
-  "eu-gdpr": { ...euNoLogo, decision: "monogram", text: "GDPR" },
-  "eu-nis2": { ...euNoLogo, decision: "monogram", text: "NIS2" },
-  "eu-dora": { ...euNoLogo, decision: "monogram", text: "DORA" },
-  "eu-ai-act": { ...euNoLogo, decision: "monogram", text: "AI Act" },
-  "eu-cra": { ...euNoLogo, decision: "monogram", text: "CRA" },
+  "iso-iec-27001": { ...isoLogo, decision: "file", text: "ISO 27001" },
+  "iso-iec-27701": { ...isoLogo, decision: "file", text: "ISO 27701" },
+  "iso-iec-42001": { ...isoLogo, decision: "file", text: "ISO 42001" },
+  "iso-iec-27017": { ...isoLogo, decision: "file", text: "ISO 27017" },
+  "iso-iec-27018": { ...isoLogo, decision: "file", text: "ISO 27018" },
+  "eu-gdpr": { ...euLogo, decision: "file", text: "GDPR" },
+  "eu-nis2": { ...euLogo, decision: "file", text: "NIS2" },
+  "eu-dora": { ...euLogo, decision: "file", text: "DORA" },
+  "eu-ai-act": { ...euLogo, decision: "file", text: "AI Act" },
+  "eu-cra": { ...euLogo, decision: "file", text: "CRA" },
   "nist-csf": {
     decision: "monogram",
     text: "NIST CSF",
@@ -189,12 +189,12 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     checkedOn: "2026-12-06",
   },
   "au-essential-eight": {
-    decision: "monogram",
+    decision: "file",
     text: "E8",
     owner: "Australian Signals Directorate (ASD), through the Australian Cyber Security Centre",
-    sourceUrl: "not_offered: https://www.cyber.gov.au/copyright lists no logo file",
+    sourceUrl: "https://www.cyber.gov.au/",
     guidelinesUrl: "https://www.cyber.gov.au/copyright",
-    rule: "ASD offers no logo file for the Essential Eight, so the text tile is shown.",
+    rule: "ASD's own Australian Government logo from cyber.gov.au: black on light, white on dark.",
     checkedOn: "2026-12-06",
   },
 };
@@ -217,9 +217,9 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     researchId: "google-workspace",
     researchDecision: "use-official-mark",
     owner: "Google LLC",
-    sourceUrl: "https://knowledge.workspace.google.com/admin/getting-started/brand-your-internal-communications-with-google-workspace",
+    sourceUrl: "https://www.gstatic.com/images/branding/productlogos/googleg/v6/192px.svg",
     guidelinesUrl: "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
-    rule: "The Google Workspace logo as Google offers it: the colour logo on light, the reverse logo on dark.",
+    rule: "Google's own \"G\" mark, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-06",
   },
   google_cloud: {
@@ -228,9 +228,9 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     researchId: "google-cloud",
     researchDecision: "use-official-mark",
     owner: "Google LLC",
-    sourceUrl: "https://www.googlecloudpresscorner.com/digital-assets",
+    sourceUrl: "https://www.gstatic.com/pantheon/images/welcome/supercloud.svg",
     guidelinesUrl: "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
-    rule: "The Google Cloud logo as its press page offers it: the colour logo on light, the reverse logo on dark.",
+    rule: "Google Cloud's own multicolour cloud symbol, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-06",
   },
   slack: {
@@ -256,14 +256,14 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-06",
   },
   azure: {
-    decision: "tile",
+    decision: "file",
     tile: "cloud",
     researchId: "azure",
-    researchDecision: "name-only",
+    researchDecision: "use-official-mark",
     owner: "Microsoft Corporation",
-    sourceUrl: "not_offered: Microsoft's Azure icon set (https://learn.microsoft.com/en-us/azure/architecture/icons/) holds service icons, not an Azure logo",
+    sourceUrl: "https://learn.microsoft.com/en-us/azure/architecture/icons/",
     guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
-    rule: "Microsoft offers no Azure logo file, so the tile is shown.",
+    rule: "Microsoft's own Azure product icon from its Azure architecture icon set, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-06",
   },
   aws: {
@@ -296,7 +296,7 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     owner: "Okta, Inc.",
     sourceUrl: "https://www.okta.com/newsroom/",
     guidelinesUrl: "https://www.okta.com/terms-of-use-for-okta-content/",
-    rule: "The Okta logo from its newsroom logo files: black on light, white on dark.",
+    rule: "Okta's own aura symbol: black on light, white on dark.",
     checkedOn: "2026-12-06",
   },
   rippling: {
@@ -307,34 +307,55 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     owner: "People Center, Inc. (Rippling)",
     sourceUrl: "https://www.rippling.com/en-GB/company/press",
     guidelinesUrl: "not_found",
-    rule: "The Rippling logo from its press page: black on light, white on dark.",
+    rule: "Rippling's own three-stroke symbol, cut from its press logo file: black on light, white on dark.",
     checkedOn: "2026-12-06",
   },
 };
 
 /** One `markAssets` entry: the file as its owner published it, with the owner's pages and the day they were read taken from the decision it belongs to. */
-function assetOf(kind: MarkKind, id: string, decision: Provenance, file: string, theme: MarkAsset["theme"], width: number, height: number): MarkAsset {
-  const { owner, sourceUrl, guidelinesUrl, rule, checkedOn } = decision;
+function assetOf(
+  kind: MarkKind,
+  id: string,
+  decision: Provenance,
+  file: string,
+  theme: MarkAsset["theme"],
+  width: number,
+  height: number,
+  sourceUrl = decision.sourceUrl,
+): MarkAsset {
+  const { owner, guidelinesUrl, rule, checkedOn } = decision;
   return { file, kind, id, theme, width, height, owner, sourceUrl, guidelinesUrl, rule, checkedOn };
 }
 
-/** The files in `./assets`, one entry each. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
+/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU) may share one file. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
 export const markAssets: MarkAsset[] = [
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-black.svg", "light", 98, 96),
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-white.svg", "dark", 98, 96),
-  assetOf("connector", "google_workspace", connectorMarks.google_workspace, "google-workspace-light.svg", "light", 382, 48),
-  assetOf("connector", "google_workspace", connectorMarks.google_workspace, "google-workspace-dark.png", "dark", 6100, 766),
-  assetOf("connector", "google_cloud", connectorMarks.google_cloud, "google-cloud-light.svg", "light", 1110, 192),
-  assetOf("connector", "google_cloud", connectorMarks.google_cloud, "google-cloud-dark.svg", "dark", 1110, 192),
+  assetOf("connector", "google_workspace", connectorMarks.google_workspace, "google-workspace.svg", "any", 192, 192),
+  assetOf("connector", "google_cloud", connectorMarks.google_cloud, "google-cloud.svg", "any", 97.75, 78.62),
   assetOf("connector", "slack", connectorMarks.slack, "slack.svg", "any", 54, 54),
+  assetOf("connector", "azure", connectorMarks.azure, "azure.svg", "any", 18, 18),
   assetOf("connector", "aws", connectorMarks.aws, "aws-light.svg", "light", 40, 40),
   assetOf("connector", "aws", connectorMarks.aws, "aws-dark.svg", "dark", 40, 40),
   assetOf("connector", "entra", connectorMarks.entra, "entra.svg", "any", 18, 18),
-  assetOf("connector", "okta", connectorMarks.okta, "okta-light.png", "light", 2828, 1260),
-  assetOf("connector", "okta", connectorMarks.okta, "okta-dark.png", "dark", 2829, 1260),
-  assetOf("connector", "rippling", connectorMarks.rippling, "rippling-light.svg", "light", 800, 114),
-  assetOf("connector", "rippling", connectorMarks.rippling, "rippling-dark.svg", "dark", 800, 114),
+  assetOf("connector", "okta", connectorMarks.okta, "okta-light.svg", "light", 674, 674, "https://developer.okta.com/"),
+  assetOf("connector", "okta", connectorMarks.okta, "okta-dark.svg", "dark", 33.01, 33.01, "https://www.okta.com/newsroom/"),
+  assetOf("connector", "rippling", connectorMarks.rippling, "rippling-light.svg", "light", 150.72, 114),
+  assetOf("connector", "rippling", connectorMarks.rippling, "rippling-dark.svg", "dark", 150.72, 114),
+  assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
+  assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
+  assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),
+  assetOf("framework", "iso-iec-42001", frameworkMarks["iso-iec-42001"]!, "iso.png", "any", 152, 152),
+  assetOf("framework", "iso-iec-27017", frameworkMarks["iso-iec-27017"]!, "iso.png", "any", 152, 152),
+  assetOf("framework", "iso-iec-27018", frameworkMarks["iso-iec-27018"]!, "iso.png", "any", 152, 152),
+  assetOf("framework", "eu-gdpr", frameworkMarks["eu-gdpr"]!, "eu-emblem.svg", "any", 294.94, 200.41),
+  assetOf("framework", "eu-nis2", frameworkMarks["eu-nis2"]!, "eu-emblem.svg", "any", 294.94, 200.41),
+  assetOf("framework", "eu-dora", frameworkMarks["eu-dora"]!, "eu-emblem.svg", "any", 294.94, 200.41),
+  assetOf("framework", "eu-ai-act", frameworkMarks["eu-ai-act"]!, "eu-emblem.svg", "any", 294.94, 200.41),
+  assetOf("framework", "eu-cra", frameworkMarks["eu-cra"]!, "eu-emblem.svg", "any", 294.94, 200.41),
   assetOf("framework", "tr-kvkk", frameworkMarks["tr-kvkk"]!, "kvkk.png", "any", 876, 240),
   assetOf("framework", "tr-big-rehberi", frameworkMarks["tr-big-rehberi"]!, "tr-big-rehberi-light.svg", "light", 1662.27, 402.95),
   assetOf("framework", "tr-big-rehberi", frameworkMarks["tr-big-rehberi"]!, "tr-big-rehberi-dark.svg", "dark", 1662.27, 402.95),
+  assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-light.png", "light", 971, 208, "https://www.cyber.gov.au/irap"),
+  assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-dark.svg", "dark", 237.38, 51.78, "https://www.cyber.gov.au/"),
 ];
