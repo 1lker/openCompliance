@@ -200,7 +200,7 @@ where
         if let Some(request_id) = visitor.request_id
             && let Some(span) = ctx.span(id)
         {
-            span.extensions_mut().insert(SpanCorrelation {
+            span.extensions_mut().replace(SpanCorrelation {
                 request_id: Some(request_id),
             });
         }
@@ -212,14 +212,9 @@ where
         if let Some(request_id) = visitor.request_id
             && let Some(span) = ctx.span(id)
         {
-            let mut extensions = span.extensions_mut();
-            if let Some(existing) = extensions.get_mut::<SpanCorrelation>() {
-                existing.request_id = Some(request_id);
-            } else {
-                extensions.insert(SpanCorrelation {
-                    request_id: Some(request_id),
-                });
-            }
+            span.extensions_mut().replace(SpanCorrelation {
+                request_id: Some(request_id),
+            });
         }
     }
 

@@ -297,8 +297,10 @@ async fn request_id_header_and_json_logs_correlate_across_success_and_error_resp
 
     let cases = [
         (Method::GET, "/api/health/live", StatusCode::OK),
+        (Method::GET, "/api/v1/status", StatusCode::UNAUTHORIZED),
+        (Method::POST, "/api/session", StatusCode::FORBIDDEN),
         (Method::GET, "/api/does-not-exist", StatusCode::NOT_FOUND),
-        (Method::GET, "/api/api-tokens", StatusCode::UNAUTHORIZED),
+        (Method::GET, "/api/api-tokens", StatusCode::INTERNAL_SERVER_ERROR),
         (Method::GET, "/api/health/ready", StatusCode::SERVICE_UNAVAILABLE),
         (
             Method::GET,
