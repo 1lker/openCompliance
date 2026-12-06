@@ -5,21 +5,16 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
+import { DateText } from "../ui/DateText";
 import { PageHeaderDescription } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorList from "./ConnectorList";
 import ConnectorPeek from "./ConnectorPeek";
+import { connectorPeekSearch, openedConnectorFromSearch } from "./display";
 import FrameworkCounts from "./FrameworkCounts";
 import { useConnectorCoverage } from "./useConnectorCoverage";
 
 const LIST_SEARCH = "?view=connector-coverage";
-const CONNECTOR_PARAM = "connector";
-
-/** The connector in the URL, when the link names exactly one. */
-function openedConnector(search: string) {
-  const values = new URLSearchParams(search).getAll(CONNECTOR_PARAM);
-  return values.length === 1 ? values[0] : undefined;
-}
 
 export default function ConnectorCoverage({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -30,7 +25,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   const accessFailure = useCallback((failure: unknown) => {
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
-  const { coverage, status, reload } = useConnectorCoverage(access, accessFailure);
+  const { coverage, loadedAt, status, reload } = useConnectorCoverage(access, accessFailure);
   const isNarrow = useIsNarrow();
 
   if (status === "unavailable") {
@@ -44,20 +39,33 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
     ) : <WorkspacePending view="connector-coverage" />;
   }
 
-  const opened = openedConnector(search);
-  const selected = coverage.connectors.find((connector) => connector.provider === opened);
+  const opened = openedConnectorFromSearch(search);
+  const selectedIndex = opened ? coverage.connectors.findIndex((connector) => connector.provider === opened) : -1;
+  const selected = selectedIndex >= 0 ? coverage.connectors[selectedIndex] : undefined;
+  const previous = selectedIndex > 0 ? coverage.connectors[selectedIndex - 1] : undefined;
+  const next = selectedIndex >= 0 && selectedIndex < coverage.connectors.length - 1
+    ? coverage.connectors[selectedIndex + 1]
+    : undefined;
   return (
     <VStack gap={6}>
       <PageHeaderDescription>What each connector would test and which of your framework requirements that covers.</PageHeaderDescription>
       {status === "error" && (
-        <Banner status="error" role="alert" title="Could not refresh connector coverage."
+        <Banner status="warning" role="alert" title="Could not refresh connector coverage."
+          description={loadedAt ? <>Showing results loaded <DateText value={loadedAt} withTime />.</> : undefined}
           endContent={<Button label="Retry" variant="secondary" onClick={reload} />} />
       )}
       <FrameworkCounts frameworks={coverage.frameworks} isNarrow={isNarrow} />
       <ConnectorList connectors={coverage.connectors} opened={selected?.provider} isNarrow={isNarrow} />
       {selected && (
-        <ConnectorPeek key={selected.provider} access={access} connector={selected} hasFrameworks={coverage.frameworks.length > 0}
-          onClose={() => onNavigateSearch(LIST_SEARCH, { replace: true })} />
+        <ConnectorPeek
+          access={access}
+          connector={selected}
+          hasFrameworks={coverage.frameworks.length > 0}
+          onClose={() => onNavigateSearch(LIST_SEARCH, { replace: true })}
+          onPrevious={previous ? () => onNavigateSearch(connectorPeekSearch(previous.provider), { replace: true }) : undefined}
+          onNext={next ? () => onNavigateSearch(connectorPeekSearch(next.provider), { replace: true }) : undefined}
+          hasNavigation={coverage.connectors.length > 1}
+        />
       )}
     </VStack>
   );

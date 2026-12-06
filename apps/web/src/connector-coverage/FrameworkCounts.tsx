@@ -1,29 +1,29 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Button } from "@astryxdesign/core/Button";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { packHref } from "../framework-packs/pack-display";
 import { packKey } from "../framework-packs/transport";
+import { workspaceHref } from "../routes/paths";
+import { Fact } from "../ui/Fact";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
-import { workspaceHref } from "../routes/paths";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE, NO_AUTOMATED_TEST } from "./counting";
 import { countOf } from "./display";
 import type { CoverageFramework } from "./transport";
 
 const FRAMEWORKS_HEADING_ID = "connector-coverage-frameworks";
 
-function Count({ framework, count, isSupporting }: { framework: CoverageFramework; count: number; isSupporting?: boolean }) {
-  return <Text as="span" type={isSupporting ? "supporting" : undefined} hasTabularNumbers>{countOf(count, framework.requirementCount)}</Text>;
+function Count({ framework, count }: { framework: CoverageFramework; count: number }) {
+  return <Text as="span" hasTabularNumbers>{countOf(count, framework.requirementCount)}</Text>;
 }
 
 /** The count of requirements with an automated test, or the plain fact that the framework has none. */
-function WithTest({ framework, isSupporting }: { framework: CoverageFramework; isSupporting?: boolean }) {
+function WithTest({ framework }: { framework: CoverageFramework }) {
   return framework.withTest === 0
-    ? <Text as="span" type={isSupporting ? "supporting" : undefined} color="secondary">{NO_AUTOMATED_TEST}</Text>
-    : <Count framework={framework} count={framework.withTest} isSupporting={isSupporting} />;
+    ? <Text as="span" color="secondary">{NO_AUTOMATED_TEST}</Text>
+    : <Count framework={framework} count={framework.withTest} />;
 }
 
 function frameworkName(framework: CoverageFramework) {
@@ -46,12 +46,20 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
     ? [{
       key: "framework", header: "Framework",
       renderCell: (framework) => (
-        <VStack gap={1}>
-          {frameworkName(framework)}
-          {framework.withTest === 0 ? <WithTest framework={framework} isSupporting />
-            : <Text type="supporting">With an automated test: <WithTest framework={framework} isSupporting /></Text>}
-          <Text type="supporting">Manual evidence only: <Count framework={framework} count={framework.manualOnly} isSupporting /></Text>
-          <Text type="supporting">{COMPLETE_RUN_COUNT_LABEL}: <Count framework={framework} count={framework.covered} isSupporting /></Text>
+        <VStack gap={0.5}>
+          <Mark kind="framework" id={framework.framework}>
+            <Link href={packHref(framework)} hasUnderline>{framework.name}</Link>
+          </Mark>
+          <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
+            <Fact>{framework.edition} edition</Fact>
+            <Fact>
+              {framework.withTest === 0
+                ? NO_AUTOMATED_TEST
+                : <>{countOf(framework.withTest, framework.requirementCount)} with a test</>}
+            </Fact>
+            <Fact>{countOf(framework.manualOnly, framework.requirementCount)} manual</Fact>
+            <Fact>{COMPLETE_RUN_COUNT_LABEL}: {countOf(framework.covered, framework.requirementCount)}</Fact>
+          </Text>
         </VStack>
       ),
     }]
@@ -73,9 +81,10 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
       {frameworks.length === 0 ? (
         <EmptyState title="No framework is active" isCompact headingLevel={3}
           description="Activate a framework to see which of its requirements the connectors can test."
-          actions={<Button label="Open Frameworks" variant="secondary" href={workspaceHref("frameworks")} />} />
+          actions={<Link href={workspaceHref("frameworks")} hasUnderline>Open Frameworks</Link>} />
       ) : (
-        <Table aria-label="Requirements by framework" data={rows} idKey="key" density="compact" verticalAlign="top" columns={columns} />
+        <Table aria-label="Requirements by framework" data={rows} idKey="key" density="compact" dividers="rows" hasHover
+          verticalAlign="middle" columns={columns} />
       )}
     </Region>
   );
