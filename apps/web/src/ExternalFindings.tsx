@@ -79,18 +79,17 @@ export default function ExternalFindings({
 
   // Full finding record page (`/external-findings?finding=<id>`).
   if (vm.route.findingId !== null) {
-    const showStaleBanner = vm.detailState.kind === "ready" && vm.detailState.stale;
+    const staleBanner = vm.detailState.kind === "ready" && vm.detailState.stale ? (
+      <Banner
+        status="warning"
+        role="status"
+        title="Finding could not be refreshed"
+        description={<>Showing results loaded at <CheckTimestamp value={vm.detailState.loadedAt} />.</>}
+        endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
+      />
+    ) : undefined;
     return (
-      <VStack gap={5}>
-        {showStaleBanner && vm.detailState.kind === "ready" && (
-          <Banner
-            status="warning"
-            role="status"
-            title="Finding could not be refreshed"
-            description={<>Showing results loaded at <CheckTimestamp value={vm.detailState.loadedAt} />.</>}
-            endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
-          />
-        )}
+      <>
         <FindingDetailSheet
           detailState={vm.detailState}
           activeTab={vm.route.tab}
@@ -102,6 +101,7 @@ export default function ExternalFindings({
           reportPage={vm.reportPage}
           loadingOlderReports={vm.loadingOlderReports}
           loadOlderReportsError={vm.loadOlderReportsError}
+          staleBanner={staleBanner}
           reportFormProps={reportDrawerProps}
           onTabChange={vm.setTab}
           onRetryDetail={vm.retryDetail}
@@ -109,7 +109,7 @@ export default function ExternalFindings({
           onAccessChange={onAccessChange}
         />
         {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
-      </VStack>
+      </>
     );
   }
 

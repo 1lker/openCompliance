@@ -1,8 +1,8 @@
+import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Panel } from "../ui/Panel";
 
 /** Loading skeleton matching the full-width External Findings register layout. */
 export function FindingsSkeleton() {
@@ -27,25 +27,21 @@ export function FindingsSkeleton() {
 /** Loading skeleton matching the full External Finding record page layout. */
 export function FindingRecordSkeleton() {
   return (
-    <VStack gap={4}>
+    <VStack gap={6}>
       <VisuallyHidden role="status">Loading finding details</VisuallyHidden>
-      <VStack gap={4} aria-busy="true">
+      <VStack gap={6} aria-busy="true">
         <VStack aria-hidden="true" gap={2}>
-          <Skeleton width="min(50%, 10rem)" height="var(--spacing-4)" radius={1} />
           <Skeleton width="min(75%, 22rem)" height="var(--spacing-7)" radius={1} />
         </VStack>
-        <VStack aria-hidden="true" gap={0}>
-          <Panel layout="padded">
-            <HStack gap={6} wrap="wrap">
-              {[0, 1, 2, 3].map((index) => (
-                <VStack key={index} gap={1}>
-                  <Skeleton width="5rem" height="var(--spacing-3)" radius={1} />
-                  <Skeleton width="8rem" height="var(--spacing-4)" radius={1} />
-                </VStack>
-              ))}
-            </HStack>
-          </Panel>
-        </VStack>
+        <HStack aria-hidden="true" gap={6} wrap="wrap">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <VStack key={index} gap={1}>
+              <Skeleton width="5rem" height="var(--spacing-3)" radius={1} />
+              <Skeleton width="8rem" height="var(--spacing-4)" radius={1} />
+            </VStack>
+          ))}
+        </HStack>
+        <Divider />
         <VStack aria-hidden="true" gap={2}>
           <Skeleton width="8rem" height="var(--spacing-5)" radius={1} />
           <Skeleton width="95%" height="var(--spacing-4)" radius={1} />

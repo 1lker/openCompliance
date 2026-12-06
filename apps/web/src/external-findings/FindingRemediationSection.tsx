@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -28,7 +29,6 @@ import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { DueText } from "../ui/status/DueText";
@@ -414,71 +414,72 @@ export function FindingRemediationSection({
         )}
 
         {task && (
-          <VStack gap={4}>
+          <VStack gap={6} paddingBlockStart={2}>
             {blockedBySod && (
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 You recorded this fix, so another member with program management verifies it.
               </Text>
             )}
 
-            <Panel layout="padded">
-              <MetadataList label={{ position: "top" }} orientation="horizontal" columns="multi">
-                <MetadataListItem label="Status">
-                  <RemediationStatusText status={task.status} />
+            <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+              <MetadataListItem label="Status">
+                <RemediationStatusText status={task.status} />
+              </MetadataListItem>
+              {isOpen && (
+                <MetadataListItem label="Owner">
+                  <VStack gap={1}>
+                    <Person person={task.owner} operator={!task.unowned} />
+                    {task.unowned && task.owner && <LifecycleText kind="remediation" state="needs_owner" />}
+                  </VStack>
                 </MetadataListItem>
-                {isOpen && (
-                  <MetadataListItem label="Owner">
-                    <VStack gap={1}>
-                      <Person person={task.owner} operator={!task.unowned} />
-                      {task.unowned && task.owner && <LifecycleText kind="remediation" state="needs_owner" />}
-                    </VStack>
-                  </MetadataListItem>
-                )}
-                {!isOpen && task.fixedAt && (
-                  <MetadataListItem label="Fixed by">
-                    <TaskActor person={task.fixedBy} at={task.fixedAt} />
-                  </MetadataListItem>
-                )}
-                {task.fixDocument && (
-                  <MetadataListItem label="Fix document">
-                    <FixDocumentFact document={task.fixDocument} access={access} />
-                  </MetadataListItem>
-                )}
-                {!isVerified && (
-                  <MetadataListItem label="Due">
-                    <VStack gap={0.5}>
-                      <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
-                      {task.dueReason && task.defaultDueOn && (
-                        <Text type="supporting" color="secondary">
-                          Default <DateText value={task.defaultDueOn} />. {task.dueReason}
-                        </Text>
-                      )}
-                    </VStack>
-                  </MetadataListItem>
-                )}
-                {isOpen && task.severity && (
-                  <MetadataListItem label="Severity">
-                    <Text type="body">{SEVERITY_LABEL[task.severity]}</Text>
-                  </MetadataListItem>
-                )}
-                {isVerified && (
-                  <MetadataListItem label="Verified by">
-                    <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
-                  </MetadataListItem>
-                )}
-              </MetadataList>
-            </Panel>
+              )}
+              {!isOpen && task.fixedAt && (
+                <MetadataListItem label="Fixed by">
+                  <TaskActor person={task.fixedBy} at={task.fixedAt} />
+                </MetadataListItem>
+              )}
+              {task.fixDocument && (
+                <MetadataListItem label="Fix document">
+                  <FixDocumentFact document={task.fixDocument} access={access} />
+                </MetadataListItem>
+              )}
+              {!isVerified && (
+                <MetadataListItem label="Due">
+                  <VStack gap={0.5}>
+                    <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
+                    {task.dueReason && task.defaultDueOn && (
+                      <Text type="supporting" color="secondary">
+                        Default <DateText value={task.defaultDueOn} />. {task.dueReason}
+                      </Text>
+                    )}
+                  </VStack>
+                </MetadataListItem>
+              )}
+              {isOpen && task.severity && (
+                <MetadataListItem label="Severity">
+                  <Text>{SEVERITY_LABEL[task.severity]}</Text>
+                </MetadataListItem>
+              )}
+              {isVerified && (
+                <MetadataListItem label="Verified by">
+                  <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
+                </MetadataListItem>
+              )}
+            </MetadataList>
 
             {task.history.length > 0 && (
-              <Region title="Task history" headingId="finding-remediation-history-heading" level={3}>
-                <RemediationHistoryList
-                  history={task.history}
-                  access={access}
-                  ariaLabelledBy="finding-remediation-history-heading"
-                  showDueReason
-                  assignedLabel="Remediation assigned"
-                />
-              </Region>
+              <>
+                <Divider />
+                <Region title="Task history" headingId="finding-remediation-history-heading" level={3}>
+                  <RemediationHistoryList
+                    history={task.history}
+                    access={access}
+                    ariaLabelledBy="finding-remediation-history-heading"
+                    showDueReason
+                    assignedLabel="Remediation assigned"
+                  />
+                </Region>
+              </>
             )}
           </VStack>
         )}
