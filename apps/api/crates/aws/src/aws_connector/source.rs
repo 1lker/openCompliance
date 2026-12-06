@@ -309,6 +309,73 @@ pub(crate) enum StandardStatus {
     NotReady,
 }
 
+/// A kind of resource whose resource policy a test reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum PolicyResource {
+    Queue,
+    Topic,
+    Key,
+    Function,
+    Repository,
+}
+
+impl PolicyResource {
+    /// The call that lists the resources of one Region.
+    pub(crate) fn list_call(self) -> &'static str {
+        match self {
+            Self::Queue => "SQS ListQueues",
+            Self::Topic => "SNS ListTopics",
+            Self::Key => "KMS ListKeys",
+            Self::Function => "Lambda ListFunctions",
+            Self::Repository => "ECR DescribeRepositories",
+        }
+    }
+
+    /// The call that returns one resource's policy.
+    pub(crate) fn policy_call(self) -> &'static str {
+        match self {
+            Self::Queue => "SQS GetQueueAttributes",
+            Self::Topic => "SNS GetTopicAttributes",
+            Self::Key => "KMS GetKeyPolicy",
+            Self::Function => "Lambda GetPolicy",
+            Self::Repository => "ECR GetRepositoryPolicy",
+        }
+    }
+}
+
+/// What reading one resource's policy gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PolicyRead {
+    /// The resource has no policy.
+    NoPolicy,
+    Policy(String),
+    /// The resource is not one the test judges, such as an AWS managed KMS key.
+    OutOfScope,
+    /// A call that returned no usable answer.
+    Failed(&'static str, CallError),
+    /// A call that answered with something the test cannot read: the call, and what it was.
+    Unreadable(&'static str, String),
+}
+
+/// How a Lambda function URL authenticates its callers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum UrlAuth {
+    /// AWS_IAM: callers sign their requests.
+    Iam,
+    /// NONE: anyone who has the URL may call it.
+    Open,
+    /// An auth type Lambda did not document when this test was written.
+    Unknown(String),
+}
+
+/// One URL of a Lambda function.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FunctionUrl {
+    /// The function name, and its alias when the URL belongs to one.
+    pub(crate) name: String,
+    pub(crate) auth: UrlAuth,
+}
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -450,6 +517,47 @@ pub(crate) trait Source: Sync {
         region: &str,
         snapshot: &str,
     ) -> impl Future<Output = Result<Option<Vec<String>>, CallError>> + Send;
+    /// One page of the resources of `kind` in a Region, each by the identifier that reads its
+    /// policy.
+    fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// The resource policy of one listed resource.
+    fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> impl Future<Output = PolicyRead> + Send;
+    /// One page of the URL configurations of one Lambda function.
+    fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FunctionUrl>, CallError>> + Send;
+    /// One page of the names of the Systems Manager documents the account owns.
+    fn documents(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the accounts a document is shared with; `all` means every AWS account.
+    fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// The Region's block public sharing setting for Systems Manager documents; None when
+    /// Systems Manager says the setting is not there.
+    fn document_public_sharing(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)
