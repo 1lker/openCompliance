@@ -5,10 +5,13 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { listPolicies } from "../policies/transport";
+import type { ScopePage } from "../program-scope/transport";
+import { listRisks } from "../risk-register/transport";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
 import DocumentVersionPicker, { type HeldDocumentVersion, type SelectedDocumentPin } from "./DocumentVersionPicker";
@@ -21,7 +24,7 @@ function failureMessage(error: unknown): string {
   if (!(error instanceof EngagementApiError)) return "The evidence could not be added. Try again.";
   switch (error.code) {
     case "selection_unavailable":
-      return "A chosen policy or document is no longer available, or is not in force or dated on this engagement's dates. Remove it and try again.";
+      return "A chosen policy, document or risk is no longer available, or a policy or document is not in force or dated on this engagement's dates. Remove it and try again.";
     case "audit_selection_limit":
       return `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`;
     case "engagement_completed":
@@ -33,18 +36,21 @@ function failureMessage(error: unknown): string {
 }
 
 /**
- * Published policies the drawer offers, read through the query the create form uses. The selector offers every
- * policy, so each older page is read as soon as the newer one has arrived and no other read is in flight: a cached first
+ * Every record of a register the drawer offers, read through the query the create form uses. The selector offers every
+ * record, so each older page is read as soon as the newer one has arrived and no other read is in flight: a cached first
  * page is read again when the drawer opens, and the older pages follow that read, not the drawer opening.
  */
-function usePublishedPolicies(access: WorkspaceAccess, onAuthFailure: (error?: ApiError) => void) {
+function useEveryRecord<T extends { id: string }>(
+  queryKey: QueryKey,
+  list: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
+  onAuthFailure: (error?: ApiError) => void,
+) {
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
   const onAccessError = useCallback((failure: unknown) => {
     if (isAuthError(failure)) onAuthFailureRef.current(failure);
   }, []);
-  const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
-  const records = usePagedRecordsQuery(assuranceChoiceKeys.policies(access), read, onAccessError);
+  const records = usePagedRecordsQuery(queryKey, list, onAccessError);
   const cursor = records.page?.nextBefore ?? null;
   const { status, busy } = records;
   const load = useRef(records.load);
@@ -55,7 +61,7 @@ function usePublishedPolicies(access: WorkspaceAccess, onAuthFailure: (error?: A
   const failed = status === "error" || status === "unavailable";
   return {
     status: failed ? "error" as const : records.page && cursor === null && status === "ready" ? "ready" as const : "loading" as const,
-    items: (records.page?.items ?? []).filter((policy) => policy.latestPublishedRevision !== null),
+    items: records.page?.items ?? [],
     /** A scope failure withdraws the list for good, so only a failed read can be tried again. */
     canRetry: status !== "unavailable",
     /** Reads the page that failed again: the first, or the next older one. */
@@ -63,17 +69,29 @@ function usePublishedPolicies(access: WorkspaceAccess, onAuthFailure: (error?: A
   };
 }
 
+/** One register's read failure, with the Retry that can repeat it. */
+function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean; retry: () => void }; noun: "Policies" | "Risks" }) {
+  if (read.status !== "error") return null;
+  return read.canRetry
+    ? <Banner status="error" role="alert" title={`${noun} could not be loaded`}
+      endContent={<Button label="Retry" onClick={read.retry} />} />
+    : <Banner status="error" role="alert" title={`${noun} are not available`}
+      description="Reload the page to read them again." />;
+}
+
 /**
- * Adds published policies and document versions pinned to controls to an engagement after it was created. Each
- * is pinned as a selection made at creation is: a policy at the revisions in force on the engagement's dates, a
- * document at its pinned version and digest. The audit team reads them as soon as they are added.
+ * Adds published policies, document versions pinned to controls and risks of the risk register to an engagement after
+ * it was created. Each is pinned as a selection made at creation is: a policy at the revisions in force on the
+ * engagement's dates, a document at its pinned version and digest, a risk at its current revision with the acceptance
+ * it holds. The audit team reads them as soon as they are added.
  */
 export default function AddEvidenceDrawer({
-  access, engagement, heldPolicyIds, heldDocuments, heldCount, onAdded, onClose, onEngagementMissing, onAuthFailure,
+  access, engagement, heldPolicyIds, heldRiskIds, heldDocuments, heldCount, onAdded, onClose, onEngagementMissing, onAuthFailure,
 }: {
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   heldPolicyIds: readonly string[];
+  heldRiskIds: readonly string[];
   heldDocuments: readonly HeldDocumentVersion[];
   /** Records the engagement holds against the shared limit: each policy once, whatever its revisions. */
   heldCount: number;
@@ -83,18 +101,25 @@ export default function AddEvidenceDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const policies = usePublishedPolicies(access, onAuthFailure);
+  const readPolicies = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
+  const readRisks = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
+  const policies = useEveryRecord(assuranceChoiceKeys.policies(access), readPolicies, onAuthFailure);
+  const risks = useEveryRecord(assuranceChoiceKeys.risks(access), readRisks, onAuthFailure);
   const [policyIds, setPolicyIds] = useState<string[]>([]);
+  const [riskIds, setRiskIds] = useState<string[]>([]);
   const [documents, setDocuments] = useState<SelectedDocumentPin[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
-  const chosen = policyIds.length + documents.length;
+  const chosen = policyIds.length + documents.length + riskIds.length;
   const fits = (count: number) => heldCount + count <= MAX_ENGAGEMENT_SELECTIONS;
   const options = policies.items
-    .filter((policy) => !heldPolicyIds.includes(policy.id))
+    .filter((policy) => policy.latestPublishedRevision !== null && !heldPolicyIds.includes(policy.id))
     .map((policy) => ({ value: policy.id, label: policy.title }));
+  const riskOptions = risks.items
+    .filter((risk) => !heldRiskIds.includes(risk.id))
+    .map((risk) => ({ value: risk.id, label: risk.title }));
 
   async function submit() {
     if (busy || chosen === 0) return;
@@ -105,6 +130,7 @@ export default function AddEvidenceDrawer({
     try {
       const { added } = await addEngagementEvidence(access, engagement.id, {
         policyIds,
+        ...(riskIds.length > 0 ? { riskIds } : {}),
         documentVersionSelections: documents.map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id })),
       }, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
       if (!controller.signal.aborted) onAdded(added);
@@ -126,29 +152,42 @@ export default function AddEvidenceDrawer({
 
   return (
     <FormDrawer title="Add evidence" size="wide"
-      subtitle="Each item is pinned at its revision on this engagement's dates, and the audit team can read it once added."
+      subtitle="Policies and documents are pinned at their revision on this engagement's dates; risks are pinned at their current revision. The audit team can read them once added."
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Add evidence" isSubmitting={busy}
       isDirty={chosen > 0} error={error || undefined}
-      disabledReason={chosen === 0 ? "Choose a policy or a document." : undefined}>
+      disabledReason={chosen === 0 ? "Choose a policy, a document or a risk." : undefined}>
       <VStack as="section" gap={3} aria-labelledby="add-evidence-policies-heading">
         <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
         <Text as="p" color="secondary">Published policies with a revision in force on this engagement's dates.</Text>
-        {policies.status === "error" && (
-          policies.canRetry
-            ? <Banner status="error" role="alert" title="Policies could not be loaded"
-              endContent={<Button label="Retry" onClick={policies.retry} />} />
-            : <Banner status="error" role="alert" title="Policies are not available"
-              description="Reload the page to read them again." />
-        )}
+        <ReadFailure read={policies} noun="Policies" />
         <MultiSelector
           label="Policies"
           isLabelHidden
           placeholder={policies.status !== "ready" || options.length > 0 ? "Choose policies" : "No other published policies"}
           options={options}
           value={policyIds}
-          onChange={(next) => setPolicyIds(next.length > policyIds.length && !fits(next.length + documents.length) ? policyIds : next)}
+          onChange={(next) => setPolicyIds(next.length > policyIds.length && !fits(next.length + documents.length + riskIds.length) ? policyIds : next)}
           isLoading={policies.status === "loading"}
           isDisabled={busy || policies.status !== "ready"}
+          width="100%"
+        />
+      </VStack>
+      <Divider />
+      <VStack as="section" gap={3} aria-labelledby="add-evidence-risks-heading">
+        <Heading level={3} accessibilityLevel={2} id="add-evidence-risks-heading">Risks</Heading>
+        <Text as="p" color="secondary">
+          Risks from the risk register. Each is added at its current revision with the acceptance it holds.
+        </Text>
+        <ReadFailure read={risks} noun="Risks" />
+        <MultiSelector
+          label="Risks"
+          isLabelHidden
+          placeholder={risks.status !== "ready" || riskOptions.length > 0 ? "Choose risks" : "No other risks"}
+          options={riskOptions}
+          value={riskIds}
+          onChange={(next) => setRiskIds(next.length > riskIds.length && !fits(policyIds.length + documents.length + next.length) ? riskIds : next)}
+          isLoading={risks.status === "loading"}
+          isDisabled={busy || risks.status !== "ready"}
           width="100%"
         />
       </VStack>

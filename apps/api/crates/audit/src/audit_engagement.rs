@@ -74,6 +74,7 @@ pub mod manual_evidence;
 pub mod period;
 pub(crate) mod policies;
 mod prowler;
+pub mod risks;
 pub mod team;
 
 const PAGE_SIZE: usize = 50;
@@ -420,6 +421,9 @@ pub struct AuditEngagementDetail {
     /// Policy revisions in force on the as-of date or during the period.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policies: Vec<policies::SelectedPolicy>,
+    /// Risks at the revision pinned when each was added, with their acceptance, by risk ID.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    risks: Vec<risks::SelectedRisk>,
     review_summary: ReviewSummary,
 }
 
@@ -752,6 +756,7 @@ pub async fn read(
     .await?;
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
     let policies = policies::selected(&mut tx, &engagement, false).await?;
+    let mut risks = risks::selected(&mut tx, &engagement).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary = review_summary(&mut tx, &engagement).await?;
     if selections.len()
@@ -762,6 +767,7 @@ pub async fn read(
         + usize::from(github_window_sample.is_some())
         + document_versions.len()
         + policies::count(&policies)
+        + risks.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
@@ -778,6 +784,7 @@ pub async fn read(
     people::as_seen_by(member.role, [&mut engagement]);
     people::as_seen_by(member.role, &mut applicability_statement);
     people::as_seen_by(member.role, &mut prowler_evidence);
+    people::as_seen_by(member.role, &mut risks);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -790,6 +797,7 @@ pub async fn read(
         vendor_ids,
         document_versions,
         policies,
+        risks,
         review_summary,
     }))
 }
@@ -1264,7 +1272,7 @@ async fn check_digest(
 }
 
 /// Every record the engagement pins and counts toward `MAX_SELECTIONS`: its evidence selections,
-/// statement, GitHub window, vendors, document versions, policies and program scope entries.
+/// statement, GitHub window, vendors, document versions, policies, program scope entries and risks.
 async fn pinned_records(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
@@ -1279,7 +1287,8 @@ async fn pinned_records(
               + (SELECT count(*) FROM audit_engagement_vendors WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_document_versions WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2)
-              + (SELECT count(*) FROM audit_engagement_scope_entries WHERE workspace_id = $1 AND engagement_id = $2)",
+              + (SELECT count(*) FROM audit_engagement_scope_entries WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_risks WHERE workspace_id = $1 AND engagement_id = $2)",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)

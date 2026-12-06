@@ -6,6 +6,7 @@ import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
+import { decodeSelectedRisks } from "./riskTransport";
 import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
 import {
   isAuditEngagement,
@@ -221,6 +222,7 @@ export async function getAuditEngagement(
   if (vendorIds !== undefined && (!Array.isArray(vendorIds) || !vendorIds.every(isProgramRecordId))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const risks = decodeSelectedRisks(payload.risks);
   const reviewSummary = payload.reviewSummary;
   if (reviewSummary !== undefined && (!isRecord(reviewSummary)
     || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
@@ -252,6 +254,7 @@ export async function getAuditEngagement(
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(policies?.length ? { policies } : {}),
     ...(vendorIds?.length ? { vendorIds } : {}),
+    ...(risks.length ? { risks } : {}),
     ...(reviewSummary && { reviewSummary: reviewSummary as ReviewSummary }),
   };
 }

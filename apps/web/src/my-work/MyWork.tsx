@@ -55,6 +55,8 @@ export const kindLabels: Record<WorkKind, string> = {
   control_owner: "Control",
   risk_owner: "Risk",
   connector_attention: "Connection",
+  risk_acceptance_decision: "Risk acceptance",
+  risk_acceptance_review: "Risk acceptance review",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -70,6 +72,8 @@ const actionLabels: Record<WorkAction, string> = {
   assign_owner: "Assign owner",
   open_connection: "Open connection",
   verify_fix: "Verify fix",
+  decide_risk_acceptance: "Decide",
+  review_risk_acceptance: "Review risk",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -329,6 +333,8 @@ const askedPhrases: Record<WorkKind, string> = {
   control_owner: "records without an owner",
   risk_owner: "records without an owner",
   connector_attention: "connections that need attention",
+  risk_acceptance_decision: "risk acceptances to decide",
+  risk_acceptance_review: "risk acceptances due for review",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */
