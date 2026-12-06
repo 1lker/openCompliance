@@ -1,28 +1,39 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { bounded } from "../program-scope/useScopeRecords";
-import { CheckTimestamp } from "../WorkspaceOverview";
-import { readRecordedCoverage, type RecordedCoverage } from "./recordedCoverage";
+import { workspaceHref } from "../routes/paths";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { collectionFailureMessage } from "./verification";
-import { workspaceHref } from "../routes/paths";
+import { CheckTimestamp } from "../WorkspaceOverview";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import { readRecordedCoverage, type RecordedCoverage } from "./recordedCoverage";
+import { collectionFailureMessage } from "./verification";
+
+type LoadedCoverage = { result: RecordedCoverage; loadedAt: string };
 
 type State =
-  | { kind: "loading"; previous?: RecordedCoverage }
-  | { kind: "error" | "unavailable" }
-  | { kind: "ready"; result: RecordedCoverage };
+  | { kind: "loading"; previous?: LoadedCoverage }
+  | { kind: "error"; previous?: LoadedCoverage }
+  | { kind: "unavailable" }
+  | { kind: "ready"; result: RecordedCoverage; loadedAt: string };
+
+const SKELETON_STRIP_ITEMS = [0, 1, 2, 3, 4];
+const SKELETON_WINDOW_ITEMS = [0, 1, 2, 3];
+const WINDOW_HEADING_ID = "recorded-github-coverage-window-heading";
 
 const scopeLabels: Record<RecordedCoverage["scopeStatus"], string> = {
   not_configured: "Not configured",
@@ -36,57 +47,80 @@ const freshnessLabels: Record<RecordedCoverage["freshness"], string> = {
   stale: "Stale",
 };
 
-function CoverageFacts({ result, refreshing }: { result: RecordedCoverage; refreshing: boolean }) {
-  const { asOf, cadence, coverage, lastVerifiedAt, freshness, repository, scopeStatus } = result;
-  const last = coverage?.lastWindow;
+function matchesScope(loaded: LoadedCoverage | undefined, access: WorkspaceAccess): LoadedCoverage | undefined {
+  if (
+    loaded &&
+    loaded.result.workspaceId === access.workspaceId &&
+    loaded.result.memberId === access.memberId &&
+    access.role === "operator"
+  ) {
+    return loaded;
+  }
+  return undefined;
+}
+
+/** First-load placeholder matching the five-fact strip and collection window section. */
+function CoverageSkeleton({ narrow }: { narrow: boolean }) {
+  const renderFacts = (items: readonly number[]) => {
+    const cells = items.map((item) => (
+      <VStack key={item} gap={1}>
+        <Skeleton width={narrow ? "35%" : "calc(var(--spacing-12) * 1.5)"} height="var(--spacing-3)" radius={1} />
+        <Skeleton width={narrow ? "70%" : "calc(var(--spacing-12) * 2.5)"} height="var(--spacing-4)" radius={1} />
+      </VStack>
+    ));
+    return narrow ? <VStack gap={3}>{cells}</VStack> : <HStack gap={4} wrap="wrap">{cells}</HStack>;
+  };
+
   return (
-    <MetadataList label={{ position: "top" }} columns="multi" aria-busy={refreshing}>
-      <MetadataListItem label="Connection scope">{scopeLabels[scopeStatus]}</MetadataListItem>
+    <Panel aria-busy="true">
+      <VisuallyHidden role="status">Loading recorded GitHub coverage</VisuallyHidden>
+      <VStack gap={4} aria-hidden="true">
+        {renderFacts(SKELETON_STRIP_ITEMS)}
+        <Divider />
+        <VStack gap={3}>
+          <Skeleton width={narrow ? "55%" : "calc(var(--spacing-12) * 3)"} height="var(--spacing-5)" radius={1} />
+          {renderFacts(SKELETON_WINDOW_ITEMS)}
+        </VStack>
+      </VStack>
+    </Panel>
+  );
+}
+
+function CoverageFacts({
+  result,
+  refreshing,
+  narrow,
+}: {
+  result: RecordedCoverage;
+  refreshing: boolean;
+  narrow: boolean;
+}) {
+  const { cadence, coverage, lastVerifiedAt, freshness, repository, scopeStatus } = result;
+  const items = (
+    <>
+      <MetadataListItem label="Connection scope">
+        <VStack gap={0.5}>
+          <Text>{scopeLabels[scopeStatus]}</Text>
+          {scopeStatus !== "not_configured" && (
+            <Text type="supporting" color="secondary">
+              {lastVerifiedAt ? (
+                <>
+                  Verified <CheckTimestamp value={lastVerifiedAt} />
+                </>
+              ) : (
+                "No verification recorded."
+              )}
+            </Text>
+          )}
+        </VStack>
+      </MetadataListItem>
       {repository && (
         <MetadataListItem label="Repository">
           <Code className="overview-code-wrap">{repository}</Code>
         </MetadataListItem>
       )}
-      {scopeStatus !== "not_configured" && (
-        <MetadataListItem label="Last verified">
-          {lastVerifiedAt ? <CheckTimestamp value={lastVerifiedAt} /> : "No verification recorded."}
-        </MetadataListItem>
-      )}
       {coverage && (
         <>
-          <MetadataListItem label="Latest collection window">
-            {last ? (
-              <VStack gap={1}>
-                <Text as="p" weight="semibold">
-                  {last.complete ? "Complete" : "Incomplete"}
-                </Text>
-                <Text as="p">
-                  From <CheckTimestamp value={last.from} /> until <CheckTimestamp value={last.until} /> (exclusive)
-                </Text>
-                <Text as="p" type="supporting">
-                  Recorded <CheckTimestamp value={last.recordedAt} />
-                </Text>
-                {last.captured !== null ? (
-                  <Text as="p">
-                    {last.captured} pull {last.captured === 1 ? "request" : "requests"} captured
-                  </Text>
-                ) : (
-                  <Text as="p">{collectionFailureMessage(last.reason)}</Text>
-                )}
-              </VStack>
-            ) : (
-              "No collection window recorded."
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Last complete horizon">
-            {coverage.checkpoint ? (
-              <>
-                <CheckTimestamp value={coverage.checkpoint} /> (exclusive)
-              </>
-            ) : (
-              "No complete horizon recorded."
-            )}
-          </MetadataListItem>
           <MetadataListItem label="Coverage freshness">{freshnessLabels[freshness]}</MetadataListItem>
           <MetadataListItem label="Collection cadence">
             {cadence
@@ -100,10 +134,83 @@ function CoverageFacts({ result, refreshing }: { result: RecordedCoverage; refre
           )}
         </>
       )}
-      <MetadataListItem label="As of">
-        <CheckTimestamp value={asOf} />
-      </MetadataListItem>
+    </>
+  );
+
+  return narrow ? (
+    <MetadataList label={{ position: "top" }} aria-busy={refreshing}>
+      {items}
     </MetadataList>
+  ) : (
+    <MetadataList orientation="horizontal" label={{ position: "top" }} columns="multi" aria-busy={refreshing}>
+      {items}
+    </MetadataList>
+  );
+}
+
+function CollectionWindowSection({
+  coverage,
+  refreshing,
+  narrow,
+}: {
+  coverage: NonNullable<RecordedCoverage["coverage"]>;
+  refreshing: boolean;
+  narrow: boolean;
+}) {
+  const last = coverage.lastWindow;
+  const items = (
+    <>
+      <MetadataListItem label="Window status">
+        {last ? (
+          <VStack gap={0.5}>
+            <Text weight="semibold">{last.complete ? "Complete" : "Incomplete"}</Text>
+            <Text type="supporting" color="secondary">
+              {last.captured !== null
+                ? `${last.captured} pull ${last.captured === 1 ? "request" : "requests"} captured`
+                : collectionFailureMessage(last.reason)}
+            </Text>
+          </VStack>
+        ) : (
+          "No collection window recorded."
+        )}
+      </MetadataListItem>
+      {last && (
+        <MetadataListItem label="Window range">
+          From <CheckTimestamp value={last.from} /> until <CheckTimestamp value={last.until} /> (exclusive)
+        </MetadataListItem>
+      )}
+      {last && (
+        <MetadataListItem label="Recorded">
+          <CheckTimestamp value={last.recordedAt} />
+        </MetadataListItem>
+      )}
+      <MetadataListItem label="Last complete horizon">
+        {coverage.checkpoint ? (
+          <>
+            <CheckTimestamp value={coverage.checkpoint} /> (exclusive)
+          </>
+        ) : (
+          "No complete horizon recorded."
+        )}
+      </MetadataListItem>
+    </>
+  );
+
+  return (
+    <VStack as="section" gap={3} aria-labelledby={WINDOW_HEADING_ID}>
+      <Heading level={3} id={WINDOW_HEADING_ID}>
+        Latest collection window
+      </Heading>
+      {narrow ? (
+        <MetadataList label={{ position: "top" }} aria-busy={refreshing}>
+          {items}
+        </MetadataList>
+      ) : (
+        <MetadataList orientation="horizontal" label={{ position: "top" }} columns="multi" aria-busy={refreshing}>
+          {items}
+        </MetadataList>
+      )}
+    </VStack>
   );
 }
 
@@ -114,42 +221,42 @@ export default function RecordedGitHubCoverage({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const narrow = useIsNarrow();
   const [state, setState] = useState<State>({ kind: "loading" });
   const pending = useRef<AbortController | null>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
-  const result =
+  const current: LoadedCoverage | undefined =
     state.kind === "ready"
-      ? state.result
-      : state.kind === "loading"
+      ? { result: state.result, loadedAt: state.loadedAt }
+      : state.kind === "loading" || state.kind === "error"
         ? state.previous
         : undefined;
-  const coverage =
-    result?.workspaceId === access.workspaceId &&
-    result.memberId === access.memberId &&
-    access.role === "operator"
-      ? result
-      : undefined;
+  const scoped = matchesScope(current, access);
+  const coverage = scoped?.result;
+  const loadedAt = scoped?.loadedAt;
 
   const load = useCallback(
-    (background = false) => {
+    (keepPrevious = false) => {
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
       const signal = controller.signal;
-      setState((previous) => ({
-        kind: "loading",
-        previous: background
+      setState((previous) => {
+        const carried: LoadedCoverage | undefined = keepPrevious
           ? previous.kind === "ready"
-            ? previous.result
-            : previous.kind === "loading"
+            ? { result: previous.result, loadedAt: previous.loadedAt }
+            : previous.kind === "loading" || previous.kind === "error"
               ? previous.previous
               : undefined
-          : undefined,
-      }));
+          : undefined;
+        return { kind: "loading", previous: matchesScope(carried, access) };
+      });
       void readRecordedCoverage(access, bounded(signal))
         .then(
           (nextResult) => {
-            if (!signal.aborted) setState({ kind: "ready", result: nextResult });
+            if (!signal.aborted) {
+              setState({ kind: "ready", result: nextResult, loadedAt: new Date().toISOString() });
+            }
           },
           (failure: unknown) => {
             if (signal.aborted) return;
@@ -162,7 +269,10 @@ export default function RecordedGitHubCoverage({
                 onAccessChange(failure);
               }
             } else {
-              setState({ kind: "error" });
+              setState((previous) => ({
+                kind: "error",
+                previous: previous.kind === "loading" ? matchesScope(previous.previous, access) : undefined,
+              }));
             }
           },
         )
@@ -190,33 +300,40 @@ export default function RecordedGitHubCoverage({
   // A connection that is not set up has no coverage to show; the GitHub connection page says how to set it up.
   if (coverage?.scopeStatus === "not_configured") return null;
 
+  const links = (
+    <>
+      {!lacksViewCapability(access, "github") && (
+        <Link href={workspaceHref("github")} hasUnderline>
+          GitHub connection
+        </Link>
+      )}
+      <Link href="#github-schedule-heading" hasUnderline>
+        GitHub schedule
+      </Link>
+    </>
+  );
+  const refreshAction = (
+    <Button
+      ref={refreshButton}
+      label="Refresh recorded coverage"
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      isLoading={state.kind === "loading" && Boolean(coverage)}
+      onClick={() => load(true)}
+    />
+  );
+
   return (
     <Region
       title="Recorded GitHub coverage"
       mark={{ kind: "connector", id: "github" }}
       headingId="recorded-github-coverage-heading"
       isFocusTarget
-      actions={
-        <>
-          {!lacksViewCapability(access, "github") && (
-            <Link href={workspaceHref("github")} hasUnderline>
-              GitHub connection
-            </Link>
-          )}
-          <Link href="#github-schedule-heading" hasUnderline>
-            GitHub schedule
-          </Link>
-          <Button
-            ref={refreshButton}
-            label="Refresh recorded coverage"
-            variant="secondary"
-            isLoading={state.kind === "loading"}
-            onClick={() => load()}
-          />
-        </>
-      }
+      meta={coverage ? <>As of <CheckTimestamp value={coverage.asOf} /></> : undefined}
+      actions={narrow ? links : <>{links}{refreshAction}</>}
     >
-      {state.kind === "loading" && !coverage && <Spinner label="Loading recorded GitHub coverage" />}
+      {narrow && <VStack gap={2}>{refreshAction}</VStack>}
+      {state.kind === "loading" && !coverage && <CoverageSkeleton narrow={narrow} />}
       {state.kind === "unavailable" && (
         <Banner
           status="warning"
@@ -225,25 +342,58 @@ export default function RecordedGitHubCoverage({
         />
       )}
       {state.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={3}>Could not load recorded GitHub coverage</Heading>}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => {
-                refreshButton.current?.focus();
-                load();
-              }}
-            />
-          }
-        />
+        coverage ? (
+          <Banner
+            status="warning"
+            role="alert"
+            title={<Heading level={3}>Could not refresh recorded GitHub coverage</Heading>}
+            description={
+              loadedAt ? <>Showing coverage loaded <CheckTimestamp value={loadedAt} />.</> : undefined
+            }
+            endContent={
+              <Button
+                label="Retry"
+                variant="secondary"
+                onClick={() => {
+                  refreshButton.current?.focus();
+                  load(true);
+                }}
+              />
+            }
+          />
+        ) : (
+          <Banner
+            status="error"
+            role="alert"
+            title={<Heading level={3}>Could not load recorded GitHub coverage</Heading>}
+            endContent={
+              <Button
+                label="Retry"
+                variant="secondary"
+                onClick={() => {
+                  refreshButton.current?.focus();
+                  load();
+                }}
+              />
+            }
+          />
+        )
       )}
       {coverage && (
         <Panel>
-          <CoverageFacts result={coverage} refreshing={state.kind === "loading"} />
+          <VStack gap={4}>
+            <CoverageFacts result={coverage} refreshing={state.kind === "loading"} narrow={narrow} />
+            {coverage.coverage && (
+              <>
+                <Divider />
+                <CollectionWindowSection
+                  coverage={coverage.coverage}
+                  refreshing={state.kind === "loading"}
+                  narrow={narrow}
+                />
+              </>
+            )}
+          </VStack>
         </Panel>
       )}
     </Region>

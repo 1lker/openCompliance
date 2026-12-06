@@ -588,3 +588,68 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
 });
+
+test("renders the GitHub mark on the schedule region, shows a first-load skeleton, and gives every schedule banner a heading title", async ({ page }) => {
+  let releaseFirstLoad!: () => void;
+  const firstLoad = new Promise<void>((resolve) => { releaseFirstLoad = resolve; });
+  let reads = 0;
+
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
+  await routeChecks(page, (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, async (route) => {
+    if (route.request().method() === "POST") {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    reads += 1;
+    if (reads === 1) {
+      await firstLoad;
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        ...scope,
+        configured: false,
+        requiresScopeRefresh: true,
+        schedule: { enabled: true, intervalHours: 12, nextRunAt: null },
+        runs: [],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  const header = panel.locator(".oc-region-header");
+  try {
+    await expect(
+      header
+        .locator("[data-mark]")
+        .filter({ has: page.getByRole("heading", { name: "GitHub schedule", level: 2, exact: true }) }),
+    ).toBeVisible();
+    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
+    await expect(panel.getByRole("progressbar")).toHaveCount(0);
+  } finally {
+    releaseFirstLoad();
+  }
+
+  const loadAlert = panel.getByRole("alert");
+  await expect(loadAlert).toHaveCount(1);
+  const loadBanner = panel.locator(".astryx-banner").filter({ has: loadAlert });
+  await expect(loadBanner.getByRole("heading", { level: 3 })).toBeVisible();
+  await loadBanner.getByRole("button", { name: "Retry", exact: true }).click();
+
+  await expect(panel.getByRole("heading", { level: 3, name: "GitHub connection unavailable", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { level: 3, name: "GitHub schedule connection changed", exact: true })).toBeVisible();
+
+  await panel.getByRole("button", { name: "Disable schedule", exact: true }).click();
+  const actionAlert = panel.getByRole("alert");
+  await expect(actionAlert).toHaveCount(1);
+  await expect(actionAlert.getByRole("heading", { level: 3 })).toBeVisible();
+});

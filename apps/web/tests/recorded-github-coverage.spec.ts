@@ -166,7 +166,7 @@ test("withholds recorded data during a scope refresh and ignores a superseded re
   try {
     await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
     await read;
-    await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(panel.getByText("example/replacement", { exact: true })).toBeVisible();
   } finally {
@@ -265,4 +265,77 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   expect(reads).toBe(0);
+});
+
+test("shows a first-load skeleton, keeps the facts strip to at most five items, and separates the collection window section", async ({ page }) => {
+  await workspace(page);
+  const firstLoad = deferred();
+  await page.route(path, async (route) => {
+    await firstLoad.promise;
+    return route.fulfill({ json: recorded });
+  });
+
+  await page.goto("/");
+  const panel = coveragePanel(page);
+  try {
+    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(panel.locator('[aria-busy="true"] [aria-hidden="true"]')).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
+    await expect(panel.getByRole("progressbar")).toHaveCount(0);
+  } finally {
+    firstLoad.release();
+  }
+
+  await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
+  await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  const stripTerms = panel.locator("dl").first().locator("dt");
+  const termCount = await stripTerms.count();
+  expect(termCount).toBeGreaterThan(0);
+  expect(termCount).toBeLessThanOrEqual(5);
+
+  const windowSection = panel.getByRole("region", { name: "Latest collection window", exact: true });
+  await expect(windowSection.getByRole("heading", { level: 3, name: "Latest collection window", exact: true })).toBeVisible();
+  await expect(windowSection.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+  await expect(windowSection.locator(`time[datetime="${horizon}"]`)).toHaveCount(2);
+});
+
+test("keeps the last good coverage and its loaded time when a manual refresh fails, and Retry recovers", async ({ page }) => {
+  await workspace(page);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    if (reads === 1) return route.fulfill({ json: recorded });
+    if (reads === 2) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+    return route.fulfill({ json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 2 } } } });
+  });
+
+  await page.goto("/");
+  const panel = coveragePanel(page);
+  const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
+  await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+
+  await refresh.click();
+  const alert = panel.getByRole("alert");
+  await expect(alert).toHaveCount(1);
+  const banner = panel.locator(".astryx-banner").filter({ has: alert });
+  await expect(banner).toHaveCount(1);
+  await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
+  const loadedTime = banner.locator("time[datetime]");
+  await expect(loadedTime).toHaveCount(1);
+  const loadedDatetime = await loadedTime.getAttribute("datetime");
+  expect(loadedDatetime).toBeTruthy();
+  expect(loadedDatetime).not.toBe(asOf);
+  expect(Number.isFinite(Date.parse(loadedDatetime!))).toBe(true);
+  await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
+  await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Current", { exact: true })).toBeVisible();
+
+  const retry = banner.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(panel.getByText("2 pull requests captured", { exact: true })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect(refresh).toBeFocused();
+  expect(reads).toBe(3);
 });

@@ -1,20 +1,28 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
-import { personInSentence } from "../program-scope/ScopeRecords";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { MemberPerson } from "../people/useMemberPeople";
+import { bounded } from "../program-scope/useScopeRecords";
+import { workspaceHref } from "../routes/paths";
+import { Fact } from "../ui/Fact";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { FORMER_OPERATOR_LABEL } from "../ui/Person";
+import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
   evidenceRequestHref,
   listOverdueEvidence,
@@ -24,6 +32,7 @@ import {
 } from "./transport";
 
 const HEADING_ID = "overdue-evidence-heading";
+const PENDING_ROWS = [0, 1];
 
 function requestKey(item: OverdueRequest) {
   return `${item.controlId}:${item.id}`;
@@ -39,6 +48,7 @@ export default function OverdueEvidenceRequests({
   /** Changes when a request may have been answered elsewhere on the screen; the list is read again, keeping the current one meanwhile. */
   refreshKey?: number;
 }) {
+  const narrow = useIsNarrow();
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
@@ -143,6 +153,17 @@ export default function OverdueEvidenceRequests({
   );
   useHomeRead("overdue", { failed: failedRead, hasResult: Boolean(shown), retry: retryRead });
 
+  const loadMoreButton = shown?.nextAfter && status !== "error" ? (
+    <Button
+      label="Load more overdue requests"
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      ref={loadMore}
+      isLoading={status === "loading"}
+      onClick={() => load(shown, loadMore.current)}
+    />
+  ) : undefined;
+
   return (
     <Region
       title="Overdue evidence requests"
@@ -158,29 +179,28 @@ export default function OverdueEvidenceRequests({
             <SegmentedControlItem value="mine" label="Assigned to me" />
             <SegmentedControlItem value="all" label="All overdue" />
           </SegmentedControl>
-          {shown?.nextAfter && status !== "error" && (
-            <Button
-              label="Load more overdue requests"
-              variant="secondary"
-              ref={loadMore}
-              isLoading={status === "loading"}
-              onClick={() => load(shown, loadMore.current)}
-            />
-          )}
+          {!narrow && loadMoreButton}
         </>
       }
     >
+      {narrow && loadMoreButton && <VStack gap={2}>{loadMoreButton}</VStack>}
       {status === "loading" && !shown && (
-        <Skeleton height="var(--spacing-10)" aria-busy="true" aria-label="Loading overdue evidence requests" />
+        <VStack gap={2} aria-busy="true" aria-label="Loading overdue evidence requests">
+          {PENDING_ROWS.map((row) => <Skeleton key={row} height="var(--spacing-10)" radius={1} />)}
+        </VStack>
       )}
       {status === "unavailable" && (
-        <Banner role="alert" status="warning" title="Overdue evidence requests are unavailable." />
+        <Banner
+          role="alert"
+          status="warning"
+          title={<Heading level={3}>Overdue evidence requests unavailable</Heading>}
+        />
       )}
       {failedRead && !shown && <Text type="body" color="secondary">Not available</Text>}
       {shown &&
         (shown.requests.length ? (
           <Panel layout="flush" className="overview-panel-list">
-            <List aria-label="Overdue requests" density="compact" hasDividers>
+            <List aria-label="Overdue requests" hasDividers>
               {shown.requests.map((item) => (
                 <ListItem
                   key={requestKey(item)}
@@ -198,25 +218,44 @@ export default function OverdueEvidenceRequests({
                     </Link>
                   }
                   description={
-                    <Text type="supporting" color="secondary">
-                      {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
-                      <CalendarDate value={item.dueOn} /> (UTC) ·{" "}
-                      <bdi>{personInSentence(item.assignee ?? item.assigneeMemberId, item.assigneeActive)}</bdi>
-                      {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}, assignee
-                    </Text>
+                    <VStack gap={1}>
+                      <Text type="supporting" color="secondary" className="oc-facts-line">
+                        <Fact>{item.controlTitle}</Fact>
+                        <Fact>Revision {item.controlRevision}</Fact>
+                      </Text>
+                      <HStack gap={3} wrap="wrap" vAlign="center">
+                        <DueText date={item.dueOn} state="overdue" asOf={shown.asOf} />
+                        <MemberPerson
+                          person={item.assignee}
+                          operator={item.assigneeActive}
+                          secondary="Assignee"
+                          inline
+                        />
+                      </HStack>
+                    </VStack>
                   }
                 />
               ))}
             </List>
           </Panel>
         ) : (
-          <Panel>
-            <Text as="p" color="secondary">
-              {scope === "mine"
-                ? "No overdue evidence requests assigned to you."
-                : "No overdue evidence requests in this workspace."}
-            </Text>
-          </Panel>
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="Nothing overdue"
+            description={
+              scope === "mine"
+                ? "No overdue evidence requests assigned to you. Switch to All overdue to check others, or request evidence from Controls."
+                : "No overdue evidence requests in this workspace. Request evidence from Controls when you need a new record."
+            }
+            actions={
+              !lacksViewCapability(access, "controls") ? (
+                <Link href={workspaceHref("controls")} hasUnderline>
+                  Open Controls
+                </Link>
+              ) : undefined
+            }
+          />
         ))}
     </Region>
   );
