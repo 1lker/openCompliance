@@ -229,8 +229,11 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
 });
 
 test("a step whose source has not shipped reads not available yet and never holds the checklist open", async ({ page }) => {
-  const peopleDone = checklist({ policies_acknowledged: step("policies_acknowledged", [count(8, 8)]) });
-  await routeHome(page, operator, peopleDone);
+  const peopleAndAuditDone = checklist({
+    policies_acknowledged: step("policies_acknowledged", [count(8, 8)]),
+    auditor_invited: step("auditor_invited", [count(1, 1)], "done"),
+  });
+  await routeHome(page, operator, peopleAndAuditDone);
   await page.goto("/");
   const people = stageRow(page, "People");
   await expect(people.getByText("Training: not available yet")).toBeVisible();
@@ -238,6 +241,9 @@ test("a step whose source has not shipped reads not available yet and never hold
   const risks = stageRow(page, "Risks");
   await expect(risks.getByText("Risk approval: not available yet")).toBeVisible();
   await expect(risks.getByText("Not started", { exact: true })).toBeVisible();
+  const audit = stageRow(page, "Audit");
+  await expect(audit.getByText("Auditor request list: not available yet")).toBeVisible();
+  await expect(audit.getByText("Done", { exact: true })).toBeVisible();
 });
 
 test("once every step that can be done is done, Home goes back to its queue", async ({ page }) => {
@@ -323,6 +329,16 @@ const activatedOnly = checklist({
   evidence_collected: step("evidence_collected", [count(0, 0, soc2)]),
 });
 
+/** Custom pack whose requirements are already mapped, with no policy linked and no evidence item defined yet. */
+const customMapped = checklist({
+  frameworks_active: step("frameworks_active", [count(1, SHIPPED_PACKS + 1)], "done"),
+  requirements_mapped: step("requirements_mapped", [count(4, 4, internal)]),
+  owners_assigned: step("owners_assigned", [count(4, 4)]),
+  reviews_scheduled: step("reviews_scheduled", [count(4, 4)]),
+  policies_in_force: step("policies_in_force", [count(0, 0, internal)]),
+  evidence_collected: step("evidence_collected", [count(0, 0, internal)]),
+});
+
 test("a framework with nothing to count yet is not done, and its stages lead to the work that comes first", async ({ page }) => {
   await routeHome(page, operator, activatedOnly);
   await page.goto("/");
@@ -334,24 +350,44 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   await expect(evidence.getByRole("link", { name: "Add starter controls", exact: true })).toHaveAttribute("href", "/controls?starter=frameworks");
   await expect(region(page).locator('a[href*="missing="]')).toHaveCount(0);
 
-  // With controls in the workspace, a custom pack whose controls name no evidence or policy yet is mapped on its page.
-  const custom = checklist({
+  // With controls in the workspace but none mapped to a custom pack yet, its stages lead to mapping controls on its page.
+  const customUnmapped = checklist({
     frameworks_active: step("frameworks_active", [count(1, SHIPPED_PACKS + 1)], "done"),
-    requirements_mapped: step("requirements_mapped", [count(4, 4, internal)]),
+    requirements_mapped: step("requirements_mapped", [count(0, 4, internal)]),
     owners_assigned: step("owners_assigned", [count(4, 4)]),
     reviews_scheduled: step("reviews_scheduled", [count(4, 4)]),
     policies_in_force: step("policies_in_force", [count(0, 0, internal)]),
     evidence_collected: step("evidence_collected", [count(0, 0, internal)]),
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await routeHome(page, operator, custom);
+  await routeHome(page, operator, customUnmapped);
   await page.goto("/");
   for (const stage of ["Policies", "Evidence"]) {
     const row = stageRow(page, stage);
     await expect(row.getByText("Not started", { exact: true }), stage).toBeVisible();
     await expect(row.getByRole("link", { name: "Map controls", exact: true }), stage).toHaveAttribute("href", INTERNAL_HREF);
   }
+
+  // Once controls are mapped but no policy is linked and no evidence item exists, each stage names what is missing
+  // and opens where one is added instead of sending the operator back to Map controls.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeHome(page, operator, customMapped);
+  await page.goto("/");
   await expect(region(page).getByText("1 of 9 stages done", { exact: true })).toBeVisible();
+  await expect(stageRow(page, "Controls and owners").getByText("Done", { exact: true })).toBeVisible();
+  const policiesRow = stageRow(page, "Policies");
+  await expect(policiesRow.getByText("Not started", { exact: true })).toBeVisible();
+  await expect(policiesRow.getByText(/until controls are mapped/i)).toHaveCount(0);
+  await expect(policiesRow.getByText(/no linked policy/i)).toBeVisible();
+  await expect(policiesRow.getByRole("link", { name: "Map controls", exact: true })).toHaveCount(0);
+  await expect(policiesRow.getByRole("link", { name: "Link a policy", exact: true })).toHaveAttribute("href", "/policies");
+  const evidenceRow = stageRow(page, "Evidence");
+  await expect(evidenceRow.getByText("Not started", { exact: true })).toBeVisible();
+  await expect(evidenceRow.getByText(/until controls are mapped/i)).toHaveCount(0);
+  await expect(evidenceRow.getByText(/no evidence item/i)).toBeVisible();
+  await expect(evidenceRow.getByRole("link", { name: "Map controls", exact: true })).toHaveCount(0);
+  await expect(evidenceRow.getByRole("link", { name: "Add evidence items", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(region(page).locator('a[href*="missing="]')).toHaveCount(0);
 });
 
 /** Two active frameworks: SOC 2 is mapped and collected, ISO/IEC 27001 is not. */
@@ -426,7 +462,9 @@ const destinations: Array<[answer: Checklist, stage: string, action: string, url
   [underWay, "Controls and owners", "Assign owners", /\/controls$/, "Controls"],
   [reviewsOpen, "Controls and owners", "Schedule reviews", /\/controls$/, "Controls"],
   [underWay, "Policies", "Publish policies", /\/policies$/, "Policies"],
+  [customMapped, "Policies", "Link a policy", /\/policies$/, "Policies"],
   [underWay, "Evidence", "Collect evidence", /\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents/, null],
+  [customMapped, "Evidence", "Add evidence items", /\/controls$/, "Controls"],
   [fresh, "People", "Assign policies", /\/policies$/, "Policies"],
   [underWay, "People", "Review acknowledgements", /\/policies$/, "Policies"],
   [fresh, "Systems", "Connect a source", /\/connectors$/, "Connectors"],
