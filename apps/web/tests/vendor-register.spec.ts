@@ -390,13 +390,15 @@ test("keeps one page heading and waits for session verification before fetching 
     await payrollLink.click();
   }
 
-  await sessionHeld;
-  await expect(page).toHaveURL(/\/vendors\?vendor=9$/);
-  await expect(headings).toHaveCount(1);
-  await expect(headings).toHaveText(["Vendors"]);
-  expect(detailRequests).toBe(detailBeforeOpen);
-
-  releaseSession!();
+  try {
+    await sessionHeld;
+    await expect(page).toHaveURL(/\/vendors\?vendor=9$/);
+    await expect(headings).toHaveCount(1);
+    await expect(headings).toHaveText(["Vendors"]);
+    expect(detailRequests).toBe(detailBeforeOpen);
+  } finally {
+    releaseSession?.();
+  }
   await expect(headings).toHaveText(["Ledger Payroll"]);
   await expect(headings).toHaveCount(1);
   await expect.poll(() => detailRequests).toBe(detailBeforeOpen + 1);

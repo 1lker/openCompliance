@@ -9,7 +9,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { vendorRecordHref, type VendorRoute } from "./route";
 import {
@@ -39,6 +39,7 @@ export function VendorPeek({
   onStep,
   onRetry,
   onTask,
+  onNavigate,
 }: {
   route: VendorRoute;
   /** Row from the currently loaded list page, shown immediately while full details load. */
@@ -51,6 +52,7 @@ export function VendorPeek({
   onStep: (vendorId: string) => void;
   onRetry: () => void;
   onTask: (task: VendorTask) => void;
+  onNavigate?: (event: MouseEvent) => void;
 }) {
   const detail = state.data?.vendor.id === route.peekId ? state.data : null;
   const missing = state.status === "missing";
@@ -95,11 +97,13 @@ export function VendorPeek({
 
   const footer = vendor ? (
     <>
-      <Button
-        label="Open full record"
-        variant="secondary"
-        href={vendorRecordHref(route, vendor.id)}
-      />
+      <span onClick={onNavigate}>
+        <Button
+          label="Open full record"
+          variant="secondary"
+          href={vendorRecordHref(route, vendor.id)}
+        />
+      </span>
       {primary && (
         <Button
           label={primaryLabels[primary] ?? ""}
@@ -156,17 +160,17 @@ export function VendorPeek({
               <Heading level={3} accessibilityLevel={2}>Sections</Heading>
               <List aria-label="Vendor sections" hasDividers edge="flush">
                 <ListItem label={(
-                  <Link href={vendorRecordHref(route, vendor.id, "reviews")} hasUnderline>
+                  <Link href={vendorRecordHref(route, vendor.id, "reviews")} hasUnderline onClick={onNavigate}>
                     {detail ? `Reviews · ${detail.reviews.length}` : "Reviews"}
                   </Link>
                 )} />
                 <ListItem label={(
-                  <Link href={vendorRecordHref(route, vendor.id, "details")} hasUnderline>
+                  <Link href={vendorRecordHref(route, vendor.id, "details")} hasUnderline onClick={onNavigate}>
                     Details
                   </Link>
                 )} />
                 <ListItem label={(
-                  <Link href={vendorRecordHref(route, vendor.id, "history")} hasUnderline>
+                  <Link href={vendorRecordHref(route, vendor.id, "history")} hasUnderline onClick={onNavigate}>
                     {`History · Revision ${vendor.revision}`}
                   </Link>
                 )} />

@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { useRouter } from "@tanstack/react-router";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { viewSearchForLocation } from "../routes/paths";
 import { useActionToast } from "../ui/feedback";
@@ -56,12 +56,14 @@ export default function VendorRegister({
   access,
   search,
   verifyingNavigation = false,
+  onNavigate,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation?: boolean;
+  onNavigate?: (event: MouseEvent) => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -223,6 +225,7 @@ export default function VendorRegister({
           onStep={stepPeek}
           onRetry={vm.reload}
           onTask={setTask}
+          onNavigate={onNavigate}
         />
       )}
       {drawer}
