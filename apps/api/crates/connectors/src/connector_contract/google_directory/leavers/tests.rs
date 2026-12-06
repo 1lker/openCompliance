@@ -148,6 +148,40 @@ fn replayed(result: &CheckResult) -> Outcome {
         .outcome
 }
 
+/// The export of a leaver record `document`, addressed by the document's digest.
+fn exported(mut document: serde_json::Value) -> Bundle {
+    use sha2::{Digest, Sha256};
+    document.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&document).unwrap());
+    Bundle {
+        format: FORMAT.to_owned(),
+        workspace_id: WORKSPACE.to_owned(),
+        check_id: format!("{}-{digest:x}", LEAVERS_SUSPENDED.check_prefix),
+        record: document,
+    }
+}
+
+/// The record of `result` with `edit` applied, addressed again so only the edit is judged.
+fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bundle {
+    let mut document = result.document().unwrap();
+    edit(&mut document);
+    exported(document)
+}
+
+/// The recorded setting `key` set to `state`.
+fn set_recorded(document: &mut serde_json::Value, key: &str, state: serde_json::Value) {
+    let settings = document["settings"].as_array_mut().unwrap();
+    let setting = settings
+        .iter_mut()
+        .find(|setting| setting["key"] == key)
+        .unwrap();
+    let mut replaced = json!({"key": key, "label": setting["label"].clone()});
+    for (name, value) in state.as_object().unwrap() {
+        replaced[name] = value.clone();
+    }
+    *setting = replaced;
+}
+
 #[test]
 fn a_leaver_with_no_account_or_one_that_cannot_sign_in_passes_and_one_still_active_fails() {
     let users = vec![
@@ -567,4 +601,370 @@ fn the_summary_comes_before_the_people_and_failures_before_passes() {
         );
     }
     assert!(of("z-zed") < of("a-aaron"), "{keys:?}");
+}
+
+#[test]
+fn replay_refuses_a_recorded_grace_period_that_contradicts_the_outcome() {
+    let users = vec![
+        account("1", "cleo@northwind.example", true, false),
+        account("3", "ana@northwind.example", false, false),
+    ];
+    let people = vec![
+        leaver("w-cleo", Some("cleo@northwind.example"), Some(ago(30))),
+        leaver("w-ana", Some("ana@northwind.example"), Some(ago(30))),
+    ];
+    let failed = check(users.clone(), people.clone(), Some(14));
+    assert_eq!(failed.outcome(), Outcome::Failed);
+    assert_eq!(replayed(&failed), Outcome::Failed);
+
+    let passed = check(users.clone(), people.clone(), Some(60));
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&passed), Outcome::Passed);
+
+    let unset = check(users, people, None);
+    assert_eq!(unset.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replayed(&unset), Outcome::InsufficientEvidence);
+
+    // Re-addressing the failed record with 60 grace days or unset contradicts `failed`, whereas
+    // updating both the grace days and the outcome replays as `passed`.
+    for (label, state) in [
+        (
+            "60 days with failed",
+            json!({"state": "operator", "value": {"kind": "days", "days": 60}}),
+        ),
+        ("unset with failed", json!({"state": "unset"})),
+    ] {
+        let contradicted = edited(&failed, |document| {
+            set_recorded(document, LEAVER_GRACE_DAYS.key, state);
+        });
+        assert!(
+            contradicted
+                .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+                .is_err(),
+            "{label}"
+        );
+    }
+    let consistent_pass = edited(&failed, |document| {
+        set_recorded(
+            document,
+            LEAVER_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 60}}),
+        );
+        document["outcome"] = json!("passed");
+    });
+    assert_eq!(
+        consistent_pass
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // Re-addressing the passed record with 14 grace days or unset contradicts `passed`, whereas
+    // updating both the grace days and the outcome replays as `failed`.
+    for (label, state) in [
+        (
+            "14 days with passed",
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+        ),
+        ("unset with passed", json!({"state": "unset"})),
+    ] {
+        let contradicted = edited(&passed, |document| {
+            set_recorded(document, LEAVER_GRACE_DAYS.key, state);
+        });
+        assert!(
+            contradicted
+                .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+                .is_err(),
+            "{label}"
+        );
+    }
+    let consistent_fail = edited(&passed, |document| {
+        set_recorded(
+            document,
+            LEAVER_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+        );
+        document["outcome"] = json!("failed");
+    });
+    assert_eq!(
+        consistent_fail
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // Re-addressing an unset record with 14 grace days contradicts `insufficient_evidence`.
+    let unset_to_14 = edited(&unset, |document| {
+        set_recorded(
+            document,
+            LEAVER_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+        );
+    });
+    assert!(
+        unset_to_14
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+
+    // A single 30-day active leaver is not applicable with 60 days, and fails with 14 days.
+    let not_applicable = check(
+        vec![account("3", "ana@northwind.example", false, false)],
+        vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )],
+        Some(60),
+    );
+    assert_eq!(not_applicable.outcome(), Outcome::NotApplicable);
+    let na_with_14 = edited(&not_applicable, |document| {
+        set_recorded(
+            document,
+            LEAVER_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+        );
+    });
+    assert!(
+        na_with_14
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+}
+
+#[test]
+fn replay_refuses_recorded_settings_that_do_not_conform() {
+    // A pass whose verdict does not depend on the grace days, and an unset record whose verdict
+    // does: without the conformance guard, every edit below would still match the recorded outcome.
+    let passed = check(
+        vec![account("1", "cleo@northwind.example", true, false)],
+        vec![leaver(
+            "w-cleo",
+            Some("cleo@northwind.example"),
+            Some(ago(30)),
+        )],
+        Some(14),
+    );
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&passed), Outcome::Passed);
+
+    let unset = check(
+        vec![account("3", "ana@northwind.example", false, false)],
+        vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )],
+        None,
+    );
+    assert_eq!(unset.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replayed(&unset), Outcome::InsufficientEvidence);
+
+    let cases: [(&str, Bundle); 12] = [
+        (
+            "passed: missing leaver_grace_days",
+            edited(&passed, |document| {
+                document["settings"].as_array_mut().unwrap().clear();
+            }),
+        ),
+        (
+            "unset: missing leaver_grace_days",
+            edited(&unset, |document| {
+                document["settings"].as_array_mut().unwrap().clear();
+            }),
+        ),
+        (
+            "passed: state none",
+            edited(&passed, |document| {
+                set_recorded(document, LEAVER_GRACE_DAYS.key, json!({"state": "none"}));
+            }),
+        ),
+        (
+            "unset: state none",
+            edited(&unset, |document| {
+                set_recorded(document, LEAVER_GRACE_DAYS.key, json!({"state": "none"}));
+            }),
+        ),
+        (
+            "passed: wrong kind (names)",
+            edited(&passed, |document| {
+                set_recorded(
+                    document,
+                    LEAVER_GRACE_DAYS.key,
+                    json!({"state": "operator", "value": {"kind": "names", "names": ["14"]}}),
+                );
+            }),
+        ),
+        (
+            "unset: wrong kind (names)",
+            edited(&unset, |document| {
+                set_recorded(
+                    document,
+                    LEAVER_GRACE_DAYS.key,
+                    json!({"state": "operator", "value": {"kind": "names", "names": ["14"]}}),
+                );
+            }),
+        ),
+        (
+            "passed: wrong kind (range)",
+            edited(&passed, |document| {
+                set_recorded(
+                    document,
+                    LEAVER_GRACE_DAYS.key,
+                    json!({"state": "operator", "value": {"kind": "range", "min": 1, "max": 14}}),
+                );
+            }),
+        ),
+        (
+            "passed: wrong kind (label)",
+            edited(&passed, |document| {
+                set_recorded(
+                    document,
+                    LEAVER_GRACE_DAYS.key,
+                    json!({"state": "operator", "value": {"kind": "label", "label": "14"}}),
+                );
+            }),
+        ),
+        (
+            "passed: made-up default",
+            edited(&passed, |document| {
+                set_recorded(
+                    document,
+                    LEAVER_GRACE_DAYS.key,
+                    json!({
+                        "state": "default",
+                        "value": {"kind": "days", "days": 14},
+                        "source": "Example baseline",
+                        "version": "1",
+                    }),
+                );
+            }),
+        ),
+        (
+            "passed: wrong label",
+            edited(&passed, |document| {
+                document["settings"][0]["label"] = json!("Grace period");
+            }),
+        ),
+        (
+            "unset: wrong label",
+            edited(&unset, |document| {
+                document["settings"][0]["label"] = json!("Grace period");
+            }),
+        ),
+        (
+            "passed: unexpected extra setting",
+            edited(&passed, |document| {
+                document["settings"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"key": "other", "label": "Other", "state": "unset"}));
+            }),
+        ),
+    ];
+
+    let accepted: Vec<&str> = cases
+        .iter()
+        .filter_map(|(name, bundle)| {
+            bundle
+                .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+                .is_ok()
+                .then_some(*name)
+        })
+        .collect();
+    assert!(
+        accepted.is_empty(),
+        "replay accepted non-conforming settings: {accepted:?}"
+    );
+}
+
+#[test]
+fn replay_refuses_inconsistent_judged_inputs() {
+    let base = check(
+        vec![account("1", "cleo@northwind.example", true, false)],
+        vec![leaver(
+            "w-cleo",
+            Some("cleo@northwind.example"),
+            Some(ago(30)),
+        )],
+        Some(14),
+    );
+    assert_eq!(base.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&base), Outcome::Passed);
+
+    let cases = [
+        (
+            "consistent stillActive",
+            json!({"passed": 1, "undecided": 0, "stillActive": {"2026-11-06": 1}}),
+            "failed",
+            true,
+        ),
+        (
+            "consistent passed and undecided",
+            json!({"passed": 1, "undecided": 1, "stillActive": {}}),
+            "insufficient_evidence",
+            true,
+        ),
+        (
+            "stillActive entry with count 0",
+            json!({"passed": 0, "undecided": 0, "stillActive": {"2026-11-06": 0}}),
+            "failed",
+            false,
+        ),
+        (
+            "stillActive count 0 alongside non-zero entry",
+            json!({"passed": 0, "undecided": 0, "stillActive": {"2026-11-05": 1, "2026-11-06": 0}}),
+            "failed",
+            false,
+        ),
+        (
+            "passed plus stillActive overflows usize",
+            json!({"passed": usize::MAX, "undecided": 0, "stillActive": {"2026-11-06": 1}}),
+            "failed",
+            false,
+        ),
+        (
+            "passed plus undecided overflows usize",
+            json!({"passed": usize::MAX, "undecided": 1, "stillActive": {}}),
+            "insufficient_evidence",
+            false,
+        ),
+        (
+            "stillActive plus undecided overflows usize",
+            json!({"passed": 0, "undecided": usize::MAX, "stillActive": {"2026-11-06": 1}}),
+            "failed",
+            false,
+        ),
+        (
+            "two stillActive entries overflow usize",
+            json!({
+                "passed": 0,
+                "undecided": 0,
+                "stillActive": {"2026-11-05": usize::MAX, "2026-11-06": 1}
+            }),
+            "failed",
+            false,
+        ),
+    ];
+
+    let wrong: Vec<&str> = cases
+        .into_iter()
+        .filter_map(|(name, judged, outcome, replays)| {
+            let forged = edited(&base, |document| {
+                document["judged"] = judged;
+                document["outcome"] = json!(outcome);
+            });
+            (forged
+                .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+                .is_ok()
+                != replays)
+                .then_some(name)
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "unexpected replay outcome for judged inputs: {wrong:?}"
+    );
 }
