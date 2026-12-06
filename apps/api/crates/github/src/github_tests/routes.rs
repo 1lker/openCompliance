@@ -79,6 +79,22 @@ pub async fn list(
     Ok(Json(respond(member, installation.to_string(), report)))
 }
 
+/// Refuses a run once GitHub is disconnected, or while the selection leaves out the deployment's
+/// repository. The inventory row stays held until the transaction ends.
+async fn require_collecting(
+    tx: &mut sqlx::PgConnection,
+    connection: &crate::github_routes::Connection,
+) -> Result<(), ApiFailure> {
+    match gate(tx, connection).await.map_err(access::unavailable)? {
+        Gate::Collect => Ok(()),
+        Gate::Disconnected => Err(api_error(StatusCode::CONFLICT, "connector_disconnected")),
+        Gate::NotSelected => Err(api_error(
+            StatusCode::CONFLICT,
+            "connector_repository_not_selected",
+        )),
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/connectors/github/tests/run",
@@ -112,21 +128,7 @@ pub async fn run_now(
     let selected = {
         let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
-        match gate(&mut tx, connection)
-            .await
-            .map_err(access::unavailable)?
-        {
-            Gate::Collect => {}
-            Gate::Disconnected => {
-                return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
-            }
-            Gate::NotSelected => {
-                return Err(api_error(
-                    StatusCode::CONFLICT,
-                    "connector_repository_not_selected",
-                ));
-            }
-        }
+        require_collecting(&mut tx, connection).await?;
         let selected = github_repositories::selected(&mut tx, &member.workspace_id, installation)
             .await
             .map_err(access::unavailable)?;
@@ -141,10 +143,12 @@ pub async fn run_now(
     }
     let results = run::collect(connection, &selected).await;
 
-    // Recheck the operator, then record in the same transaction, so a sign-in mode change waits
-    // for the write, and one made while GitHub was read refuses it.
+    // Recheck the operator and the connection, then record in the same transaction, so a sign-in
+    // mode change or a disconnect waits for the write, and one made while GitHub was read refuses
+    // it.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    require_collecting(&mut tx, connection).await?;
     run::record(&mut tx, &member.workspace_id, installation, &results)
         .await
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "storage_unavailable"))?;
