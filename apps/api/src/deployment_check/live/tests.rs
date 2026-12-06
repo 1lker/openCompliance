@@ -879,6 +879,9 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         aws: Ok(None),
         prowler_workspace: Setup::Ready(workspace.to_owned()),
         azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -927,6 +930,9 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GoogleCloud,
             ProbeId::AzureConnection,
             ProbeId::AwsAccount,
+            ProbeId::EntraConnection,
+            ProbeId::OktaConnection,
+            ProbeId::RipplingConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -972,4 +978,709 @@ fn a_passing_azure_check_says_which_credential_source_signs_in() {
     })
     .collect();
     assert!(hints[0] != hints[1] && hints[1] != hints[2] && hints[0] != hints[2]);
+}
+
+// ---- Rippling, Microsoft Entra ID and Okta ----
+
+fn lookup<'a>(
+    values: &'a [(&'a str, &'a str)],
+) -> impl Fn(&str) -> Option<String> + 'a {
+    move |key| {
+        values
+            .iter()
+            .find_map(|(name, value)| (*name == key && !value.is_empty()).then(|| (*value).to_owned()))
+    }
+}
+
+fn rsa_certificate_pem() -> String {
+    let directory = tempfile::tempdir().unwrap();
+    let (key, certificate) = (
+        directory.path().join("key.pem"),
+        directory.path().join("certificate.pem"),
+    );
+    let generated = Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&certificate)
+        .args(["-subj", "/CN=open-compliance-setup-check-test", "-days", "1"])
+        .output()
+        .unwrap();
+    assert!(generated.status.success());
+    std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+}
+
+fn ec_certificate_pem() -> (String, String) {
+    let key = KeyPair::generate().unwrap();
+    let key_pem = key.serialize_pem();
+    let cert_pem = CertificateParams::new(Vec::new())
+        .unwrap()
+        .self_signed(&key)
+        .unwrap()
+        .pem();
+    (key_pem.clone(), format!("{key_pem}{cert_pem}"))
+}
+
+#[tokio::test]
+async fn rippling_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let token_path = directory.path().join("rippling-token");
+    let token_file = token_path.to_str().unwrap();
+
+    let disabled = rippling::load_with(&policy, true, lookup(&[]));
+    let probes = rippling::probes(&disabled, Scope::Installation).await;
+    assert_probe(&probes[0], ProbeId::RipplingConnection, Status::Skipped, "not_enabled");
+
+    let public_demo = rippling::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
+    );
+    let probes = rippling::probes(&public_demo, Scope::Installation).await;
+    assert_probe(&probes[0], ProbeId::RipplingConnection, Status::Failed, "public_demo");
+
+    let no_oidc = rippling::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
+    );
+    let probes = rippling::probes(&no_oidc, Scope::Installation).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let missing_workspace = rippling::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", token_file)]),
+    );
+    let probes = rippling::probes(&missing_workspace, Scope::Installation).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "workspace_missing",
+    );
+    assert!(
+        probes[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_RIPPLING_WORKSPACE")
+    );
+
+    let missing_token_file = rippling::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
+    );
+    let probes = rippling::probes(&missing_token_file, Scope::Installation).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "token_file_missing",
+    );
+    assert!(
+        probes[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE")
+    );
+    let other_workspace_missing =
+        rippling::probes(&missing_token_file, Scope::Workspace("other")).await;
+    assert_probe(
+        &other_workspace_missing[0],
+        ProbeId::RipplingConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = rippling::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", token_file),
+        ]),
+    );
+    let missing_on_disk = rippling::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &missing_on_disk[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "   \n").unwrap();
+    let empty_on_disk = rippling::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &empty_on_disk[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "bad\ntoken").unwrap();
+    let malformed = rippling::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &malformed[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "rippling-fixture-token\n").unwrap();
+    let ready = rippling::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(&ready[0], ProbeId::RipplingConnection, Status::Ok, "configured");
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE")
+    );
+
+    let other_workspace = rippling::probes(&configured, Scope::Workspace("other")).await;
+    assert_probe(
+        &other_workspace[0],
+        ProbeId::RipplingConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let tenant = "11111111-1111-1111-1111-111111111111";
+    let client = "22222222-2222-2222-2222-222222222222";
+    let account = "33333333-3333-3333-3333-333333333333";
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("entra-secret");
+    let cert_path = directory.path().join("entra-cert.pem");
+    let secret_file = secret_path.to_str().unwrap();
+    let cert_file = cert_path.to_str().unwrap();
+
+    let disabled = entra::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &entra::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::EntraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = entra::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &entra::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = entra::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &entra::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code, expected_setting) in [
+        (
+            vec![("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant)],
+            "workspace_missing",
+            "OPEN_COMPLIANCE_ENTRA_WORKSPACE",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind")],
+            "tenant_id_missing",
+            "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+            ],
+            "accounts_missing",
+            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+            ],
+            "client_id_missing",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+            ],
+            "credential_file_missing",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_file),
+                ("OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE", cert_file),
+            ],
+            "multiple_credential_files",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
+        ),
+    ] {
+        let setup = entra::load_with(&policy, true, lookup(&settings));
+        let probes = entra::probes(&setup, Scope::Installation).await;
+        assert_probe(
+            &probes[0],
+            ProbeId::EntraConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(
+            probes[0].hint.unwrap().contains(expected_setting),
+            "{expected_code}: {:?}",
+            probes[0].hint
+        );
+    }
+
+    let secret_setup = entra::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE", secret_file),
+        ]),
+    );
+    assert_probe(
+        &entra::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &entra::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "entra-fixture-secret\n").unwrap();
+    assert_probe(
+        &entra::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Ok,
+        "client_secret_configured",
+    );
+    assert_probe(
+        &entra::probes(&secret_setup, Scope::Workspace("other")).await[0],
+        ProbeId::EntraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let cert_setup = entra::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", account),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", client),
+            ("OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE", cert_file),
+        ]),
+    );
+    assert_probe(
+        &entra::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "client_certificate_unreadable",
+    );
+    let (_, ec_pem) = ec_certificate_pem();
+    std::fs::write(&cert_path, ec_pem).unwrap();
+    assert_probe(
+        &entra::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Failed,
+        "client_certificate_not_rsa",
+    );
+    std::fs::write(&cert_path, rsa_certificate_pem()).unwrap();
+    assert_probe(
+        &entra::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::EntraConnection,
+        Status::Ok,
+        "client_certificate_configured",
+    );
+}
+
+#[tokio::test]
+async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_path = directory.path().join("okta-key.pem");
+    let key_file = key_path.to_str().unwrap();
+
+    let disabled = okta::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &okta::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::OktaConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = okta::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &okta::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::OktaConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = okta::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &okta::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::OktaConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code, expected_setting) in [
+        (
+            vec![("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com")],
+            "workspace_missing",
+            "OPEN_COMPLIANCE_OKTA_WORKSPACE",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind")],
+            "org_url_missing",
+            "OPEN_COMPLIANCE_OKTA_ORG_URL",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+            ],
+            "client_id_missing",
+            "OPEN_COMPLIANCE_OKTA_CLIENT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+                ("OPEN_COMPLIANCE_OKTA_CLIENT_ID", "0oanorthwind0service"),
+            ],
+            "private_key_file_missing",
+            "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+                ("OPEN_COMPLIANCE_OKTA_CLIENT_ID", "0oanorthwind0service"),
+                ("OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE", key_file),
+                ("OPEN_COMPLIANCE_OKTA_KEY_ID", "bad key id"),
+            ],
+            "invalid_key_id",
+            "OPEN_COMPLIANCE_OKTA_KEY_ID",
+        ),
+    ] {
+        let setup = okta::load_with(&policy, true, lookup(&settings));
+        let probes = okta::probes(&setup, Scope::Installation).await;
+        assert_probe(
+            &probes[0],
+            ProbeId::OktaConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(
+            probes[0].hint.unwrap().contains(expected_setting),
+            "{expected_code}: {:?}",
+            probes[0].hint
+        );
+    }
+
+    let configured = okta::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+            ("OPEN_COMPLIANCE_OKTA_CLIENT_ID", "0oanorthwind0service"),
+            ("OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE", key_file),
+            ("OPEN_COMPLIANCE_OKTA_KEY_ID", "northwind-key-1"),
+        ]),
+    );
+    assert_probe(
+        &okta::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OktaConnection,
+        Status::Failed,
+        "private_key_unreadable",
+    );
+    std::fs::write(&key_path, "not a pem key").unwrap();
+    assert_probe(
+        &okta::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OktaConnection,
+        Status::Failed,
+        "private_key_unreadable",
+    );
+    std::fs::write(&key_path, private_key()).unwrap();
+    assert_probe(
+        &okta::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OktaConnection,
+        Status::Ok,
+        "configured",
+    );
+    let (ec_key_pem, _) = ec_certificate_pem();
+    std::fs::write(&key_path, ec_key_pem).unwrap();
+    assert_probe(
+        &okta::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OktaConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &okta::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::OktaConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn rippling_entra_and_okta_probes_never_leak_secrets_to_output_or_logs() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let rippling_secret = "rippling-sentinel-token-must-never-appear";
+    let rippling_bad_secret = "rippling-bad-sentinel\nsecond-line";
+    let entra_secret = "entra-sentinel-client-secret-must-never-appear";
+    let okta_key_pem = String::from_utf8(private_key()).unwrap();
+    let okta_bad_secret = "okta-invalid-key-sentinel-must-never-appear";
+    let entra_cert_pem = rsa_certificate_pem();
+
+    let rippling_file = directory.path().join("rippling-token");
+    let entra_secret_file = directory.path().join("entra-secret");
+    let entra_cert_file = directory.path().join("entra-cert.pem");
+    let okta_key_file = directory.path().join("okta-key.pem");
+    std::fs::write(&rippling_file, rippling_secret).unwrap();
+    std::fs::write(&entra_secret_file, entra_secret).unwrap();
+    std::fs::write(&entra_cert_file, &entra_cert_pem).unwrap();
+    std::fs::write(&okta_key_file, &okta_key_pem).unwrap();
+
+    let mut secrets: Vec<&str> = vec![
+        rippling_secret,
+        "rippling-bad-sentinel",
+        entra_secret,
+        okta_bad_secret,
+    ];
+    secrets.extend(
+        okta_key_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty()),
+    );
+    secrets.extend(
+        entra_cert_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty()),
+    );
+
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let output = async {
+        let mut all = Vec::new();
+        let rippling_setup = rippling::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                    rippling_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(rippling::probes(&rippling_setup, Scope::Installation).await);
+        std::fs::write(&rippling_file, rippling_bad_secret).unwrap();
+        all.extend(rippling::probes(&rippling_setup, Scope::Installation).await);
+
+        let entra_secret_setup = entra::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+                    "33333333-3333-3333-3333-333333333333",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+                    entra_secret_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(entra::probes(&entra_secret_setup, Scope::Installation).await);
+
+        let entra_cert_setup = entra::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+                    "33333333-3333-3333-3333-333333333333",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
+                    entra_cert_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(entra::probes(&entra_cert_setup, Scope::Installation).await);
+
+        let okta_setup = okta::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+                ("OPEN_COMPLIANCE_OKTA_CLIENT_ID", "0oanorthwind0service"),
+                (
+                    "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+                    okta_key_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(okta::probes(&okta_setup, Scope::Installation).await);
+        std::fs::write(&okta_key_file, okta_bad_secret).unwrap();
+        all.extend(okta::probes(&okta_setup, Scope::Installation).await);
+        serde_json::to_string(&Report::new(all)).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    for secret in secrets {
+        assert!(!output.contains(secret), "probe output leaked a secret");
+        assert!(!logs.contains(secret), "a log line leaked a secret");
+    }
+}
+
+#[test]
+fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |file: &str| {
+        std::fs::read_to_string(root.join(file))
+            .unwrap_or_else(|error| panic!("{file}: {error}"))
+    };
+    let compose = read("compose.yaml");
+    for setting in [
+        "OPEN_COMPLIANCE_ENTRA_WORKSPACE",
+        "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+        "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+        "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+        "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
+        "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+        "OPEN_COMPLIANCE_OKTA_WORKSPACE",
+        "OPEN_COMPLIANCE_OKTA_ORG_URL",
+        "OPEN_COMPLIANCE_OKTA_CLIENT_ID",
+        "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+        "OPEN_COMPLIANCE_OKTA_KEY_ID",
+        "OPEN_COMPLIANCE_RIPPLING_WORKSPACE",
+        "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+    ] {
+        assert!(
+            compose.lines().any(|line| line.trim_start().starts_with(&format!("{setting}:"))),
+            "compose.yaml does not forward {setting}"
+        );
+    }
+    for retired in [
+        "OPEN_COMPLIANCE_RIPPLING_PLATFORMS",
+        "OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC",
+    ] {
+        assert!(
+            !compose.contains(retired),
+            "compose.yaml must not forward retired setting {retired}"
+        );
+    }
+    for (overlay, setting, secret_path) in [
+        (
+            "compose.entra.yaml",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+            "/run/secrets/entra_client_secret",
+        ),
+        (
+            "compose.entra-certificate.yaml",
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
+            "/run/secrets/entra_client_certificate",
+        ),
+        (
+            "compose.okta.yaml",
+            "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+            "/run/secrets/okta_private_key",
+        ),
+        (
+            "compose.rippling.yaml",
+            "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+            "/run/secrets/rippling_api_token",
+        ),
+    ] {
+        let content = read(overlay);
+        assert!(
+            content.contains(&format!("{setting}: {secret_path}")),
+            "{overlay} does not point {setting} at {secret_path}"
+        );
+        assert!(
+            content.contains(&format!("${{{setting}:?")),
+            "{overlay} does not mount host file from {setting}"
+        );
+    }
 }

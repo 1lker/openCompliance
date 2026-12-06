@@ -23,11 +23,14 @@ use crate::{
 mod aws;
 mod azure;
 mod database;
+pub(super) mod entra;
 mod evidence;
 mod github;
 mod google;
 mod google_cloud;
 mod oidc;
+pub(super) mod okta;
+pub(super) mod rippling;
 mod tls;
 
 #[cfg(test)]
@@ -60,6 +63,12 @@ pub(crate) enum ProbeId {
     ProwlerWorkspace,
     AzureConnection,
     AzureWorkspace,
+    EntraConnection,
+    EntraWorkspace,
+    OktaConnection,
+    OktaWorkspace,
+    RipplingConnection,
+    RipplingWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -191,6 +200,23 @@ impl<T> From<io::Result<Option<T>>> for Setup<T> {
     }
 }
 
+/// A connector setting parsed with the exact reason it was refused, so Setup check names the
+/// missing or invalid setting without echoing any value.
+pub(crate) enum ConnectorSetup<T, E> {
+    Disabled,
+    Ready(T),
+    Invalid {
+        /// The configured workspace when one was valid, so a workspace-scoped report hides
+        /// another workspace's misconfigured connector just like a healthy one.
+        workspace: Option<String>,
+        issue: E,
+    },
+}
+
+fn configured_workspace(key: &str, read: impl Fn(&str) -> Option<String>) -> Option<String> {
+    read(key).filter(|id| crate::valid_id(id) && id != crate::access::DEMO_WORKSPACE)
+}
+
 /// Which workspaces a report may describe.
 #[derive(Clone, Copy)]
 pub(crate) enum Scope<'a> {
@@ -226,6 +252,9 @@ pub(crate) struct Target {
     pub(crate) aws: Result<Option<Arc<aws_connector::Config>>, aws_connector::ConfigError>,
     pub(crate) prowler_workspace: Setup<String>,
     pub(crate) azure: Setup<Arc<crate::azure::Config>>,
+    pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
+    pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
+    pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -247,6 +276,9 @@ impl Target {
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
             azure: crate::azure::Config::load(policy, shared_oidc).into(),
+            entra: entra::load(policy, shared_oidc),
+            okta: okta::load(policy, shared_oidc),
+            rippling: rippling::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -260,13 +292,31 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         _ => None,
     };
     let shared_oidc = matches!(target.oidc, Setup::Ready(_));
-    let (oidc, github, google, cloud, azure, aws, tls, evidence, clock, operator, workspaces) = tokio::join!(
+    let (
+        oidc,
+        github,
+        google,
+        cloud,
+        azure,
+        aws,
+        entra,
+        okta,
+        rippling,
+        tls,
+        evidence,
+        clock,
+        operator,
+        workspaces,
+    ) = tokio::join!(
         oidc::probes(&target.oidc),
         github::probes(&target.github, pool, scope),
         google::probes(&target.google, scope),
         google_cloud::probes(&target.google_cloud, scope, target.public_demo, shared_oidc),
         azure::probes(&target.azure, scope),
         aws::probes(&target.aws, scope),
+        entra::probes(&target.entra, scope),
+        okta::probes(&target.okta, scope),
+        rippling::probes(&target.rippling, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -284,6 +334,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(cloud);
     probes.extend(azure);
     probes.extend(aws);
+    probes.extend(entra);
+    probes.extend(okta);
+    probes.extend(rippling);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);
