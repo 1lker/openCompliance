@@ -989,11 +989,11 @@ pub async fn link_document(
     let pin = document_pins::insert_pin(
         &mut tx,
         &member,
-        path.id,
-        revision,
+        (path.id, revision),
         (document, input.version),
         input.evidence_on,
         request_id,
+        None,
     )
     .await?;
     sqlx::query(

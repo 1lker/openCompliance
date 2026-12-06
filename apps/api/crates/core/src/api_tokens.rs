@@ -55,16 +55,20 @@ pub enum Scope {
     /// Report results for the custom rules the token names, and for no other rule. No read of
     /// status, evidence or any record.
     PushResults,
+    /// Upload evidence files to the controls and evidence requests the token names, and to no
+    /// other. No read of status, evidence or any record.
+    UploadEvidence,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 2] = [Scope::ReadStatus, Scope::PushResults];
+pub const SCOPES: [Scope; 3] = [Scope::ReadStatus, Scope::PushResults, Scope::UploadEvidence];
 
 impl Scope {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
+            Self::UploadEvidence => "upload_evidence",
         }
     }
 
@@ -72,6 +76,29 @@ impl Scope {
     pub fn parse(value: &str) -> Option<Self> {
         SCOPES.into_iter().find(|scope| scope.as_str() == value)
     }
+}
+
+/// A control a token with the upload scope may upload evidence files to.
+#[derive(Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenControl)]
+pub struct TokenControl {
+    pub id: String,
+    /// The control's title in its current revision.
+    pub title: String,
+}
+
+/// An evidence request a token with the upload scope may upload evidence files to.
+#[derive(Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenEvidenceRequest)]
+pub struct TokenEvidenceRequest {
+    pub id: String,
+    pub control_id: String,
+    /// The control's title in its current revision.
+    pub control_title: String,
+    /// What the request asks for.
+    pub prompt: String,
 }
 
 /// The setting naming the expiry the create form offers, in days from today.

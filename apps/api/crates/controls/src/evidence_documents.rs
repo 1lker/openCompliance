@@ -48,7 +48,8 @@ const VERSION_FIELDS: &str = concat!(
     "v.version, 'sha256:' || v.content_digest AS digest, v.size_bytes,
     v.content_type, v.file_name, v.uploaded_by_member_id, v.uploaded_at, ",
     person_sql!("v.workspace_id", "v.uploaded_by_member_id"),
-    " AS uploaded_by"
+    " AS uploaded_by, (SELECT token.name FROM api_tokens token
+        WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through"
 );
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -76,6 +77,10 @@ pub struct DocumentVersion {
     pub uploaded_at: DateTime<Utc>,
     #[sqlx(json)]
     pub uploaded_by: PersonRef,
+    /// The name of the API token the version was uploaded through, under its creator; absent
+    /// when a member uploaded it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uploaded_through: Option<String>,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -385,6 +390,7 @@ pub async fn upload(
             owner_member_id: &input.owner_member_id,
             request_id: &input.request_id,
             evidence_request: None,
+            api_token_id: None,
         },
         received,
         OwnerCheck::ActiveOperator,
@@ -400,6 +406,8 @@ pub struct NewDocumentFields<'a> {
     pub request_id: &'a str,
     /// The control and evidence request the document was uploaded for, which it then belongs to.
     pub evidence_request: Option<(i64, i64)>,
+    /// The API token the document was uploaded through, under `member`, its creator.
+    pub api_token_id: Option<i64>,
 }
 
 /// Whether the owner a new document names must be an active operator now.
@@ -421,13 +429,62 @@ pub async fn create_document(
     received: Received,
     owner: OwnerCheck,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
-    if let Some(upload) = upload_by_request(&mut tx, &member, fields.request_id).await? {
-        let same = same_document_upload(&upload, &fields, &received);
-        return finish(tx, member, upload, same, StatusCode::OK).await;
+    let digest = received.digest.clone();
+    let (status, upload) =
+        match stage_document(state, &mut tx, &member, fields, received, owner).await? {
+            Staged::Replayed(upload) => (StatusCode::OK, upload),
+            Staged::Created(upload) => (StatusCode::CREATED, upload),
+        };
+    if let Err(failure) = tx.commit().await.map_err(access::unavailable) {
+        if status == StatusCode::CREATED {
+            discard_unreferenced(&state.pool, storage(state)?, &digest).await;
+        }
+        return Err(failure);
+    }
+    Ok((
+        status,
+        Json(DocumentUpload {
+            access: member,
+            document: upload.document,
+            version: upload.version,
+        }),
+    ))
+}
+
+/// A new document's first version as `stage_document` left it in the open transaction.
+pub enum Staged {
+    /// An exact retry: the upload the same request created before.
+    Replayed(Upload),
+    /// Stored now; the caller commits. When the caller's later writes fail, it calls
+    /// `discard_unreferenced` for the stored object after the transaction ended.
+    Created(Upload),
+}
+
+/// Stores a new document and its first version for `member` in `tx`, without committing. An
+/// exact retry of the same request finds the original upload; a different one under the same
+/// request ID is refused. When storing fails, the object is removed again unless another record
+/// names it.
+pub async fn stage_document(
+    state: &AppState,
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    fields: NewDocumentFields<'_>,
+    received: Received,
+    owner: OwnerCheck,
+) -> Result<Staged, ApiFailure> {
+    let replayed = |upload: Upload, fields: &NewDocumentFields<'_>, received: &Received| {
+        if same_document_upload(&upload, fields, received) {
+            Ok(Staged::Replayed(upload))
+        } else {
+            Err(api_error(StatusCode::CONFLICT, "request_id_reused"))
+        }
+    };
+    if let Some(upload) = upload_by_request(tx, member, fields.request_id).await? {
+        return replayed(upload, &fields, &received);
     }
     if let OwnerCheck::ActiveOperator = owner {
         access::require_workspace_role(
-            &mut tx,
+            tx,
             &member.workspace_id,
             fields.owner_member_id,
             Role::Operator,
@@ -446,15 +503,14 @@ pub async fn create_document(
     .bind(fields.owner_member_id)
     .bind(&member.member_id)
     .bind(fields.request_id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(access::unavailable)?;
     let Some(id) = created else {
-        let upload = upload_by_request(&mut tx, &member, fields.request_id)
+        let upload = upload_by_request(tx, member, fields.request_id)
             .await?
             .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
-        let same = same_document_upload(&upload, &fields, &received);
-        return finish(tx, member, upload, same, StatusCode::OK).await;
+        return replayed(upload, &fields, &received);
     };
     if let Some((control_id, evidence_request_id)) = fields.evidence_request {
         sqlx::query(
@@ -466,11 +522,35 @@ pub async fn create_document(
         .bind(control_id)
         .bind(evidence_request_id)
         .bind(id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(access::unavailable)?;
     }
-    store_and_finish(state, tx, member, id, 1, fields.request_id, received).await
+    let store = storage(state)?;
+    let digest = received.digest.clone();
+    let stored = async {
+        store_version(
+            tx,
+            store,
+            member,
+            (id, 1),
+            fields.request_id,
+            received,
+            fields.api_token_id,
+        )
+        .await?;
+        upload_by_request(tx, member, fields.request_id)
+            .await?
+            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))
+    }
+    .await;
+    match stored {
+        Ok(upload) => Ok(Staged::Created(upload)),
+        Err(failure) => {
+            discard_unreferenced(&state.pool, store, &digest).await;
+            Err(failure)
+        }
+    }
 }
 
 /// The signed-in operator bound to this upload request, and the document title it names.
@@ -555,7 +635,15 @@ pub async fn upload_version(
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    store_and_finish(&state, tx, member, id, version, &input.request_id, received).await
+    store_and_finish(
+        &state,
+        tx,
+        member,
+        (id, version),
+        &input.request_id,
+        received,
+    )
+    .await
 }
 
 /// The signed-in operator bound to this upload request, on a document of the workspace, locked
@@ -990,8 +1078,7 @@ async fn store_and_finish(
     state: &AppState,
     mut tx: Transaction<'static, Postgres>,
     member: Member,
-    document: i64,
-    version: i32,
+    (document, version): (i64, i32),
     request_id: &str,
     received: Received,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
@@ -999,7 +1086,13 @@ async fn store_and_finish(
     let digest = received.digest.clone();
     let outcome = async {
         store_version(
-            &mut tx, store, &member, document, version, request_id, received,
+            &mut tx,
+            store,
+            &member,
+            (document, version),
+            request_id,
+            received,
+            None,
         )
         .await?;
         let upload = upload_by_request(&mut tx, &member, request_id)
@@ -1035,22 +1128,24 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
     }
 }
 
+/// Writes the bytes and the version, and records the upload in Activity: under the member, and
+/// naming the API token when the member's token uploaded it.
 async fn store_version(
     connection: &mut PgConnection,
     store: &EvidenceStore,
     member: &Member,
-    document: i64,
-    version: i32,
+    (document, version): (i64, i32),
     request_id: &str,
     received: Received,
+    api_token_id: Option<i64>,
 ) -> Result<(), ApiFailure> {
     let size = received.size()?;
     received.write(store).await?;
     sqlx::query(
         "INSERT INTO evidence_document_versions
             (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name,
-             uploaded_by_member_id, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+             uploaded_by_member_id, request_id, api_token_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
     )
     .bind(&member.workspace_id)
     .bind(document)
@@ -1061,17 +1156,24 @@ async fn store_version(
     .bind(&received.file_name)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(api_token_id)
     .execute(&mut *connection)
     .await
     .map_err(access::unavailable)?;
-    record(
-        connection,
-        member,
-        "document_uploaded",
-        Some(document),
-        Some(version),
+    sqlx::query(
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, document_id, document_version, api_token_id)
+         VALUES ($1,$2,'document_uploaded',$3,$4,$5)",
     )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(document)
+    .bind(version)
+    .bind(api_token_id)
+    .execute(connection)
     .await
+    .map_err(access::unavailable)?;
+    Ok(())
 }
 
 pub struct Upload {

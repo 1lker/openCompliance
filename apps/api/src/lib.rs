@@ -162,6 +162,13 @@ mod custom_rules {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_controls::evidence_upload`, with the token evidence upload tests that drive
+/// the router.
+mod evidence_upload {
+    pub(crate) use open_compliance_controls::evidence_upload::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -447,6 +454,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         open_compliance_views::custom_rule_view::catalog,
         open_compliance_views::custom_rule_view::read,
         custom_rules::push,
+        evidence_upload::control_choices,
+        evidence_upload::evidence_request_choices,
+        evidence_upload::upload_to_control,
+        evidence_upload::upload_to_evidence_request,
         workspace_activity::list,
         control_register::list,
         control_register::policies::list,
@@ -2500,6 +2511,28 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/v1/custom-rules/{ruleId}/results",
             route_guard::post(Token(Scope::PushResults), custom_rules::push)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/api-tokens/upload-targets/controls",
+            route_guard::get(Members(ADMINISTER), evidence_upload::control_choices),
+        )
+        .route(
+            "/api-tokens/upload-targets/evidence-requests",
+            route_guard::get(Members(ADMINISTER), evidence_upload::evidence_request_choices),
+        )
+        .route(
+            "/v1/controls/{controlId}/files",
+            route_guard::post(
+                Token(Scope::UploadEvidence),
+                evidence_upload::upload_to_control,
+            ),
+        )
+        .route(
+            "/v1/evidence-requests/{evidenceRequestId}/files",
+            route_guard::post(
+                Token(Scope::UploadEvidence),
+                evidence_upload::upload_to_evidence_request,
+            ),
         )
         .route(
             "/workspace/activity",

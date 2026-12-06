@@ -380,6 +380,7 @@ pub async fn upload(
             owner_member_id: &owner,
             request_id: &key,
             evidence_request: None,
+            api_token_id: None,
         },
         received,
         OwnerCheck::FromRecord,
