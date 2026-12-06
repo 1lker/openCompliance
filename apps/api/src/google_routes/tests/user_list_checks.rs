@@ -195,7 +195,7 @@ impl Setup {
             .get("x-content-sha256")
             .map(|value| value.to_str().unwrap().to_owned())
             .unwrap_or_default();
-        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
         self.client.seen.clone().write_all(&bytes).unwrap();
         (status, bytes.to_vec(), digest)
     }
