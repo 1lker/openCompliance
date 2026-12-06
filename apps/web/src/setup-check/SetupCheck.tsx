@@ -2,16 +2,20 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, type ComponentProps, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { StatusMark } from "../ui/status/StatusMark";
 import "../ui/icons";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -38,9 +42,27 @@ const probeLabels: Record<ProbeId, string> = {
   clock_skew: "Database clock",
 };
 
-const connectorIds: readonly ProbeId[] = [
+const connectorIds = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account", "prowler_workspace",
-];
+] as const satisfies readonly ProbeId[];
+
+type ConnectorProbeId = (typeof connectorIds)[number];
+
+const connectorMarkIds: Record<ConnectorProbeId, string> = {
+  github_app: "github",
+  github_workspace: "github",
+  google_client: "google_workspace",
+  google_workspace: "google_workspace",
+  google_cloud: "google_cloud",
+  azure_connection: "azure",
+  azure_workspace: "azure",
+  aws_account: "aws",
+  prowler_workspace: "prowler",
+};
+
+function connectorMarkId(id: ProbeId): string | undefined {
+  return Object.hasOwn(connectorMarkIds, id) ? connectorMarkIds[id as ConnectorProbeId] : undefined;
+}
 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
   { title: "Sign-in", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
@@ -49,11 +71,11 @@ const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
 ];
 
 // Deployment items are not compliance checks, so a broken one reads as needing work, never as a failed check.
-const itemStatus: Record<ProbeStatus, { label: string; icon: IconName; color: ComponentProps<typeof Icon>["color"] }> = {
-  ok: { label: "Working", icon: "check", color: "inherit" },
-  warning: { label: "Needs attention", icon: "warning", color: "warning" },
-  failed: { label: "Not working", icon: "error", color: "warning" },
-  skipped: { label: "Skipped", icon: "info", color: "secondary" },
+const itemStatus: Record<ProbeStatus, { label: string; form: "on" | "plain" | "attention" | "failure" }> = {
+  ok: { label: "Working", form: "on" },
+  warning: { label: "Needs attention", form: "attention" },
+  failed: { label: "Not working", form: "failure" },
+  skipped: { label: "Skipped", form: "plain" },
 };
 
 // Connector rows use the connector health family; a broken probe is a failing connection, never a failed check.
@@ -92,30 +114,24 @@ function Measurement({ probe }: { probe: SetupProbe }) {
   return null;
 }
 
-function ProbeStatusText({ probe }: { probe: SetupProbe }) {
-  if (connectorIds.includes(probe.id)) {
-    return <ConnectorHealthText state={connectorHealth[probe.status]} />;
+function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactNode }) {
+  if (connectorMarkId(probe.id) !== undefined) {
+    return <ConnectorHealthText state={connectorHealth[probe.status]} reason={detail} />;
   }
   const status = itemStatus[probe.status];
-  return (
-    <>
-      <Icon icon={status.icon} size="sm" color={status.color} />
-      <Text weight="medium">{status.label}</Text>
-    </>
-  );
+  return <StatusMark form={status.form} label={status.label} detail={detail} />;
 }
 
 function ProbeRow({ probe }: { probe: SetupProbe }) {
   const measured = probe.expiresAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
+  const markId = connectorMarkId(probe.id);
+  const label = <Text weight="semibold">{probeLabels[probe.id]}</Text>;
   return (
     <ListItem
-      label={<Text weight="semibold">{probeLabels[probe.id]}</Text>}
+      label={markId ? <Mark kind="connector" id={markId} inline>{label}</Mark> : label}
       description={(
         <VStack gap={1} className="setup-check-detail">
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
-            <ProbeStatusText probe={probe} />
-            {measured && <Text type="supporting"><Measurement probe={probe} /></Text>}
-          </HStack>
+          <ProbeStatusText probe={probe} detail={measured ? <Measurement probe={probe} /> : undefined} />
           {probe.hint && <Text type="supporting">{withSettingNames(probe.hint)}</Text>}
         </VStack>
       )}
@@ -134,6 +150,29 @@ function summary(probes: readonly SetupProbe[]) {
   return `${tested}, ${attention} ${attention === 1 ? "needs" : "need"} attention.`;
 }
 
+const STACKED_QUERY = "(width < 40rem)";
+
+function SummaryFacts({ result }: { result: SetupCheckResult }) {
+  const stacked = useMediaQuery(STACKED_QUERY);
+  const items = (
+    <>
+      <MetadataListItem label="Tested live">
+        <DateText value={result.checkedAt} withTime />
+      </MetadataListItem>
+      <MetadataListItem label="Result">
+        <Text>{summary(result.probes)}</Text>
+      </MetadataListItem>
+    </>
+  );
+  return (
+    <Panel>
+      {stacked
+        ? <MetadataList label={{ position: "top" }}>{items}</MetadataList>
+        : <MetadataList orientation="horizontal">{items}</MetadataList>}
+    </Panel>
+  );
+}
+
 // An item that needs attention comes before any other step, so "working" is only claimed when nothing needs it.
 function NextStep({ result }: { result: SetupCheckResult }) {
   const attention = result.probes.filter(needsAttention);
@@ -141,8 +180,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
   const others = attention.filter((probe) => probe !== expiring);
   const fixFirst = attention.length > 0 || result.nextStep === "fix_failed_probes";
   return (
-    <VStack as="section" gap={2} aria-labelledby="setup-check-next-step">
-      <Heading level={2} id="setup-check-next-step">Next step</Heading>
+    <Region title="Next step" headingId="setup-check-next-step">
       {fixFirst && (
         <>
           {expiring?.expiresAt && (
@@ -169,30 +207,29 @@ function NextStep({ result }: { result: SetupCheckResult }) {
           <HStack><Link href={views.evidence.href} hasUnderline>Open evidence</Link></HStack>
         </>
       )}
-    </VStack>
+    </Region>
   );
 }
 
 function Results({ result }: { result: SetupCheckResult }) {
   return (
     <>
-      <VStack gap={1}>
-        <Text type="supporting">
-          Tested live from this server at <DateText value={result.checkedAt} withTime />.
-        </Text>
-        <Text>{summary(result.probes)}</Text>
-        <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
-      </VStack>
+      <SummaryFacts result={result} />
       {groups.map((group) => {
         const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
         if (probes.length === 0) return null;
         return (
-          <VStack as="section" key={group.title} gap={2} aria-label={group.title}>
-            <Heading level={2}>{group.title}</Heading>
-            <List aria-label={`${group.title} items`} hasDividers>
+          <Region
+            key={group.title}
+            title={group.title}
+            actions={group.title === "Connectors"
+              ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
+              : undefined}
+          >
+            <List aria-label={`${group.title} items`} hasDividers edge="flush">
               {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
             </List>
-          </VStack>
+          </Region>
         );
       })}
       <NextStep result={result} />

@@ -1,11 +1,9 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +14,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
+import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { SigningKey } from "./transport";
@@ -84,6 +83,29 @@ export function SigningKeySection({ access, onAccessChange }: {
     }
   }
 
+  if (keys && !keys.configured) {
+    return (
+      <VStack as="section" gap={2} aria-label="Audit handoff signing">
+        <NotSetUp
+          capability="Audit handoff signing"
+          consequence="Handoff packages cannot be exported until signing is set up."
+          access={access}
+          headingLevel={2}
+        />
+        {hasKey && (
+          <List aria-label="Signing keys" hasDividers edge="flush">
+            {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
+          </List>
+        )}
+        {keys.nextAfter && (
+          <HStack>
+            <Button label="Show older keys" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
+          </HStack>
+        )}
+      </VStack>
+    );
+  }
+
   return (
     <VStack as="section" gap={2} aria-labelledby={HEADING_ID}>
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
@@ -106,15 +128,6 @@ export function SigningKeySection({ access, onAccessChange }: {
       {status === "error" && (
         <Banner status="error" title="Signing keys could not be loaded" endContent={<Button label="Retry" onClick={() => void retry()} />} />
       )}
-      {keys && !keys.configured && (
-        <HStack gap={1.5} vAlign="start">
-          <Icon icon="warning" size="sm" color="warning" />
-          <Text>
-            Not set up. The administrator of the server that runs Open Compliance sets{" "}
-            <Code>OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE</Code> and restarts it. Until then no handoff package can be exported.
-          </Text>
-        </HStack>
-      )}
       {keys?.configured && !hasKey && (
         <EmptyState
           isCompact
@@ -123,7 +136,7 @@ export function SigningKeySection({ access, onAccessChange }: {
         />
       )}
       {keys && hasKey && (
-        <List aria-label="Signing keys" hasDividers>
+        <List aria-label="Signing keys" hasDividers edge="flush">
           {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
         </List>
       )}
