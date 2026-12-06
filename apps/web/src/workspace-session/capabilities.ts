@@ -66,6 +66,9 @@ export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
  */
 export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 
+/** What reading the starter vendor catalog requires: `GET /api/vendors/catalog`, the same as adding a vendor. */
+export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
+
 /**
  * What each section a view shows beside its first read requires, as the contract names the route
  * the section reads or writes first. A member whose capabilities do not reach a section never sees
