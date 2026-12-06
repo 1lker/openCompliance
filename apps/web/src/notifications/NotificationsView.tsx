@@ -214,10 +214,8 @@ function DeliveryLog({
               <Fact>{channelLabels[delivery.channel as DeliveryChannel]}</Fact>
               <Fact><DateText value={delivery.createdAt} withTime /></Fact>
             </Text>
-            <HStack gap={3} vAlign="start" wrap="wrap">
-              <Recipient delivery={delivery} />
-              <DeliveryStatusText delivery={delivery} />
-            </HStack>
+            <Recipient delivery={delivery} />
+            <DeliveryStatusText delivery={delivery} />
           </>
         )}
       </VStack>
@@ -232,26 +230,38 @@ function DeliveryLog({
   ];
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
+  const statusFilter = (
+    <Selector
+      label="Status"
+      width={isNarrow ? "100%" : undefined}
+      options={[
+        { value: ALL_STATUSES, label: "All messages" },
+        ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
+      ]}
+      value={status ?? ALL_STATUSES}
+      onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
+    />
+  );
+  const countText = count > 0 ? (
+    <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
+      {count} {count === 1 ? "message" : "messages"}{nextAfter ? " shown" : ""} · newest first
+    </Text>
+  ) : null;
   return (
     <Region title="Delivery log" headingId="notifications-log">
       <VStack gap={3} className="oc-whole-times">
         {(count > 0 || status !== null || after !== null) && (
-          <HStack gap={3} vAlign="end" justify="between" wrap="wrap">
-            <Selector
-              label="Status"
-              options={[
-                { value: ALL_STATUSES, label: "All messages" },
-                ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
-              ]}
-              value={status ?? ALL_STATUSES}
-              onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
-            />
-            {count > 0 && (
-              <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-                {count} {count === 1 ? "message" : "messages"}{nextAfter ? " shown" : ""} · newest first
-              </Text>
-            )}
-          </HStack>
+          isNarrow ? (
+            <VStack gap={2}>
+              {statusFilter}
+              {countText}
+            </VStack>
+          ) : (
+            <HStack gap={3} vAlign="end" justify="between" wrap="wrap">
+              {statusFilter}
+              {countText}
+            </HStack>
+          )
         )}
         {count === 0 && after !== null ? (
           <EmptyState
