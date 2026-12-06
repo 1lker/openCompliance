@@ -579,7 +579,7 @@ test("keeps a stable requestId when retrying a failed confirm", async ({ page })
   await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(api.confirmCalls).toHaveLength(1);
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
