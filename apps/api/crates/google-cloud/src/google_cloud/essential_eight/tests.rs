@@ -3897,3 +3897,601 @@ async fn p1_281_23_unmodeled_defaulted_and_case_mismatched_fields_report_insuffi
         "another definitely routing sink must satisfy ISM-1660 alongside an undecidable inclusion sink"
     );
 }
+
+// =========================================================================
+// 7. Review r4 P2 regression tests (281-24)
+// =========================================================================
+
+#[tokio::test]
+async fn p2_281_24_unquoted_exists_exclusions_drop_admitted_probes() {
+    let params = full_parameters();
+
+    // Catch-all unquoted `:*` exclusions on `_Default` drop every GCE VM app-control probe
+    // because `logName` and `resource.type` are explicitly present -> MUST FAIL (not false pass).
+    let default_catch_all_exclusions: [(&str, &str); 6] = [
+        ("logName:*", "logName:*"),
+        ("logName : * with whitespace", "logName : *"),
+        ("resource.type:*", "resource.type:*"),
+        ("resource.type : * with whitespace", "resource.type : *"),
+        ("parenthesized value group logName:(*)", "logName:(*)"),
+        (
+            "value group logName:(* OR other)",
+            "logName:(* OR \"other\")",
+        ),
+    ];
+
+    for (label, exclusion) in default_catch_all_exclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "drop-all-exists",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "_Default with active catch-all exclusion '{label}' must fail because :* evaluates to TRUE"
+        );
+    }
+
+    // Active `jsonPayload.Channel:*` exclusion on a Windows-only Ops Agent sink drops every
+    // admitted probe -> MUST FAIL (not false pass).
+    for (label, exclusion) in [
+        ("jsonPayload.Channel:*", "jsonPayload.Channel:*"),
+        ("jsonPayload.Channel : *", "jsonPayload.Channel : *"),
+    ] {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                {
+                    "name": "win-only-exists-excluded",
+                    "disabled": false,
+                    "filter": "logName:\"logs/windows_event_log\"",
+                    "exclusions": [{
+                        "name": "drop-windows-channels",
+                        "disabled": false,
+                        "filter": exclusion
+                    }]
+                }
+            ] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "Windows-only sink with active exclusion '{label}' must fail because Channel exists on Ops Agent probes"
+        );
+    }
+
+    // Control: `_Default` excluding `jsonPayload.Channel:*` still routes Linux/direct probes
+    // that lack `jsonPayload.Channel` -> MUST PASS.
+    let mut default_channel_excluded = e8_compliant();
+    default_channel_excluded.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "_Default",
+            "disabled": false,
+            "filter": "",
+            "exclusions": [{
+                "name": "drop-ops-agent-windows",
+                "disabled": false,
+                "filter": "jsonPayload.Channel:*"
+            }]
+        }] })),
+    );
+    assert!(
+        passed(
+            &run_with(&default_channel_excluded, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "_Default excluding jsonPayload.Channel:* still routes Linux/direct probes lacking Channel"
+    );
+}
+
+#[tokio::test]
+async fn p2_281_24_unquoted_exists_inclusions_and_negated_exclusions_pass() {
+    let params = full_parameters();
+
+    // Unquoted `:*` in inclusion filters matches probes where the field exists -> MUST PASS.
+    let routing_inclusions: [(&str, &str); 6] = [
+        (
+            "Ops Agent windows_event_log AND jsonPayload.Channel:*",
+            "logName:\"logs/windows_event_log\" AND jsonPayload.Channel:*",
+        ),
+        (
+            "Ops Agent windows_event_log AND jsonPayload.Channel : *",
+            "logName:\"logs/windows_event_log\" AND jsonPayload.Channel : *",
+        ),
+        (
+            "Ops Agent windows_event_log AND jsonPayload.Channel:(*)",
+            "logName:\"logs/windows_event_log\" AND jsonPayload.Channel:(*)",
+        ),
+        (
+            "Ops Agent windows_event_log AND jsonPayload.Channel:(* AND CodeIntegrity)",
+            "logName:\"logs/windows_event_log\" AND jsonPayload.Channel:(* AND \"CodeIntegrity\")",
+        ),
+        (
+            "logName:* AND resource.type:*",
+            "logName:* AND resource.type:*",
+        ),
+        (
+            "value group logName:(* OR other)",
+            "logName:(* OR \"other\")",
+        ),
+    ];
+
+    for (label, filter) in routing_inclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "exists-inclusion-siem", "disabled": false, "filter": filter }
+            ] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "inclusion filter '{label}' must evaluate :* to TRUE and pass"
+        );
+    }
+
+    // Active exclusion `NOT jsonPayload.Channel:*` (and `-` / value-group equivalents) on
+    // `_Default` preserves Ops Agent Windows probes -> MUST PASS (not false fail).
+    let preserving_exclusions: [(&str, &str); 4] = [
+        ("NOT jsonPayload.Channel:*", "NOT jsonPayload.Channel:*"),
+        ("-jsonPayload.Channel:*", "-jsonPayload.Channel:*"),
+        (
+            "value group jsonPayload.Channel:(NOT *)",
+            "jsonPayload.Channel:(NOT *)",
+        ),
+        (
+            "value group jsonPayload.Channel:(-*)",
+            "jsonPayload.Channel:(-*)",
+        ),
+    ];
+
+    for (label, exclusion) in preserving_exclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "preserve-windows-channel",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "_Default with negated existence exclusion '{label}' preserves Ops Agent Windows logs and must pass"
+        );
+    }
+
+    // Control: `jsonPayload.Channel:*` inclusion with active `logName:"windows"` exclusion drops
+    // Windows probes and fails on Linux probes where `Channel` is absent -> MUST FAIL.
+    let mut channel_exists_win_excluded = e8_compliant();
+    channel_exists_win_excluded.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            { "name": "_Default", "disabled": true, "filter": "" },
+            {
+                "name": "win-channel-exists-dropped",
+                "disabled": false,
+                "filter": "jsonPayload.Channel:*",
+                "exclusions": [{
+                    "name": "drop-windows",
+                    "disabled": false,
+                    "filter": "logName:\"windows\""
+                }]
+            }
+        ] })),
+    );
+    assert!(
+        failed(
+            &run_with(&channel_exists_win_excluded, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "jsonPayload.Channel:* inclusion with logName:\"windows\" exclusion must fail because Linux probes lack Channel"
+    );
+}
+
+#[tokio::test]
+async fn p2_281_24_missing_defaulted_and_unmodeled_field_existence_rules() {
+    let params = full_parameters();
+
+    // Missing `protoPayload` and `protoPayload.<subpath>` existence predicates evaluate to FALSE.
+    let proto_exists: [(&str, &str); 3] = [
+        ("bare protoPayload:*", "protoPayload:*"),
+        ("protoPayload.methodName:*", "protoPayload.methodName:*"),
+        ("protoPayload.serviceName:*", "protoPayload.serviceName:*"),
+    ];
+
+    for (label, expr) in proto_exists {
+        // As inclusion -> FALSE -> MUST FAIL.
+        let mut inc_source = e8_compliant();
+        inc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "proto-exists-inc", "disabled": false, "filter": expr }
+            ] })),
+        );
+        assert!(
+            failed(
+                &run_with(&inc_source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "inclusion '{label}' must evaluate to FALSE on GCE app-control probes and fail"
+        );
+
+        // As active exclusion on `_Default` -> FALSE -> MUST PASS.
+        let mut exc_source = e8_compliant();
+        exc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "drop-audit-exists",
+                    "disabled": false,
+                    "filter": expr
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&exc_source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "exclusion '{label}' on _Default must evaluate to FALSE and pass"
+        );
+
+        // Negated as active exclusion `NOT protoPayload...:*` -> TRUE -> drops all probes -> MUST FAIL.
+        let mut not_exc_source = e8_compliant();
+        not_exc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "drop-non-audit",
+                    "disabled": false,
+                    "filter": format!("NOT {expr}")
+                }]
+            }] })),
+        );
+        assert!(
+            failed(
+                &run_with(&not_exc_source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "negated exclusion 'NOT {label}' on _Default must evaluate to TRUE and fail"
+        );
+    }
+
+    // Defaulted LogEntry fields (including `severity:*`) and unmodeled/case-mismatched fields
+    // stay undecided -> InsufficientEvidence naming the sink, never a pass.
+    let undecided_exists: [(&str, &str, &str); 10] = [
+        (
+            "defaultable severity:*",
+            "severity-exists-siem",
+            "severity:*",
+        ),
+        (
+            "defaulted operation.id:*",
+            "op-exists-siem",
+            "operation.id:*",
+        ),
+        ("defaulted trace:*", "trace-exists-siem", "trace:*"),
+        (
+            "defaulted httpRequest.remoteIp:*",
+            "http-exists-siem",
+            "httpRequest.remoteIp:*",
+        ),
+        (
+            "unmodeled labels.env:*",
+            "label-exists-siem",
+            "labels.env:*",
+        ),
+        (
+            "unmodeled jsonPayload.other:*",
+            "json-other-exists-siem",
+            "jsonPayload.other:*",
+        ),
+        (
+            "unmodeled bare jsonPayload:*",
+            "json-bare-exists-siem",
+            "jsonPayload:*",
+        ),
+        (
+            "lowercase jsonPayload.channel:*",
+            "json-lower-exists-siem",
+            "jsonPayload.channel:*",
+        ),
+        (
+            "protoPayload prefix boundary protoPayloadFoo:*",
+            "proto-prefix-exists-siem",
+            "protoPayloadFoo:*",
+        ),
+        (
+            "malformed protoPayload..method:*",
+            "proto-double-dot-exists-siem",
+            "protoPayload..method:*",
+        ),
+    ];
+
+    for (label, sink_name, expr) in undecided_exists {
+        // As inclusion -> InsufficientEvidence naming sink.
+        let mut inc_source = e8_compliant();
+        inc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": sink_name, "disabled": false, "filter": expr }
+            ] })),
+        );
+        let inc_results = run_with(&inc_source, project(), &params).await;
+        assert!(
+            insufficient(&inc_results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "inclusion '{label}' must report InsufficientEvidence (never pass or silent fail), got: {:?}",
+            outcome_of(&inc_results, CLOUD_LOGGING_APP_CONTROL_EVENTS)
+        );
+        let inc_result = result_of(&inc_results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            inc_result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(sink_name)),
+            "InsufficientEvidence for inclusion '{label}' must name sink '{sink_name}', got: {:?}",
+            inc_result.observations()
+        );
+
+        // As active exclusion on `_Default` -> InsufficientEvidence naming `_Default`.
+        let mut exc_source = e8_compliant();
+        exc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "undecided-exists-exc",
+                    "disabled": false,
+                    "filter": expr
+                }]
+            }] })),
+        );
+        let exc_results = run_with(&exc_source, project(), &params).await;
+        assert!(
+            insufficient(&exc_results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "exclusion '{label}' on _Default must report InsufficientEvidence, got: {:?}",
+            outcome_of(&exc_results, CLOUD_LOGGING_APP_CONTROL_EVENTS)
+        );
+        let exc_result = result_of(&exc_results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            exc_result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains("_Default")),
+            "InsufficientEvidence for exclusion '{label}' must name '_Default', got: {:?}",
+            exc_result.observations()
+        );
+    }
+
+    // Another enabled sink definitely routing via `logName:* AND resource.type:*` satisfies
+    // ISM-1660 alongside an undecidable `operation.id:*` sink -> MUST PASS.
+    let mut fallback_exists = e8_compliant();
+    fallback_exists.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            {
+                "name": "undecided-op-siem",
+                "disabled": false,
+                "filter": "operation.id:*"
+            },
+            {
+                "name": "routing-exists-siem",
+                "disabled": false,
+                "filter": "logName:* AND resource.type:*"
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&fallback_exists, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "sink definitely routing via logName:* AND resource.type:* must pass alongside an undecidable operation.id:* sink"
+    );
+}
+
+#[tokio::test]
+async fn p2_281_24_quoted_star_stays_literal_and_illegal_unquoted_star_fails_closed() {
+    let params = full_parameters();
+
+    // Quoted `:"*"` stays a literal substring search for `*` (NOT field existence).
+    // As active exclusions on `_Default` / Windows sink -> FALSE -> MUST PASS.
+    let quoted_star_exclusions: [(&str, &str, &str); 3] = [
+        ("_Default exclusion logName:\"*\"", "", "logName:\"*\""),
+        (
+            "_Default exclusion resource.type:\"*\"",
+            "",
+            "resource.type:\"*\"",
+        ),
+        (
+            "Windows sink exclusion jsonPayload.Channel:\"*\"",
+            "logName:\"logs/windows_event_log\"",
+            "jsonPayload.Channel:\"*\"",
+        ),
+    ];
+
+    for (label, inclusion, exclusion) in quoted_star_exclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": inclusion,
+                "exclusions": [{
+                    "name": "literal-star-exc",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "quoted literal star exclusion '{label}' must stay a literal substring search (FALSE) and pass"
+        );
+    }
+
+    // Quoted `:"*"` / `:"windows*"` as inclusions -> literal substring check -> FALSE -> MUST FAIL.
+    let quoted_star_inclusions: [(&str, &str); 4] = [
+        ("logName:\"*\"", "logName:\"*\""),
+        (
+            "logName:(\"*\" OR \"other\")",
+            "logName:(\"*\" OR \"other\")",
+        ),
+        ("jsonPayload.Channel:\"*\"", "jsonPayload.Channel:\"*\""),
+        ("logName:\"windows*\"", "logName:\"windows*\""),
+    ];
+
+    for (label, filter) in quoted_star_inclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "quoted-star-inc", "disabled": false, "filter": filter }
+            ] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "quoted literal star inclusion '{label}' must stay a literal substring search (FALSE) and fail"
+        );
+    }
+
+    // Unquoted `*` outside `:*` (non-`:` operators, partial unquoted `*`, or unquoted `*` in field
+    // names) is invalid unquoted syntax per Google's Values and conversions -> fail closed to
+    // InsufficientEvidence naming the sink (never a pass).
+    let illegal_unquoted_star_inclusions: [(&str, &str, &str); 6] = [
+        ("logName != *", "unquoted-ne-star-siem", "logName != *"),
+        (
+            "resource.type != *",
+            "unquoted-res-ne-star-siem",
+            "resource.type != *",
+        ),
+        ("logName = *", "unquoted-eq-star-siem", "logName = *"),
+        (
+            "value group logName = (*)",
+            "unquoted-group-eq-star-siem",
+            "logName = (*)",
+        ),
+        (
+            "partial unquoted logName:windows*",
+            "partial-glob-siem",
+            "logName:windows*",
+        ),
+        (
+            "unquoted wildcard field name protoPayload.*:*",
+            "wildcard-field-exists-siem",
+            "protoPayload.*:*",
+        ),
+    ];
+
+    for (label, sink_name, filter) in illegal_unquoted_star_inclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": sink_name, "disabled": false, "filter": filter }
+            ] })),
+        );
+        let results = run_with(&source, project(), &params).await;
+        assert!(
+            insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "illegal unquoted star inclusion '{label}' must fail closed to InsufficientEvidence, got: {:?}",
+            outcome_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS)
+        );
+        let result = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(sink_name)),
+            "InsufficientEvidence for '{label}' must name sink '{sink_name}', got: {:?}",
+            result.observations()
+        );
+    }
+
+    // Same illegal unquoted `*` forms in active exclusions on `_Default` -> InsufficientEvidence
+    // naming `_Default`.
+    for (label, exclusion) in [
+        ("logName != * exclusion", "logName != *"),
+        ("logName:windows* exclusion", "logName:windows*"),
+        ("protoPayload.*:* exclusion", "protoPayload.*:*"),
+    ] {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "illegal-star-exc",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        let results = run_with(&source, project(), &params).await;
+        assert!(
+            insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "illegal unquoted star exclusion '{label}' must fail closed to InsufficientEvidence, got: {:?}",
+            outcome_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS)
+        );
+        let result = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains("_Default")),
+            "InsufficientEvidence for '{label}' must name '_Default', got: {:?}",
+            result.observations()
+        );
+    }
+}
