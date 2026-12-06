@@ -369,8 +369,13 @@ for (const status of [404, 409] as const) {
     await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
     await expect.poll(() => gapReads).toBe(2);
     await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
-    if (status === 404) await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
-    else await expect(page.getByRole("alert").getByRole("button", { name: "Retry" })).toBeVisible();
+    if (status === 404) {
+      await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+    } else {
+      // The page keeps the requirements it loaded, with their load time, and offers to read them again.
+      await expect(page.getByRole("alert").locator("time")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    }
   });
 }
 
