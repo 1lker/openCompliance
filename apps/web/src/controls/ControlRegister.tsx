@@ -21,6 +21,7 @@ import { applicabilityLabel, NextReview } from "./ControlFields";
 import { controlsSearch, evidenceTypeFilterOptions, evidenceTypeLabel, parseEvidenceTypeFilter } from "./evidenceType";
 import { parseReviewFilter, reviewStateLabels } from "./reviewFilter";
 import type { Control } from "./transport";
+import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import { useControlRegister } from "./useControlRegister";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
@@ -117,17 +118,9 @@ export default function ControlRegister({
     return <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" onClick={retry} />} />;
   }
   if (receiptRefresh) {
-    const failed = receiptRefresh.kind === "error";
     return (
-      <Banner
-        status={failed ? "warning" : "info"}
-        role={failed ? "alert" : "status"}
-        title={`Revision ${receiptRefresh.receipt.revision} was saved`}
-        description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
-        endContent={failed ? (
-          <Button label="Retry" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
-        ) : undefined}
-      />
+      <SavedRevisionNotice receipt={receiptRefresh.receipt} failed={receiptRefresh.kind === "error"}
+        onRetry={() => loadSavedControl(receiptRefresh.receipt)} />
     );
   }
   if (state.kind !== "ready") return null;
