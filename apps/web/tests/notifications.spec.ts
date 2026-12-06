@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
@@ -355,4 +356,145 @@ test("keeps loaded deliveries under the warning banner when a page refresh fails
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
+test("clears the status filter and keeps pagination in sync when a retried test send settles after the filter changed", async ({ page }) => {
+  await mockSession(page, operator);
+  const queued: Delivery = {
+    id: 40, event: "test", channel: "email", recipientMemberId: "priya-shah", recipientName: "Priya Shah",
+    status: "pending", attempts: 0, failure: null, createdAt: "2026-12-03T09:30:00Z",
+    nextAttemptAt: "2026-12-03T09:30:00Z", finishedAt: null,
+  };
+  let posted = 0;
+  let queuedTest = false;
+  let markRetryStarted = () => {};
+  const retryStarted = new Promise<void>((resolve) => { markRetryStarted = resolve; });
+  let releaseRetry = () => {};
+  const retryReleased = new Promise<void>((resolve) => { releaseRetry = resolve; });
+
+  await page.route(testPath, async (route) => {
+    posted += 1;
+    if (posted === 1) {
+      await route.fulfill({ status: 500, json: { error: "unavailable" } });
+      return;
+    }
+    markRetryStarted();
+    await retryReleased;
+    queuedTest = true;
+    await route.fulfill({ status: 202, json: log({ deliveries: [queued, ...deliveries], nextAfter: "30" }) });
+  });
+  await page.route(notificationsPath, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    const all = queuedTest ? [queued, ...deliveries] : deliveries;
+    const shown = status ? all.filter((delivery) => delivery.status === status) : all;
+    return route.fulfill({ json: log({ deliveries: shown, nextAfter: status ? null : "30" }) });
+  });
+
+  await page.goto("/notifications");
+  const table = page.getByRole("table", { name: "Delivery log" });
+  const pages = page.getByRole("navigation", { name: "Delivery log pages" });
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+
+  await page.getByRole("button", { name: "Send test" }).click();
+  const retry = notifications(page).getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+
+  await retry.click();
+  await retryStarted;
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Failed");
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  releaseRetry();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
+  await expect(table.getByRole("row").filter({ hasText: "Test message" })).toContainText("Queued");
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+  expect(posted).toBe(2);
+});
+
+test("clears the page cursor and keeps pagination in sync when an in-flight test send settles after paging", async ({ page }) => {
+  await mockSession(page, operator);
+  const queued: Delivery = {
+    id: 40, event: "test", channel: "email", recipientMemberId: "priya-shah", recipientName: "Priya Shah",
+    status: "pending", attempts: 0, failure: null, createdAt: "2026-12-03T09:30:00Z",
+    nextAttemptAt: "2026-12-03T09:30:00Z", finishedAt: null,
+  };
+  let queuedTest = false;
+  let markSendStarted = () => {};
+  const sendStarted = new Promise<void>((resolve) => { markSendStarted = resolve; });
+  let releaseSend = () => {};
+  const sendReleased = new Promise<void>((resolve) => { releaseSend = resolve; });
+
+  await page.route(testPath, async (route) => {
+    markSendStarted();
+    await sendReleased;
+    queuedTest = true;
+    await route.fulfill({ status: 202, json: log({ deliveries: [queued, deliveries[0]!], nextAfter: "30" }) });
+  });
+  await page.route(notificationsPath, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "30") {
+      return route.fulfill({ json: log({ deliveries: [webhookDelivery], nextAfter: "20" }) });
+    }
+    const pageOne = queuedTest ? [queued, deliveries[0]!] : [deliveries[0]!];
+    return route.fulfill({ json: log({ deliveries: pageOne, nextAfter: "30" }) });
+  });
+
+  await page.goto("/notifications");
+  const table = page.getByRole("table", { name: "Delivery log" });
+  const pages = page.getByRole("navigation", { name: "Delivery log pages" });
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+
+  await page.getByRole("button", { name: "Send test" }).click();
+  await sendStarted;
+
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toHaveCount(0);
+
+  releaseSend();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(table.getByRole("row").filter({ hasText: "Test message" })).toContainText("Queued");
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toHaveCount(0);
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+});
+
+test("falls back to page 1 when the URL after cursor exceeds i64 max while allowing the largest valid cursor", async ({ page }) => {
+  await mockSession(page, operator);
+  const maxCursor = "9223372036854775807";
+  const requested: (string | null)[] = [];
+  await page.route(notificationsPath, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    requested.push(after);
+    if (after !== null && (!/^[1-9][0-9]*$/.test(after) || BigInt(after) > BigInt(maxCursor))) {
+      return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    }
+    if (after === maxCursor) {
+      return route.fulfill({ json: log({ deliveries: [webhookDelivery], nextAfter: null }) });
+    }
+    return route.fulfill({ json: log({ deliveries, nextAfter: "30" }) });
+  });
+
+  const table = page.getByRole("table", { name: "Delivery log" });
+
+  await page.goto("/notifications?after=99999999999999999999");
+  await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
+  await expect(page.getByRole("heading", { name: "Could not load notifications" })).toHaveCount(0);
+
+  await page.goto("/notifications?after=9223372036854775808");
+  await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
+  await expect(page.getByRole("heading", { name: "Could not load notifications" })).toHaveCount(0);
+
+  await page.goto(`/notifications?after=${maxCursor}`);
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+  expect(requested).toEqual([null, null, maxCursor]);
 });
