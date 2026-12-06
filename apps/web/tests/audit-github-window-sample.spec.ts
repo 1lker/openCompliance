@@ -291,7 +291,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await expect(invalidEvidence).toBeVisible();
   await expect(page.getByRole("heading", { name: second.title })).toHaveCount(0);
   replyWithSelectedCheck = true;
-  await invalidEvidence.getByRole("button", { name: "Retry" }).click();
+  await page.locator("#engagement-detail").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("heading", { name: check.title })).toBeVisible();
   expect(exactReceipts.length).toBeGreaterThan(0);
   expect(exactReceipts.every((actual) => actual === digest)).toBe(true);

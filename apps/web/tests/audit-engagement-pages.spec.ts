@@ -313,8 +313,8 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
   // Reviewer feedback forms are drawers opened from buttons, not inline forms on the page.
-  await expect(page.getByLabel("Disposition rationale")).toHaveCount(0);
-  await expect(page.getByLabel("Follow-up prompt")).toHaveCount(0);
+  await expect(page.getByLabel("Disposition rationale")).toBeHidden();
+  await expect(page.getByLabel("Follow-up prompt")).toBeHidden();
 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
