@@ -10,6 +10,8 @@ use crate::{
     control_register::tests::{ORIGIN, call, sign_in},
 };
 
+mod readiness;
+
 const PACKS: &str = "/api/framework-packs";
 const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 

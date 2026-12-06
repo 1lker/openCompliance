@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectMarked, setAppearance } from "./support/marks";
 import { person } from "./support/people";
+import { emptyReadiness } from "./support/readiness";
 
 type OverdueRow = components["schemas"]["OverdueEvidenceRequest"];
 type Pack = components["schemas"]["PackSummary"];
@@ -143,6 +144,7 @@ const soc2: Pack = {
   recorded: null,
   licenceNote: "",
   sourceNote: "",
+  readiness: { met: 12, applicable: 60, percent: 20, dueSoon: 0, notMet: 48, notApplicable: 1 },
 };
 
 async function routeWorkspace(page: Page, access: WorkspaceAccess) {
@@ -309,10 +311,34 @@ test("shows every count with its total, each link named for what it counts", asy
   const soc2Row = frameworks.getByRole("listitem");
   await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", "monogram");
   await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2 Security");
-  const link = frameworks.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true });
-  await expect(link).toHaveText("12 of 61");
+  const link = frameworks.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true });
+  await expect(link).toHaveText("20% · 12 of 60");
   await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
-  await expect(coverage.getByText("%")).toHaveCount(0);
+  // A percentage appears only as a framework's readiness, and always beside its count.
+  await expect(coverage.getByText("%")).toHaveCount(1);
+});
+
+test("Home, the frameworks list and the framework page show the same readiness figure", { tag: "@matrix" }, async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
+    json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },
+  }));
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/readiness", (route) => route.fulfill({
+    json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness } },
+  }));
+  await page.goto("/");
+  const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByRole("link", { name: /^SOC 2 Security readiness/ });
+  const [, percent, count] = /^(\d+%) · (\d+ of \d+)$/.exec((await onHome.innerText()).trim()) ?? [];
+  expect([percent, count]).toEqual([`${soc2.readiness!.percent}%`, `${soc2.readiness!.met} of ${soc2.readiness!.applicable}`]);
+
+  await page.goto("/frameworks");
+  const listed = page.getByRole("row").filter({ hasText: "SOC 2 Security" });
+  await expect(listed).toContainText(`${percent} · ${count}`);
+
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
+  const figure = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(figure).toContainText(percent!);
+  await expect(figure).toContainText(count!);
 });
 
 test("shows the page's one failure banner when framework counts cannot be read, and reads them again on Retry", async ({ page }) => {
@@ -331,7 +357,7 @@ test("shows the page's one failure banner when framework counts cannot be read, 
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
-  await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
+  await expect(coverage.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true })).toBeVisible();
 });
 
 test("asks the demo workspace for no framework counts", async ({ page }) => {
@@ -563,6 +589,21 @@ test("reads the session once when the framework counts answer is not a list of p
   await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
 });
 
+test("takes the framework counts away when a pack's readiness is not a readiness figure", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: { access: operator, packs: [{ ...soc2, readiness: { percent: 50 } }] },
+  }));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByLabel("Check results")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // The figure is not half drawn: the counts are withdrawn and the rest of Home stays.
+  await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
+  await expect(coverage.getByText("undefined")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
+});
+
 for (const [status, heading] of [
   [401, "Sign in to Open Compliance"],
   [403, "View unavailable"],
@@ -583,7 +624,7 @@ test("keeps the framework counts under a refresh warning with their load time wh
     : route.fulfill({ json: { access: operator, packs: [soc2] } })));
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  const link = coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true });
+  const link = coverage.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true });
   await expect(link).toBeVisible();
 
   fail = true;
@@ -817,7 +858,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /queue|framework counts/ })).toHaveCount(0);
-  await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
+  await expect(coverage.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
   // Each part that failed is read once more, and no other.
   expect({ queue: reads.queue - before.queue, counts: reads.counts - before.counts, overdue: reads.overdue - before.overdue })
