@@ -54,7 +54,8 @@ pub enum Capability {
     ProgramManagement,
     /// Work on controls, evidence requests, tasks and documents.
     Contribution,
-    /// Decisions that approve: publishing a policy and approving a vendor.
+    /// Decisions that approve: publishing a policy, approving a vendor and deciding a check
+    /// exception.
     Approval,
     /// The settings each test judges with, set on the test's page.
     TestSettings,

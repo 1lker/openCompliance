@@ -31,10 +31,14 @@ const internalEntry: ScopeEntry = {
   ...publicEntry, id: "20", description: `Processes internal reimbursements.\n${"a".repeat(320)}`,
 };
 const namingExceptions: RiskException[] = [
-  { id: "7", checkId: "check-42", checkTitle: "Branch protection on main", state: "approved", expiresAt: "2027-01-14T00:00:00Z" },
-  { id: "9", checkId: "check-57", checkTitle: "Restore drill is reviewed", state: "pending", expiresAt: "2027-02-02T00:00:00Z" },
-  { id: "11", checkId: "check-61", checkTitle: "Signed commits are required", state: "rejected", expiresAt: "2027-03-09T00:00:00Z" },
-  { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z" },
+  { id: "7", checkId: "check-42", checkTitle: "Branch protection on main", state: "approved", expiresAt: "2027-01-14T00:00:00Z",
+    singleOperator: true },
+  { id: "9", checkId: "check-57", checkTitle: "Restore drill is reviewed", state: "pending", expiresAt: "2027-02-02T00:00:00Z",
+    singleOperator: false },
+  { id: "11", checkId: "check-61", checkTitle: "Signed commits are required", state: "rejected", expiresAt: "2027-03-09T00:00:00Z",
+    singleOperator: false },
+  { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z",
+    singleOperator: false },
 ];
 const evidenceLinks = "a[href^='/evidence']";
 
@@ -216,6 +220,10 @@ test("lists the check exceptions that name a risk and links each to its check", 
     await expect(dates.nth(index)).toHaveAttribute("datetime", exception.expiresAt);
   }
   await expect(exceptions).not.toContainText(/\d{4}-\d{2}-\d{2}T/);
+  // Only the exception approved without an independent approver carries the mark.
+  const marked = exceptions.getByRole("listitem").filter({ hasText: "No independent approver" });
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toContainText(namingExceptions[0]!.checkTitle);
   await expect(list.getByRole("listitem").filter({ hasText: "Backups are never restored" }).locator(evidenceLinks)).toHaveCount(0);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -224,8 +232,10 @@ test("lists the check exceptions that name a risk and links each to its check", 
 
 test("tells a check exception that lapsed undecided from one that expired after approval", async ({ page }) => {
   await mockSession(page);
-  const ranOut: RiskException = { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z" };
-  const never: RiskException = { id: "14", checkId: "check-80", checkTitle: "Release notes are reviewed", state: "lapsed", expiresAt: "2026-11-25T00:00:00Z" };
+  const ranOut: RiskException = { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z",
+    singleOperator: false };
+  const never: RiskException = { id: "14", checkId: "check-80", checkTitle: "Release notes are reviewed", state: "lapsed", expiresAt: "2026-11-25T00:00:00Z",
+    singleOperator: false };
   const named: Risk = { ...original, exceptions: [never, ranOut] };
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named], nextBefore: null } }));
   await page.goto("/?view=risk-register");

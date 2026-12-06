@@ -16,8 +16,8 @@ const roleListLabels = { reviewer: "Audit engagements", tester: "External findin
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
 /** The kinds of work the API asks each role for; an internal member here holds every preset. */
 const askedOf: Record<WorkspaceAccess["role"], WorkKind[]> = {
-  operator: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
-  reviewer: ["exception_decision", "engagement"],
+  operator: ["control_review", "evidence_request", "remediation_task", "exception_decision", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
+  reviewer: ["engagement"],
   tester: ["finding"],
   participant: ["evidence_request", "policy_acknowledgement"],
 };

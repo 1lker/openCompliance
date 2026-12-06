@@ -9,6 +9,19 @@ use aws_sdk_ec2::operation::{
     describe_snapshots::builders::DescribeSnapshotsFluentBuilder,
     describe_volumes::builders::DescribeVolumesFluentBuilder,
 };
+use aws_sdk_rds::operation::{
+    describe_db_cluster_snapshot_attributes::{
+        DescribeDbClusterSnapshotAttributesOutput,
+        builders::DescribeDBClusterSnapshotAttributesFluentBuilder,
+    },
+    describe_db_cluster_snapshots::builders::DescribeDBClusterSnapshotsFluentBuilder,
+    describe_db_clusters::builders::DescribeDBClustersFluentBuilder,
+    describe_db_instances::builders::DescribeDBInstancesFluentBuilder,
+    describe_db_snapshot_attributes::{
+        DescribeDbSnapshotAttributesOutput, builders::DescribeDBSnapshotAttributesFluentBuilder,
+    },
+    describe_db_snapshots::builders::DescribeDBSnapshotsFluentBuilder,
+};
 use aws_sdk_sts::{config::Credentials, error::ProvideErrorMetadata};
 use aws_smithy_http_client::{
     Builder,
@@ -18,11 +31,12 @@ use aws_smithy_http_client::{
 use super::{
     Config,
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
-        CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
-        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
+        BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
+        CredentialReport, CredentialRow, DbInstance, DbResource, InlinePolicy, ManagedPolicy,
+        ManagementEvents, NetworkInterface, Page, PasswordPolicy, Principal, PublicAccessBlock,
+        RecorderLastStatus, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail,
+        TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -37,6 +51,7 @@ const DENIED: &[&str] = &[
     "InvalidClientTokenId",
     "UnrecognizedClientException",
     "AuthorizationError",
+    "NotAuthorized",
 ];
 const THROTTLED: &[&str] = &[
     "Throttling",
@@ -54,6 +69,18 @@ const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
 /// Maximum value of 1000").
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
 const NETWORK_INTERFACES_PAGE: i32 = 1000;
+/// The largest page the RDS Describe listings document for MaxRecords ("Minimum 20, maximum
+/// 100"), the same on DescribeDBInstances, DescribeDBClusters, DescribeDBSnapshots and
+/// DescribeDBClusterSnapshots.
+/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html
+/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusterSnapshots.html
+const RDS_PAGE: i32 = 100;
+/// The name a probe gives the one resource it asks for. No resource of the account is expected
+/// to carry it, so a probe that is allowed reads nothing: the service answers that it does not
+/// exist.
+const PROBE_NAME: &str = "open-compliance-permission-probe";
+/// The RDS filter that narrows a listing to one engine.
+const ENGINE_FILTER: &str = "engine";
 /// What EC2 answers a DryRun request with when the caller holds the permission; without it
 /// EC2 answers UnauthorizedOperation.
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html
@@ -192,7 +219,6 @@ impl Session {
 
     /// Probes one permission with a harmless read. `None` means granted.
     pub(crate) async fn probe(&self, action: &str, region: &str) -> Option<CallError> {
-        const PROBE_NAME: &str = "open-compliance-permission-probe";
         let Some(probe) = Probe::of(action) else {
             return Some(CallError::Unavailable);
         };
@@ -300,6 +326,42 @@ impl Session {
                     .await,
             ),
             Probe::ImageBlockPublicAccess => self.image_block_public_access(region).await.map(drop),
+            Probe::DbInstances => granted_by_not_found(
+                db_instances_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbClusters => granted_by_not_found(
+                db_clusters_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbSnapshots => granted_by_not_found(
+                db_snapshots_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbSnapshotAttributes => granted_by_not_found(
+                db_snapshot_attributes_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbClusterSnapshots => granted_by_not_found(
+                db_cluster_snapshots_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbClusterSnapshotAttributes => granted_by_not_found(
+                db_cluster_snapshot_attributes_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
         };
         result.err()
     }
@@ -338,6 +400,12 @@ enum Probe {
     SnapshotBlockPublicAccess,
     Images,
     ImageBlockPublicAccess,
+    DbInstances,
+    DbClusters,
+    DbSnapshots,
+    DbSnapshotAttributes,
+    DbClusterSnapshots,
+    DbClusterSnapshotAttributes,
 }
 
 impl Probe {
@@ -371,8 +439,35 @@ impl Probe {
             "ec2:GetSnapshotBlockPublicAccessState" => Self::SnapshotBlockPublicAccess,
             "ec2:DescribeImages" => Self::Images,
             "ec2:GetImageBlockPublicAccessState" => Self::ImageBlockPublicAccess,
+            "rds:DescribeDBInstances" => Self::DbInstances,
+            "rds:DescribeDBClusters" => Self::DbClusters,
+            "rds:DescribeDBSnapshots" => Self::DbSnapshots,
+            "rds:DescribeDBSnapshotAttributes" => Self::DbSnapshotAttributes,
+            "rds:DescribeDBClusterSnapshots" => Self::DbClusterSnapshots,
+            "rds:DescribeDBClusterSnapshotAttributes" => Self::DbClusterSnapshotAttributes,
             _ => return None,
         })
+    }
+
+    /// The error the operation of an RDS probe documents for a resource that does not exist,
+    /// the one answer that shows its permission is granted. None for the probes of every other
+    /// service, which a not found answer never grants.
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshots.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshotAttributes.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusterSnapshots.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusterSnapshotAttributes.html
+    fn not_found(self) -> Option<&'static str> {
+        match self {
+            Self::DbInstances => Some("DBInstanceNotFound"),
+            Self::DbClusters => Some("DBClusterNotFoundFault"),
+            Self::DbSnapshots | Self::DbSnapshotAttributes => Some("DBSnapshotNotFound"),
+            Self::DbClusterSnapshots | Self::DbClusterSnapshotAttributes => {
+                Some("DBClusterSnapshotNotFoundFault")
+            }
+            _ => None,
+        }
     }
 }
 
@@ -415,6 +510,71 @@ fn snapshots_dry_run(client: &aws_sdk_ec2::Client) -> DescribeSnapshotsFluentBui
 /// The DescribeImages probe: DryRun only.
 fn images_dry_run(client: &aws_sdk_ec2::Client) -> DescribeImagesFluentBuilder {
     client.describe_images().dry_run(true)
+}
+
+/// The answer to an RDS probe: granted by the not found error its operation documents
+/// ([`Probe::not_found`]), or by a success, which an account that holds a resource named
+/// [`PROBE_NAME`] gets. A refusal names the missing permission and throttling stays throttling;
+/// any other answer, an answer with no code included, does not prove the permission.
+fn granted_by_not_found<T, E: ProvideErrorMetadata>(
+    answer: Result<T, E>,
+    probe: Probe,
+) -> Result<(), CallError> {
+    match answer {
+        Ok(_) => Ok(()),
+        Err(error)
+            if probe
+                .not_found()
+                .is_some_and(|found| error.code() == Some(found)) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(classify(&error)),
+    }
+}
+
+/// The RDS probes name one resource by [`PROBE_NAME`] and set no filter or page, so a probe
+/// that is allowed reads nothing: RDS answers that no such resource exists.
+fn db_instances_probe(client: &aws_sdk_rds::Client) -> DescribeDBInstancesFluentBuilder {
+    client
+        .describe_db_instances()
+        .db_instance_identifier(PROBE_NAME)
+}
+
+fn db_clusters_probe(client: &aws_sdk_rds::Client) -> DescribeDBClustersFluentBuilder {
+    client
+        .describe_db_clusters()
+        .db_cluster_identifier(PROBE_NAME)
+}
+
+fn db_snapshots_probe(client: &aws_sdk_rds::Client) -> DescribeDBSnapshotsFluentBuilder {
+    client
+        .describe_db_snapshots()
+        .db_snapshot_identifier(PROBE_NAME)
+}
+
+fn db_snapshot_attributes_probe(
+    client: &aws_sdk_rds::Client,
+) -> DescribeDBSnapshotAttributesFluentBuilder {
+    client
+        .describe_db_snapshot_attributes()
+        .db_snapshot_identifier(PROBE_NAME)
+}
+
+fn db_cluster_snapshots_probe(
+    client: &aws_sdk_rds::Client,
+) -> DescribeDBClusterSnapshotsFluentBuilder {
+    client
+        .describe_db_cluster_snapshots()
+        .db_cluster_snapshot_identifier(PROBE_NAME)
+}
+
+fn db_cluster_snapshot_attributes_probe(
+    client: &aws_sdk_rds::Client,
+) -> DescribeDBClusterSnapshotAttributesFluentBuilder {
+    client
+        .describe_db_cluster_snapshot_attributes()
+        .db_cluster_snapshot_identifier(PROBE_NAME)
 }
 
 /// A probe whose request reached the service's authorization: only a refusal means the
@@ -753,6 +913,171 @@ fn listed_volume(volume: &aws_sdk_ec2::types::Volume) -> Result<Volume, CallErro
             .filter_map(|attachment| attachment.instance_id().map(str::to_owned))
             .collect(),
     })
+}
+
+/// One page of a Region's DB instances, every engine, at the largest page RDS documents.
+fn db_instances_page(
+    client: &aws_sdk_rds::Client,
+    token: Option<String>,
+) -> DescribeDBInstancesFluentBuilder {
+    client
+        .describe_db_instances()
+        .max_records(RDS_PAGE)
+        .set_marker(token)
+}
+
+/// The filter that narrows an RDS listing to one engine, when one is named.
+fn engine_filter(engine: Option<&str>) -> Option<Vec<aws_sdk_rds::types::Filter>> {
+    engine.map(|engine| {
+        vec![
+            aws_sdk_rds::types::Filter::builder()
+                .name(ENGINE_FILTER)
+                .values(engine)
+                .build(),
+        ]
+    })
+}
+
+/// One page of a Region's DB clusters, of one engine or all, at the largest page RDS
+/// documents.
+fn db_clusters_page(
+    client: &aws_sdk_rds::Client,
+    engine: Option<&str>,
+    token: Option<String>,
+) -> DescribeDBClustersFluentBuilder {
+    client
+        .describe_db_clusters()
+        .set_filters(engine_filter(engine))
+        .max_records(RDS_PAGE)
+        .set_marker(token)
+}
+
+/// The SnapshotType of a listing: none for automated and manual snapshots. Neither
+/// IncludeShared nor IncludePublic is set, so only the account's own snapshots come back.
+fn snapshot_type(kind: Snapshots) -> Option<String> {
+    match kind {
+        Snapshots::AutomatedAndManual => None,
+        Snapshots::Manual => Some("manual".to_owned()),
+    }
+}
+
+/// One page of a Region's own DB snapshots at the largest page RDS documents.
+fn db_snapshots_page(
+    client: &aws_sdk_rds::Client,
+    kind: Snapshots,
+    token: Option<String>,
+) -> DescribeDBSnapshotsFluentBuilder {
+    client
+        .describe_db_snapshots()
+        .set_snapshot_type(snapshot_type(kind))
+        .max_records(RDS_PAGE)
+        .set_marker(token)
+}
+
+/// One page of a Region's own DB cluster snapshots, of every engine, at the largest page RDS
+/// documents. No engine filter is sent: the DocumentDB and Neptune references of this call
+/// say it does not support filters yet, so a test that wants one engine keeps it from the
+/// listing.
+/// https://docs.aws.amazon.com/documentdb/latest/developerguide/API_DescribeDBClusterSnapshots.html
+fn db_cluster_snapshots_page(
+    client: &aws_sdk_rds::Client,
+    kind: Snapshots,
+    token: Option<String>,
+) -> DescribeDBClusterSnapshotsFluentBuilder {
+    client
+        .describe_db_cluster_snapshots()
+        .set_snapshot_type(snapshot_type(kind))
+        .max_records(RDS_PAGE)
+        .set_marker(token)
+}
+
+/// What RDS says about a resource's encryption at rest, the encryption type by the value RDS
+/// sends.
+fn at_rest(
+    encryption_type: Option<&aws_sdk_rds::types::StorageEncryptionType>,
+    encrypted: Option<bool>,
+) -> AtRest {
+    AtRest {
+        encryption_type: encryption_type.map(|kind| kind.as_str().to_owned()),
+        encrypted,
+    }
+}
+
+/// A value RDS reported; an empty one is none.
+fn reported(value: Option<&str>) -> Option<String> {
+    value.filter(|value| !value.is_empty()).map(str::to_owned)
+}
+
+/// A DB instance. One without its identifier is unreadable; a missing PubliclyAccessible,
+/// engine or encryption state is kept unknown, never false.
+fn listed_instance(instance: &aws_sdk_rds::types::DbInstance) -> Result<DbInstance, CallError> {
+    Ok(DbInstance {
+        id: named(instance.db_instance_identifier())?,
+        engine: reported(instance.engine()),
+        cluster: reported(instance.db_cluster_identifier()),
+        publicly_accessible: instance.publicly_accessible(),
+        at_rest: at_rest(
+            instance.storage_encryption_type(),
+            instance.storage_encrypted(),
+        ),
+    })
+}
+
+fn listed_cluster(cluster: &aws_sdk_rds::types::DbCluster) -> Result<DbResource, CallError> {
+    Ok(DbResource {
+        id: named(cluster.db_cluster_identifier())?,
+        engine: reported(cluster.engine()),
+        at_rest: at_rest(
+            cluster.storage_encryption_type(),
+            cluster.storage_encrypted(),
+        ),
+    })
+}
+
+fn listed_snapshot(snapshot: &aws_sdk_rds::types::DbSnapshot) -> Result<DbResource, CallError> {
+    Ok(DbResource {
+        id: named(snapshot.db_snapshot_identifier())?,
+        engine: reported(snapshot.engine()),
+        at_rest: at_rest(snapshot.storage_encryption_type(), snapshot.encrypted()),
+    })
+}
+
+fn listed_cluster_snapshot(
+    snapshot: &aws_sdk_rds::types::DbClusterSnapshot,
+) -> Result<DbResource, CallError> {
+    Ok(DbResource {
+        id: named(snapshot.db_cluster_snapshot_identifier())?,
+        engine: reported(snapshot.engine()),
+        at_rest: at_rest(
+            snapshot.storage_encryption_type(),
+            snapshot.storage_encrypted(),
+        ),
+    })
+}
+
+/// The name of the attribute that lists who may copy or restore a manual snapshot.
+const RESTORE_ATTRIBUTE: &str = "restore";
+
+/// The restore attribute's values of a DB snapshot; None when the answer has none.
+fn snapshot_restore(output: &DescribeDbSnapshotAttributesOutput) -> Option<Vec<String>> {
+    output
+        .db_snapshot_attributes_result()?
+        .db_snapshot_attributes()
+        .iter()
+        .find(|attribute| attribute.attribute_name() == Some(RESTORE_ATTRIBUTE))
+        .map(|attribute| attribute.attribute_values().to_vec())
+}
+
+/// The restore attribute's values of a DB cluster snapshot; None when the answer has none.
+fn cluster_snapshot_restore(
+    output: &DescribeDbClusterSnapshotAttributesOutput,
+) -> Option<Vec<String>> {
+    output
+        .db_cluster_snapshot_attributes_result()?
+        .db_cluster_snapshot_attributes()
+        .iter()
+        .find(|attribute| attribute.attribute_name() == Some(RESTORE_ATTRIBUTE))
+        .map(|attribute| attribute.attribute_values().to_vec())
 }
 
 /// A Region's block public access state, by the values EC2 documents; any other value, or
@@ -1251,6 +1576,125 @@ impl Source for Session {
             .map_err(|error| classify(&error))?;
         Ok(block_state(output.image_block_public_access_state()))
     }
+
+    async fn db_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<DbInstance>, CallError> {
+        let output = db_instances_page(&aws_sdk_rds::Client::new(&self.regional(region)), token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .db_instances()
+                .iter()
+                .map(listed_instance)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.marker()),
+        })
+    }
+
+    async fn db_clusters(
+        &self,
+        region: &str,
+        engine: Option<&'static str>,
+        token: Option<String>,
+    ) -> Result<Page<DbResource>, CallError> {
+        let output = db_clusters_page(
+            &aws_sdk_rds::Client::new(&self.regional(region)),
+            engine,
+            token,
+        )
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .db_clusters()
+                .iter()
+                .map(listed_cluster)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.marker()),
+        })
+    }
+
+    async fn db_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> Result<Page<DbResource>, CallError> {
+        let output = db_snapshots_page(
+            &aws_sdk_rds::Client::new(&self.regional(region)),
+            kind,
+            token,
+        )
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .db_snapshots()
+                .iter()
+                .map(listed_snapshot)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.marker()),
+        })
+    }
+
+    async fn db_cluster_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> Result<Page<DbResource>, CallError> {
+        let output = db_cluster_snapshots_page(
+            &aws_sdk_rds::Client::new(&self.regional(region)),
+            kind,
+            token,
+        )
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .db_cluster_snapshots()
+                .iter()
+                .map(listed_cluster_snapshot)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.marker()),
+        })
+    }
+
+    async fn db_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> Result<Option<Vec<String>>, CallError> {
+        let output = aws_sdk_rds::Client::new(&self.regional(region))
+            .describe_db_snapshot_attributes()
+            .db_snapshot_identifier(snapshot)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(snapshot_restore(&output))
+    }
+
+    async fn db_cluster_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> Result<Option<Vec<String>>, CallError> {
+        let output = aws_sdk_rds::Client::new(&self.regional(region))
+            .describe_db_cluster_snapshot_attributes()
+            .db_cluster_snapshot_identifier(snapshot)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(cluster_snapshot_restore(&output))
+    }
 }
 
 #[cfg(test)]
@@ -1262,14 +1706,649 @@ mod tests {
     };
 
     use super::{
-        BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, Probe,
-        RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
-        granted_by_dry_run, group_interfaces_page, group_rule, images_dry_run, last_status,
-        listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
-        security_group_rules_dry_run, security_group_rules_page, snapshots_dry_run, trail_status,
-        url_decoded, volumes_dry_run,
+        BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, PROBE_NAME, Probe,
+        RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
+        cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
+        db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
+        db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
+        granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
+        images_dry_run, last_status, listed_cluster, listed_cluster_snapshot, listed_instance,
+        listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
+        security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
+        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
     };
-    use crate::aws_connector::{rules, source::Authorization};
+    use crate::aws_connector::{
+        rules,
+        source::{AtRest, Authorization, Snapshots},
+    };
+
+    /// An RDS client that builds requests and never sends one.
+    fn rds_client() -> aws_sdk_rds::Client {
+        aws_sdk_rds::Client::from_conf(
+            aws_sdk_rds::Config::builder()
+                .behavior_version(aws_sdk_rds::config::BehaviorVersion::latest())
+                .region(aws_sdk_rds::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    /// The RDS listings a test pages through ask for the largest page RDS documents, pass the
+    /// marker on, ask only for the account's own snapshots, and narrow DB clusters to an engine
+    /// only when one is named.
+    #[test]
+    fn rds_listings_ask_for_the_page_size_rds_documents() {
+        use aws_sdk_rds::types::Filter;
+        let client = rds_client();
+        let instances = db_instances_page(&client, Some("page-2".to_owned()));
+        assert_eq!(*instances.as_input().get_max_records(), Some(RDS_PAGE));
+        assert_eq!(instances.as_input().get_marker().as_deref(), Some("page-2"));
+        assert!(instances.as_input().get_filters().is_none());
+        let clusters = db_clusters_page(&client, None, None);
+        assert_eq!(*clusters.as_input().get_max_records(), Some(RDS_PAGE));
+        assert!(clusters.as_input().get_filters().is_none());
+        assert!(clusters.as_input().get_marker().is_none());
+        let next_clusters = db_clusters_page(&client, None, Some("page-2".to_owned()));
+        assert_eq!(
+            next_clusters.as_input().get_marker().as_deref(),
+            Some("page-2")
+        );
+        let docdb = db_clusters_page(&client, Some("docdb"), None);
+        assert_eq!(
+            *docdb.as_input().get_filters(),
+            Some(vec![
+                Filter::builder().name("engine").values("docdb").build()
+            ])
+        );
+        let mixed = db_snapshots_page(
+            &client,
+            Snapshots::AutomatedAndManual,
+            Some("page-4".to_owned()),
+        );
+        assert_eq!(*mixed.as_input().get_max_records(), Some(RDS_PAGE));
+        assert!(mixed.as_input().get_snapshot_type().is_none());
+        assert_eq!(mixed.as_input().get_marker().as_deref(), Some("page-4"));
+        let manual = db_snapshots_page(&client, Snapshots::Manual, Some("page-5".to_owned()));
+        assert_eq!(*manual.as_input().get_max_records(), Some(RDS_PAGE));
+        assert_eq!(manual.as_input().get_marker().as_deref(), Some("page-5"));
+        assert_eq!(
+            manual.as_input().get_snapshot_type().as_deref(),
+            Some("manual")
+        );
+        assert!(manual.as_input().get_include_shared().is_none());
+        assert!(manual.as_input().get_include_public().is_none());
+        let every = db_cluster_snapshots_page(&client, Snapshots::AutomatedAndManual, None);
+        assert_eq!(*every.as_input().get_max_records(), Some(RDS_PAGE));
+        assert!(every.as_input().get_snapshot_type().is_none());
+        assert!(every.as_input().get_filters().is_none());
+        assert!(every.as_input().get_include_shared().is_none());
+        assert!(every.as_input().get_include_public().is_none());
+        let manual_clusters =
+            db_cluster_snapshots_page(&client, Snapshots::Manual, Some("page-3".to_owned()));
+        assert_eq!(
+            manual_clusters.as_input().get_snapshot_type().as_deref(),
+            Some("manual")
+        );
+        assert!(manual_clusters.as_input().get_filters().is_none());
+        assert_eq!(
+            manual_clusters.as_input().get_marker().as_deref(),
+            Some("page-3")
+        );
+    }
+
+    /// Every RDS probe of Verify connection names one resource that is not expected to exist
+    /// and sets no filter or page, so an allowed probe reads nothing.
+    #[test]
+    fn every_rds_probe_names_one_resource_and_lists_nothing() {
+        let client = rds_client();
+        let instances = db_instances_probe(&client);
+        assert_eq!(
+            instances.as_input().get_db_instance_identifier().as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert!(instances.as_input().get_filters().is_none());
+        assert!(instances.as_input().get_max_records().is_none());
+        let clusters = db_clusters_probe(&client);
+        assert_eq!(
+            clusters.as_input().get_db_cluster_identifier().as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert!(clusters.as_input().get_filters().is_none());
+        assert!(clusters.as_input().get_max_records().is_none());
+        let snapshots = db_snapshots_probe(&client);
+        assert_eq!(
+            snapshots.as_input().get_db_snapshot_identifier().as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert!(snapshots.as_input().get_filters().is_none());
+        assert!(snapshots.as_input().get_max_records().is_none());
+        assert_eq!(
+            db_snapshot_attributes_probe(&client)
+                .as_input()
+                .get_db_snapshot_identifier()
+                .as_deref(),
+            Some(PROBE_NAME)
+        );
+        let cluster_snapshots = db_cluster_snapshots_probe(&client);
+        assert_eq!(
+            cluster_snapshots
+                .as_input()
+                .get_db_cluster_snapshot_identifier()
+                .as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert!(cluster_snapshots.as_input().get_filters().is_none());
+        assert!(cluster_snapshots.as_input().get_max_records().is_none());
+        assert_eq!(
+            db_cluster_snapshot_attributes_probe(&client)
+                .as_input()
+                .get_db_cluster_snapshot_identifier()
+                .as_deref(),
+            Some(PROBE_NAME)
+        );
+    }
+
+    /// An RDS probe is granted only by the not found error its operation documents, or by a
+    /// success. A refusal, the one RDS documents as NotAuthorized included, names the missing
+    /// permission; throttling stays throttling; any other answer, an answer with no code
+    /// included, and the not found error of another operation do not prove the permission.
+    #[test]
+    fn an_rds_probe_is_granted_only_by_its_not_found_answer() {
+        use aws_sdk_rds::{
+            error::ErrorMetadata,
+            operation::describe_db_instances::{
+                DescribeDBInstancesError, DescribeDbInstancesOutput,
+            },
+        };
+        let answer = |code: &str| {
+            Err::<DescribeDbInstancesOutput, _>(DescribeDBInstancesError::generic(
+                ErrorMetadata::builder().code(code).build(),
+            ))
+        };
+        let probe = Probe::DbInstances;
+        assert_eq!(
+            granted_by_not_found(answer("DBInstanceNotFound"), probe),
+            Ok(())
+        );
+        assert_eq!(
+            granted_by_not_found(
+                Ok::<_, DescribeDBInstancesError>(DescribeDbInstancesOutput::builder().build()),
+                probe
+            ),
+            Ok(())
+        );
+        for code in [
+            "AccessDenied",
+            "AccessDeniedException",
+            "NotAuthorized",
+            "UnrecognizedClientException",
+            "OptInRequired",
+        ] {
+            assert_eq!(
+                granted_by_not_found(answer(code), probe),
+                Err(CallError::Denied),
+                "{code}"
+            );
+        }
+        for code in ["Throttling", "ThrottlingException"] {
+            assert_eq!(
+                granted_by_not_found(answer(code), probe),
+                Err(CallError::Throttled),
+                "{code}"
+            );
+        }
+        for code in [
+            "ServiceUnavailable",
+            "InternalFailure",
+            "InvalidParameterValue",
+            "ValidationError",
+            "ExpiredTokenException",
+            "MissingAuthenticationToken",
+            "DBClusterNotFoundFault",
+            "DBSnapshotNotFound",
+            "DBClusterSnapshotNotFoundFault",
+        ] {
+            assert_eq!(
+                granted_by_not_found(answer(code), probe),
+                Err(CallError::Unavailable),
+                "{code}"
+            );
+        }
+        // An error with no code, as a timeout or a dispatch failure gives.
+        assert_eq!(
+            granted_by_not_found(
+                Err::<DescribeDbInstancesOutput, _>(DescribeDBInstancesError::generic(
+                    ErrorMetadata::builder().build()
+                )),
+                probe
+            ),
+            Err(CallError::Unavailable)
+        );
+        // The not found error of another service's probe grants nothing.
+        assert_eq!(
+            granted_by_not_found(answer("DBInstanceNotFound"), Probe::Volumes),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// Every RDS action a rule names is probed, and each probe knows the not found error its
+    /// own operation documents.
+    #[test]
+    fn each_rds_probe_names_the_not_found_error_its_operation_documents() {
+        for (action, code) in [
+            ("rds:DescribeDBInstances", "DBInstanceNotFound"),
+            ("rds:DescribeDBClusters", "DBClusterNotFoundFault"),
+            ("rds:DescribeDBSnapshots", "DBSnapshotNotFound"),
+            ("rds:DescribeDBSnapshotAttributes", "DBSnapshotNotFound"),
+            (
+                "rds:DescribeDBClusterSnapshots",
+                "DBClusterSnapshotNotFoundFault",
+            ),
+            (
+                "rds:DescribeDBClusterSnapshotAttributes",
+                "DBClusterSnapshotNotFoundFault",
+            ),
+        ] {
+            assert_eq!(
+                Probe::of(action).and_then(Probe::not_found),
+                Some(code),
+                "{action}"
+            );
+        }
+        for action in rules::ALL
+            .iter()
+            .flat_map(|rule| rule.permissions.iter().copied())
+            .filter(|action| action.starts_with("rds:"))
+        {
+            assert!(
+                Probe::of(action).and_then(Probe::not_found).is_some(),
+                "{action}"
+            );
+        }
+        for action in [
+            "ec2:DescribeVolumes",
+            "cloudtrail:GetTrailStatus",
+            "guardduty:GetDetector",
+        ] {
+            assert_eq!(
+                Probe::of(action).and_then(Probe::not_found),
+                None,
+                "{action}"
+            );
+        }
+    }
+
+    /// RDS fields AWS may leave out stay unknown, never public, private or unencrypted: a
+    /// resource without its identifier is unreadable, and an attribute answer without the
+    /// restore attribute is no answer.
+    #[test]
+    fn rds_fields_that_are_missing_are_unknown_not_safe() {
+        use aws_sdk_rds::{
+            operation::{
+                describe_db_cluster_snapshot_attributes::DescribeDbClusterSnapshotAttributesOutput,
+                describe_db_snapshot_attributes::DescribeDbSnapshotAttributesOutput,
+            },
+            types::{
+                DbClusterSnapshot, DbClusterSnapshotAttribute, DbClusterSnapshotAttributesResult,
+                DbInstance, DbSnapshot, DbSnapshotAttribute, DbSnapshotAttributesResult,
+                StorageEncryptionType,
+            },
+        };
+        let instance = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("orders")
+                .engine("postgres")
+                .storage_encrypted(false)
+                .storage_encryption_type(StorageEncryptionType::from("sse-rds"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(instance.publicly_accessible, None);
+        assert_eq!(
+            instance.at_rest,
+            AtRest {
+                encryption_type: Some("sse-rds".to_owned()),
+                encrypted: Some(false),
+            }
+        );
+        assert_eq!(
+            listed_instance(&DbInstance::builder().publicly_accessible(false).build()),
+            Err(CallError::Unavailable)
+        );
+        let snapshot =
+            listed_snapshot(&DbSnapshot::builder().db_snapshot_identifier("s1").build()).unwrap();
+        assert_eq!(
+            snapshot.at_rest,
+            AtRest {
+                encryption_type: None,
+                encrypted: None,
+            }
+        );
+        assert_eq!(
+            listed_cluster_snapshot(&DbClusterSnapshot::builder().engine("aurora-mysql").build()),
+            Err(CallError::Unavailable)
+        );
+
+        let restore = |values: &[&str]| {
+            let mut attribute = DbSnapshotAttribute::builder().attribute_name("restore");
+            for value in values {
+                attribute = attribute.attribute_values(*value);
+            }
+            DescribeDbSnapshotAttributesOutput::builder()
+                .db_snapshot_attributes_result(
+                    DbSnapshotAttributesResult::builder()
+                        .db_snapshot_identifier("s1")
+                        .db_snapshot_attributes(attribute.build())
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(
+            snapshot_restore(&restore(&["all", "111122223333"])),
+            Some(vec!["all".to_owned(), "111122223333".to_owned()])
+        );
+        assert_eq!(snapshot_restore(&restore(&[])), Some(Vec::new()));
+        assert_eq!(
+            snapshot_restore(&DescribeDbSnapshotAttributesOutput::builder().build()),
+            None
+        );
+        let other_attribute = DescribeDbClusterSnapshotAttributesOutput::builder()
+            .db_cluster_snapshot_attributes_result(
+                DbClusterSnapshotAttributesResult::builder()
+                    .db_cluster_snapshot_attributes(
+                        DbClusterSnapshotAttribute::builder()
+                            .attribute_name("copy")
+                            .attribute_values("all")
+                            .build(),
+                    )
+                    .build(),
+            )
+            .build();
+        assert_eq!(cluster_snapshot_restore(&other_attribute), None);
+    }
+
+    /// Each RDS converter carries what RDS answers into what the tests judge: the identifier,
+    /// the engine, the cluster of an instance, public access, the encryption type and the
+    /// encryption flag, where each kind names its flag differently (StorageEncrypted on
+    /// instances, clusters and cluster snapshots, Encrypted on DB snapshots).
+    #[test]
+    fn rds_responses_carry_their_identifier_engine_and_encryption_into_the_listing() {
+        use aws_sdk_rds::types::{
+            DbCluster, DbClusterSnapshot, DbInstance, DbSnapshot, StorageEncryptionType,
+        };
+        let kind = |value: &str| StorageEncryptionType::from(value);
+        let instance = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("orders")
+                .engine("postgres")
+                .db_cluster_identifier("billing")
+                .publicly_accessible(true)
+                .storage_encrypted(true)
+                .storage_encryption_type(kind("sse-kms"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(instance.id, "orders");
+        assert_eq!(instance.engine.as_deref(), Some("postgres"));
+        assert_eq!(instance.cluster.as_deref(), Some("billing"));
+        assert_eq!(instance.publicly_accessible, Some(true));
+        assert_eq!(
+            instance.at_rest,
+            AtRest {
+                encryption_type: Some("sse-kms".to_owned()),
+                encrypted: Some(true),
+            }
+        );
+        let private = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("reports")
+                .publicly_accessible(false)
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(private.publicly_accessible, Some(false));
+        assert_eq!(private.cluster, None);
+        let blank = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("blank")
+                .db_cluster_identifier("")
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(blank.cluster, None);
+
+        let cluster = listed_cluster(
+            &DbCluster::builder()
+                .db_cluster_identifier("billing")
+                .engine("aurora-postgresql")
+                .storage_encrypted(false)
+                .storage_encryption_type(kind("sse-rds"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(cluster.id, "billing");
+        assert_eq!(cluster.engine.as_deref(), Some("aurora-postgresql"));
+        assert_eq!(
+            cluster.at_rest,
+            AtRest {
+                encryption_type: Some("sse-rds".to_owned()),
+                encrypted: Some(false),
+            }
+        );
+        let unreported = DbCluster::builder().db_cluster_identifier("bare").build();
+        let bare = listed_cluster(&unreported).unwrap();
+        assert_eq!(bare.engine, None);
+        assert_eq!(
+            bare.at_rest,
+            AtRest {
+                encryption_type: None,
+                encrypted: None,
+            }
+        );
+
+        let snapshot = listed_snapshot(
+            &DbSnapshot::builder()
+                .db_snapshot_identifier("orders-manual")
+                .engine("mysql")
+                .encrypted(true)
+                .storage_encryption_type(kind("sse-kms"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(snapshot.id, "orders-manual");
+        assert_eq!(snapshot.engine.as_deref(), Some("mysql"));
+        assert_eq!(
+            snapshot.at_rest,
+            AtRest {
+                encryption_type: Some("sse-kms".to_owned()),
+                encrypted: Some(true),
+            }
+        );
+
+        let cluster_snapshot = listed_cluster_snapshot(
+            &DbClusterSnapshot::builder()
+                .db_cluster_snapshot_identifier("billing-manual")
+                .engine("aurora-mysql")
+                .storage_encrypted(false)
+                .storage_encryption_type(kind("none"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(cluster_snapshot.id, "billing-manual");
+        assert_eq!(cluster_snapshot.engine.as_deref(), Some("aurora-mysql"));
+        assert_eq!(
+            cluster_snapshot.at_rest,
+            AtRest {
+                encryption_type: Some("none".to_owned()),
+                encrypted: Some(false),
+            }
+        );
+    }
+
+    /// A resource RDS lists without an identifier, or with an empty one, makes the page
+    /// unreadable on every kind; it is never listed under no name.
+    #[test]
+    fn an_rds_resource_without_an_identifier_is_unreadable() {
+        use aws_sdk_rds::types::{DbCluster, DbClusterSnapshot, DbInstance, DbSnapshot};
+        assert_eq!(
+            listed_instance(&DbInstance::builder().db_instance_identifier("").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_cluster(&DbCluster::builder().engine("docdb").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_cluster(&DbCluster::builder().db_cluster_identifier("").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_snapshot(&DbSnapshot::builder().engine("mysql").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_snapshot(&DbSnapshot::builder().db_snapshot_identifier("").build()),
+            Err(CallError::Unavailable)
+        );
+        let unnamed = DbClusterSnapshot::builder()
+            .db_cluster_snapshot_identifier("")
+            .build();
+        assert_eq!(
+            listed_cluster_snapshot(&unnamed),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// The restore attribute is found by its name among the snapshot's attributes and its
+    /// values are kept whole, `all` and account IDs alike; an answer without it, or with only
+    /// another attribute, is no answer, on a DB snapshot and on a DB cluster snapshot.
+    #[test]
+    fn rds_restore_attributes_are_found_by_name_and_kept_whole() {
+        use aws_sdk_rds::{
+            operation::{
+                describe_db_cluster_snapshot_attributes::DescribeDbClusterSnapshotAttributesOutput,
+                describe_db_snapshot_attributes::DescribeDbSnapshotAttributesOutput,
+            },
+            types::{
+                DbClusterSnapshotAttribute, DbClusterSnapshotAttributesResult, DbSnapshotAttribute,
+                DbSnapshotAttributesResult,
+            },
+        };
+        type Attributes<'a> = Vec<(&'a str, Vec<&'a str>)>;
+        fn db_answer(attributes: Attributes) -> DescribeDbSnapshotAttributesOutput {
+            let mut result = DbSnapshotAttributesResult::builder().db_snapshot_identifier("s1");
+            for (name, values) in &attributes {
+                let mut attribute = DbSnapshotAttribute::builder().attribute_name(*name);
+                for value in values {
+                    attribute = attribute.attribute_values(*value);
+                }
+                result = result.db_snapshot_attributes(attribute.build());
+            }
+            DescribeDbSnapshotAttributesOutput::builder()
+                .db_snapshot_attributes_result(result.build())
+                .build()
+        }
+        fn cluster_answer(attributes: Attributes) -> DescribeDbClusterSnapshotAttributesOutput {
+            let mut result =
+                DbClusterSnapshotAttributesResult::builder().db_cluster_snapshot_identifier("c1");
+            for (name, values) in &attributes {
+                let mut attribute = DbClusterSnapshotAttribute::builder().attribute_name(*name);
+                for value in values {
+                    attribute = attribute.attribute_values(*value);
+                }
+                result = result.db_cluster_snapshot_attributes(attribute.build());
+            }
+            DescribeDbClusterSnapshotAttributesOutput::builder()
+                .db_cluster_snapshot_attributes_result(result.build())
+                .build()
+        }
+        let partner = "444455556666";
+        let copy = ("copy", vec![partner]);
+        let shared = ("restore", vec!["all", partner]);
+        let kept = Some(vec!["all".to_owned(), partner.to_owned()]);
+
+        assert_eq!(snapshot_restore(&db_answer(vec![shared.clone()])), kept);
+        assert_eq!(
+            snapshot_restore(&db_answer(vec![copy.clone(), shared.clone()])),
+            kept
+        );
+        assert_eq!(
+            snapshot_restore(&db_answer(vec![("restore", Vec::new())])),
+            Some(Vec::new())
+        );
+        assert_eq!(snapshot_restore(&db_answer(vec![copy.clone()])), None);
+        assert_eq!(snapshot_restore(&db_answer(vec![])), None);
+
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![shared.clone()])),
+            kept
+        );
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![copy.clone(), shared.clone()])),
+            kept
+        );
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![("restore", Vec::new())])),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![copy.clone()])),
+            None
+        );
+        assert_eq!(cluster_snapshot_restore(&cluster_answer(vec![])), None);
+    }
+
+    /// An engine RDS leaves empty is not reported, on a DB instance, a DB cluster, a DB snapshot
+    /// and a DB cluster snapshot alike, so no test reads it as an engine.
+    #[test]
+    fn an_empty_rds_engine_is_not_reported() {
+        use aws_sdk_rds::types::{DbCluster, DbClusterSnapshot, DbInstance, DbSnapshot};
+        let engine = |engine: &str| {
+            [
+                listed_instance(
+                    &DbInstance::builder()
+                        .db_instance_identifier("orders")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+                listed_cluster(
+                    &DbCluster::builder()
+                        .db_cluster_identifier("billing")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+                listed_snapshot(
+                    &DbSnapshot::builder()
+                        .db_snapshot_identifier("orders-manual")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+                listed_cluster_snapshot(
+                    &DbClusterSnapshot::builder()
+                        .db_cluster_snapshot_identifier("billing-manual")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+            ]
+        };
+        assert_eq!(engine(""), [None, None, None, None]);
+        assert_eq!(
+            engine("docdb"),
+            [
+                Some("docdb".to_owned()),
+                Some("docdb".to_owned()),
+                Some("docdb".to_owned()),
+                Some("docdb".to_owned()),
+            ]
+        );
+    }
 
     /// A client that builds requests and never sends one.
     fn ec2_client() -> aws_sdk_ec2::Client {

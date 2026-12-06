@@ -34,7 +34,7 @@ async fn an_exception_and_its_renewal_run_at_most_twelve_months() {
             None,
         )
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let (_, read) = f
@@ -86,9 +86,9 @@ async fn an_exception_and_its_renewal_run_at_most_twelve_months() {
     let (status, _) = f
         .call(
             &format!("{route}/{first}/decision"),
-            &reviewer,
+            &approver,
             Some(json!({"workspaceId":w,
-            "memberId":"reviewer","requestId":"approve","evidenceRevisionDigest":digest,
+            "memberId":"approver","requestId":"approve","evidenceRevisionDigest":digest,
             "decision":"approved","reason":"Accepted for the year."})),
         )
         .await;
@@ -140,7 +140,7 @@ async fn an_exception_stored_with_a_longer_expiry_reads_and_expires_as_before() 
             None,
         )
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let expires = f.db_time_in("30 days").await;
@@ -154,9 +154,9 @@ async fn an_exception_stored_with_a_longer_expiry_reads_and_expires_as_before() 
     let id = proposed["exception"]["id"].as_str().unwrap().to_owned();
     f.call(
         &format!("{route}/{id}/decision"),
-        &reviewer,
+        &approver,
         Some(json!({"workspaceId":w,
-        "memberId":"reviewer","requestId":"approve","evidenceRevisionDigest":digest,
+        "memberId":"approver","requestId":"approve","evidenceRevisionDigest":digest,
         "decision":"approved","reason":"Accepted."})),
     )
     .await;
