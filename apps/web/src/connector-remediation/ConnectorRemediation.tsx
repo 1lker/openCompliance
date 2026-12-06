@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
@@ -64,6 +65,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
+  const narrow = useIsNarrow();
 
   useEffect(() => {
     setSendBackOpen(false);
@@ -112,28 +114,40 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
     setSendBackError("");
   }
 
+  const showAssign = Boolean(mayAssign && tasks !== undefined && assignable);
+  const hasActions = showAssign || Boolean((mayVerify || maySendBack) && task);
+  const actionControls = (
+    <>
+      {showAssign && (
+        <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
+          width={narrow ? "100%" : undefined} onClick={() => setDrawerOpen(true)} />
+      )}
+      {mayVerify && task && (
+        <Button label="Verify fix" variant="secondary" width={narrow ? "100%" : undefined}
+          isLoading={verifying} isDisabled={verifying || sendingBack} onClick={() => void verify(task.id)} />
+      )}
+      {maySendBack && task && (
+        <Button label="Send back" variant="secondary" width={narrow ? "100%" : undefined}
+          isDisabled={verifying || sendingBack}
+          onClick={() => { setSendBackError(""); setSendBackOpen(true); }} />
+      )}
+    </>
+  );
+
   return (
     <VStack as="section" gap={4} aria-labelledby="connector-remediation-heading">
       <Divider />
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
-        {mayAssign && tasks !== undefined && assignable && (
-          <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
-            onClick={() => setDrawerOpen(true)} />
-        )}
-        {(mayVerify || maySendBack) && task && (
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            {mayVerify && (
-              <Button label="Verify fix" variant="secondary" isLoading={verifying} isDisabled={verifying || sendingBack}
-                onClick={() => void verify(task.id)} />
-            )}
-            {maySendBack && (
-              <Button label="Send back" variant="secondary" isDisabled={verifying || sendingBack}
-                onClick={() => { setSendBackError(""); setSendBackOpen(true); }} />
-            )}
-          </HStack>
-        )}
-      </HStack>
+      {narrow ? (
+        <VStack gap={2}>
+          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+          {hasActions && <VStack gap={2}>{actionControls}</VStack>}
+        </VStack>
+      ) : (
+        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+          {hasActions && <HStack gap={2} wrap="wrap" vAlign="center">{actionControls}</HStack>}
+        </HStack>
+      )}
       <Text as="p" type="supporting" color="secondary">
         {byFix
           ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
