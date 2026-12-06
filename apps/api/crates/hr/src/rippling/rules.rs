@@ -5,6 +5,8 @@
 //! Rule text, scopes and parameters come from the audited connector research of 4 Dec 2026.
 //! Neither parameter has a stated value there, so an unset one leaves the check undecided.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -14,6 +16,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        portable,
     },
     hr_roster::{Person, Roster, Status},
 };
@@ -75,6 +78,9 @@ pub enum SourceError {
     Authentication,
     /// The token lacks the scope, or its owner's permission profile cannot see the records.
     ScopeDenied,
+    /// The token owner's permission profile hides a field the listing reads: Rippling returned
+    /// it empty and named it in `__meta.redacted_fields`.
+    FieldsRedacted,
     RateLimited,
     /// A later page failed after earlier pages were read.
     PaginationGap,
@@ -84,7 +90,9 @@ pub enum SourceError {
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
-        SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
+        SourceError::Authentication | SourceError::ScopeDenied | SourceError::FieldsRedacted => {
+            CoverageReason::MissingPermission
+        }
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
         SourceError::Unavailable | SourceError::InvalidResponse => {
@@ -279,6 +287,10 @@ pub enum Standing {
     SyncStale,
     /// Rippling did not say whether the device is managed.
     ManagementUnknown,
+    /// Rippling did not say whether the device is in use.
+    LifecycleUnknown,
+    /// Rippling named no platform, or one the check does not know.
+    PlatformUnknown,
     /// A parameter the decision needs is not set.
     NotDecided,
     /// Not managed, not active, or on a platform outside the scope.
@@ -289,7 +301,12 @@ impl Standing {
     fn undecided(self) -> bool {
         matches!(
             self,
-            Self::EncryptionUnknown | Self::SyncStale | Self::ManagementUnknown | Self::NotDecided
+            Self::EncryptionUnknown
+                | Self::SyncStale
+                | Self::ManagementUnknown
+                | Self::LifecycleUnknown
+                | Self::PlatformUnknown
+                | Self::NotDecided
         )
     }
 }
@@ -331,40 +348,66 @@ pub struct Assessment {
     pub devices: Vec<DeviceResult>,
 }
 
+/// A value Rippling returned, or `None` when it returned none or only white space.
+fn given(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+/// What the rule establishes for one device. Only what Rippling states excludes a device: not
+/// managed, a lifecycle state other than active, or a known platform outside the scope. Both
+/// parameters are needed before any device in scope is decided, and a field Rippling left empty
+/// leaves the device undecided. A sync older than the window leaves the device undecided even
+/// when it reports its disk not encrypted, since that state may be out of date.
 fn standing(device: &Device, parameters: &Parameters, observed_at: DateTime<Utc>) -> Standing {
-    match device.is_managed {
-        None => return Standing::ManagementUnknown,
-        Some(false) => return Standing::OutOfScope,
-        Some(true) => {}
-    }
-    if device.lifecycle_state.as_deref() != Some(ACTIVE_DEVICE) {
+    if device.is_managed == Some(false) {
         return Standing::OutOfScope;
     }
-    let Some(platforms) = &parameters.platforms else {
+    let lifecycle = given(&device.lifecycle_state);
+    if lifecycle.is_some_and(|state| state != ACTIVE_DEVICE) {
+        return Standing::OutOfScope;
+    }
+    let platform = given(&device.platform).and_then(Platform::parse);
+    if let (Some(platform), Some(platforms)) = (platform, &parameters.platforms)
+        && !platforms.contains(&platform)
+    {
+        return Standing::OutOfScope;
+    }
+    let (Some(_), Some(days)) = (&parameters.platforms, parameters.max_days_since_mdm_sync) else {
         return Standing::NotDecided;
     };
-    let in_scope = device
-        .platform
-        .as_deref()
-        .and_then(Platform::parse)
-        .is_some_and(|platform| platforms.contains(&platform));
-    if !in_scope {
-        return Standing::OutOfScope;
+    if device.is_managed.is_none() {
+        return Standing::ManagementUnknown;
+    }
+    if lifecycle.is_none() {
+        return Standing::LifecycleUnknown;
+    }
+    if platform.is_none() {
+        return Standing::PlatformUnknown;
+    }
+    let recent = device
+        .last_mdm_sync_at
+        .is_some_and(|synced| observed_at - synced <= Duration::days(i64::from(days)));
+    if !recent {
+        return Standing::SyncStale;
     }
     match device.is_encrypted {
-        Some(false) => return Standing::NotEncrypted,
-        None => return Standing::EncryptionUnknown,
-        Some(true) => {}
+        Some(true) => Standing::Encrypted,
+        Some(false) => Standing::NotEncrypted,
+        None => Standing::EncryptionUnknown,
     }
-    let Some(days) = parameters.max_days_since_mdm_sync else {
-        return Standing::NotDecided;
-    };
-    match device.last_mdm_sync_at {
-        Some(synced) if observed_at - synced <= Duration::days(i64::from(days)) => {
-            Standing::Encrypted
-        }
-        _ => Standing::SyncStale,
+}
+
+/// One record per ID, the one read last winning: a record a cursor listing served twice, once
+/// before and once after it changed, counts once. Ordered by ID.
+fn latest_by_id<'a, T>(items: &'a [T], id: impl Fn(&T) -> &str) -> Vec<&'a T> {
+    let mut latest = BTreeMap::new();
+    for item in items {
+        latest.insert(id(item), item);
     }
+    latest.into_values().collect()
 }
 
 /// The coverage of the check: the device and worker listings it reads.
@@ -381,17 +424,17 @@ fn coverage(inputs: &Inputs) -> Coverage {
 
 pub fn assess(inputs: &Inputs) -> Assessment {
     let coverage = coverage(inputs);
+    let workers: BTreeMap<&str, &Worker> = latest_by_id(&inputs.workers, |worker| &worker.id)
+        .into_iter()
+        .map(|worker| (worker.id.as_str(), worker))
+        .collect();
     let email = |worker_id: &Option<String>| {
-        let worker_id = worker_id.as_deref()?;
-        inputs
-            .workers
-            .iter()
-            .find(|worker| worker.id == worker_id)
+        workers
+            .get(worker_id.as_deref()?)
             .and_then(|worker| worker.work_email.clone())
     };
-    let mut devices: Vec<DeviceResult> = inputs
-        .devices
-        .iter()
+    let mut devices: Vec<DeviceResult> = latest_by_id(&inputs.devices, |device| &device.id)
+        .into_iter()
         .map(|device| DeviceResult {
             device_id: device.id.clone(),
             serial_number: device.serial_number.clone(),
@@ -416,13 +459,11 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     let undecided = count(Standing::undecided);
     let in_scope = encrypted + not_encrypted + undecided;
     let missing_parameters = inputs.parameters.missing();
-    let outcome = if not_encrypted > 0 {
+    let outcome = if !missing_parameters.is_empty() {
+        Outcome::InsufficientEvidence
+    } else if not_encrypted > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete
-        || !missing_parameters.is_empty()
-        || undecided > 0
-        || in_scope == 0
-    {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 || in_scope == 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -450,19 +491,28 @@ fn status(source: &str) -> Status {
 }
 
 /// The people roster the run read: complete only when every worker and every department was
-/// read in full.
+/// read in full. A roster read in part lists nobody; the receipt keeps what was read.
 pub fn roster(inputs: &Inputs) -> Roster {
+    let complete = inputs.workers_error.is_none() && inputs.departments_error.is_none();
+    if !complete {
+        return Roster {
+            as_of: inputs.observed_at,
+            complete,
+            people: Vec::new(),
+        };
+    }
+    let departments: BTreeMap<&str, &str> =
+        latest_by_id(&inputs.departments, |department| &department.id)
+            .into_iter()
+            .map(|department| (department.id.as_str(), department.name.as_str()))
+            .collect();
     let department = |id: &Option<String>| {
-        let id = id.as_deref()?;
-        inputs
-            .departments
-            .iter()
-            .find(|department| department.id == id)
-            .map(|department| department.name.clone())
+        departments
+            .get(id.as_deref()?)
+            .map(|name| (*name).to_owned())
     };
-    let mut people: Vec<Person> = inputs
-        .workers
-        .iter()
+    let mut people: Vec<Person> = latest_by_id(&inputs.workers, |worker| &worker.id)
+        .into_iter()
         .map(|worker| Person {
             id: worker.id.clone(),
             status: status(&worker.status),
@@ -478,9 +528,34 @@ pub fn roster(inputs: &Inputs) -> Roster {
     people.sort_by(|a, b| (&a.work_email, &a.id).cmp(&(&b.work_email, &b.id)));
     Roster {
         as_of: inputs.observed_at,
-        complete: inputs.workers_error.is_none() && inputs.departments_error.is_none(),
+        complete,
         people,
     }
+}
+
+/// Whether the run's listings were allowed under each scope. A listing that read in full, read
+/// anything, or came back with fields hidden was allowed; one Rippling refused for the scope was
+/// not; one that stopped before it read anything for another reason says nothing.
+pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 3] {
+    let state = |read: bool, error: Option<SourceError>| match error {
+        None | Some(SourceError::FieldsRedacted) => Some(true),
+        Some(SourceError::ScopeDenied) => Some(false),
+        Some(_) => read.then_some(true),
+    };
+    [
+        (
+            WORKERS_SCOPE,
+            state(!inputs.workers.is_empty(), inputs.workers_error),
+        ),
+        (
+            DEPARTMENTS_SCOPE,
+            state(!inputs.departments.is_empty(), inputs.departments_error),
+        ),
+        (
+            DEVICES_SCOPE,
+            state(!inputs.devices.is_empty(), inputs.devices_error),
+        ),
+    ]
 }
 
 fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
@@ -511,6 +586,12 @@ fn device_detail(device: &DeviceResult) -> String {
         Standing::ManagementUnknown => {
             "Rippling does not say whether the device is managed, so it is undecided."
         }
+        Standing::LifecycleUnknown => {
+            "Rippling does not say whether the device is in use, so it is undecided."
+        }
+        Standing::PlatformUnknown => {
+            "Rippling names no platform the check knows, so it is undecided."
+        }
         Standing::NotDecided => "Not decided: a parameter of the check is not set.",
         Standing::OutOfScope => "Out of scope: not managed, not active, or on another platform.",
     };
@@ -523,8 +604,32 @@ fn device_detail(device: &DeviceResult) -> String {
     )
 }
 
-/// The check the connector contract records for one assessed run.
-pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc>) -> CheckResult {
+fn device_observation(device: &DeviceResult, observed_at: DateTime<Utc>) -> Observation {
+    Observation {
+        key: format!("device-{}", device.device_id),
+        label: format!(
+            "Device {}",
+            device
+                .serial_number
+                .as_deref()
+                .unwrap_or("with no serial number")
+        ),
+        detail: device_detail(device),
+        source: format!("{SOURCE}, device {}", device.device_id),
+        observed_at,
+    }
+}
+
+/// The check the connector contract records for one assessed run in `workspace`. Each device in
+/// scope is one observation: devices not encrypted first, then undecided ones, then encrypted
+/// ones. When the export of every device would not fit, the most that fit are listed and one
+/// more observation counts the rest; the counts and the receipt still hold every device.
+pub fn result(
+    workspace: &str,
+    inputs: &Inputs,
+    assessment: &Assessment,
+    started_at: DateTime<Utc>,
+) -> CheckResult {
     let finished_at = inputs.observed_at;
     let mut facts = vec![Observation {
         key: "devices".to_owned(),
@@ -560,49 +665,74 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }));
-    facts.extend(
-        assessment
-            .devices
-            .iter()
-            .filter(|device| device.standing != Standing::OutOfScope)
-            .map(|device| Observation {
-                key: format!("device-{}", device.device_id),
-                label: format!(
-                    "Device {}",
-                    device
-                        .serial_number
-                        .as_deref()
-                        .unwrap_or("with no serial number")
+    let mut listed: Vec<&DeviceResult> = assessment
+        .devices
+        .iter()
+        .filter(|device| device.standing != Standing::OutOfScope)
+        .collect();
+    listed.sort_by_key(|device| match device.standing {
+        Standing::NotEncrypted => 0,
+        Standing::Encrypted => 2,
+        _ => 1,
+    });
+    let keeping = |kept: usize| {
+        let mut observations = facts.clone();
+        observations.extend(
+            listed[..kept]
+                .iter()
+                .map(|device| device_observation(device, finished_at)),
+        );
+        if kept < listed.len() {
+            observations.push(Observation {
+                key: "devices-not-listed".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{} more devices in scope are counted above and not listed here; the run's receipt holds each of them.",
+                    listed.len() - kept
                 ),
-                detail: device_detail(device),
-                source: format!("{SOURCE}, device {}", device.device_id),
+                source: SOURCE.to_owned(),
                 observed_at: finished_at,
-            }),
-    );
-    CheckResult::new(
-        Collection {
-            rule: RULE,
-            target: Target {
-                id: TARGET.to_owned(),
-                name: "Rippling".to_owned(),
+            });
+        }
+        CheckResult::new(
+            Collection {
+                rule: RULE,
+                target: Target {
+                    id: TARGET.to_owned(),
+                    name: "Rippling".to_owned(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec!["devices".to_owned(), "workers".to_owned()],
+                    window_from: None,
+                    as_of: finished_at,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at,
+                    finished_at,
+                },
+                coverage: rebuilt_coverage(assessment),
             },
-            run: CollectionRun {
-                requested_scope: vec!["devices".to_owned(), "workers".to_owned()],
-                window_from: None,
-                as_of: finished_at,
-                collector_version: COLLECTOR_VERSION,
-                started_at,
-                finished_at,
-            },
-            coverage: rebuilt_coverage(assessment),
-        },
-        assessment.outcome.contract(),
-        facts,
-        format!(
-            "Disk encryption of the {} devices in scope that Rippling IT manages.",
-            assessment.in_scope
-        ),
-    )
+            assessment.outcome.contract(),
+            observations,
+            format!(
+                "Disk encryption of the {} devices in scope that Rippling IT manages.",
+                assessment.in_scope
+            ),
+        )
+    };
+    let whole = keeping(listed.len());
+    if listed.is_empty() || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let (mut fitting, mut over) = (0, listed.len());
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    keeping(fitting)
 }
 
 /// The stored record of one run: its inputs, what the rule established and the version.

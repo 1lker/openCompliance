@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -15,6 +15,33 @@ use super::rules::{Department, Device, SourceError, Worker};
 pub const API_ORIGIN: &str = "https://rest.ripplingapis.com";
 /// The largest page the API serves.
 const PAGE_SIZE: &str = "100";
+/// The fields each listing reads. A page that names one of them in `__meta.redacted_fields`
+/// came back without it, so the listing stops there.
+const WORKER_FIELDS: [&str; 8] = [
+    "id",
+    "status",
+    "start_date",
+    "end_date",
+    "work_email",
+    "manager_id",
+    "department_id",
+    "title",
+];
+const DEPARTMENT_FIELDS: [&str; 2] = ["id", "name"];
+const DEVICE_FIELDS: [&str; 12] = [
+    "id",
+    "serial_number",
+    "platform",
+    "os_name",
+    "os_version",
+    "worker_id",
+    "mdm_provider",
+    "lifecycle_state",
+    "is_managed",
+    "is_encrypted",
+    "last_mdm_sync_at",
+    "last_checkin_at",
+];
 
 /// The API token. Its value never prints.
 pub struct Token(header::HeaderValue);
@@ -51,6 +78,62 @@ struct Page<T> {
     results: Vec<T>,
     #[serde(default)]
     next_link: Option<String>,
+    #[serde(default, rename = "__meta")]
+    meta: Option<Meta>,
+}
+
+#[derive(Deserialize)]
+struct Meta {
+    #[serde(default)]
+    redacted_fields: Option<Vec<serde_json::Value>>,
+}
+
+impl<T> Page<T> {
+    /// Whether the token owner's permission profile hid one of `fields` on this page. A field is
+    /// named by itself or by a path ending in it; an entry of another shape counts as hidden,
+    /// since what it hides is unknown.
+    fn redacts(&self, fields: &[&str]) -> bool {
+        let named = |entry: &serde_json::Value| match entry.as_str() {
+            Some(name) => {
+                let field = name.rsplit('.').next().unwrap_or(name).trim();
+                fields.contains(&field)
+            }
+            None => true,
+        };
+        self.meta
+            .as_ref()
+            .and_then(|meta| meta.redacted_fields.as_ref())
+            .is_some_and(|redacted| redacted.iter().any(named))
+    }
+}
+
+/// How long a Retry-After value asks to wait: delay-seconds, or an HTTP-date as RFC 9110 defines
+/// it (IMF-fixdate, or the obsolete RFC 850 and asctime forms recipients must accept). A date
+/// already past asks for no wait. `None` when the value is neither.
+pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value.parse::<u64>().ok().map(Duration::from_secs);
+    }
+    let at = http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    // RFC 850 names a two-digit year: one that would be more than 50 years in the future is
+    // the most recent past year with the same last two digits.
+    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
+    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
+    if year > now.year() + 50 {
+        year -= 100;
+    }
+    at.with_year(year).map(|at| at.and_utc())
 }
 
 #[derive(Deserialize)]
@@ -131,24 +214,29 @@ impl Rippling {
         Ok(Self { client, origin })
     }
 
-    /// One GET. A rate limit is waited out for the seconds Retry-After names, while the wait
-    /// ends before `deadline`; without a usable Retry-After the read stops as rate limited.
+    /// One GET. A rate limit is waited out for as long as Retry-After asks, in seconds or until
+    /// an HTTP-date, while the wait ends before `deadline`. A Retry-After of zero, or one that
+    /// cannot be read, is tried again at once, until the deadline: then the read is rate limited.
+    /// Without Retry-After the read stops as rate limited.
     async fn fetch(
         &self,
         url: Url,
         token: &Token,
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
+        let mut rate_limited = false;
         loop {
             let request = self
                 .client
                 .get(url.clone())
                 .header(header::ACCEPT, "application/json")
                 .header(header::AUTHORIZATION, token.0.clone());
-            let response = tokio::time::timeout_at(deadline, request.send())
-                .await
-                .map_err(|_| SourceError::Unavailable)?
-                .map_err(|_| SourceError::Unavailable)?;
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                Err(_) => return Err(SourceError::Unavailable),
+            };
             match response.status() {
                 StatusCode::OK => {
                     return response
@@ -160,13 +248,16 @@ impl Rippling {
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
-                    let wait = response
+                    rate_limited = true;
+                    let value = response
                         .headers()
                         .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| value.trim().parse::<u64>().ok())
-                        .map(Duration::from_secs)
                         .ok_or(SourceError::RateLimited)?;
+                    let wait = value
+                        .to_str()
+                        .ok()
+                        .and_then(|value| retry_after(value, Utc::now()))
+                        .unwrap_or(Duration::ZERO);
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);
                     }
@@ -179,11 +270,12 @@ impl Rippling {
 
     /// Every item of a listing, following `next_link` exactly as returned until it is null. A
     /// link to another origin or to a page already read is refused. A later page that fails
-    /// ends the listing with a pagination gap: the items read so far are kept but are not a
-    /// complete listing.
+    /// ends the listing with a pagination gap, and a page that hides one of `fields` ends it as
+    /// redacted: the items of earlier pages are kept but are not a complete listing.
     async fn list<T: DeserializeOwned>(
         &self,
         path: &str,
+        fields: &[&str],
         token: &Token,
         deadline: Instant,
     ) -> Listing<T> {
@@ -196,6 +288,7 @@ impl Rippling {
             let first = items.is_empty() && seen.len() == 1;
             let error = match self.fetch(url.clone(), token, deadline).await {
                 Ok(bytes) => match serde_json::from_slice::<Page<T>>(&bytes) {
+                    Ok(page) if page.redacts(fields) => SourceError::FieldsRedacted,
                     Ok(page) => {
                         items.extend(page.results);
                         let Some(next) = page.next_link.filter(|link| !link.is_empty()) else {
@@ -226,7 +319,9 @@ impl Rippling {
     }
 
     pub async fn workers(&self, token: &Token, deadline: Instant) -> Listing<Worker> {
-        let listing = self.list::<RawWorker>("/workers/", token, deadline).await;
+        let listing = self
+            .list::<RawWorker>("/workers/", &WORKER_FIELDS, token, deadline)
+            .await;
         Listing {
             items: listing
                 .items
@@ -248,7 +343,7 @@ impl Rippling {
 
     pub async fn departments(&self, token: &Token, deadline: Instant) -> Listing<Department> {
         let listing = self
-            .list::<RawDepartment>("/departments/", token, deadline)
+            .list::<RawDepartment>("/departments/", &DEPARTMENT_FIELDS, token, deadline)
             .await;
         Listing {
             items: listing
@@ -264,7 +359,9 @@ impl Rippling {
     }
 
     pub async fn devices(&self, token: &Token, deadline: Instant) -> Listing<Device> {
-        let listing = self.list::<RawDevice>("/devices/", token, deadline).await;
+        let listing = self
+            .list::<RawDevice>("/devices/", &DEVICE_FIELDS, token, deadline)
+            .await;
         Listing {
             items: listing
                 .items

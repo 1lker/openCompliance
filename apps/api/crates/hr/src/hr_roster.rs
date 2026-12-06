@@ -123,9 +123,13 @@ impl Roster {
         Some(JoinersAndLeavers { joiners, leavers })
     }
 
-    /// The person whose `key` matches `value`. `None` when nobody matches or more than one
-    /// person does, since an ambiguous match decides nothing.
+    /// The person whose `key` matches `value`. `None` when the roster was not read in full,
+    /// when nobody matches or when more than one person does: a partial roster or an ambiguous
+    /// match decides nothing.
     pub fn find(&self, key: MatchKey, value: &str) -> Option<&Person> {
+        if !self.complete {
+            return None;
+        }
         let value = match key {
             MatchKey::WorkEmail => value.trim().to_ascii_lowercase(),
             MatchKey::PersonId => value.to_owned(),
@@ -231,5 +235,35 @@ mod tests {
             roster.find(MatchKey::WorkEmail, "ana@northwind.example"),
             None
         );
+    }
+
+    #[test]
+    fn a_roster_not_read_in_full_matches_nobody() {
+        assert_eq!(
+            roster(false).find(MatchKey::WorkEmail, "ana@northwind.example"),
+            None
+        );
+        assert_eq!(roster(false).find(MatchKey::PersonId, "w2"), None);
+    }
+
+    #[test]
+    fn both_days_of_the_period_count_and_one_person_can_join_and_leave_in_it() {
+        let mut roster = roster(true);
+        roster.people.push(person(
+            "w6",
+            Some("2026-01-01"),
+            Some("2026-03-31"),
+            Some("fen@northwind.example"),
+        ));
+        let listed = roster
+            .joiners_and_leavers(day("2026-01-01"), day("2026-03-31"))
+            .unwrap();
+        let ids = |people: &[Person]| people.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&listed.joiners), ["w6", "w1", "w2"]);
+        assert_eq!(ids(&listed.leavers), ["w3", "w6"]);
+        let one_day = roster
+            .joiners_and_leavers(day("2026-03-02"), day("2026-03-02"))
+            .unwrap();
+        assert_eq!(ids(&one_day.joiners), ["w2"]);
     }
 }

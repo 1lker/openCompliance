@@ -272,14 +272,12 @@ async fn read_connection(
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });
             if failure.is_none() {
+                let granted = rules::granted(&receipt.inputs);
                 for scope in &mut scopes {
-                    scope.granted = Some(
-                        !receipt
-                            .inputs
-                            .missing_scopes
-                            .iter()
-                            .any(|missing| missing == scope.scope),
-                    );
+                    scope.granted = granted
+                        .iter()
+                        .find(|(name, _)| *name == scope.scope)
+                        .and_then(|(_, granted)| *granted);
                 }
                 roster = Some(rules::roster(&receipt.inputs));
             }

@@ -37,8 +37,8 @@ const WORKSPACE: &str = "OPEN_COMPLIANCE_RIPPLING_WORKSPACE";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE";
 const PLATFORMS: &str = "OPEN_COMPLIANCE_RIPPLING_PLATFORMS";
 const SYNC_WINDOW: &str = "OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC";
-/// Every Rippling setting, as Setup check names them.
-pub const SETTINGS: [&str; 4] = [WORKSPACE, TOKEN_FILE, PLATFORMS, SYNC_WINDOW];
+/// Every Rippling setting: the connector is configured when any of them is set.
+const SETTINGS: [&str; 4] = [WORKSPACE, TOKEN_FILE, PLATFORMS, SYNC_WINDOW];
 /// The Activity event of a run an operator started.
 pub(crate) const COLLECTED: &str = "rippling_collected";
 
@@ -72,6 +72,11 @@ impl Config {
 
     pub fn parameters(&self) -> &Parameters {
         &self.parameters
+    }
+
+    /// Where the API token is read from; the token itself stays in memory only.
+    pub fn token_file(&self) -> String {
+        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Rippling setting is present. A connector
@@ -270,6 +275,13 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
             } else {
                 let departments = config.rippling.departments(&token, deadline).await;
                 let devices = config.rippling.devices(&token, deadline).await;
+                // Refused on every listing that answered, before any listing read anything: the
+                // token was revoked, perhaps while the run read.
+                let refused = [workers.error, departments.error, devices.error]
+                    .contains(&Some(SourceError::Authentication))
+                    && workers.items.is_empty()
+                    && departments.items.is_empty()
+                    && devices.items.is_empty();
                 for (scope, error) in [
                     (rules::WORKERS_SCOPE, workers.error),
                     (rules::DEPARTMENTS_SCOPE, departments.error),
@@ -285,7 +297,7 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
                 inputs.departments_error = departments.error;
                 inputs.devices = devices.items;
                 inputs.devices_error = devices.error;
-                None
+                refused.then_some(Failure::TokenRefused)
             }
         }
     };
@@ -346,7 +358,12 @@ pub async fn store_run(
         return Err(RunError::Disconnected);
     }
     let receipt = &collected.receipt;
-    let result = rules::result(&receipt.inputs, &receipt.assessment, collected.started_at);
+    let result = rules::result(
+        &config.workspace,
+        &receipt.inputs,
+        &receipt.assessment,
+        collected.started_at,
+    );
     let check_id = store::record(connection, &config.workspace, &result).await?;
     health::record_change(
         connection,

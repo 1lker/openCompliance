@@ -117,14 +117,16 @@ impl Configured {
                 },
             ),
         ));
-        // Rippling reads the deployment's company; with none set for this workspace, no earlier
-        // result counts.
+        // Rippling reads the deployment's company. With none set for this workspace, or while a
+        // parameter that decides which devices are in scope is unset, no result counts.
         listed.push((
             Provider::Rippling,
             Listed::Only(
                 match rippling::routes::configured_for(rippling, workspace) {
-                    Some(_) => BTreeSet::from([rippling::rules::TARGET.to_owned()]),
-                    None => BTreeSet::new(),
+                    Some(config) if config.parameters().missing().is_empty() => {
+                        BTreeSet::from([rippling::rules::TARGET.to_owned()])
+                    }
+                    _ => BTreeSet::new(),
                 },
             ),
         ));
