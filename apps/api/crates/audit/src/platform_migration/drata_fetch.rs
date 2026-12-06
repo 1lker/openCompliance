@@ -30,9 +30,10 @@
 use std::{
     collections::{BTreeMap, HashSet},
     fmt, fs,
+    future::Future,
     io::Write,
-    net::IpAddr,
-    path::PathBuf,
+    net::{IpAddr, SocketAddr},
+    path::{Path, PathBuf},
 };
 
 use chrono::Utc;
@@ -40,6 +41,7 @@ use flate2::{Compression, write::GzEncoder};
 use open_compliance_connectors::test_settings::BODY_LIMIT as MAX_ERROR_BODY_BYTES;
 use open_compliance_core::oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
+use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, de::DeserializeOwned};
 use url::{Host, Url};
 
@@ -243,6 +245,12 @@ pub enum DrataFetchError {
         endpoint: String,
         status: u16,
     },
+    /// Non-2xx HTTP response from the signed artifact storage download URL (for example an expired
+    /// or denied pre-signed S3 URL — distinct from Drata API credential or scope errors).
+    ArtifactStorageFailure {
+        endpoint: String,
+        status: u16,
+    },
     /// Network, TLS, or timeout failure.
     Transport {
         endpoint: String,
@@ -315,6 +323,19 @@ impl fmt::Display for DrataFetchError {
                     f,
                     "Drata API returned unexpected HTTP {status} for {endpoint}"
                 )
+            }
+            Self::ArtifactStorageFailure { endpoint, status } => {
+                if *status == StatusCode::FORBIDDEN.as_u16() {
+                    write!(
+                        f,
+                        "artifact storage denied download for {endpoint} (HTTP {status}; signed download URL may have expired or been denied)"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "artifact storage download failed for {endpoint} (HTTP {status})"
+                    )
+                }
             }
             Self::Transport { endpoint } => {
                 write!(f, "network or timeout failure calling Drata at {endpoint}")
@@ -439,6 +460,153 @@ struct RawPolicyDetail {
     groups: Vec<serde_json::Value>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ValidatedDownloadTarget {
+    url: Url,
+    pinned_addrs: Option<(String, Vec<SocketAddr>)>,
+}
+
+fn build_download_client(
+    https_only: bool,
+    pinned_addrs: Option<(&str, &[SocketAddr])>,
+) -> Result<Client, DrataFetchError> {
+    let mut builder = Client::builder()
+        .https_only(https_only)
+        .redirect(Policy::none())
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .user_agent("Open Compliance");
+    if let Some((host, addrs)) = pinned_addrs {
+        builder = builder.resolve_to_addrs(host, addrs);
+    }
+    builder
+        .build()
+        .map_err(|_| DrataFetchError::InvalidConfig("download client could not be created"))
+}
+
+async fn resolve_and_validate_download_url<F, Fut>(
+    source_url: &str,
+    endpoint_label: &str,
+    allow_loopback_downloads: bool,
+    lookup: F,
+) -> Result<ValidatedDownloadTarget, DrataFetchError>
+where
+    F: FnOnce(String, u16) -> Fut,
+    Fut: Future<Output = std::io::Result<Vec<SocketAddr>>>,
+{
+    let parsed = Url::parse(source_url.trim()).map_err(|_| DrataFetchError::InvalidResponse {
+        endpoint: endpoint_label.to_owned(),
+        reason: "invalid artifact download URL",
+    })?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(DrataFetchError::InvalidResponse {
+            endpoint: endpoint_label.to_owned(),
+            reason: "artifact download URL must not contain embedded credentials",
+        });
+    }
+    match parsed.scheme() {
+        "https" => {}
+        "http" if allow_loopback_downloads && is_loopback_host(&parsed) => {}
+        _ => {
+            return Err(DrataFetchError::InvalidResponse {
+                endpoint: endpoint_label.to_owned(),
+                reason: "artifact download URL uses disallowed scheme",
+            });
+        }
+    }
+    let Some(port) = parsed.port_or_known_default() else {
+        return Err(DrataFetchError::InvalidResponse {
+            endpoint: endpoint_label.to_owned(),
+            reason: "artifact download URL missing valid port",
+        });
+    };
+    let Some(host) = parsed.host() else {
+        return Err(DrataFetchError::InvalidResponse {
+            endpoint: endpoint_label.to_owned(),
+            reason: "artifact download URL missing host",
+        });
+    };
+
+    match host {
+        Host::Ipv4(ip) => {
+            let addr = IpAddr::V4(ip);
+            let allowed =
+                !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
+            if !allowed {
+                return Err(DrataFetchError::InvalidResponse {
+                    endpoint: endpoint_label.to_owned(),
+                    reason: "artifact download URL targets a non-public IP address",
+                });
+            }
+            Ok(ValidatedDownloadTarget {
+                url: parsed,
+                pinned_addrs: None,
+            })
+        }
+        Host::Ipv6(ip) => {
+            let addr = IpAddr::V6(ip);
+            let allowed =
+                !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
+            if !allowed {
+                return Err(DrataFetchError::InvalidResponse {
+                    endpoint: endpoint_label.to_owned(),
+                    reason: "artifact download URL targets a non-public IP address",
+                });
+            }
+            Ok(ValidatedDownloadTarget {
+                url: parsed,
+                pinned_addrs: None,
+            })
+        }
+        Host::Domain(domain) => {
+            let domain_owned = domain.to_owned();
+            let trimmed = domain.trim_end_matches('.');
+            let is_localhost_domain = trimmed.eq_ignore_ascii_case("localhost");
+            let is_local_domain = trimmed.eq_ignore_ascii_case("local")
+                || trimmed
+                    .rsplit('.')
+                    .next()
+                    .is_some_and(|label| label.eq_ignore_ascii_case("local"));
+
+            if is_local_domain || (is_localhost_domain && !allow_loopback_downloads) {
+                return Err(DrataFetchError::InvalidResponse {
+                    endpoint: endpoint_label.to_owned(),
+                    reason: "artifact download URL targets a private or loopback host",
+                });
+            }
+
+            let resolved = lookup(domain_owned.clone(), port).await.map_err(|_| {
+                DrataFetchError::Transport {
+                    endpoint: endpoint_label.to_owned(),
+                }
+            })?;
+            if resolved.is_empty() {
+                return Err(DrataFetchError::Transport {
+                    endpoint: endpoint_label.to_owned(),
+                });
+            }
+
+            let allow_resolved_loopback = allow_loopback_downloads && is_localhost_domain;
+            for socket_addr in &resolved {
+                let ip = socket_addr.ip();
+                let allowed =
+                    !is_non_public_ip(ip) || (allow_resolved_loopback && ip.is_loopback());
+                if !allowed {
+                    return Err(DrataFetchError::InvalidResponse {
+                        endpoint: endpoint_label.to_owned(),
+                        reason: "artifact download URL resolves to a non-public IP address",
+                    });
+                }
+            }
+
+            Ok(ValidatedDownloadTarget {
+                url: parsed,
+                pinned_addrs: Some((domain_owned, resolved)),
+            })
+        }
+    }
+}
+
 struct DrataClient<'a> {
     api_client: Client,
     download_client: Client,
@@ -459,14 +627,7 @@ impl<'a> DrataClient<'a> {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| DrataFetchError::InvalidConfig("HTTP client could not be created"))?;
-        let download_client = Client::builder()
-            .https_only(!is_loopback_host(&config.base_url))
-            .redirect(Policy::none())
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
-            .build()
-            .map_err(|_| DrataFetchError::InvalidConfig("download client could not be created"))?;
+        let download_client = build_download_client(!is_loopback_host(&config.base_url), None)?;
 
         Ok(Self {
             api_client,
@@ -606,46 +767,54 @@ impl<'a> DrataClient<'a> {
         source_url: &str,
         endpoint_label: &str,
     ) -> Result<DownloadOutcome, DrataFetchError> {
-        let parsed =
-            Url::parse(source_url.trim()).map_err(|_| DrataFetchError::InvalidResponse {
-                endpoint: endpoint_label.to_owned(),
-                reason: "invalid artifact download URL",
-            })?;
-        match parsed.scheme() {
-            "https" => {}
-            "http" if self.allow_loopback_downloads && is_loopback_host(&parsed) => {}
-            _ => {
-                return Err(DrataFetchError::InvalidResponse {
-                    endpoint: endpoint_label.to_owned(),
-                    reason: "artifact download URL uses disallowed scheme",
-                });
-            }
-        }
-        if !self.allow_loopback_downloads && is_private_or_loopback_host(&parsed) {
-            return Err(DrataFetchError::InvalidResponse {
-                endpoint: endpoint_label.to_owned(),
-                reason: "artifact download URL targets a private or loopback host",
-            });
-        }
+        self.download_signed_artifact_with_lookup(
+            source_url,
+            endpoint_label,
+            |host, port| async move {
+                let addrs = tokio::net::lookup_host((host.as_str(), port)).await?;
+                Ok(addrs.collect())
+            },
+        )
+        .await
+    }
 
-        let response = self.download_client.get(parsed).send().await.map_err(|_| {
-            DrataFetchError::Transport {
-                endpoint: endpoint_label.to_owned(),
+    async fn download_signed_artifact_with_lookup<F, Fut>(
+        &self,
+        source_url: &str,
+        endpoint_label: &str,
+        lookup: F,
+    ) -> Result<DownloadOutcome, DrataFetchError>
+    where
+        F: FnOnce(String, u16) -> Fut,
+        Fut: Future<Output = std::io::Result<Vec<SocketAddr>>>,
+    {
+        let target = resolve_and_validate_download_url(
+            source_url,
+            endpoint_label,
+            self.allow_loopback_downloads,
+            lookup,
+        )
+        .await?;
+
+        let response = match target.pinned_addrs {
+            Some((ref host, ref addrs)) => {
+                let pinned_client = build_download_client(
+                    target.url.scheme() == "https",
+                    Some((host.as_str(), addrs.as_slice())),
+                )?;
+                pinned_client.get(target.url).send().await
             }
+            None => self.download_client.get(target.url).send().await,
+        }
+        .map_err(|_| DrataFetchError::Transport {
+            endpoint: endpoint_label.to_owned(),
         })?;
         let status = response.status();
         if !status.is_success() {
-            let retry_after = parse_retry_after(&response);
-            let err_bytes = read_bounded(response, MAX_ERROR_BODY_BYTES)
-                .await
-                .unwrap_or_default();
-            return Err(classify_http_error(
-                endpoint_label,
-                status,
-                &err_bytes,
-                retry_after,
-                "read:evidence",
-            ));
+            return Err(DrataFetchError::ArtifactStorageFailure {
+                endpoint: endpoint_label.to_owned(),
+                status: status.as_u16(),
+            });
         }
         if let Some(content_len) = response.content_length()
             && content_len > evidence_store::MAX_OBJECT_BYTES as u64
@@ -985,26 +1154,54 @@ pub async fn fetch_drata_snapshot(
     })
 }
 
+const CLI_USAGE: &str =
+    "usage: open-compliance-api fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] (reads DRATA_API_TOKEN env when --token-file is omitted)";
+
 /// Operator CLI subcommand: `open-compliance-api fetch-drata-snapshot ...`
 ///
 /// Reads the Drata Bearer token ONLY from `--token-file <path>` or the `DRATA_API_TOKEN`
 /// environment variable (never accepts raw secrets on CLI argv). Returns exit code `0` on success
-/// and `1` on error.
+/// (or `--help` / `-h`) and `1` on error.
 pub async fn run_cli(args: &[String]) -> i32 {
-    match run_cli_inner(args).await {
-        Ok(summary) => {
-            println!("{summary}");
+    run_cli_with_io(
+        args,
+        |key| std::env::var(key).ok(),
+        &mut std::io::stdout(),
+        &mut std::io::stderr(),
+    )
+    .await
+}
+
+pub(crate) async fn run_cli_with_io<E, Out, ErrOut>(
+    args: &[String],
+    env_lookup: E,
+    stdout: &mut Out,
+    stderr: &mut ErrOut,
+) -> i32
+where
+    E: Fn(&str) -> Option<String>,
+    Out: Write,
+    ErrOut: Write,
+{
+    match run_cli_inner(args, env_lookup).await {
+        Ok(output) => {
+            if writeln!(stdout, "{output}").is_err() {
+                return 1;
+            }
             0
         }
         Err(message) => {
-            eprintln!("fetch-drata-snapshot: {message}");
+            let _ = writeln!(stderr, "fetch-drata-snapshot: {message}");
             1
         }
     }
 }
 
-async fn run_cli_inner(args: &[String]) -> Result<String, String> {
-    let mut region = DrataRegion::Us;
+async fn run_cli_inner<E>(args: &[String], env_lookup: E) -> Result<String, String>
+where
+    E: Fn(&str) -> Option<String>,
+{
+    let mut region: Option<DrataRegion> = None;
     let mut base_url: Option<String> = None;
     let mut workspace_id: Option<u64> = None;
     let mut output_path: Option<PathBuf> = None;
@@ -1018,9 +1215,10 @@ async fn run_cli_inner(args: &[String]) -> Result<String, String> {
                 let value = args.get(idx + 1).ok_or_else(|| {
                     "missing value after --region (expected us, eu, or apac)".to_owned()
                 })?;
-                region = DrataRegion::parse(value).ok_or_else(|| {
+                let parsed = DrataRegion::parse(value).ok_or_else(|| {
                     format!("unsupported --region '{value}' (expected us, eu, or apac)")
                 })?;
+                region = Some(parsed);
                 idx += 2;
             }
             "--base-url" => {
@@ -1060,15 +1258,16 @@ async fn run_cli_inner(args: &[String]) -> Result<String, String> {
                 idx += 1;
             }
             "--help" | "-h" => {
-                return Err(
-                    "usage: open-compliance-api fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] (reads DRATA_API_TOKEN env when --token-file is omitted)"
-                        .to_owned(),
-                );
+                return Ok(CLI_USAGE.to_owned());
             }
             other => {
                 return Err(format!("unknown argument '{other}'"));
             }
         }
+    }
+
+    if region.is_some() && base_url.is_some() {
+        return Err("cannot combine --region and --base-url; specify at most one".to_owned());
     }
 
     let output =
@@ -1077,8 +1276,8 @@ async fn run_cli_inner(args: &[String]) -> Result<String, String> {
     let raw_token = if let Some(path) = token_file {
         fs::read_to_string(&path).map_err(|_| "could not read --token-file".to_owned())?
     } else {
-        std::env::var(DRATA_API_TOKEN_ENV)
-            .map_err(|_| format!("set {DRATA_API_TOKEN_ENV} or pass --token-file <path>"))?
+        env_lookup(DRATA_API_TOKEN_ENV)
+            .ok_or_else(|| format!("set {DRATA_API_TOKEN_ENV} or pass --token-file <path>"))?
     };
     let token = DrataToken::new(&raw_token).ok_or_else(|| {
         "Drata API token is empty or contains invalid header characters".to_owned()
@@ -1087,7 +1286,7 @@ async fn run_cli_inner(args: &[String]) -> Result<String, String> {
     let mut config = if let Some(url) = base_url {
         DrataFetchConfig::with_base_url(&url).map_err(|e| e.to_string())?
     } else {
-        DrataFetchConfig::for_region(region)
+        DrataFetchConfig::for_region(region.unwrap_or(DrataRegion::Us))
     };
     if let Some(ws_id) = workspace_id {
         config = config.with_workspace_id(ws_id).map_err(|e| e.to_string())?;
@@ -1286,6 +1485,8 @@ pub(crate) fn sanitize_bundle_filename(
     extension: Option<&str>,
     artifact_id: u64,
 ) -> String {
+    const MAX_BUNDLE_FILENAME_CHARS: usize = 128;
+
     let clean_ext = extension
         .map(|e| e.trim().trim_start_matches('.'))
         .filter(|e| !e.is_empty() && e.len() <= 16 && e.chars().all(|c| c.is_ascii_alphanumeric()));
@@ -1308,14 +1509,23 @@ pub(crate) fn sanitize_bundle_filename(
         let suffix = format!(".{ext}");
         let base_bytes = base.as_bytes();
         let suffix_bytes = suffix.as_bytes();
-        if !(base_bytes.len() >= suffix_bytes.len()
+        let has_ext = base_bytes.len() >= suffix_bytes.len()
             && base_bytes[base_bytes.len() - suffix_bytes.len()..]
-                .eq_ignore_ascii_case(suffix_bytes))
-        {
-            base.push_str(&suffix);
-        }
+                .eq_ignore_ascii_case(suffix_bytes);
+        let (stem, actual_suffix) = if has_ext {
+            let split_at = base.len() - suffix.len();
+            (&base[..split_at], &base[split_at..])
+        } else {
+            (base.as_str(), suffix.as_str())
+        };
+        let max_stem_chars =
+            MAX_BUNDLE_FILENAME_CHARS.saturating_sub(actual_suffix.chars().count());
+        let mut truncated: String = stem.chars().take(max_stem_chars).collect();
+        truncated.push_str(actual_suffix);
+        truncated
+    } else {
+        base.chars().take(MAX_BUNDLE_FILENAME_CHARS).collect()
     }
-    base.chars().take(128).collect()
 }
 
 fn pack_snapshot_tar_gz(
@@ -1370,54 +1580,84 @@ fn append_tar_file(
         })
 }
 
-fn write_owner_only_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
+fn write_owner_only_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if path.file_name().is_none() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "output path must name a file",
+        ));
+    }
+    let parent = match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    };
+
+    let rng = SystemRandom::new();
+    let mut random_bytes = [0_u8; 16];
+    rng.fill(&mut random_bytes)
+        .map_err(|_| std::io::Error::other("could not generate temporary output file name"))?;
+    let random_hex: String = random_bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let temp_path = parent.join(format!(
+        ".drata-snapshot.{}.{random_hex}.tmp",
+        std::process::id()
+    ));
+
+    let write_result = (|| -> std::io::Result<()> {
+        #[cfg(unix)]
+        let mut file = {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            let file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                .open(&temp_path)?;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            file
+        };
+        #[cfg(not(unix))]
         let mut file = fs::OpenOptions::new()
             .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
+            .create_new(true)
+            .open(&temp_path)?;
+
         file.write_all(bytes)?;
-        file.sync_all()
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp_path, path)
+    })();
+
+    if write_result.is_err() {
+        let _ = fs::remove_file(&temp_path);
     }
-    #[cfg(not(unix))]
-    {
-        fs::write(path, bytes)
-    }
+    write_result
 }
 
 fn is_loopback_host(url: &Url) -> bool {
     match url.host() {
-        Some(Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
+        Some(Host::Domain(domain)) => {
+            domain.trim_end_matches('.').eq_ignore_ascii_case("localhost")
+        }
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
         Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     }
 }
 
-fn is_private_or_loopback_host(url: &Url) -> bool {
-    match url.host() {
-        Some(Host::Domain(domain)) => {
-            domain.eq_ignore_ascii_case("localhost") || domain.ends_with(".local")
-        }
-        Some(Host::Ipv4(ip)) => is_non_public_ip(IpAddr::V4(ip)),
-        Some(Host::Ipv6(ip)) => is_non_public_ip(IpAddr::V6(ip)),
-        None => true,
-    }
-}
-
 fn is_non_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+            let is_benchmarking = octets[0] == 198 && (octets[1] & 0b1111_1110) == 18;
             v4.is_loopback()
                 || v4.is_private()
                 || v4.is_link_local()
                 || v4.is_unspecified()
                 || v4.is_broadcast()
                 || v4.is_multicast()
+                || is_cgnat
+                || is_benchmarking
         }
         IpAddr::V6(v6) => {
             v6.is_loopback()
@@ -1434,7 +1674,30 @@ fn is_non_public_ip(ip: IpAddr) -> bool {
 
 #[cfg(test)]
 mod ssrf_unit_tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use axum::{
+        extract::State,
+        handler::Handler,
+        http::{StatusCode as AxumStatusCode, header as axum_header},
+        response::{IntoResponse, Response},
+    };
+    use tokio::net::TcpListener;
+
     use super::*;
+
+    async fn counting_pdf_handler(State(hits): State<Arc<AtomicUsize>>) -> Response {
+        hits.fetch_add(1, Ordering::SeqCst);
+        let body = b"%PDF-1.7\n% pinned download\n".to_vec();
+        let mut response = (AxumStatusCode::OK, body).into_response();
+        response
+            .headers_mut()
+            .insert(axum_header::CONTENT_TYPE, "application/pdf".parse().unwrap());
+        response
+    }
 
     #[test]
     fn drata_ssrf_guard_rejects_cgnat_benchmarking_and_ipv4_mapped_addresses() {
@@ -1481,5 +1744,168 @@ mod ssrf_unit_tests {
                 "expected {allowed} to be classified as public"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn drata_ssrf_guard_rejects_dns_non_public_ips_credentials_and_pins_validated_addrs() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mock_addr = listener.local_addr().unwrap();
+        let app = counting_pdf_handler.with_state(hits.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, app.into_make_service())
+                .await
+                .unwrap();
+        });
+
+        let token = DrataToken::new("drata_secret_dns_ssrf_test").unwrap();
+        let prod_config = DrataFetchConfig::for_region(DrataRegion::Us);
+        let prod_client = DrataClient::new(&prod_config, &token).unwrap();
+
+        // Hostname resolving to loopback (127.0.0.1) is refused BEFORE connecting to the listener.
+        let rebind_url = format!(
+            "https://127-0-0-1.rebind.invalid:{}/secret.pdf",
+            mock_addr.port()
+        );
+        let loopback_err = prod_client
+            .download_signed_artifact_with_lookup(
+                &rebind_url,
+                "/workspaces/1/evidence/1/artifacts/1",
+                |_host, _port| async move { Ok(vec![mock_addr]) },
+            )
+            .await
+            .err()
+            .expect("hostname resolving to loopback must be rejected");
+        assert!(matches!(
+            loopback_err,
+            DrataFetchError::InvalidResponse { .. }
+        ));
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            0,
+            "downloader must never connect when resolved IP is non-public"
+        );
+
+        // Hostnames resolving to metadata, CGNAT, benchmarking, IPv4-mapped CGNAT, or mixed
+        // public + non-public sets are all rejected before connecting.
+        for (label, addrs) in [
+            (
+                "metadata",
+                vec![SocketAddr::new("169.254.169.254".parse().unwrap(), 443)],
+            ),
+            (
+                "cgnat",
+                vec![SocketAddr::new("100.64.0.1".parse().unwrap(), 443)],
+            ),
+            (
+                "benchmarking",
+                vec![SocketAddr::new("198.18.0.1".parse().unwrap(), 443)],
+            ),
+            (
+                "ipv4-mapped-cgnat",
+                vec![SocketAddr::new("::ffff:100.64.0.1".parse().unwrap(), 443)],
+            ),
+            (
+                "mixed-public-and-private",
+                vec![
+                    SocketAddr::new("93.184.216.34".parse().unwrap(), 443),
+                    SocketAddr::new("127.0.0.1".parse().unwrap(), 443),
+                ],
+            ),
+        ] {
+            let res = resolve_and_validate_download_url(
+                "https://artifacts.storage.invalid/report.pdf",
+                "/workspaces/1/evidence/1/artifacts/2",
+                false,
+                |_host, _port| async move { Ok(addrs) },
+            )
+            .await;
+            assert!(
+                matches!(res, Err(DrataFetchError::InvalidResponse { .. })),
+                "expected DNS InvalidResponse rejection for {label}, got {res:?}"
+            );
+        }
+
+        // Literal CGNAT, benchmarking, IPv4-mapped non-public IPs, and embedded credentials are
+        // rejected in both production and loopback-test modes without invoking DNS lookup.
+        for bad_url in [
+            "https://user:pass@artifacts.storage.invalid/report.pdf",
+            "https://user@artifacts.storage.invalid/report.pdf",
+            "https://100.64.0.1/report.pdf",
+            "https://198.18.0.1/report.pdf",
+            "https://[::ffff:100.64.0.1]/report.pdf",
+            "https://[::ffff:198.18.0.1]/report.pdf",
+            "https://[::ffff:127.0.0.1]/report.pdf",
+            "https://metadata.local/report.pdf",
+        ] {
+            for allow_loopback in [false, true] {
+                let res = resolve_and_validate_download_url(
+                    bad_url,
+                    "/workspaces/1/evidence/1/artifacts/3",
+                    allow_loopback,
+                    |_host, _port| async move {
+                        panic!("DNS lookup must not run for rejected URL {bad_url}");
+                    },
+                )
+                .await;
+                assert!(
+                    matches!(res, Err(DrataFetchError::InvalidResponse { .. })),
+                    "expected rejection for {bad_url} (allow_loopback={allow_loopback}), got {res:?}"
+                );
+            }
+        }
+
+        // Public DNS resolution returns pinned SocketAddrs for the validated host.
+        let public_addr = SocketAddr::new("93.184.216.34".parse().unwrap(), 443);
+        let validated = resolve_and_validate_download_url(
+            "https://artifacts.storage.invalid/report.pdf",
+            "/workspaces/1/evidence/1/artifacts/4",
+            false,
+            |_host, _port| async move { Ok(vec![public_addr]) },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            validated.pinned_addrs,
+            Some(("artifacts.storage.invalid".to_owned(), vec![public_addr]))
+        );
+
+        // Pinning proof: `.invalid` never exists in system DNS, so fetching it succeeds ONLY
+        // because `build_download_client` connects to the validated `resolve_to_addrs` address.
+        let pinned_client =
+            build_download_client(false, Some(("pinned-storage.invalid", &[mock_addr]))).unwrap();
+        let resp = pinned_client
+            .get(format!(
+                "http://pinned-storage.invalid:{}/report.pdf",
+                mock_addr.port()
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.bytes().await.unwrap().as_ref(),
+            b"%PDF-1.7\n% pinned download\n"
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+        // End-to-end pinned download path through `download_signed_artifact_with_lookup` on a
+        // loopback client resolving `localhost` via the injected lookup seam.
+        let local_config =
+            DrataFetchConfig::with_base_url(&format!("http://{mock_addr}/public/v2")).unwrap();
+        let local_client = DrataClient::new(&local_config, &token).unwrap();
+        let outcome = local_client
+            .download_signed_artifact_with_lookup(
+                &format!("http://localhost:{}/report.pdf", mock_addr.port()),
+                "/workspaces/1/evidence/1/artifacts/5",
+                |_host, _port| async move { Ok(vec![mock_addr]) },
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            outcome,
+            DownloadOutcome::Bytes(ref b) if b == b"%PDF-1.7\n% pinned download\n"
+        ));
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
     }
 }

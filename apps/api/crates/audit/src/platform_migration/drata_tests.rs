@@ -30,9 +30,9 @@ use super::{
     archive::{ArchiveError, AttachmentPayload},
     constants::MAX_ARCHIVE_TAR_BYTES,
     drata_fetch::{
-        DRATA_API_BASE_APAC, DRATA_API_BASE_EU, DRATA_API_BASE_US, DrataFetchConfig,
-        DrataFetchError, DrataRegion, DrataToken, fetch_drata_snapshot, run_cli,
-        sanitize_bundle_filename,
+        DRATA_API_BASE_APAC, DRATA_API_BASE_EU, DRATA_API_BASE_US, DRATA_API_TOKEN_ENV,
+        DrataFetchConfig, DrataFetchError, DrataRegion, DrataToken, fetch_drata_snapshot, run_cli,
+        run_cli_with_io, sanitize_bundle_filename,
     },
     drata_plan::{
         build_artifact_file_name, match_drata_shipped_framework, plan_drata_with_snapshot,
@@ -1966,4 +1966,63 @@ async fn run_cli_enforces_help_exit_code_mutual_exclusion_and_owner_only_output(
     assert_eq!(s3_hits, 2);
     #[cfg(not(unix))]
     assert_eq!(s3_hits, 1);
+    drop(guard);
+
+    // Direct `run_cli_with_io` assertions for stdout/stderr separation and `DRATA_API_TOKEN` lookup.
+    let mut help_out = Vec::new();
+    let mut help_err = Vec::new();
+    let help_code = run_cli_with_io(
+        &["--help".to_owned()],
+        |_| None,
+        &mut help_out,
+        &mut help_err,
+    )
+    .await;
+    assert_eq!(help_code, 0);
+    assert!(help_err.is_empty());
+    let help_stdout = String::from_utf8(help_out).unwrap();
+    assert!(help_stdout.contains("usage: open-compliance-api fetch-drata-snapshot"));
+
+    let env_out_path = dir.path().join("env-unit.tar.gz");
+    let mut env_out = Vec::new();
+    let mut env_err = Vec::new();
+    let env_code = run_cli_with_io(
+        &[
+            "--base-url".to_owned(),
+            base_api.clone(),
+            "--output".to_owned(),
+            env_out_path.display().to_string(),
+        ],
+        |key| (key == DRATA_API_TOKEN_ENV).then(|| secret.to_owned()),
+        &mut env_out,
+        &mut env_err,
+    )
+    .await;
+    assert_eq!(env_code, 0);
+    assert!(env_err.is_empty());
+    let summary: Value = serde_json::from_slice(&env_out).unwrap();
+    assert_eq!(summary["sourcePlatform"], "drata");
+    assert_eq!(summary["workspaceId"], "101");
+    assert_eq!(summary["bundledFiles"], 1);
+
+    let wrong_secret = "drata_secret_unit_io_wrong_token";
+    let mut fail_out = Vec::new();
+    let mut fail_err = Vec::new();
+    let fail_code = run_cli_with_io(
+        &[
+            "--base-url".to_owned(),
+            base_api,
+            "--output".to_owned(),
+            dir.path().join("fail-unit.tar.gz").display().to_string(),
+        ],
+        |key| (key == DRATA_API_TOKEN_ENV).then(|| wrong_secret.to_owned()),
+        &mut fail_out,
+        &mut fail_err,
+    )
+    .await;
+    assert_eq!(fail_code, 1);
+    assert!(fail_out.is_empty());
+    let fail_stderr = String::from_utf8(fail_err).unwrap();
+    assert!(!fail_stderr.is_empty());
+    assert!(!fail_stderr.contains(wrong_secret));
 }
