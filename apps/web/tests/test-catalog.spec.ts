@@ -440,17 +440,28 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
   await expect(testsTable.getByRole("link", { name: "AWS control test 01" })).toBeVisible();
 });
 
-test("opens a test in a non-modal peek beside the list, steps between tests, closes with Escape, and links straight to a record tab", async ({ page }) => {
+test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.goto("/tests");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const changeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
 
-  await testsTable.getByRole("link", { name: "Change approval" }).click();
+  // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5).
+  await changeApprovalLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Change approval" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(changeApprovalLink).toBeFocused();
+
+  await changeApprovalLink.click();
   expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
   const githubPeek = page.getByRole("dialog", { name: "Change approval" });
   await expect(githubPeek).toBeVisible();
   await expect(githubPeek).not.toHaveAttribute("aria-modal", "true");
-  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveAttribute("aria-current", "true");
+  await expect(changeApprovalLink).toHaveAttribute("aria-current", "true");
   await expect(githubPeek.getByRole("link", { name: "Pull request #184" }))
     .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   await expect(githubPeek.getByRole("link", { name: "Mappings · 5" }))
@@ -475,14 +486,99 @@ test("opens a test in a non-modal peek beside the list, steps between tests, clo
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+  await expect(page).toHaveURL(/\/tests$/);
 
-  await testsTable.getByRole("link", { name: "Change approval" }).click();
+  await changeApprovalLink.click();
   await page.getByRole("dialog", { name: "Change approval" }).getByRole("link", { name: "Mappings · 5" }).click();
   await expect(page).toHaveURL(/rule=github\.change-approval/);
   await expect(page).toHaveURL(/tab=mappings/);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Controls that name this test" })).toBeVisible();
+});
+
+test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
+  const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    return {
+      ...awsRootMfa,
+      ruleId: `aws.rule-${number}`,
+      title: `AWS control test ${number}`,
+      version: `aws.rule-${number}@1`,
+    };
+  });
+  await mockCatalog(page, operator, [github, google, ...awsEntries]);
+  await page.goto("/tests?provider=aws&page=2");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const row1Link = testsTable.getByRole("link", { name: "AWS control test 31" });
+  const row2Link = testsTable.getByRole("link", { name: "AWS control test 32" });
+  await expect(row1Link).toBeVisible();
+  await expect(row2Link).toBeVisible();
+
+  // Open row 1 from the closed list, then click row 2 directly behind the open non-modal peek.
+  await row1Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:aws.rule-31");
+
+  await row2Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 32" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:aws.rule-32");
+
+  // Browser Back closes the peek directly back to the same filtered page instead of reopening row 1.
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => {
+    const url = new URL(page.url());
+    return `${url.pathname}?provider=${url.searchParams.get("provider")}&page=${url.searchParams.get("page")}&peek=${url.searchParams.get("peek")}`;
+  }).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect(row1Link).toBeVisible();
+
+  // Switching rows behind an open peek and closing with Escape leaves no dismissed peek on Back.
+  await row1Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
+  await row2Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 32" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => {
+    const url = new URL(page.url());
+    return `${url.pathname}?provider=${url.searchParams.get("provider")}&page=${url.searchParams.get("page")}&peek=${url.searchParams.get("peek")}`;
+  }).toBe("/tests?provider=aws&page=2&peek=null");
+});
+
+test("shows Test unavailable without stale summary facts when opening a peek returns 404", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
+  await mockCatalog(page, operator, [github, google]);
+  await page.route("**/api/test-catalog/github.change-approval*", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await testsTable.getByRole("link", { name: "Change approval" }).click();
+
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Test unavailable" })).toBeVisible();
+  await expect(peek.getByText(/not in the catalog/i)).toBeVisible();
+  await expect(peek.getByRole("term")).toHaveCount(0);
+  await expect(peek.getByText("Enabled", { exact: true })).toHaveCount(0);
+  await expect(peek.getByText("northwind/payments-api")).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: "Latest runs" })).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
+  expect((await scanPage(page)).violations).toEqual([]);
+
+  // Stepping to an available test clears the unavailable state and loads normally.
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
+  const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
+  await expect(googlePeek).toBeVisible();
+  await expect(googlePeek.getByRole("heading", { name: "Latest runs" })).toBeVisible();
+  await expect(googlePeek.getByRole("heading", { name: "Test unavailable" })).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("keeps the active tab in the URL across reload, shows a one-sentence header description with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {

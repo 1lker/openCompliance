@@ -112,13 +112,24 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(page).toHaveURL(/\/connector-coverage$/);
 });
 
-test("opening a connector in a peek leaves the list usable and supports stepping between connectors", async ({ page }) => {
+test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px the peek fills the width instead of sitting beside the list.");
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
 
   const githubLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "GitHub", exact: true });
   const googleLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Google Workspace", exact: true });
+
+  // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5).
+  await githubLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await expect(githubLink).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(githubLink).toBeFocused();
 
   await githubLink.click();
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
@@ -143,7 +154,20 @@ test("opening a connector in a peek leaves the list usable and supports stepping
   await page.keyboard.press("k");
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
 
+  // Browser Back closes the peek directly to the list instead of stepping back through switched rows.
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+
+  // Switching rows behind an open peek and closing with Escape leaves no dismissed peek on Back.
+  await githubLink.click();
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await googleLink.click();
+  await expect(page.getByRole("dialog", { name: "Google Workspace" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
 });
