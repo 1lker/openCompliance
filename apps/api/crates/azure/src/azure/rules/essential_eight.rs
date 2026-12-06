@@ -1858,7 +1858,8 @@ fn defender_vulnerability_scanning_coverage(
         }
     }
 
-    if snapshot.virtual_machines.vms.items.is_empty() {
+    if snapshot.virtual_machines.vms.items.is_empty() && snapshot.virtual_machines.vms.gap.is_none()
+    {
         if !vm_coverage.any_active_plan() && latest_patch_scan.is_empty() {
             if !scan_read_gap && !vm_coverage.disabled_extensions.is_empty() {
                 for (plan_name, ext_name) in &vm_coverage.disabled_extensions {
