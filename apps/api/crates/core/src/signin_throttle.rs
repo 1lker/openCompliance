@@ -807,7 +807,9 @@ mod tests {
             SOURCE_WINDOW_SECONDS_SETTING => Some("120".to_owned()),
             MEMBER_MAX_ATTEMPTS_SETTING => Some("4".to_owned()),
             MEMBER_WINDOW_SECONDS_SETTING => Some("300".to_owned()),
-            TRUSTED_PROXY_IPS_SETTING => Some("127.0.0.1, 172.16.0.0/12, ::1, 2001:db8::/32".to_owned()),
+            TRUSTED_PROXY_IPS_SETTING => {
+                Some("127.0.0.1, 172.16.0.0/12, ::1, 2001:db8::/32".to_owned())
+            }
             _ => None,
         };
         let parsed = configure_from(&custom).unwrap();
@@ -876,7 +878,11 @@ mod tests {
         // IPv4-mapped IPv6 peer matches IPv4 trusted CIDR.
         let mapped_proxy = SocketAddr::from(("::ffff:172.18.0.3".parse::<Ipv6Addr>().unwrap(), 80));
         assert_eq!(
-            resolve_source_ip(Some(mapped_proxy), &headers_with_xff(&["::ffff:198.51.100.7"]), &proxies),
+            resolve_source_ip(
+                Some(mapped_proxy),
+                &headers_with_xff(&["::ffff:198.51.100.7"]),
+                &proxies
+            ),
             IpAddr::V4(Ipv4Addr::new(198, 51, 100, 7))
         );
 

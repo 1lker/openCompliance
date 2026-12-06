@@ -71,12 +71,24 @@ mod tests {
     #[test]
     fn the_health_url_reaches_every_bind_address_the_server_accepts() {
         for (bind, url) in [
-            ("0.0.0.0:3000", Some("http://127.0.0.1:3000/api/health/ready")),
+            (
+                "0.0.0.0:3000",
+                Some("http://127.0.0.1:3000/api/health/ready"),
+            ),
             ("[::]:3000", Some("http://[::1]:3000/api/health/ready")),
-            ("127.0.0.1:8080", Some("http://127.0.0.1:8080/api/health/ready")),
-            ("10.1.2.3:3000", Some("http://10.1.2.3:3000/api/health/ready")),
+            (
+                "127.0.0.1:8080",
+                Some("http://127.0.0.1:8080/api/health/ready"),
+            ),
+            (
+                "10.1.2.3:3000",
+                Some("http://10.1.2.3:3000/api/health/ready"),
+            ),
             ("[::1]:3000", Some("http://[::1]:3000/api/health/ready")),
-            ("localhost:3000", Some("http://localhost:3000/api/health/ready")),
+            (
+                "localhost:3000",
+                Some("http://localhost:3000/api/health/ready"),
+            ),
             (
                 "api.internal:3000",
                 Some("http://api.internal:3000/api/health/ready"),

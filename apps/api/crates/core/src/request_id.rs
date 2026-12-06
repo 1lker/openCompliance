@@ -123,9 +123,9 @@ mod tests {
                 "expected RFC 9562 variant bits: {id}"
             );
             assert!(
-                parts
-                    .iter()
-                    .all(|part| part.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
+                parts.iter().all(|part| part
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
                 "expected lowercase hex: {id}"
             );
         }

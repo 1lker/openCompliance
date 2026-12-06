@@ -129,7 +129,8 @@ async fn get_json(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value)
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity_event_and_recover_after_window() {
+async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity_event_and_recover_after_window()
+ {
     let pool = test_pool().await;
     let workspace = format!("throttle-src-{}", &access::random_token().unwrap()[..16]);
     let valid_code =
@@ -147,9 +148,7 @@ async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity
         },
     );
     let source = unique_test_ip();
-    let wrong_codes: Vec<String> = (0..5)
-        .map(|_| access::random_token().unwrap())
-        .collect();
+    let wrong_codes: Vec<String> = (0..5).map(|_| access::random_token().unwrap()).collect();
 
     for wrong in &wrong_codes[..3] {
         let (status, retry_after, _, body) =
@@ -234,7 +233,8 @@ async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_and_emit_one_workspace_activity_event() {
+async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_and_emit_one_workspace_activity_event()
+ {
     let pool = test_pool().await;
     let workspace = format!("throttle-mem-{}", &access::random_token().unwrap()[..16]);
     let operator_code =
@@ -256,9 +256,7 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
         },
     );
 
-    let wrong_codes: Vec<String> = (0..4)
-        .map(|_| access::random_token().unwrap())
-        .collect();
+    let wrong_codes: Vec<String> = (0..4).map(|_| access::random_token().unwrap()).collect();
     for wrong in &wrong_codes[..3] {
         let (status, retry_after, _, body) = post_session(
             &app,
@@ -295,8 +293,13 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
 
     // Operator signs in from another IP and inspects Activity: exactly ONE summarized
     // sign_in_throttled event for Alice, never exposing any code.
-    let (op_status, _, op_cookie, _) =
-        post_session(&app, unique_test_ip(), None, json!({ "code": operator_code })).await;
+    let (op_status, _, op_cookie, _) = post_session(
+        &app,
+        unique_test_ip(),
+        None,
+        json!({ "code": operator_code }),
+    )
+    .await;
     assert_eq!(op_status, StatusCode::NO_CONTENT);
     let op_cookie = op_cookie.unwrap();
     let (activity_status, activity) = get_json(&app, "/api/workspace/activity", &op_cookie).await;
@@ -371,7 +374,8 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn expired_access_code_replayed_across_sources_triggers_per_member_throttle_without_target_fields() {
+async fn expired_access_code_replayed_across_sources_triggers_per_member_throttle_without_target_fields()
+ {
     let pool = test_pool().await;
     let workspace = format!("throttle-exp-{}", &access::random_token().unwrap()[..16]);
     let fresh_code =
@@ -403,16 +407,26 @@ async fn expired_access_code_replayed_across_sources_triggers_per_member_throttl
 
     // Two distinct IPs replay the expired code using only {"code": "..."} (standard UI payload).
     for _ in 0..2 {
-        let (status, _, _, body) =
-            post_session(&app, unique_test_ip(), None, json!({ "code": expired_code })).await;
+        let (status, _, _, body) = post_session(
+            &app,
+            unique_test_ip(),
+            None,
+            json!({ "code": expired_code }),
+        )
+        .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         assert_eq!(body, json!({ "error": "sign_in_required" }));
     }
 
     // A third IP replaying the expired code receives 429, and a fourth IP presenting Alice's
     // fresh valid code also receives 429 without consuming it.
-    let (status, retry_after, _, body) =
-        post_session(&app, unique_test_ip(), None, json!({ "code": expired_code })).await;
+    let (status, retry_after, _, body) = post_session(
+        &app,
+        unique_test_ip(),
+        None,
+        json!({ "code": expired_code }),
+    )
+    .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(body, json!({ "error": "rate_limited" }));
     assert!(retry_after.is_some_and(|seconds| (1..=90).contains(&seconds)));
@@ -638,7 +652,10 @@ async fn default_router_enforces_published_member_default_limit() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(attempts, i32::try_from(DEFAULT_MEMBER_MAX_ATTEMPTS).unwrap());
+    assert_eq!(
+        attempts,
+        i32::try_from(DEFAULT_MEMBER_MAX_ATTEMPTS).unwrap()
+    );
     assert_eq!(
         window_seconds,
         i32::try_from(DEFAULT_MEMBER_WINDOW_SECONDS).unwrap()

@@ -93,10 +93,8 @@ impl MetricsToken {
         if values.next().is_some() {
             return Err(AuthFailure::Invalid);
         }
-        let Some((scheme, credentials)) = first
-            .to_str()
-            .ok()
-            .and_then(|value| value.split_once(' '))
+        let Some((scheme, credentials)) =
+            first.to_str().ok().and_then(|value| value.split_once(' '))
         else {
             return Err(AuthFailure::Invalid);
         };

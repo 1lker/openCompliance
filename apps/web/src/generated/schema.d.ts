@@ -2715,6 +2715,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via
+         *     `OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the
+         *     configured Bearer token and never accepts browser session cookies.
+         */
         get: operations["getMetrics"];
         put?: never;
         post?: never;
@@ -8860,9 +8865,9 @@ export interface components {
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
-        /** @description Record counts shared by previews and persisted import reports. */
         /** @enum {string} */
         MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
+        /** @description Record counts shared by previews and persisted import reports. */
         MigrationCounts: {
             /** Format: int64 */
             controlDocumentPinsCreated: number;

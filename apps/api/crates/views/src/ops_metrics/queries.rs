@@ -641,7 +641,10 @@ pub async fn connector_snapshots(
         let Some(provider) = Provider::parse(&row.provider) else {
             continue;
         };
-        if let Some(slot) = by_provider.iter_mut().find(|item| item.provider == provider) {
+        if let Some(slot) = by_provider
+            .iter_mut()
+            .find(|item| item.provider == provider)
+        {
             slot.scheduler_lag_seconds = clamp_non_negative(row.scheduler_lag_seconds);
             slot.last_complete_collection_timestamp_seconds =
                 clamp_non_negative(row.last_complete_epoch);

@@ -192,7 +192,13 @@ pub fn render(snapshot: &Snapshot) -> String {
         ),
         ("collection_alerts", snapshot.due_work.collection_alerts),
     ] {
-        write_labeled_u64(&mut out, "open_compliance_due_work_queue", "kind", kind, count);
+        write_labeled_u64(
+            &mut out,
+            "open_compliance_due_work_queue",
+            "kind",
+            kind,
+            count,
+        );
     }
 
     write_header(
@@ -439,10 +445,7 @@ mod tests {
 
     #[test]
     fn escapes_prometheus_label_values_and_clamps_invalid_floats() {
-        assert_eq!(
-            escape_label_value("a\\b\"c\nd\re"),
-            r#"a\\b\"c\nde"#
-        );
+        assert_eq!(escape_label_value("a\\b\"c\nd\re"), r#"a\\b\"c\nde"#);
         assert_eq!(format_non_negative_float(f64::NAN), "0");
         assert_eq!(format_non_negative_float(f64::INFINITY), "0");
         assert_eq!(format_non_negative_float(-42.5), "0");

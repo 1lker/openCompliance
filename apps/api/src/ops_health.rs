@@ -102,9 +102,7 @@ pub(crate) async fn live() -> Json<HealthResponse> {
         (status = 503, description = "One or more readiness checks failed", body = ReadinessResponse)
     )
 )]
-pub(crate) async fn ready(
-    State(state): State<AppState>,
-) -> (StatusCode, Json<ReadinessResponse>) {
+pub(crate) async fn ready(State(state): State<AppState>) -> (StatusCode, Json<ReadinessResponse>) {
     evaluate_readiness(&state).await
 }
 
@@ -117,9 +115,7 @@ pub(crate) async fn ready(
         (status = 503, description = "One or more readiness checks failed", body = ReadinessResponse)
     )
 )]
-pub(crate) async fn health(
-    State(state): State<AppState>,
-) -> (StatusCode, Json<ReadinessResponse>) {
+pub(crate) async fn health(State(state): State<AppState>) -> (StatusCode, Json<ReadinessResponse>) {
     evaluate_readiness(&state).await
 }
 

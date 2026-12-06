@@ -93,16 +93,14 @@ struct SecretFixtures {
 impl SecretFixtures {
     fn synthetic() -> Self {
         let github_pem_body = "FIXTURE-GITHUB-PEM-KEY-BODY-IAN86-DO-NOT-LOG".to_owned();
-        let github_pem = format!(
-            "-----BEGIN PRIVATE KEY-----\n{github_pem_body}\n-----END PRIVATE KEY-----"
-        );
+        let github_pem =
+            format!("-----BEGIN PRIVATE KEY-----\n{github_pem_body}\n-----END PRIVATE KEY-----");
         let api_token_secret =
             "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210".to_owned();
         let api_token = format!("oct_0123456789abcdef_{api_token_secret}");
         let evidence_body_marker =
             "CONFIDENTIAL-EVIDENCE-BODY-IAN86-9e7f3a1c-DO-NOT-LOG".to_owned();
-        let evidence_pdf_bytes =
-            format!("%PDF-1.7\n%{evidence_body_marker}\n%%EOF\n").into_bytes();
+        let evidence_pdf_bytes = format!("%PDF-1.7\n%{evidence_body_marker}\n%%EOF\n").into_bytes();
 
         Self {
             github_pem_body,
@@ -153,10 +151,7 @@ impl SecretFixtures {
 }
 
 /// Checks captured log or metrics text for any fixture secret value or unredacted secret marker.
-fn find_leaked_secrets<'a>(
-    output: &str,
-    secrets: &[(&'a str, &'a str)],
-) -> Vec<&'a str> {
+fn find_leaked_secrets<'a>(output: &str, secrets: &[(&'a str, &'a str)]) -> Vec<&'a str> {
     let mut leaked = Vec::new();
     for (name, value) in secrets {
         if !value.is_empty() && output.contains(value) {
@@ -188,9 +183,10 @@ fn is_valid_uuid_v4(value: &str) -> bool {
         && parts[4].len() == 12
         && parts[2].starts_with('4')
         && matches!(parts[3].as_bytes()[0], b'8' | b'9' | b'a' | b'b')
-        && parts
-            .iter()
-            .all(|part| part.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+        && parts.iter().all(|part| {
+            part.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
 }
 
 fn lazy_state() -> AppState {
@@ -212,7 +208,10 @@ fn digest(bytes: &[u8]) -> String {
 
 #[test]
 fn log_format_configuration_defaults_to_text_and_validates_values() {
-    assert_eq!(LogFormat::configure_with(&|_| None).unwrap(), LogFormat::Text);
+    assert_eq!(
+        LogFormat::configure_with(&|_| None).unwrap(),
+        LogFormat::Text
+    );
     assert_eq!(
         LogFormat::configure_with(&|_| Some("text".into())).unwrap(),
         LogFormat::Text
@@ -300,8 +299,16 @@ async fn request_id_header_and_json_logs_correlate_across_success_and_error_resp
         (Method::GET, "/api/v1/status", StatusCode::UNAUTHORIZED),
         (Method::POST, "/api/session", StatusCode::FORBIDDEN),
         (Method::GET, "/api/does-not-exist", StatusCode::NOT_FOUND),
-        (Method::GET, "/api/api-tokens", StatusCode::INTERNAL_SERVER_ERROR),
-        (Method::GET, "/api/health/ready", StatusCode::SERVICE_UNAVAILABLE),
+        (
+            Method::GET,
+            "/api/api-tokens",
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            Method::GET,
+            "/api/health/ready",
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
         (
             Method::GET,
             "/api/oidc/callback?code=SECRET-OAUTH-CODE-9999&state=SECRET-STATE-8888",
@@ -318,7 +325,10 @@ async fn request_id_header_and_json_logs_correlate_across_success_and_error_resp
                     Request::builder()
                         .method(method)
                         .uri(uri)
-                        .header(REQUEST_ID_HEADER, "client-spoofed-request-id-should-be-ignored")
+                        .header(
+                            REQUEST_ID_HEADER,
+                            "client-spoofed-request-id-should-be-ignored",
+                        )
                         .body(Body::empty())
                         .unwrap(),
                 )
@@ -345,7 +355,11 @@ async fn request_id_header_and_json_logs_correlate_across_success_and_error_resp
     .await;
 
     let unique_ids: HashSet<&str> = observed.iter().map(|(id, _, _)| id.as_str()).collect();
-    assert_eq!(unique_ids.len(), observed.len(), "each request must get a unique ID");
+    assert_eq!(
+        unique_ids.len(),
+        observed.len(),
+        "each request must get a unique ID"
+    );
 
     let raw_output = json_sink.text();
     assert!(!raw_output.contains("client-spoofed-request-id-should-be-ignored"));
@@ -407,10 +421,7 @@ fn redacting_logger_scrubs_provider_secrets_codes_tokens_and_evidence_bodies() {
             "Database URL postgres://portable:{}@db:5432/portable",
             fixtures.db_password
         );
-        tracing::warn!(
-            "Authorization: Bearer {}",
-            fixtures.metrics_token
-        );
+        tracing::warn!("Authorization: Bearer {}", fixtures.metrics_token);
         tracing::warn!(
             access_code = %fixtures.access_code,
             "Sign in failed for {} and {}",
@@ -512,7 +523,7 @@ fn redaction_detector_fails_when_any_fixture_secret_is_logged() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_bodies_in_logs_or_metrics()
-{
+ {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
@@ -766,7 +777,10 @@ async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_b
             .unwrap();
         assert_eq!(downloaded.status(), StatusCode::OK);
         let downloaded_bytes = to_bytes(downloaded.into_body(), 64 * 1024).await.unwrap();
-        assert_eq!(downloaded_bytes.as_ref(), fixtures.evidence_pdf_bytes.as_slice());
+        assert_eq!(
+            downloaded_bytes.as_ref(),
+            fixtures.evidence_pdf_bytes.as_slice()
+        );
 
         // 5. Trigger sign-in failures into 429 Too Many Requests with a wrong access code.
         for expected in [
@@ -826,10 +840,17 @@ async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_b
                 .to_owned(),
             StatusCode::OK.as_u16(),
         ));
-        let metrics_bytes = to_bytes(auth_metrics.into_body(), 256 * 1024).await.unwrap();
+        let metrics_bytes = to_bytes(auth_metrics.into_body(), 256 * 1024)
+            .await
+            .unwrap();
         let metrics_text = String::from_utf8(metrics_bytes.to_vec()).unwrap();
 
-        (metrics_text, operator_token, reviewer_token, api_token_value)
+        (
+            metrics_text,
+            operator_token,
+            reviewer_token,
+            api_token_value,
+        )
     }
     .with_subscriber(combined)
     .await;

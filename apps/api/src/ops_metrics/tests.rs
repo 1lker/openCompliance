@@ -149,9 +149,12 @@ impl ScratchSchema {
 
     async fn cleanup(self) {
         self.pool.close().await;
-        let _ = sqlx::query(&format!("DROP SCHEMA IF EXISTS \"{}\" CASCADE", self.schema))
-            .execute(&self.admin_pool)
-            .await;
+        let _ = sqlx::query(&format!(
+            "DROP SCHEMA IF EXISTS \"{}\" CASCADE",
+            self.schema
+        ))
+        .execute(&self.admin_pool)
+        .await;
         self.admin_pool.close().await;
     }
 }
@@ -268,10 +271,8 @@ async fn config_rejects_unsafe_combinations_and_accepts_valid_loopback_and_token
     assert!(configure_from(&public_no_token, false).is_err());
 
     // Public metrics in public demo mode is refused even with a token file.
-    let public_with_token = env_lookup(&[
-        (PUBLIC_SETTING, "true"),
-        (TOKEN_FILE_SETTING, &token_path),
-    ]);
+    let public_with_token =
+        env_lookup(&[(PUBLIC_SETTING, "true"), (TOKEN_FILE_SETTING, &token_path)]);
     assert!(configure_from(&public_with_token, true).is_err());
     let public_ok = configure_from(&public_with_token, false).unwrap();
     assert!(public_ok.public_metrics().is_some());
@@ -345,8 +346,16 @@ fn token_auth_rejects_missing_wrong_and_malformed_bearer_headers_and_accepts_val
     assert_eq!(token.verify_headers(&duplicate), Err(AuthFailure::Invalid));
 
     // Exact match with case-insensitive Bearer scheme succeeds.
-    assert!(token.verify_headers(&with_auth(&format!("Bearer {secret}"))).is_ok());
-    assert!(token.verify_headers(&with_auth(&format!("bearer {secret}"))).is_ok());
+    assert!(
+        token
+            .verify_headers(&with_auth(&format!("Bearer {secret}")))
+            .is_ok()
+    );
+    assert!(
+        token
+            .verify_headers(&with_auth(&format!("bearer {secret}")))
+            .is_ok()
+    );
 }
 
 #[tokio::test]
@@ -547,8 +556,8 @@ async fn reviewer_session_is_refused_on_metrics_and_operational_endpoints() {
     assert_eq!(ok.status(), StatusCode::OK);
     assert_eq!(ok.headers()[header::CONTENT_TYPE], CONTENT_TYPE);
     assert_eq!(ok.headers()[header::CACHE_CONTROL], "no-store");
-    let text = String::from_utf8(to_bytes(ok.into_body(), 256 * 1024).await.unwrap().to_vec())
-        .unwrap();
+    let text =
+        String::from_utf8(to_bytes(ok.into_body(), 256 * 1024).await.unwrap().to_vec()).unwrap();
     assert!(text.contains("open_compliance_db_pool_connections"));
     assert!(!text.contains(metrics_secret));
     assert!(!text.contains(&workspace));
@@ -606,10 +615,22 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
     // Baseline empty schema.
     let baseline_text = scrape_open().await;
     let baseline = parse_metrics(&baseline_text);
-    assert_eq!(metric(&baseline, "open_compliance_evidence_store_configured"), 1.0);
-    assert_eq!(metric(&baseline, "open_compliance_evidence_store_bytes"), 0.0);
-    assert_eq!(metric(&baseline, "open_compliance_evidence_store_objects"), 0.0);
-    assert_eq!(metric(&baseline, "open_compliance_db_pool_max_connections"), 4.0);
+    assert_eq!(
+        metric(&baseline, "open_compliance_evidence_store_configured"),
+        1.0
+    );
+    assert_eq!(
+        metric(&baseline, "open_compliance_evidence_store_bytes"),
+        0.0
+    );
+    assert_eq!(
+        metric(&baseline, "open_compliance_evidence_store_objects"),
+        0.0
+    );
+    assert_eq!(
+        metric(&baseline, "open_compliance_db_pool_max_connections"),
+        4.0
+    );
     assert_eq!(
         metric(
             &baseline,
@@ -883,8 +904,11 @@ async fn paused_synthetic_github_source_moves_scheduler_lag_and_failed_run_count
 
     let paused = Arc::new(AtomicBool::new(false));
     let source_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let source_url =
-        Url::parse(&format!("http://{}/", source_listener.local_addr().unwrap())).unwrap();
+    let source_url = Url::parse(&format!(
+        "http://{}/",
+        source_listener.local_addr().unwrap()
+    ))
+    .unwrap();
     let source_router = SyntheticGitHub {
         paused: Arc::clone(&paused),
     }

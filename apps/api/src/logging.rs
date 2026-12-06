@@ -171,8 +171,8 @@ impl Visit for EventVisitor {
     }
 
     fn record_f64(&mut self, field: &Field, value: f64) {
-        let json_value = Number::from_f64(value)
-            .map_or_else(|| Value::String(value.to_string()), Value::Number);
+        let json_value =
+            Number::from_f64(value).map_or_else(|| Value::String(value.to_string()), Value::Number);
         self.fields.insert(field.name().to_owned(), json_value);
     }
 
@@ -242,9 +242,14 @@ where
         let message = visitor.message.unwrap_or_default();
 
         let line = match self.format {
-            LogFormat::Json => {
-                format_json(&timestamp, level, target, &message, request_id, visitor.fields)
-            }
+            LogFormat::Json => format_json(
+                &timestamp,
+                level,
+                target,
+                &message,
+                request_id,
+                visitor.fields,
+            ),
             LogFormat::Text => format_text(
                 &timestamp,
                 level,
@@ -341,7 +346,13 @@ fn sanitize_text_line(value: &str) -> String {
 fn sanitize_text_token(value: &str) -> String {
     value
         .chars()
-        .map(|ch| if ch.is_control() || ch.is_whitespace() { '_' } else { ch })
+        .map(|ch| {
+            if ch.is_control() || ch.is_whitespace() {
+                '_'
+            } else {
+                ch
+            }
+        })
         .collect()
 }
 
@@ -420,8 +431,7 @@ fn redact_pem_blocks(input: &str) -> String {
     while let Some(begin) = rest.find("-----BEGIN ") {
         let candidate = &rest[begin..];
         let header_end = candidate[11..].find("-----").map(|end| 11 + end + 5);
-        let is_private_key =
-            header_end.is_some_and(|end| candidate[..end].contains("PRIVATE KEY"));
+        let is_private_key = header_end.is_some_and(|end| candidate[..end].contains("PRIVATE KEY"));
         if !is_private_key {
             let split = begin + "-----BEGIN ".len();
             out.push_str(&rest[..split]);
@@ -611,11 +621,12 @@ fn try_match_header_kv(input: &str, start: usize) -> Option<(usize, String)> {
     // For Authorization/Cookie/Set-Cookie headers separated by `:`, consume the whole header value
     // up to newline, quote, or closing brace so `Authorization: Bearer <tok>` and multi-cookie
     // values are completely redacted.
-    let is_http_header = sep == b':'
-        && matches!(key, "authorization" | "cookie" | "set-cookie");
+    let is_http_header = sep == b':' && matches!(key, "authorization" | "cookie" | "set-cookie");
     let mut val_end = val_start;
     if let Some(q) = quote {
-        while val_end < bytes.len() && bytes[val_end] != q && !matches!(bytes[val_end], b'\r' | b'\n')
+        while val_end < bytes.len()
+            && bytes[val_end] != q
+            && !matches!(bytes[val_end], b'\r' | b'\n')
         {
             val_end += 1;
         }

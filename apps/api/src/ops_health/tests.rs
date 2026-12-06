@@ -1,9 +1,5 @@
 use std::{
-    fs,
-    net::TcpListener,
-    os::unix::fs::PermissionsExt,
-    panic::AssertUnwindSafe,
-    path::Path,
+    fs, net::TcpListener, os::unix::fs::PermissionsExt, panic::AssertUnwindSafe, path::Path,
     time::Duration,
 };
 
