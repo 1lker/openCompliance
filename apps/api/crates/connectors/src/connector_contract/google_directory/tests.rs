@@ -1267,14 +1267,34 @@ fn the_largest_lists_an_operator_can_save_keep_each_record_within_one_export() {
         );
     }
     let [enrollment, count, _] = user_list_results(&run(&granted), &reading, &settings);
-    for result in [&enrollment, &count] {
+    // Every counted super admin stays in the record, ahead of the break-glass accounts.
+    for id in ["1001", "1002"] {
         assert!(
-            result
+            count
                 .observations()
                 .iter()
-                .any(|fact| fact.key == "accounts-not-listed"),
+                .any(|fact| fact.key == format!("super-admin-{id}")),
+            "super admin {id} left out"
+        );
+    }
+    // None of the listed IDs is in the user list, so each is named once as excluded or as a
+    // break-glass account; the ones left out are counted.
+    for (result, prefix) in [(&enrollment, "excluded-"), (&count, "break-glass-")] {
+        let listed = result
+            .observations()
+            .iter()
+            .filter(|fact| fact.key.starts_with(prefix))
+            .count();
+        assert!(listed < most, "{prefix}");
+        let note = result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "accounts-not-listed")
+            .unwrap_or_else(|| panic!("{} counts no account", result.collection().rule.id));
+        assert!(
+            note.detail.starts_with(&format!("{} ", most - listed)),
             "{}",
-            result.collection().rule.id
+            note.detail
         );
     }
 }

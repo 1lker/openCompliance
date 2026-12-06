@@ -7,7 +7,7 @@
 //! account the operator excluded and every super admin counted. The accounts that pass are counted
 //! per organizational unit, because one exported record holds at most 64 KiB.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
@@ -484,45 +484,71 @@ fn waiting_for(run: &Run<'_>, label: &str, items: String) -> Observation {
     )
 }
 
-/// The keys of the observations that each name one account a list setting or the count adds:
-/// a record leaves the last of them out, and counts them in one observation, when it would not
-/// fit in one export otherwise.
-const NAMED_ACCOUNTS: [&str; 3] = ["excluded-", "break-glass-", "super-admin-"];
+/// The keys of the observations that each name one account a list setting or the count adds, in
+/// the order a record keeps them, with what one and several of them are called. When a record
+/// would not fit in one export otherwise, it leaves the last of them out and counts them in one
+/// observation: the excluded and break-glass accounts go first, and a counted super admin only
+/// once none of those is left.
+const NAMED_ACCOUNTS: [(&str, &str, &str); 3] = [
+    (
+        "super-admin-",
+        "counted super admin",
+        "counted super admins",
+    ),
+    ("excluded-", "excluded account", "excluded accounts"),
+    (
+        "break-glass-",
+        "break-glass account",
+        "break-glass accounts",
+    ),
+];
 
 /// `result` within the size one export of it holds. The accounts it names under
-/// [`NAMED_ACCOUNTS`] are left out from the last, and one observation counts them, as the GitHub
-/// two-factor tests do; every other observation, the settings and the judged inputs stay.
+/// [`NAMED_ACCOUNTS`] are left out from the last, and one observation counts them by kind, as
+/// the GitHub two-factor tests do; every other observation, the settings and the judged inputs
+/// stay.
 fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
     if portable::fits(run.workspace, &result) {
         return result;
     }
-    let named: Vec<usize> = result
-        .observations
-        .iter()
-        .enumerate()
-        .filter(|(_, fact)| {
-            NAMED_ACCOUNTS
-                .iter()
-                .any(|prefix| fact.key.starts_with(prefix))
-        })
-        .map(|(index, _)| index)
-        .collect();
+    // Each named account's kind and place among the observations, in the order kept.
+    let mut named: Vec<(usize, usize)> = Vec::new();
+    for (kind, &(prefix, _, _)) in NAMED_ACCOUNTS.iter().enumerate() {
+        for (index, fact) in result.observations.iter().enumerate() {
+            if fact.key.starts_with(prefix) {
+                named.push((kind, index));
+            }
+        }
+    }
     let keeping = |kept: usize| {
+        let left_out: BTreeSet<usize> = named[kept..].iter().map(|&(_, index)| index).collect();
         let mut trimmed = result.clone();
         trimmed.observations = result
             .observations
             .iter()
             .enumerate()
-            .filter(|(index, _)| named[kept..].binary_search(index).is_err())
+            .filter(|(index, _)| !left_out.contains(index))
             .map(|(_, fact)| fact.clone())
             .collect();
-        if kept < named.len() {
+        if !left_out.is_empty() {
+            let counts: Vec<String> = NAMED_ACCOUNTS
+                .iter()
+                .enumerate()
+                .filter_map(|(kind, &(_, one, many))| {
+                    match named[kept..].iter().filter(|&&(of, _)| of == kind).count() {
+                        0 => None,
+                        1 => Some(format!("1 {one}")),
+                        count => Some(format!("{count} {many}")),
+                    }
+                })
+                .collect();
+            let verb = if left_out.len() == 1 { "is" } else { "are" };
             trimmed.observations.push(run.observation(
                 "accounts-not-listed".to_owned(),
                 "Not listed",
                 format!(
-                    "{} more accounts that this result counts are not listed here, so that the record fits in one export.",
-                    named.len() - kept
+                    "{} {verb} not listed here, so that the record fits in one export.",
+                    counts.join(" and ")
                 ),
                 "Open Compliance Google Workspace connection".to_owned(),
             ));
