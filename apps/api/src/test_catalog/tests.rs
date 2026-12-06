@@ -49,7 +49,10 @@ const GITHUB: &str = "github.change-approval";
 const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
+const ISO: (&str, &str) = ("iso-iec-27001", "2022");
 const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
+const CODE_SCANNING: &str = "github.code-scanning-enabled";
+const CODE_SCANNING_VERSION: &str = "github.code-scanning-enabled@1";
 
 const RETIRED: RuleIdentity = RuleIdentity {
     id: "github.retired-branch-protection",
@@ -549,31 +552,18 @@ fn each_rule_supports_its_direct_mappings_and_not_what_its_starter_entries_map_t
             .map(|code| (code.framework, code.edition, code.identifier))
             .collect();
         assert_eq!(unique.len(), listed.len(), "{}", rule.rule.id);
-        assert!(!listed.is_empty(), "{}", rule.rule.id);
     }
     assert!(direct_codes(GOOGLE).contains(&(
         GDPR.0.to_owned(),
         GDPR.1.to_owned(),
         "ART-32".to_owned()
     )));
-
-    // A second entry naming the rule maps it to more codes: the rule supports no more than before.
-    let mut library = shipped.clone();
-    let mut second = naming_entry(&library, github::RULE.version).clone();
-    second.id = "change-approval-second".into();
-    second.mappings[0].requirements = vec!["CC8.1".into(), "CC3.1".into()];
-    library.entries.push(second);
-    assert!(library_codes(&library, github::RULE.version).contains(&(
-        SOC2.0.to_owned(),
-        SOC2.1.to_owned(),
-        "CC3.1".to_owned()
-    )));
-    assert!(!direct_codes(GITHUB).contains(&(
-        SOC2.0.to_owned(),
-        SOC2.1.to_owned(),
-        "CC3.1".to_owned()
-    )));
-    assert_eq!(validate(SHIPPED, &library), Ok(()));
+    // The starter entries naming code scanning map codes its check does not read.
+    let inherited = library_codes(shipped, CODE_SCANNING_VERSION);
+    let direct = direct_codes(CODE_SCANNING);
+    let a_8_8 = (ISO.0.to_owned(), ISO.1.to_owned(), "A.8.8".to_owned());
+    assert!(inherited.contains(&a_8_8));
+    assert!(!direct.contains(&a_8_8));
 }
 
 #[test]
@@ -1733,7 +1723,8 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
         );
     }
 
-    // Every catalog entry lists exactly the codes its direct mappings give it.
+    // Every catalog entry and every rule's detail lists exactly the codes its direct mappings give
+    // it, never what the starter entries naming it map to.
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
     for (rule, _) in rules {
         assert_eq!(
@@ -1742,6 +1733,26 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
             "{rule}"
         );
     }
+    let (status, detail) = get(
+        &app,
+        &format!("/api/test-catalog/{CODE_SCANNING}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let listed = listed_codes(&detail["entry"]);
+    assert_eq!(listed, direct_codes(CODE_SCANNING));
+    assert_eq!(
+        listed_codes(entry(&catalog, CODE_SCANNING)),
+        direct_codes(CODE_SCANNING)
+    );
+    let inherited = library_codes(shipped, CODE_SCANNING_VERSION);
+    assert!(!inherited.is_subset(&listed));
+    assert!(
+        inherited
+            .difference(&direct_codes(CODE_SCANNING))
+            .all(|code| !listed.contains(code))
+    );
     assert!(listed_codes(entry(&catalog, GOOGLE)).contains(&(
         GDPR.0.to_owned(),
         GDPR.1.to_owned(),

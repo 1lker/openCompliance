@@ -415,7 +415,7 @@ pub fn ensure_shipped_valid() -> io::Result<()> {
 /// The check of the direct mapping file that runs before the API starts: every rule it names is
 /// a catalog rule and every code a mappable requirement of a shipped pack, so an unknown pack or
 /// requirement stops the start.
-pub fn ensure_direct_valid(rules: &[CatalogRule], direct_file: &str) -> io::Result<()> {
+pub(crate) fn ensure_direct_valid(rules: &[CatalogRule], direct_file: &str) -> io::Result<()> {
     direct::parse(direct_file, rules)
         .map(drop)
         .map_err(|problems| {

@@ -2270,6 +2270,18 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
     // control, apart from its own.
     let cc1_1 = ("aicpa-soc2-security".to_owned(), "CC1.1".to_owned());
     assert!(!covering.contains(&cc1_1));
+    // Nor is what the configuration management control also covers and no DNS check reads:
+    // software installation, unauthorised software and operating procedures.
+    for (framework, code) in [
+        ("iso-iec-27001", "A.8.19"),
+        ("aicpa-soc2-security", "CC6.8"),
+        ("iso-iec-27001", "A.5.37"),
+    ] {
+        assert!(
+            !covering.contains(&(framework.to_owned(), code.to_owned())),
+            "{code}"
+        );
+    }
     let (status, listed) = call(
         &test.router,
         &test.operator,

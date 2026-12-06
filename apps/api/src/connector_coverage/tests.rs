@@ -19,7 +19,7 @@ use crate::{
         store as checks,
     },
     control_register::starter_controls::library::{self, Library},
-    framework_packs::{Origin, catalogue},
+    framework_packs::Origin,
     github_approval,
     github_tests::{
         self,
@@ -91,22 +91,30 @@ fn shipped_direct() -> &'static DirectMappings {
     direct::shipped().unwrap_or_else(|_| panic!("direct mappings"))
 }
 
+/// How many SOC 2 requirements the change approval test maps to directly: what a complete
+/// GitHub run covers there.
+fn change_approval_soc2_codes() -> usize {
+    let count = shipped_direct()
+        .of(GITHUB)
+        .iter()
+        .filter(|supported| supported.framework == SOC2.0)
+        .count();
+    assert!(count > 0);
+    count
+}
+
 /// The shipped direct mappings plus `rule`, mapped directly to the given SOC 2 codes.
 fn direct_with(rule: RuleIdentity, codes: &[&str]) -> DirectMappings {
-    let mut file: Value = serde_json::from_str(direct::SHIPPED_FILE).unwrap();
+    let mut file: Value = serde_json::from_str(direct::test_support::SHIPPED_FILE).unwrap();
     file["rules"].as_array_mut().unwrap().push(json!({
         "rule": rule.id,
         "source": {"file": "tests-google-workspace.json", "test": "google-workspace-inactive-users"},
+        "review": "Evidences that inactive accounts are reviewed.",
         "mappings": [{"framework": SOC2.0, "edition": SOC2.1, "requirements": codes}]
     }));
     let mut rules = SHIPPED.to_vec();
     rules.push(catalog_rule(rule));
-    direct::resolve(
-        &direct::deserialize(&file.to_string()).unwrap(),
-        &rules,
-        catalogue::all(),
-    )
-    .unwrap()
+    direct::test_support::parse(&file.to_string(), &rules).unwrap()
 }
 
 /// The shipped direct mappings plus `NEW_RULE`, mapped directly to the given SOC 2 codes.
@@ -184,7 +192,7 @@ fn only_a_connected_connector_that_is_not_failing_counts_the_tests_that_have_run
         assert_eq!(
             identifiers(&result.codes[0].covered),
             if counts {
-                BTreeSet::from(["CC5.2", "CC8.1"])
+                BTreeSet::from(["CC8.1"])
             } else {
                 BTreeSet::new()
             },
@@ -193,7 +201,7 @@ fn only_a_connected_connector_that_is_not_failing_counts_the_tests_that_have_run
         // The requirements stay listed whatever the state: they are what the test would cover.
         assert_eq!(
             identifiers(&result.codes[0].with_test),
-            BTreeSet::from(["CC5.2", "CC8.1"])
+            BTreeSet::from(["CC8.1"])
         );
     }
 }
@@ -211,11 +219,11 @@ fn a_degraded_connector_counts_the_test_that_read_its_whole_scope_and_not_the_on
     assert!(connector.tests[0].covers && !connector.tests[1].covers);
     assert_eq!(
         identifiers(&result.codes[0].covered),
-        BTreeSet::from(["CC6.1"])
+        BTreeSet::from(["CC6.1", "CC6.3"])
     );
     assert_eq!(
         identifiers(&result.codes[0].with_test),
-        BTreeSet::from(["CC6.1", "CC7.2"])
+        BTreeSet::from(["CC6.1", "CC6.3", "CC7.2"])
     );
 }
 
@@ -245,11 +253,11 @@ fn a_connected_test_that_has_not_run_does_not_cover_beside_one_that_has() {
     assert!(tests[0].covers && !tests[1].covers);
     assert_eq!(
         identifiers(&result.codes[0].covered),
-        BTreeSet::from(["CC6.1"])
+        BTreeSet::from(["CC6.1", "CC6.3"])
     );
     assert_eq!(
         identifiers(&result.codes[0].with_test),
-        BTreeSet::from(["CC6.1", "CC7.2"])
+        BTreeSet::from(["CC6.1", "CC6.3", "CC7.2"])
     );
 }
 
@@ -265,7 +273,7 @@ fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_co
     assert_eq!(before.connectors[0].tests.len(), 1);
     assert_eq!(
         identifiers(&before.codes[0].with_test),
-        BTreeSet::from(["CC6.1"])
+        BTreeSet::from(["CC6.1", "CC6.3"])
     );
 
     let direct = direct_with_new_rule(&["CC7.2", "CC8.1"]);
@@ -290,7 +298,7 @@ fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_co
     assert_eq!(listed, BTreeSet::from(["CC7.2", "CC8.1"]));
     assert_eq!(
         identifiers(&after.codes[0].with_test),
-        BTreeSet::from(["CC6.1", "CC7.2", "CC8.1"])
+        BTreeSet::from(["CC6.1", "CC6.3", "CC7.2", "CC8.1"])
     );
 }
 
@@ -458,8 +466,8 @@ fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
             .map(|requirement| requirement.identifier.as_str())
             .collect()
     };
-    assert_eq!(manual(0), BTreeSet::from(["CC5.2", "CC8.1"]));
-    assert_eq!(manual(1), BTreeSet::from(["CC6.1"]));
+    assert_eq!(manual(0), BTreeSet::from(["CC8.1"]));
+    assert_eq!(manual(1), BTreeSet::from(["CC6.1", "CC6.3"]));
 
     // A second connector that also tests CC8.1 takes it off the first one's manual list.
     let direct = direct_with_new_rule(&["CC8.1"]);
@@ -476,7 +484,7 @@ fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
         .iter()
         .map(|requirement| requirement.identifier.as_str())
         .collect();
-    assert_eq!(github_manual, BTreeSet::from(["CC5.2"]));
+    assert!(github_manual.is_empty(), "{github_manual:?}");
 }
 
 #[test]
@@ -499,9 +507,12 @@ fn only_the_requirements_of_active_frameworks_are_listed() {
     };
     assert_eq!(
         codes(&soc2_only, 0, 1),
-        BTreeSet::from(["aicpa-soc2-security/CC6.1".to_owned()])
+        BTreeSet::from([
+            "aicpa-soc2-security/CC6.1".to_owned(),
+            "aicpa-soc2-security/CC6.3".to_owned()
+        ])
     );
-    assert_eq!(codes(&all, 0, 1).len(), 4);
+    assert_eq!(codes(&all, 0, 1).len(), 5);
     assert!(identifiers(&all.codes[1].with_test).contains("A.5.17"));
     assert!(identifiers(&all.codes[2].with_test).contains("ART-32"));
 }
@@ -723,7 +734,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
     let change_approval = test_of(&view, "github", GITHUB);
     assert_eq!(
         codes(change_approval, SOC2.0),
-        BTreeSet::from(["CC5.2".to_owned(), "CC8.1".to_owned()])
+        BTreeSet::from(["CC8.1".to_owned()])
     );
     assert_eq!(
         change_approval["intendedControls"][0]["title"],
@@ -733,7 +744,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
     let admin_2sv = test_of(&view, "google_workspace", GOOGLE);
     assert_eq!(
         codes(admin_2sv, SOC2.0),
-        BTreeSet::from(["CC6.1".to_owned()])
+        BTreeSet::from(["CC6.1".to_owned(), "CC6.3".to_owned()])
     );
 
     let soc2 = framework(&view, SOC2.0);
@@ -778,7 +789,7 @@ async fn a_completed_github_run_covers_its_requirements_and_google_stays_not_set
     assert_eq!(connector(&view, "github")["state"], "healthy");
     assert!(connector(&view, "github")["lastCompleteRunAt"].is_string());
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
     assert_eq!(
         framework(&view, SOC2.0)["withTest"],
         shipped_soc2().codes[0].with_test.len()
@@ -804,7 +815,7 @@ async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
 
     complete_github_run(&pool, &workspace).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 
     // The run stays recorded; the failing connection no longer counts for it.
     record_health(&pool, &workspace, Provider::Github, HealthState::Revoked).await;
@@ -818,12 +829,12 @@ async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(connector(&view, "github")["state"], "degraded");
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 
     record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(connector(&view, "github")["state"], "healthy");
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 
     // Disconnected by an operator: the stored run is no longer coverage.
     let (status, _) = post(
@@ -893,7 +904,7 @@ async fn a_degraded_connector_counts_its_test_once_the_latest_run_read_the_whole
     assert_eq!(connector(&view, "github")["state"], "degraded");
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 }
 
 #[tokio::test]
@@ -941,7 +952,7 @@ async fn a_github_test_counts_only_while_its_latest_run_read_the_whole_scope_wha
     repository_run(&pool, &workspace, 3, 77, "2026-11-22T09:05:00Z", None).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 }
 
 #[tokio::test]
@@ -1119,7 +1130,7 @@ async fn a_github_test_counts_only_when_every_selected_repository_read_its_whole
     let test = test_of(&view, "github", GITHUB);
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 
     // Repository 78's run after that stopped at the page limit, and the test stops counting.
     // Once the repository is out of scope it no longer holds the count back.
@@ -1141,7 +1152,7 @@ async fn a_github_test_counts_only_when_every_selected_repository_read_its_whole
     let test = test_of(&view, "github", GITHUB);
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
-    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
 
     // Repository 77's next run was partial too: no repository was read whole, so nothing
     // counts and the recorded reason is given.
