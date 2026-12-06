@@ -1415,7 +1415,6 @@
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
-            "A.5.15",
             "A.8.3"
           ]
         }

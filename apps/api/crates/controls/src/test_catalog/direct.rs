@@ -378,7 +378,8 @@ mod tests {
     fn no_test_supports_a_requirement_its_check_does_not_read() {
         // Codes the research copied from starter controls that also cover other things: software
         // installation, clock synchronisation, web filtering, data masking, test data, privileged
-        // utility programs, operating procedures and incident planning.
+        // utility programs, operating procedures and incident planning. No check reads the access
+        // control rules themselves either, only one restriction they produce.
         let never = codes(&[
             ("aicpa-soc2-security", "CC6.8"),
             ("aicpa-soc2-security", "CC5.2"),
@@ -392,6 +393,7 @@ mod tests {
             ("iso-iec-27001", "A.5.24"),
             ("iso-iec-27001", "A.5.26"),
             ("iso-iec-27001", "A.6.8"),
+            ("iso-iec-27001", "A.5.15"),
         ]);
         for rule in SHIPPED {
             let leaked: Vec<_> = direct_codes(rule.rule.id)
