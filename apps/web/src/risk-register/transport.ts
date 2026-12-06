@@ -6,6 +6,7 @@ import type { paths } from "../generated/schema";
 import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+import { decodeRiskAcceptance, RiskAcceptanceShapeError, type RiskAcceptance, type RiskAcceptanceReason } from "./acceptance";
 
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
@@ -20,9 +21,15 @@ export type RiskException = {
   /** Approved without an independent approver; false while it is undecided. */
   singleOperator: boolean;
 };
-export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions">, "owner" | "createdBy" | "revisedBy"> & {
+export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions" | "acceptance">, "owner" | "createdBy" | "revisedBy"> & {
   exceptions: RiskException[];
+  /** The newest acceptance at or before this revision; null when none was proposed. */
+  acceptance: RiskAcceptance | null;
 };
+/** A proposal to accept the risk's current revision, as the proposal form collects it. */
+export type AcceptanceProposal = { reasonCode: RiskAcceptanceReason; reason: string; reviewOn: string };
+/** An approver's decision on a pending acceptance; only the proposer or the risk owner marks an approval as their own. */
+export type AcceptanceDecision = { decision: "approved" | "rejected"; reason: string; singleOperator?: true };
 export type RiskDefinition = Required<Omit<Create, "workspaceId" | "memberId" | "requestId">>;
 export type RiskScopeSelection = Risk["scopeEntries"][number] & { description?: string };
 type RiskWriteResult = { status: 200 | 201; risk: Risk };
@@ -115,6 +122,16 @@ function decodeRiskExceptions(value: unknown): RiskException[] {
   return value.map(decodeRiskException);
 }
 
+/** A payload from before risks carried their acceptance has no field; that reads as none. */
+function decodeAcceptance(value: unknown, revision: number): RiskAcceptance | null {
+  try {
+    return decodeRiskAcceptance(value, revision);
+  } catch (failure) {
+    if (failure instanceof RiskAcceptanceShapeError) throw new ControlScopeError();
+    throw failure;
+  }
+}
+
 function decodeRisk(value: unknown): Risk {
   const raw = record(value);
   const {
@@ -144,6 +161,7 @@ function decodeRisk(value: unknown): Risk {
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
     likelihood, impact, treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
+    acceptance: decodeAcceptance(raw.acceptance, revision),
   };
 }
 
@@ -208,4 +226,48 @@ export async function reviseRisk(
   const result = await writeRisk(revisionsPath(current.id), access, input, body, signal);
   if (!sameRiskOrigin(current, result.risk) || result.risk.revision !== current.revision + 1) throw new ControlScopeError();
   return result;
+}
+
+function acceptancesPath(id: string) {
+  return `${risksPath}/${encodeURIComponent(id)}/acceptances`;
+}
+
+/** Writes an acceptance and reads back the risk at the revision it was written for. */
+async function writeAcceptance(path: string, access: WorkspaceAccess, current: Risk, body: object, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(path, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  const risk = decodeRisk(payload.risk);
+  if (!sameRiskOrigin(current, risk) || risk.revision !== current.revision || !risk.acceptance
+    || risk.acceptance.riskRevision !== current.revision) throw new ControlScopeError();
+  return { risk, acceptance: risk.acceptance };
+}
+
+/** Proposes accepting the risk's current revision; the risk comes back with the new acceptance waiting for an approver. */
+export async function proposeRiskAcceptance(
+  access: WorkspaceAccess, current: Risk, input: AcceptanceProposal, requestId: string, signal: AbortSignal,
+): Promise<Risk> {
+  const body = {
+    workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: current.revision, ...input,
+  };
+  const { risk, acceptance } = await writeAcceptance(acceptancesPath(current.id), access, current, body, signal);
+  if (acceptance.proposedByMemberId !== access.memberId || acceptance.reasonCode !== input.reasonCode
+    || acceptance.reason !== input.reason || acceptance.reviewOn !== input.reviewOn) throw new ControlScopeError();
+  return risk;
+}
+
+/** Records an approver's decision on the risk's pending acceptance. */
+export async function decideRiskAcceptance(
+  access: WorkspaceAccess, current: Risk, acceptanceId: string, input: AcceptanceDecision, requestId: string, signal: AbortSignal,
+): Promise<Risk> {
+  const body = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...input };
+  const path = `${acceptancesPath(current.id)}/${encodeURIComponent(acceptanceId)}/decision`;
+  const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal);
+  const { decision } = acceptance;
+  if (acceptance.id !== acceptanceId || !decision || decision.decision !== input.decision || decision.reason !== input.reason
+    || decision.decidedByMemberId !== access.memberId || decision.singleOperator !== (input.singleOperator === true)) {
+    throw new ControlScopeError();
+  }
+  return risk;
 }
