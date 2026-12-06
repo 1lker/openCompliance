@@ -331,14 +331,15 @@ test("keeps one page heading and waits for session verification before fetching 
 
   let completedSessions = 0;
   let holdNextSession = false;
-  let releaseSession: (() => void) | null = null;
+  let releaseSession!: () => void;
+  const pendingSession = new Promise<void>((resolve) => { releaseSession = resolve; });
   let markSessionHeld!: () => void;
   const sessionHeld = new Promise<void>((resolve) => { markSessionHeld = resolve; });
   await page.route("**/api/session", async (route) => {
     if (holdNextSession) {
       holdNextSession = false;
       markSessionHeld();
-      await new Promise<void>((resolve) => { releaseSession = resolve; });
+      await pendingSession;
     }
     await route.fulfill({ json: operator });
     completedSessions += 1;
@@ -397,7 +398,7 @@ test("keeps one page heading and waits for session verification before fetching 
     await expect(headings).toHaveText(["Vendors"]);
     expect(detailRequests).toBe(detailBeforeOpen);
   } finally {
-    releaseSession?.();
+    releaseSession();
   }
   await expect(headings).toHaveText(["Ledger Payroll"]);
   await expect(headings).toHaveCount(1);
