@@ -96,11 +96,7 @@ async fn send(
         }
         None => Body::empty(),
     };
-    let response = app
-        .clone()
-        .oneshot(req.body(body).unwrap())
-        .await
-        .unwrap();
+    let response = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
     let status = response.status();
     let headers = response.headers().clone();
     let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
@@ -321,9 +317,15 @@ async fn normal_change_full_lifecycle_with_independent_approval_linked_evidence_
     assert_eq!(created.body["change"]["state"], "draft");
     assert_eq!(created.body["change"]["changeType"], "normal");
     assert_eq!(created.body["change"]["systemName"], "Prod IAM");
-    assert_eq!(created.body["change"]["requester"]["displayName"], "Alice Operator");
+    assert_eq!(
+        created.body["change"]["requester"]["displayName"],
+        "Alice Operator"
+    );
     assert_eq!(created.body["change"]["source"], "manual");
-    assert_eq!(created.body["change"]["emergencyApprovalStatus"], "not_applicable");
+    assert_eq!(
+        created.body["change"]["emergencyApprovalStatus"],
+        "not_applicable"
+    );
 
     // Idempotent replay returns 200 with same ID; reused requestId with different body -> 409.
     let replayed = send(
@@ -374,7 +376,12 @@ async fn normal_change_full_lifecycle_with_independent_approval_linked_evidence_
         Some(json!({ "requestId": "app-self-1", "note": "Looks good to me" })),
     )
     .await;
-    assert_eq!(self_approve.status, StatusCode::FORBIDDEN, "{}", self_approve.text);
+    assert_eq!(
+        self_approve.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        self_approve.text
+    );
     assert_eq!(self_approve.error(), "self_approval_not_allowed");
 
     // Independent approver (Bob) approves.
@@ -388,7 +395,10 @@ async fn normal_change_full_lifecycle_with_independent_approval_linked_evidence_
     .await;
     assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
     assert_eq!(approved.body["change"]["state"], "approved");
-    assert_eq!(approved.body["change"]["approvedBy"]["displayName"], "Bob Approver");
+    assert_eq!(
+        approved.body["change"]["approvedBy"]["displayName"],
+        "Bob Approver"
+    );
     assert!(approved.body["change"]["approvedAt"].is_string());
 
     // Foreign workspace evidence document is refused with 422.
@@ -425,10 +435,19 @@ async fn normal_change_full_lifecycle_with_independent_approval_linked_evidence_
     .await;
     assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
     assert_eq!(implemented.body["change"]["state"], "implemented");
-    assert_eq!(implemented.body["change"]["implementedWithoutApproval"], false);
+    assert_eq!(
+        implemented.body["change"]["implementedWithoutApproval"],
+        false
+    );
     assert_eq!(implemented.body["change"]["outcome"], "successful");
     assert_eq!(implemented.body["change"]["evidenceDocumentCount"], 1);
-    assert_eq!(implemented.body["evidenceDocuments"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        implemented.body["evidenceDocuments"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     assert_eq!(
         implemented.body["evidenceDocuments"][0]["title"],
         "IAM diff screenshot"
@@ -445,7 +464,10 @@ async fn normal_change_full_lifecycle_with_independent_approval_linked_evidence_
     .await;
     assert_eq!(closed.status, StatusCode::OK, "{}", closed.text);
     assert_eq!(closed.body["change"]["state"], "closed");
-    assert_eq!(closed.body["change"]["closedBy"]["displayName"], "Alice Operator");
+    assert_eq!(
+        closed.body["change"]["closedBy"]["displayName"],
+        "Alice Operator"
+    );
 
     // Detail returns full history and linked evidence documents.
     let detail = send(
@@ -550,7 +572,10 @@ async fn normal_change_implemented_before_approval_lands_in_implemented_without_
     )
     .await;
     assert_eq!(impl_res.status, StatusCode::OK, "{}", impl_res.text);
-    assert_eq!(impl_res.body["change"]["state"], "implemented_without_approval");
+    assert_eq!(
+        impl_res.body["change"]["state"],
+        "implemented_without_approval"
+    );
     assert_eq!(impl_res.body["change"]["implementedWithoutApproval"], true);
 
     // Normal change cannot be retroactively approved once implemented without approval.
@@ -616,7 +641,7 @@ async fn normal_change_implemented_before_approval_lands_in_implemented_without_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_both_times_and_deadline()
-{
+ {
     let pool = database().await;
     let app = app(&pool);
     let workspace = access::random_token().unwrap();
@@ -677,7 +702,12 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
         Some(json!({ "emergencyApprovalWindowHours": 24 })),
     )
     .await;
-    assert_eq!(updated_settings.status, StatusCode::OK, "{}", updated_settings.text);
+    assert_eq!(
+        updated_settings.status,
+        StatusCode::OK,
+        "{}",
+        updated_settings.text
+    );
     assert_eq!(
         updated_settings.body["settings"]["emergencyApprovalWindowHours"],
         24
@@ -738,8 +768,14 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
     assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
     assert_eq!(implemented.body["change"]["state"], "implemented");
     assert_eq!(implemented.body["change"]["changeType"], "emergency");
-    assert_eq!(implemented.body["change"]["emergencyApprovalWindowHours"], 24);
-    assert_eq!(implemented.body["change"]["emergencyApprovalStatus"], "pending");
+    assert_eq!(
+        implemented.body["change"]["emergencyApprovalWindowHours"],
+        24
+    );
+    assert_eq!(
+        implemented.body["change"]["emergencyApprovalStatus"],
+        "pending"
+    );
     assert!(implemented.body["change"]["implementedAt"].is_string());
     assert!(implemented.body["change"]["approvedAt"].is_null());
 
@@ -813,7 +849,10 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
         })),
     )
     .await;
-    let overdue_id = overdue_emg.body["change"]["id"].as_str().unwrap().to_owned();
+    let overdue_id = overdue_emg.body["change"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let three_days_ago = (Utc::now() - Duration::hours(72)).to_rfc3339();
     let overdue_impl = send(
         &app,
@@ -970,7 +1009,8 @@ async fn csv_import_preview_validation_and_idempotent_reimport_creates_no_duplic
     )
     .await;
 
-    let _sys_id = seed_scope_entry(&app, &alice, &workspace, "alice", "sys-fw", "Edge Firewall").await;
+    let _sys_id =
+        seed_scope_entry(&app, &alice, &workspace, "alice", "sys-fw", "Edge Firewall").await;
 
     // Preview with one invalid row does NOT write anything.
     let bad_csv = "external_ref,title,category,change_type,system,planned_at\n\
@@ -989,7 +1029,10 @@ async fn csv_import_preview_validation_and_idempotent_reimport_creates_no_duplic
     assert_eq!(bad_preview.body["summary"]["newCount"], 1);
     assert_eq!(bad_preview.body["summary"]["invalidCount"], 1);
     assert_eq!(bad_preview.body["rows"][0]["status"], "new");
-    assert_eq!(bad_preview.body["rows"][0]["category"], "cloud-console-and-iam");
+    assert_eq!(
+        bad_preview.body["rows"][0]["category"],
+        "cloud-console-and-iam"
+    );
     assert_eq!(bad_preview.body["rows"][0]["systemName"], "Edge Firewall");
     assert_eq!(bad_preview.body["rows"][1]["status"], "invalid");
 
@@ -1037,7 +1080,10 @@ async fn csv_import_preview_validation_and_idempotent_reimport_creates_no_duplic
     assert_eq!(commit1.status, StatusCode::CREATED, "{}", commit1.text);
     assert_eq!(commit1.body["createdCount"], 2);
     assert_eq!(commit1.body["duplicateCount"], 1);
-    assert_eq!(commit1.body["createdChangeIds"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        commit1.body["createdChangeIds"].as_array().unwrap().len(),
+        2
+    );
 
     // Acceptance 5: Re-previewing flags all 3 rows as duplicates; re-importing with a NEW requestId
     // creates ZERO duplicates!
@@ -1072,7 +1118,9 @@ async fn csv_import_preview_validation_and_idempotent_reimport_creates_no_duplic
     assert_eq!(list.status, StatusCode::OK, "{}", list.text);
     assert_eq!(list.body["total"], 2);
     let rows = list.body["changes"].as_array().unwrap();
-    assert!(rows.iter().all(|r| r["source"] == "csv_import" && r["sourceName"] == "Jira" && r["importedAt"].is_string()));
+    assert!(rows.iter().all(|r| r["source"] == "csv_import"
+        && r["sourceName"] == "Jira"
+        && r["importedAt"].is_string()));
     let normal_row = rows.iter().find(|r| r["externalRef"] == "CHG-100").unwrap();
     assert_eq!(normal_row["state"], "implemented_without_approval");
     assert_eq!(normal_row["implementedWithoutApproval"], true);
@@ -1215,8 +1263,15 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
     )
     .await;
 
-    let system_id =
-        seed_scope_entry(&app, &operator, &workspace, "op", "sys-sso", "Corporate IdP").await;
+    let system_id = seed_scope_entry(
+        &app,
+        &operator,
+        &workspace,
+        "op",
+        "sys-sso",
+        "Corporate IdP",
+    )
+    .await;
 
     // Operator creates a separate change (participant must NOT see it).
     let op_chg = send(
@@ -1283,7 +1338,14 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
     assert_eq!(submitted.body["change"]["state"], "awaiting_approval");
 
     // Participant sees only their own change in list; gets byte-identical 404 on operator's change.
-    let part_list = send(&app, Method::GET, CHANGES, Auth::Session(&participant), None).await;
+    let part_list = send(
+        &app,
+        Method::GET,
+        CHANGES,
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
     assert_eq!(part_list.status, StatusCode::OK);
     assert_eq!(part_list.body["total"], 1);
     assert_eq!(part_list.body["changes"][0]["id"], part_id);
@@ -1365,7 +1427,7 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_is_byte_identical_404()
-{
+ {
     let pool = database().await;
     let app = app(&pool);
     let ws1 = access::random_token().unwrap();
@@ -1391,8 +1453,16 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
         &[],
     )
     .await;
-    let tester = sign_in_member(&pool, &app, &ws1, "tester", "External Tester", Role::Tester, &[])
-        .await;
+    let tester = sign_in_member(
+        &pool,
+        &app,
+        &ws1,
+        "tester",
+        "External Tester",
+        Role::Tester,
+        &[],
+    )
+    .await;
     let op2 = sign_in_member(
         &pool,
         &app,

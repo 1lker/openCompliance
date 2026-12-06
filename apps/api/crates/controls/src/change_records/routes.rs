@@ -520,8 +520,14 @@ pub async fn detail(
     let change = fetch_change_for_member(&mut tx, &member, change_id).await?;
     let evidence_documents =
         fetch_evidence_documents(&mut tx, &member.workspace_id, change_id, member.role).await?;
-    let (history, next_history_before) =
-        fetch_history_page(&mut tx, &member.workspace_id, change_id, before, member.role).await?;
+    let (history, next_history_before) = fetch_history_page(
+        &mut tx,
+        &member.workspace_id,
+        change_id,
+        before,
+        member.role,
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ChangeRecordDetailResponse {
         access: member,
@@ -984,9 +990,12 @@ pub async fn implement(
     {
         let (next_state, without_approval, history_action, needs_emergency_window) =
             match (locked.change_type, locked.state) {
-                (ChangeType::Normal, ChangeState::Approved) => {
-                    (ChangeState::Implemented, false, ChangeHistoryAction::Implemented, false)
-                }
+                (ChangeType::Normal, ChangeState::Approved) => (
+                    ChangeState::Implemented,
+                    false,
+                    ChangeHistoryAction::Implemented,
+                    false,
+                ),
                 // IAN-122 Acceptance 1: implementing a normal change before approval lands in
                 // implemented_without_approval.
                 (ChangeType::Normal, ChangeState::Draft | ChangeState::AwaitingApproval) => (
@@ -998,7 +1007,12 @@ pub async fn implement(
                 (
                     ChangeType::Standard,
                     ChangeState::Draft | ChangeState::AwaitingApproval | ChangeState::Approved,
-                ) => (ChangeState::Implemented, false, ChangeHistoryAction::Implemented, false),
+                ) => (
+                    ChangeState::Implemented,
+                    false,
+                    ChangeHistoryAction::Implemented,
+                    false,
+                ),
                 (
                     ChangeType::Emergency,
                     ChangeState::Draft | ChangeState::AwaitingApproval | ChangeState::Approved,

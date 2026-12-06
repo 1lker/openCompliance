@@ -180,7 +180,13 @@ pub async fn record(
                     None,
                     Some(eff_actual),
                 ),
-                ChangeType::Standard => (ChangeState::Implemented, false, None, None, Some(eff_actual)),
+                ChangeType::Standard => (
+                    ChangeState::Implemented,
+                    false,
+                    None,
+                    None,
+                    Some(eff_actual),
+                ),
                 ChangeType::Emergency => {
                     let hours = read_emergency_window_hours(&mut tx, &token.workspace_id).await?;
                     let due = emergency_due_at(eff_actual, hours)?;
@@ -205,12 +211,10 @@ pub async fn record(
         };
 
     let implemented_at = input.outcome.map(|_| now);
-    let implemented_by = input
-        .outcome
-        .map(|_| token.created_by_member_id.as_str());
+    let implemented_by = input.outcome.map(|_| token.created_by_member_id.as_str());
     let submitted_at = (input.outcome.is_none() && input.submit).then_some(now);
-    let submitted_by = (input.outcome.is_none() && input.submit)
-        .then_some(token.created_by_member_id.as_str());
+    let submitted_by =
+        (input.outcome.is_none() && input.submit).then_some(token.created_by_member_id.as_str());
 
     let change_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO change_records (

@@ -35,9 +35,7 @@ pub const CHECKLIST_STEPS: [&str; CHECKLIST_LEN] = [
     "6. Close the change record cleanly so the full period population is ready for auditor sampling (IAN-112).",
 ];
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "change_record_type", rename_all = "snake_case")]
 pub enum ChangeType {
@@ -56,9 +54,7 @@ impl ChangeType {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[sqlx(type_name = "change_record_category")]
 pub enum ChangeCategory {
     #[serde(rename = "cloud-console-and-iam")]
@@ -94,9 +90,7 @@ impl ChangeCategory {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "change_record_state", rename_all = "snake_case")]
 pub enum ChangeState {
@@ -123,9 +117,7 @@ impl ChangeState {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "change_implementation_outcome", rename_all = "snake_case")]
 pub enum ChangeOutcome {
@@ -144,9 +136,7 @@ impl ChangeOutcome {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "change_record_source", rename_all = "snake_case")]
 pub enum ChangeSource {
@@ -155,9 +145,7 @@ pub enum ChangeSource {
     AutomationApi,
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum EmergencyApprovalStatus {
@@ -168,9 +156,7 @@ pub enum EmergencyApprovalStatus {
     ApprovedLate,
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ChangeHistoryAction {
@@ -203,9 +189,7 @@ impl ChangeHistoryAction {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "program_scope_kind", rename_all = "snake_case")]
 pub enum ChangeSystemKind {

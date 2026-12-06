@@ -496,15 +496,13 @@ pub async fn record_activity(
     member_id: &str,
     kind: &str,
 ) -> Result<(), ApiFailure> {
-    sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .bind(kind)
-    .execute(connection)
-    .await
-    .map_err(access::unavailable)?;
+    sqlx::query("INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)")
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(kind)
+        .execute(connection)
+        .await
+        .map_err(access::unavailable)?;
     Ok(())
 }
 

@@ -91,7 +91,10 @@ mod tests {
         assert_eq!(parse_change_type("emergency"), Some(ChangeType::Emergency));
         assert_eq!(parse_change_type("urgent"), None);
 
-        assert_eq!(parse_outcome("rolled back"), Some(ChangeOutcome::RolledBack));
+        assert_eq!(
+            parse_outcome("rolled back"),
+            Some(ChangeOutcome::RolledBack)
+        );
         assert_eq!(parse_outcome("Successful"), Some(ChangeOutcome::Successful));
         assert_eq!(parse_outcome("failed"), Some(ChangeOutcome::Failed));
         assert_eq!(parse_outcome("maybe"), None);

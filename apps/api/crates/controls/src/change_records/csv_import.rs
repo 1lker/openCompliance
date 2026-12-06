@@ -321,7 +321,9 @@ impl SystemLookup {
         let mut by_name = HashMap::with_capacity(rows.len());
         for (id, name) in rows {
             by_id.insert(id, name.clone());
-            by_name.entry(normalize_key_part(&name)).or_insert((id, name));
+            by_name
+                .entry(normalize_key_part(&name))
+                .or_insert((id, name));
         }
         Ok(Self { by_id, by_name })
     }
@@ -420,7 +422,10 @@ impl ColumnMap {
             }
         }
         if map.title.is_none() || map.category.is_none() || map.change_type.is_none() {
-            return Err(api_error(StatusCode::BAD_REQUEST, "missing_required_columns"));
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "missing_required_columns",
+            ));
         }
         Ok(map)
     }
@@ -498,8 +503,8 @@ async fn analyze_csv(
 
     for (idx, record) in raw_records.iter().enumerate() {
         // Row 1 is the header; data rows start at 2.
-        let row_number = i32::try_from(idx.checked_add(2).ok_or_else(invalid)?)
-            .map_err(|_| invalid())?;
+        let row_number =
+            i32::try_from(idx.checked_add(2).ok_or_else(invalid)?).map_err(|_| invalid())?;
         let raw_title = cols.cell(record, cols.title);
         let raw_cat = cols.cell(record, cols.category);
         let raw_type = cols.cell(record, cols.change_type);
@@ -540,17 +545,14 @@ async fn analyze_csv(
             parsed_rows.push(invalid_row(format!("unknown change_type '{raw_type}'")));
             continue;
         };
-        let description = match bounded_csv_text(
-            cols.cell(record, cols.description),
-            TEXT_MAX,
-            "description",
-        ) {
-            Ok(v) => v,
-            Err(err) => {
-                parsed_rows.push(invalid_row(err));
-                continue;
-            }
-        };
+        let description =
+            match bounded_csv_text(cols.cell(record, cols.description), TEXT_MAX, "description") {
+                Ok(v) => v,
+                Err(err) => {
+                    parsed_rows.push(invalid_row(err));
+                    continue;
+                }
+            };
         let risk_impact_note = match bounded_csv_text(
             cols.cell(record, cols.risk_impact_note),
             TEXT_MAX,
@@ -966,7 +968,12 @@ pub async fn commit(
                     } else {
                         let base = parsed.actual_at.unwrap_or(imported_at);
                         let due = emergency_due_at(base, window_hours)?;
-                        (ChangeState::Implemented, false, Some(window_hours), Some(due))
+                        (
+                            ChangeState::Implemented,
+                            false,
+                            Some(window_hours),
+                            Some(due),
+                        )
                     }
                 }
             }
