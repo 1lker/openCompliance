@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -21,7 +21,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -204,9 +204,9 @@ function TestsSummaryTable({
             <CheckResultBadge result={row.outcome} />
             {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
           </VStack>
-          <Text type="supporting" color="secondary">
-            {row.checkedAt ? <DateText value={row.checkedAt} withTime /> : "Not run"}
-          </Text>
+          {row.checkedAt && (
+            <Text type="supporting" color="secondary"><DateText value={row.checkedAt} withTime /></Text>
+          )}
         </VStack>
       ),
     }]
@@ -214,13 +214,13 @@ function TestsSummaryTable({
       {
         key: "test",
         header: "Test",
-        width: proportional(2.4, { minWidth: 0 }),
+        width: proportional(2.2, { minWidth: 0 }),
         renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
       },
       {
         key: "result",
         header: "Result",
-        width: proportional(1.2, { minWidth: 0 }),
+        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <CheckResultBadge result={row.outcome} />
@@ -233,7 +233,7 @@ function TestsSummaryTable({
         header: "Checked",
         width: proportional(1, { minWidth: 0 }),
         renderCell: (row) => (
-          row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">Not run</Text>
+          row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">Not run yet</Text>
         ),
       },
     ];
@@ -274,9 +274,9 @@ function ProjectResults({
         <VStack gap={1}>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
           <ResultCell result={row.result} />
-          <Text type="supporting" color="secondary">
-            {row.result ? <DateText value={row.result.checkedAt} withTime /> : "Not run"}
-          </Text>
+          {row.result && (
+            <Text type="supporting" color="secondary"><DateText value={row.result.checkedAt} withTime /></Text>
+          )}
         </VStack>
       ),
     }]
@@ -284,13 +284,13 @@ function ProjectResults({
       {
         key: "test",
         header: "Test",
-        width: proportional(2.4, { minWidth: 0 }),
+        width: proportional(2.2, { minWidth: 0 }),
         renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
       },
       {
         key: "result",
         header: "Result",
-        width: proportional(1.2, { minWidth: 0 }),
+        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
         renderCell: (row) => <ResultCell result={row.result} />,
       },
       {
@@ -298,7 +298,7 @@ function ProjectResults({
         header: "Checked",
         width: proportional(1, { minWidth: 0 }),
         renderCell: (row) => (
-          row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">Not run</Text>
+          row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">Not run yet</Text>
         ),
       },
     ];

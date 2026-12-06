@@ -23,7 +23,7 @@ import { useActionToast } from "../ui/feedback";
 import { PageHeaderMenu, PageHeaderStatus } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -173,7 +173,7 @@ function TestsTable({
       {
         key: "test",
         header: "Test",
-        width: proportional(2.2, { minWidth: 0 }),
+        width: proportional(2, { minWidth: 0 }),
         renderCell: (row) => {
           const record = row.result.observations[0];
           return (
@@ -190,7 +190,7 @@ function TestsTable({
       {
         key: "result",
         header: "Result",
-        width: proportional(1, { minWidth: 0 }),
+        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
         renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
       },
       {

@@ -26,7 +26,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -187,7 +187,7 @@ function TestsTable({
       {
         key: "test",
         header: "Test",
-        width: proportional(2.4, { minWidth: 0 }),
+        width: proportional(2.1, { minWidth: 0 }),
         renderCell: (test) => (
           <VStack gap={0.5}>
             <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
@@ -201,25 +201,22 @@ function TestsTable({
       {
         key: "result",
         header: "Result",
-        width: proportional(1, { minWidth: 0 }),
+        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
         renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
       },
       {
         key: "checked",
         header: "Checked",
-        width: proportional(1, { minWidth: 0 }),
+        width: proportional(1.1, { minWidth: 0 }),
         renderCell: (test) => (
-          test.latest && finishedAt
-            ? <DateText value={finishedAt} withTime />
-            : <Text color="secondary">Not run</Text>
-        ),
-      },
-      {
-        key: "check",
-        header: "Check",
-        width: pixel(112),
-        renderCell: (test) => (
-          test.latest ? <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link> : null
+          test.latest ? (
+            <VStack gap={0.5}>
+              {finishedAt && <DateText value={finishedAt} withTime />}
+              <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link>
+            </VStack>
+          ) : (
+            <Text color="secondary">Not run yet</Text>
+          )
         ),
       },
     ];
