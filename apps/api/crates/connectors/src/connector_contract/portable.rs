@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, settle};
+use super::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome, Provider, settle};
 
 pub const FORMAT: &str = "open-compliance.connector-check.v1";
 
@@ -171,6 +171,20 @@ impl Bundle {
             outcome: record.outcome,
         })
     }
+}
+
+/// Whether the export of `result` for `workspace_id`, as `POST /api/checks/{id}/connector-record`
+/// builds it once the result is recorded, stays within the size [`verify`] reads.
+pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
+    let bundle = || -> Result<Vec<u8>, serde_json::Error> {
+        serde_json::to_vec(&Bundle {
+            format: FORMAT.into(),
+            workspace_id: workspace_id.to_owned(),
+            check_id: result.check_id()?,
+            record: result.document()?,
+        })
+    };
+    bundle().is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
 }
 
 /// Verifies a downloaded export against the digest the server returned with it; `rules` are

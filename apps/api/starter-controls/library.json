@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 11,
+  "version": 12,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -546,6 +546,8 @@
         "google-cloud.iam-sa-keys-rotated@1",
         "slack.all-users-2fa-or-sso@1",
         "github.org-2fa-required@1",
+        "github.members-without-2fa@1",
+        "github.outside-collaborators-without-2fa@1",
         "aws-root-no-access-keys@1",
         "aws-iam-password-policy@1",
         "google-workspace.all-users-2sv@1",
@@ -668,6 +670,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.code-scanning-enabled@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -870,7 +875,8 @@
       "reviewInterval": "monthly",
       "connectorTests": [
         "azure-defender-plans-enabled@1",
-        "github.dependabot-alerts-enabled@1"
+        "github.dependabot-alerts-enabled@1",
+        "github.code-scanning-enabled@1"
       ],
       "mappings": [
         {

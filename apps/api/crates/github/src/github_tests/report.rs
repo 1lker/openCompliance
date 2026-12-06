@@ -1,7 +1,8 @@
 //! The latest recorded result of every settings rule, per selected repository and for the
-//! organization, read from the shared check record without contacting GitHub.
+//! organization, read from the shared check record without contacting GitHub. An organization
+//! result counts only when it was read through the installation the connection uses now.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, num::NonZeroU64};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -63,7 +64,9 @@ pub struct MissingPermission {
 pub struct Report {
     /// Every selected repository, with the latest result of each repository rule.
     repositories: Vec<TargetTests>,
-    /// The installation's organization, once an organization rule has run.
+    /// The organization of the installation the connection uses now, once an organization rule
+    /// has run through it. Results read through an earlier installation stay recorded but are
+    /// not shown.
     #[schema(required = true)]
     organization: Option<TargetTests>,
     missing_permissions: Vec<MissingPermission>,
@@ -117,17 +120,16 @@ fn order(results: &mut [TestResult], rules: &[RuleIdentity]) {
     results.sort_by_key(|result| rules.iter().position(|rule| rule.id == result.rule_id));
 }
 
-/// The latest result of each settings rule on each target the workspace recorded.
+/// The latest result of each settings rule on each target the workspace recorded: every
+/// repository rule, and the organization rules read through `installation`.
 pub async fn read(
     database: &mut PgConnection,
     workspace: &str,
+    installation: NonZeroU64,
     selected: &[SelectedRepository],
 ) -> Result<Report, sqlx::Error> {
-    let rule_ids: Vec<&str> = REPOSITORY_RULES
-        .iter()
-        .chain(&ORGANIZATION_RULES)
-        .map(|rule| rule.id)
-        .collect();
+    let repository_rules: Vec<&str> = REPOSITORY_RULES.iter().map(|rule| rule.id).collect();
+    let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     let rows = sqlx::query_as::<_, Row>(
         "SELECT DISTINCT ON (record.rule_id, record.target_id)
                 record.rule_id, record.target_id, record.target_name, item.status,
@@ -140,13 +142,18 @@ pub async fn read(
                 ), '[]'::jsonb) AS missing
          FROM connector_check_records record
          JOIN checks item ON item.workspace_id = record.workspace_id AND item.id = record.check_id
+         LEFT JOIN github_organization_reads link
+           ON link.workspace_id = record.workspace_id AND link.check_id = record.check_id
          WHERE record.workspace_id = $1 AND record.provider = 'github'
-           AND record.rule_id = ANY($2)
+           AND (record.rule_id = ANY($2)
+                OR (record.rule_id = ANY($4) AND link.installation_id = $5::text::numeric))
          ORDER BY record.rule_id, record.target_id, item.checked_at DESC, record.check_id DESC",
     )
     .bind(workspace)
-    .bind(&rule_ids)
+    .bind(&repository_rules)
     .bind(MISSING_PERMISSION_KEY)
+    .bind(&organization_rules)
+    .bind(installation.to_string())
     .fetch_all(&mut *database)
     .await?;
 

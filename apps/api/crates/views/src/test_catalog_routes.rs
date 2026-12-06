@@ -59,9 +59,10 @@ pub(crate) async fn sources(
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
-    let github = match crate::github_routes::connection(state)
-        .filter(|connection| connection.workspace() == workspace)
-    {
+    let github_connection = crate::github_routes::connection(state)
+        .filter(|connection| connection.workspace() == workspace);
+    let github_installation = github_connection.map(|connection| connection.installation_id());
+    let github = match github_connection {
         Some(connection)
             if github::collecting(tx, connection)
                 .await
@@ -283,6 +284,7 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
         ],
+        github_installation,
         github_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,

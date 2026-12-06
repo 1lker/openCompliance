@@ -35533,7 +35533,7 @@
               },
               {
                 "$ref": "#/components/schemas/GitHubSettingsTarget",
-                "description": "The installation's organization, once an organization rule has run."
+                "description": "The organization of the installation the connection uses now, once an organization rule\nhas run through it. Results read through an earlier installation stay recorded but are\nnot shown."
               }
             ]
           },

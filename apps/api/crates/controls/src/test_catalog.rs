@@ -244,6 +244,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[6],
     github_tests::rules::CATALOG[7],
     github_tests::rules::CATALOG[8],
+    github_tests::rules::CATALOG[9],
+    github_tests::rules::CATALOG[10],
+    github_tests::rules::CATALOG[11],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,
@@ -273,6 +276,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(crate::azure::rules::RULES)
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
+    .chain(github_tests::rules::REPOSITORY_RULES)
+    .chain(github_tests::rules::ORGANIZATION_RULES)
 }
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control
