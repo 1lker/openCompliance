@@ -638,10 +638,9 @@ pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
             .unwrap_or(SYSTEM_MEMBER_ID),
         "Sign-in attempts throttled"
     );
-    if let Err(error) = persist_throttled_event(pool, summary).await {
+    if persist_throttled_event(pool, summary).await.is_err() {
         tracing::error!(
             scope = summary.scope.as_str(),
-            reason = %error,
             "A sign-in throttling event could not be recorded in Activity"
         );
     }
