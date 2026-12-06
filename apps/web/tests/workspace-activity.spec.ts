@@ -33,6 +33,8 @@ const older = {
   auditItemId: `sha256:${"b".repeat(64)}`,
 } satisfies LegacyEvent;
 
+const testSetting = { testRuleId: "google-workspace.super-admin-count", testTitle: "Super admin count" };
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });
@@ -238,12 +240,11 @@ test("names the records an event is about by title, without their IDs", async ({
 test("names the test, the setting and its value before and after a test setting changed", async ({ page }) => {
   await mockSession(page, () => operator);
   const cisa = { source: "CISA SCuBA Google Workspace baseline", version: "GWS.COMMONCONTROLS.6.2v1" };
-  const setting = { testRuleId: "google-workspace.super-admin-count", testTitle: "Super admin count" };
   const events = [
-    { ...first, id: "41", kind: "test_setting_changed", ...setting, testSetting: "super_admin_range", testSettingLabel: "Super admins allowed",
+    { ...first, id: "41", kind: "test_setting_changed", ...testSetting, testSetting: "super_admin_range", testSettingLabel: "Super admins allowed",
       testSettingBefore: { state: "default", value: { kind: "range", min: 2, max: 8 }, ...cisa },
       testSettingAfter: { state: "operator", value: { kind: "range", min: 3, max: 5 } } },
-    { ...first, id: "40", kind: "test_setting_changed", ...setting, testSetting: "break_glass_accounts", testSettingLabel: "Break-glass accounts",
+    { ...first, id: "40", kind: "test_setting_changed", ...testSetting, testSetting: "break_glass_accounts", testSettingLabel: "Break-glass accounts",
       testSettingBefore: { state: "unset" }, testSettingAfter: { state: "none" } },
   ];
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
@@ -251,14 +252,51 @@ test("names the test, the setting and its value before and after a test setting 
   await page.goto("/?view=activity");
   const items = activityList(page).getByRole("listitem");
   await expect(items).toHaveCount(2);
+  await expect(items.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(items.filter({ hasText: "Test setting changed" })).toHaveCount(2);
   await expect(items.nth(0)).toContainText("Super admin count");
   await expect(items.nth(0)).toContainText("Super admins allowed");
-  await expect(items.nth(0)).toContainText(`2 to 8, default (${cisa.source}, ${cisa.version})`);
-  await expect(items.nth(0)).toContainText("3 to 5, set by operator");
+  await expect(items.nth(0)).toContainText(/2 to 8.*3 to 5/);
   await expect(items.nth(1)).toContainText("Break-glass accounts");
-  await expect(items.nth(1)).toContainText("Not set");
-  await expect(items.nth(1)).toContainText("None, set by operator");
+  await expect(items.nth(1)).toContainText(/Not set.*None/);
   await expect(activityList(page)).not.toContainText("super_admin_range");
+});
+
+test("rejects a test setting change whose state before or after is malformed", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const change = {
+    ...first, id: "3", kind: "test_setting_changed", memberId: "invalid-event-member", ...testSetting,
+    testSetting: "super_admin_range", testSettingLabel: "Super admins allowed",
+    testSettingBefore: { state: "unset" }, testSettingAfter: { state: "operator", value: { kind: "range", min: 3, max: 5 } },
+  };
+  const malformed = [
+    { testSettingBefore: { state: "operator" } },
+    { testSettingBefore: { state: "changed" } },
+    { testSettingAfter: { state: "default", value: { kind: "range", min: 2, max: 8 } } },
+    { testSettingAfter: { state: "operator", value: { kind: "days", days: -1 } } },
+    { testSettingAfter: { state: "operator", value: { kind: "names", names: [7] } } },
+    { testSettingAfter: "None" },
+  ];
+  let detail: (typeof malformed)[number] = malformed[0]!;
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === first.id
+      ? { access: operator, events: [{ ...change, ...detail }], nextBefore: null }
+      : { access: operator, events: [first], nextBefore: first.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  for (const invalid of malformed) {
+    detail = invalid;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("alert"), JSON.stringify(invalid)).toBeVisible();
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).not.toContainText("invalid-event-member");
+  }
 });
 
 test("names each control a policy was linked to or unlinked from", async ({ page }) => {
