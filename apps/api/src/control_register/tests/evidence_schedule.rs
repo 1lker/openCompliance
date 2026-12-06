@@ -713,7 +713,7 @@ async fn a_pinned_check_that_was_not_applicable_is_counted_but_never_evidences_o
     assert_eq!(row["evidenced"], false);
     assert_eq!(
         row["currentCheckOutcomes"],
-        json!({"passed":0,"failed":0,"insufficientEvidence":0,"notApplicable":1})
+        json!({"passed":0,"failed":0,"insufficientEvidence":0,"notApplicable":1,"notReported":0})
     );
     // Beside a passed check it holds nothing back.
     let row = fixture.row(beside).await;
@@ -723,7 +723,7 @@ async fn a_pinned_check_that_was_not_applicable_is_counted_but_never_evidences_o
     assert_eq!(row["evidenced"], true);
     assert_eq!(
         row["currentCheckOutcomes"],
-        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":1})
+        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":1,"notReported":0})
     );
     let counts = fixture.readiness().await["counts"].clone();
     assert_eq!(
@@ -733,7 +733,7 @@ async fn a_pinned_check_that_was_not_applicable_is_counted_but_never_evidences_o
     );
     assert_eq!(
         counts["currentCheckOutcomes"],
-        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":2})
+        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":2,"notReported":0})
     );
     assert_eq!(
         counts["freshness"],
