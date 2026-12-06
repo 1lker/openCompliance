@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -27,15 +27,9 @@ import type { AcceptanceHost } from "./useRiskAcceptance";
 
 function RecordColumn({ children }: { children: ReactNode }) {
   return (
-    <Layout
-      height="auto"
-      contentWidth={960}
-      content={(
-        <LayoutContent padding={0} isScrollable={false}>
-          {children}
-        </LayoutContent>
-      )}
-    />
+    <Layout height="auto" contentWidth={960}>
+      {children}
+    </Layout>
   );
 }
 
