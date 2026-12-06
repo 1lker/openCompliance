@@ -16,14 +16,16 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, FunctionUrl, InlinePolicy,
-        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
-        PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
+        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
+        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
 mod resources;
+mod storage;
 use crate::connector_contract::{
     CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
 };
@@ -96,6 +98,24 @@ struct Fake {
     document_shares: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
     /// The block public sharing setting of each Region.
     document_sharing: HashMap<String, Answer<Option<String>>>,
+    /// EFS file systems by Region and page token.
+    file_systems: HashMap<(String, Option<String>), Answer<Page<FileSystem>>>,
+    /// ElastiCache replication groups by Region and page token.
+    replication_groups: HashMap<(String, Option<String>), Answer<Page<ReplicationGroup>>>,
+    /// OpenSearch domains by Region.
+    domains: HashMap<String, Answer<Vec<Domain>>>,
+    /// The encryption at rest flag of each domain, by Region and domain name.
+    domain_encryption: HashMap<(String, String), Answer<Option<bool>>>,
+    /// Provisioned Redshift clusters by Region and page token.
+    redshift_clusters: HashMap<(String, Option<String>), Answer<Page<RedshiftCluster>>>,
+    /// DAX clusters by Region and page token.
+    dax_clusters: HashMap<(String, Option<String>), Answer<Page<DaxCluster>>>,
+    /// Backup vault names by Region and page token.
+    backup_vaults: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    /// Recovery points by Region, vault and page token.
+    recovery_points: HashMap<(String, String, Option<String>), Answer<Page<RecoveryPoint>>>,
+    /// Redshift Serverless workgroups by Region and page token.
+    workgroups: HashMap<(String, Option<String>), Answer<Page<Workgroup>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -418,6 +438,15 @@ fn healthy() -> Fake {
         documents: HashMap::new(),
         document_shares: HashMap::new(),
         document_sharing: HashMap::new(),
+        file_systems: HashMap::new(),
+        replication_groups: HashMap::new(),
+        domains: HashMap::new(),
+        domain_encryption: HashMap::new(),
+        redshift_clusters: HashMap::new(),
+        dax_clusters: HashMap::new(),
+        backup_vaults: HashMap::new(),
+        recovery_points: HashMap::new(),
+        workgroups: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -464,6 +493,7 @@ fn healthy() -> Fake {
         fake.image_state
             .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
         resources::healthy_region(&mut fake, &region);
+        storage::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -689,6 +719,52 @@ impl Source for Fake {
     }
     async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
         get(&self.document_sharing, &region.to_owned())
+    }
+    async fn file_systems(&self, region: &str, token: Option<String>) -> Answer<Page<FileSystem>> {
+        get(&self.file_systems, &(region.to_owned(), token))
+    }
+    async fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ReplicationGroup>> {
+        get(&self.replication_groups, &(region.to_owned(), token))
+    }
+    async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
+        get(&self.domains, &region.to_owned())
+    }
+    async fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RedshiftCluster>> {
+        get(&self.redshift_clusters, &(region.to_owned(), token))
+    }
+    async fn dax_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<DaxCluster>> {
+        get(&self.dax_clusters, &(region.to_owned(), token))
+    }
+    async fn backup_vaults(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.backup_vaults, &(region.to_owned(), token))
+    }
+    async fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RecoveryPoint>> {
+        get(
+            &self.recovery_points,
+            &(region.to_owned(), vault.to_owned(), token),
+        )
+    }
+    async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
+        get(&self.workgroups, &(region.to_owned(), token))
+    }
+    async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
+        get(
+            &self.domain_encryption,
+            &(region.to_owned(), domain.to_owned()),
+        )
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -3667,6 +3743,7 @@ fn failing() -> Fake {
         Ok(Some(vec![PARTNER_ACCOUNT.to_owned(), "all".to_owned()])),
     );
     resources::failing_account(&mut fake);
+    storage::failing_account(&mut fake);
     fake
 }
 
@@ -3701,6 +3778,7 @@ fn denied() -> Fake {
                 .insert((region.clone(), kind, None), Err(CallError::Denied));
         }
         resources::denied_region(&mut fake, &region);
+        storage::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -3756,6 +3834,15 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::FUNCTION_URL_AUTH,
         rules::REPOSITORY_POLICY,
         rules::PUBLIC_DOCUMENTS,
+        rules::EFS_ENCRYPTED,
+        rules::ELASTICACHE_ENCRYPTED,
+        rules::OPENSEARCH_ENCRYPTED,
+        rules::REDSHIFT_ENCRYPTED,
+        rules::DAX_ENCRYPTED,
+        rules::RECOVERY_POINTS_ENCRYPTED,
+        rules::REDSHIFT_NOT_PUBLIC,
+        rules::REDSHIFT_PORT_NOT_OPEN,
+        rules::REDSHIFT_SERVERLESS_NOT_PUBLIC,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -3957,6 +4044,46 @@ impl Source for Hanging {
     }
     async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
         self.0.document_public_sharing(region).await
+    }
+    async fn file_systems(&self, region: &str, token: Option<String>) -> Answer<Page<FileSystem>> {
+        self.0.file_systems(region, token).await
+    }
+    async fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ReplicationGroup>> {
+        self.0.replication_groups(region, token).await
+    }
+    async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
+        self.0.domains(region).await
+    }
+    async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
+        self.0.domain_encrypted(region, domain).await
+    }
+    async fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RedshiftCluster>> {
+        self.0.redshift_clusters(region, token).await
+    }
+    async fn dax_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<DaxCluster>> {
+        self.0.dax_clusters(region, token).await
+    }
+    async fn backup_vaults(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.backup_vaults(region, token).await
+    }
+    async fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RecoveryPoint>> {
+        self.0.recovery_points(region, vault, token).await
+    }
+    async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
+        self.0.workgroups(region, token).await
     }
 }
 
