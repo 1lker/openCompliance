@@ -174,21 +174,23 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   ] : [];
   const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing").length;
   const adopted = (item: ListedRow) => (item.kind === "adopted" ? item.row : undefined);
+  // A stacked row gives its actions the full width (DESIGN.md 4.8), side by side when there are two.
+  const fullWidth = narrow ? "100%" : undefined;
   const action = (item: ListedRow) => {
     const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
-      ? <Button label="Add control" variant="ghost" size="sm" isDisabled={!canAct}
+      ? <Button label="Add control" variant="ghost" size="sm" width={fullWidth} isDisabled={!canAct}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
       : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="ghost" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        ? <Button label={actionLabel} variant="ghost" size="sm" width={fullWidth} isDisabled={!canAct} onClick={() => onAct(item.row)} />
         : null;
     if (main === null) return null;
     return (
-      <HStack gap={1} wrap="wrap" vAlign="center">
+      <HStack gap={1} wrap={narrow ? "nowrap" : "wrap"} vAlign="center" width={fullWidth}>
         {main}
         {templateId !== undefined && (
-          <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
+          <Button label="Use template" variant="ghost" size="sm" width={fullWidth} isDisabled={!canAct}
             onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
         )}
       </HStack>
