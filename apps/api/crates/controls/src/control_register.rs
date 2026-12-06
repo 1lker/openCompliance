@@ -569,6 +569,17 @@ async fn record_activity(
     revision: i32,
     activity: ControlActivity,
 ) -> Result<(), ApiFailure> {
+    record_activity_through(connection, member, (control_id, revision), activity, None).await
+}
+
+/// Records a control event under `member`, naming the API token when `member`'s token caused it.
+async fn record_activity_through(
+    connection: &mut PgConnection,
+    member: &Member,
+    (control_id, revision): (i64, i32),
+    activity: ControlActivity,
+    api_token_id: Option<i64>,
+) -> Result<(), ApiFailure> {
     let kind = match activity {
         ControlActivity::Created => "control_created",
         ControlActivity::Revised => "control_revised",
@@ -587,8 +598,9 @@ async fn record_activity(
         _ => None,
     };
     sqlx::query(
-        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision,audit_item_id)
-         VALUES ($1,$2,$3,$4,$5,$6)",
+        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision,audit_item_id,
+                                    api_token_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -596,6 +608,7 @@ async fn record_activity(
     .bind(control_id)
     .bind(revision)
     .bind(item)
+    .bind(api_token_id)
     .execute(connection)
     .await
     .map_err(access::unavailable)?;

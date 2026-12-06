@@ -1,6 +1,5 @@
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -81,14 +80,13 @@ function Certification({ certification }: { certification: CatalogCertification 
 }
 
 /**
- * What the starter catalog holds on the vendor that the register does not keep: the company it belongs to, its
- * security page, the data it usually handles, every legal entity when it lists more than one, and what it states
- * about its certifications. It sits under the form, apart from it, and is not saved with the vendor.
+ * What the starter catalog holds on the vendor that the register does not keep: the company it belongs to, the data it
+ * usually handles, every legal entity when it lists more than one, and what it states about its certifications. It sits
+ * under the form, apart from it, and is not saved with the vendor.
  */
 export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vendor: CatalogVendor }) {
   const catalog = useQuery({ ...catalogQuery(access), enabled: vendor.parent !== null });
   const parent = parentName(vendor.parent, catalog.data?.vendors ?? []);
-  const security = vendor.securityPageUrl && isHttpsLink(vendor.securityPageUrl) ? vendor.securityPageUrl : null;
   const mark = catalogMark(vendor);
   const headingId = useId();
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
@@ -113,11 +111,6 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
               </MetadataListItem>
             )}
           </MetadataList>
-        )}
-        {security && (
-          <HStack gap={4} wrap="wrap">
-            <Link href={security} isExternalLink hasUnderline>Security page</Link>
-          </HStack>
         )}
         {vendor.legalEntities.length > 1 && (
           <Section title="Legal entities">

@@ -18,6 +18,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { PageHeader } from "../ui/PageHeader";
@@ -372,9 +373,9 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const examined = [
-    review.report && `Report: ${review.report.title}, version ${review.report.version}`,
-    review.questionnaire && `Questionnaire: ${review.questionnaire.title}, version ${review.questionnaire.version}`,
-  ].filter((line): line is string => Boolean(line));
+    review.report && { label: "Report", document: review.report },
+    review.questionnaire && { label: "Questionnaire", document: review.questionnaire },
+  ].filter((entry): entry is { label: string; document: NonNullable<VendorReview["report"]> } => Boolean(entry));
   return (
     <ListItem
       label={(
@@ -386,9 +387,19 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
       description={(
         <VStack gap={2}>
           <Person person={review.reviewer} secondary="Reviewer" />
-          {examined.map((line) => <Text key={line}>{line}</Text>)}
+          {examined.map(({ label, document }) => (
+            <Text key={label} dir="auto">
+              {label}: {document.title}, version {document.version}
+              {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
+            </Text>
+          ))}
           {review.certificate && (
-            <Text>Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} /></Text>
+            <Text dir="auto">
+              Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} />
+              {review.certificate.document?.uploadedThrough && (
+                <> · Uploaded<ThroughApiToken name={review.certificate.document.uploadedThrough} /></>
+              )}
+            </Text>
           )}
           {review.documentsNotShared > 0 && (
             <Text color="secondary">
@@ -423,6 +434,7 @@ function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
   const links = [
     ["Website", vendor.website],
     ["Trust page", vendor.trustPageUrl],
+    ["Security page", vendor.securityPageUrl],
     ["Data processing agreement", vendor.dpaUrl],
     ["Subprocessor list", vendor.subprocessorsUrl],
   ].filter((link): link is [string, string] => typeof link[1] === "string" && isHttpsLink(link[1]));

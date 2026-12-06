@@ -46,10 +46,29 @@ function focusElement(target: FocusTarget) {
   return heading;
 }
 
+/** The controls an upload token is limited to by title, then its evidence requests by their control's title. */
+function uploadTargetNames(token: ApiTokenRow) {
+  const requests = new Map<string, number>();
+  for (const request of token.evidenceRequests) requests.set(request.controlTitle, (requests.get(request.controlTitle) ?? 0) + 1);
+  return [
+    ...token.controls.map((control) => control.title),
+    ...[...requests].map(([title, count]) => count === 1 ? `the evidence request for ${title}` : `${count} evidence requests for ${title}`),
+  ];
+}
+
+function listed(names: string[]) {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join("");
+}
+
 function scopeLabels(token: ApiTokenRow) {
-  return token.scopes.map((scope) => scope === "push_results" && token.customRules.length > 0
-    ? `${apiTokenScopes[scope].label} for ${token.customRules.map((rule) => rule.title).join(", ")}`
-    : apiTokenScopes[scope].label).join(", ");
+  return token.scopes.map((scope) => {
+    const label = apiTokenScopes[scope].label;
+    if (scope === "push_results" && token.customRules.length > 0) {
+      return `${label} for ${token.customRules.map((rule) => rule.title).join(", ")}`;
+    }
+    const targets = scope === "upload_evidence" ? uploadTargetNames(token) : [];
+    return targets.length > 0 ? `${label} to ${listed(targets)}` : label;
+  }).join(", ");
 }
 
 /** A token never used: an active one may still be, a revoked or expired one never will be. */
@@ -291,7 +310,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
         </VStack>
       ) : (
         <EmptyState title="No API tokens yet" headingLevel={2}
-          description="Use Create API token to let a script or internal tool read this workspace's status or push results for its custom rules." />
+          description="Use Create API token to let a script or internal tool read this workspace's status, push results for its custom rules or upload evidence to chosen evidence requests and controls." />
       )}
 
       {creating && (

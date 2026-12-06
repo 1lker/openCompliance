@@ -26,7 +26,9 @@ use crate::{
 const SELECTED_FIELDS: &str = "s.control_id::text AS control_id, s.pin_id::text AS pin_id,
     s.document_id::text AS document_id, d.title AS document_title, s.document_version AS version,
     'sha256:' || s.content_digest AS digest, v.file_name, v.content_type, v.size_bytes, v.uploaded_at,
-    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name, s.withdrawn_at";
+    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name, s.withdrawn_at,
+    (SELECT token.name FROM api_tokens token
+     WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through";
 
 const SELECTED_JOINS: &str = "JOIN evidence_documents d
            ON (d.workspace_id, d.id) = (s.workspace_id, s.document_id)
@@ -72,6 +74,11 @@ pub(crate) struct SelectedDocumentVersion {
     uploaded_at: DateTime<Utc>,
     /// The date the evidence is about; the period check uses it.
     evidence_on: NaiveDate,
+    /// The name of the API token the version was uploaded through; absent when a member
+    /// uploaded it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    uploaded_through: Option<String>,
     #[schema(required = true)]
     withdrawn_by_member_id: Option<String>,
     #[schema(required = true)]

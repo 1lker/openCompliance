@@ -380,3 +380,37 @@ test("a verification that fails, finds the task changed, or is refused on the ch
   await section(page).getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect.poll(() => sessions).toBeGreaterThan(seen);
 });
+
+test("a remediation closed with a token-uploaded fix document names the token, and malformed uploadedThrough fails the read", async ({ page }) => {
+  const closedByToken: RemediationTask = {
+    ...fixedTask(),
+    status: "verified",
+    closedBy: "evidence",
+    fixDocument: { id: "88", version: 1, title: "MFA rollout proof", uploadedThrough: "Remediation uploader" },
+    verifiedAt: "2026-12-03T10:00:00Z",
+    verifiedBy: assigner,
+  };
+  await workspace(page, operator, () => closedByToken);
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation).toContainText("MFA rollout proof");
+  await expect(remediation).toContainText("Remediation uploader");
+
+  const closedByMember: RemediationTask = {
+    ...closedByToken,
+    fixDocument: { id: "89", version: 1, title: "Manual MFA proof" },
+  };
+  await workspace(page, operator, () => closedByMember);
+  await page.reload();
+  const memberSection = section(page);
+  await expect(memberSection).toContainText("Manual MFA proof");
+  await expect(memberSection).not.toContainText(/API token/);
+
+  const malformed = {
+    ...closedByToken,
+    fixDocument: { id: "90", version: 1, title: "Broken proof", uploadedThrough: "   " },
+  } as unknown as RemediationTask;
+  await workspace(page, operator, () => malformed);
+  await page.reload();
+  await expect(section(page).getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+});

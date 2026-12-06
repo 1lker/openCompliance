@@ -12,7 +12,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, record_activity,
+    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+    record_activity_through,
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -27,7 +28,9 @@ pub(crate) const PIN_FIELDS: &str = "p.id::text AS id, p.control_id::text AS con
     p.document_version AS version, 'sha256:' || p.content_digest AS digest, v.file_name,
     v.content_type, v.size_bytes, v.uploaded_at, p.evidence_on, p.pinned_by_member_id,
     pinned_by.display_name AS pinned_by_name, p.pinned_at, latest.version AS latest_version,
-    latest.version > p.document_version AS newer_version_exists";
+    latest.version > p.document_version AS newer_version_exists,
+    (SELECT token.name FROM api_tokens token
+     WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through";
 
 /// Joins for `PIN_FIELDS`.
 pub(crate) const PIN_JOINS: &str = "JOIN evidence_documents d
@@ -79,6 +82,11 @@ pub(crate) struct DocumentPin {
     latest_version: i32,
     /// Whether the document has a version newer than the pinned one. Operators may pin it.
     newer_version_exists: bool,
+    /// The name of the API token the pinned version was uploaded through; absent when a member
+    /// uploaded it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    uploaded_through: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -210,11 +218,11 @@ pub async fn pin(
     insert_pin(
         &mut tx,
         &member,
-        id,
-        input.expected_revision,
+        (id, input.expected_revision),
         (document, input.version),
         input.evidence_on,
         &input.request_id,
+        None,
     )
     .await?;
     let pin = by_request(&mut tx, &member, &input.request_id)
@@ -230,17 +238,18 @@ pub async fn pin(
     ))
 }
 
-/// Pins one exact document version to the control at `revision` and records the attachment.
-/// The caller holds the control's row lock. Returns the pin ID; a document version that is not
-/// in the workspace answers like a missing one.
-pub(super) async fn insert_pin(
+/// Pins one exact document version to the control at `revision` and records the attachment,
+/// naming the API token when `member`'s token pinned it. The caller holds the control's row lock.
+/// Returns the pin ID; a document version that is not in the workspace answers like a missing
+/// one.
+pub(crate) async fn insert_pin(
     connection: &mut PgConnection,
     member: &Member,
-    control_id: i64,
-    revision: i32,
+    (control_id, revision): (i64, i32),
     (document, version): (i64, i32),
     evidence_on: NaiveDate,
     request_id: &str,
+    api_token_id: Option<i64>,
 ) -> Result<i64, ApiFailure> {
     let pin = sqlx::query_scalar::<_, i64>(
         "INSERT INTO control_document_pins
@@ -263,12 +272,12 @@ pub(super) async fn insert_pin(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
-    record_activity(
+    record_activity_through(
         connection,
         member,
-        control_id,
-        revision,
+        (control_id, revision),
         ControlActivity::EvidenceAttached,
+        api_token_id,
     )
     .await?;
     Ok(pin)

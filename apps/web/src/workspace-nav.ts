@@ -73,7 +73,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   members: "People who can sign in to this workspace, and their roles.",
-  "api-tokens": "Tokens that let scripts read workspace status or push custom rule results.",
+  "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
