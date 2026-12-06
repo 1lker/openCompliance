@@ -4959,6 +4959,8 @@ export interface components {
             accountId: string | null;
             /** @description Whether this workspace has an AWS account connected in the deployment settings. */
             configured: boolean;
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             latestRun: null | components["schemas"]["AwsRun"];
             /** @description The selected Regions; empty means every Region enabled for the account. */
@@ -5012,7 +5014,7 @@ export interface components {
             intervalHours: number;
             /**
              * Format: date-time
-             * @description Null while the schedule is off.
+             * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
         };

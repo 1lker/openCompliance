@@ -56,7 +56,7 @@ pub struct ScheduleRequest {
 pub(crate) struct Schedule {
     interval_hours: i32,
     enabled: bool,
-    /// Null while the schedule is off.
+    /// Null while the schedule is off or the connector is disconnected.
     #[schema(required = true)]
     next_run_at: Option<DateTime<Utc>>,
 }
@@ -102,6 +102,8 @@ pub struct Connection {
     /// The selected Regions; empty means every Region enabled for the account.
     regions: Vec<String>,
     health: HealthState,
+    /// True when the connector was disconnected on the Connectors screen.
+    disconnected: bool,
     #[schema(required = true)]
     schedule: Option<Schedule>,
     /// Whether a run is in progress; its results replace the latest run when it ends.
@@ -168,6 +170,7 @@ async fn read_connection(
             role_name: None,
             regions: Vec::new(),
             health: HealthState::NotConfigured,
+            disconnected: false,
             schedule: None,
             running: false,
             latest_run: None,
@@ -186,6 +189,9 @@ async fn read_connection(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
+    let disconnected =
+        connector_inventory::collection_state(tx, workspace, Provider::Aws, true).await?
+            == CollectionState::Disconnected;
     let row = sqlx::query_as::<_, (Option<i32>, bool, Option<DateTime<Utc>>, bool)>(
         "SELECT interval_hours, enabled, next_due_at,
                 COALESCE(lease_until > statement_timestamp(), false)
@@ -201,7 +207,7 @@ async fn read_connection(
             .map(|(interval_hours, next)| Schedule {
                 interval_hours,
                 enabled,
-                next_run_at: enabled.then_some(next),
+                next_run_at: (enabled && !disconnected).then_some(next),
             })
     });
     #[allow(clippy::type_complexity)]
@@ -262,6 +268,7 @@ async fn read_connection(
         role_name: config.role_name().map(str::to_owned),
         regions: config.regions().map(<[String]>::to_vec).unwrap_or_default(),
         health,
+        disconnected,
         schedule,
         running,
         latest_run,

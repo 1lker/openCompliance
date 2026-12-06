@@ -246,7 +246,6 @@ export default function AwsConnection({ access, onHeaderAction }: {
   const [verifyFailed, setVerifyFailed] = useState<VerifyFailure | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
-  const [disconnected, setDisconnected] = useState(false);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
 
@@ -286,7 +285,6 @@ export default function AwsConnection({ access, onHeaderAction }: {
           toast.failed("A run is already in progress");
           refresh();
         } else if (error instanceof ControlApiError && error.code === "connector_disconnected") {
-          setDisconnected(true);
           toast.failed("AWS is disconnected");
           refresh();
         } else {
@@ -300,8 +298,9 @@ export default function AwsConnection({ access, onHeaderAction }: {
     mutationFn: ({ intervalHours, enabled }: { intervalHours: number; enabled: boolean }) =>
       scheduleAwsTests(access, intervalHours, enabled),
   });
-  const { mutate: mutateDisconnect, isPending: disconnecting } = useMutation({
-    mutationFn: () => setConnected(access, "aws", false),
+  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
+    mutationFn: (connected: boolean) => setConnected(access, "aws", connected),
+    onSuccess: () => refresh(),
   });
 
   const openSchedule = useCallback(() => {
@@ -329,14 +328,25 @@ export default function AwsConnection({ access, onHeaderAction }: {
         const message = error instanceof ControlApiError && error.code === "connector_disconnected"
           ? "AWS is disconnected"
           : "The schedule could not be saved. Try again.";
-        if (error instanceof ControlApiError && error.code === "connector_disconnected") setDisconnected(true);
+        if (error instanceof ControlApiError && error.code === "connector_disconnected") refresh();
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
       },
     });
-  }, [mutateSchedule, setConnection, toast]);
+  }, [mutateSchedule, refresh, setConnection, toast]);
+
+  const reconnect = useCallback(() => {
+    mutateConnection(true, {
+      onSuccess: () => toast.done("AWS is connected again."),
+      onError: (error) => {
+        if (isAccessFailure(error)) return;
+        toast.failed("AWS could not be reconnected. Try again.");
+      },
+    });
+  }, [mutateConnection, toast]);
 
   const configured = load.kind === "ready" && load.connection.configured;
+  const disconnected = load.kind === "ready" && load.connection.disconnected;
   const running = load.kind === "ready" && load.connection.running;
   const schedule = load.kind === "ready" ? load.connection.schedule : null;
   const scheduleOn = schedule?.enabled ?? false;
@@ -379,10 +389,10 @@ export default function AwsConnection({ access, onHeaderAction }: {
             ] : []),
             { label: "Open Setup check", href: views["setup-check"].href },
             { label: "Manage connectors", href: views.connectors.href },
-            ...(!disconnected ? [
-              { type: "divider" as const },
-              { label: "Disconnect", variant: "destructive" as const, isDisabled: disconnecting, onClick: openDisconnect },
-            ] : []),
+            { type: "divider" as const },
+            ...(disconnected
+              ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+              : [{ label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
           ]}
         />
       </>,
@@ -396,9 +406,10 @@ export default function AwsConnection({ access, onHeaderAction }: {
     starting,
     running,
     intervalHours,
-    disconnecting,
+    togglingConnection,
     openSchedule,
     openDisconnect,
+    reconnect,
     runNow,
     saveSchedule,
     onHeaderAction,
@@ -423,12 +434,10 @@ export default function AwsConnection({ access, onHeaderAction }: {
 
   function confirmDisconnect() {
     setDisconnectError("");
-    mutateDisconnect(undefined, {
+    mutateConnection(false, {
       onSuccess: () => {
-        setDisconnected(true);
         setConfirmingDisconnect(false);
         toast.done("AWS is disconnected.");
-        refresh();
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -490,9 +499,11 @@ export default function AwsConnection({ access, onHeaderAction }: {
               : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet"}
           </MetadataListItem>
           <MetadataListItem label="Next run">
-            {schedule?.enabled && schedule.nextRunAt
-              ? <DateText value={schedule.nextRunAt} withTime />
-              : disconnected ? "Stopped" : "Not scheduled"}
+            {disconnected
+              ? "Stopped"
+              : schedule?.enabled && schedule.nextRunAt
+                ? <DateText value={schedule.nextRunAt} withTime />
+                : "Not scheduled"}
           </MetadataListItem>
           <MetadataListItem label="Regions">{regionList(connection.regions)}</MetadataListItem>
         </ConnectionFacts>
@@ -569,14 +580,14 @@ export default function AwsConnection({ access, onHeaderAction }: {
       {confirmingDisconnect && (
         <AlertDialog
           isOpen
-          onOpenChange={(open) => { if (!open && !disconnecting) setConfirmingDisconnect(false); }}
+          onOpenChange={(open) => { if (!open && !togglingConnection) setConfirmingDisconnect(false); }}
           title="Disconnect AWS?"
           description={[
             disconnectError,
             "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later on Connectors.",
           ].filter(Boolean).join(" ")}
           actionLabel="Disconnect"
-          isActionLoading={disconnecting}
+          isActionLoading={togglingConnection}
           onAction={confirmDisconnect}
         />
       )}

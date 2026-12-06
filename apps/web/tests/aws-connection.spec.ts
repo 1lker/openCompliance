@@ -36,6 +36,7 @@ function connection(overrides: Partial<AwsConnection> = {}): AwsConnection {
     roleName: "OpenComplianceReadOnly",
     regions: ["eu-west-1", "us-east-1"],
     health: "verified",
+    disconnected: false,
     running: false,
     schedule: null,
     latestRun: {
@@ -288,9 +289,11 @@ test("enables and turns off the schedule through the header actions and menu", a
 test("disconnects AWS from the header menu only after confirming", async ({ page }) => {
   await mockSession(page, operator);
   let disconnects = 0;
-  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  let current = connection();
+  await page.route(path, (route) => route.fulfill({ json: current }));
   await page.route("**/api/connectors/inventory/aws/disconnect", (route) => {
     disconnects += 1;
+    current = connection({ disconnected: true });
     return route.fulfill({ json: { access: operator, connector: disconnected("aws") } });
   });
   await page.goto("/aws");
@@ -314,12 +317,10 @@ test("loads the disconnected state from the server across reloads and can reconn
   let isDisconnected = true;
   let reconnects = 0;
   await page.route(path, (route) => route.fulfill({
-    json: {
-      ...connection({
-        schedule: { intervalHours: 24, enabled: true, nextRunAt: isDisconnected ? null : nextRun },
-      }),
+    json: connection({
       disconnected: isDisconnected,
-    } as unknown as AwsConnection,
+      schedule: { intervalHours: 24, enabled: true, nextRunAt: isDisconnected ? null : nextRun },
+    }),
   }));
   await page.route("**/api/connectors/inventory/aws/reconnect", (route) => {
     reconnects += 1;

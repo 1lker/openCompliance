@@ -111,11 +111,11 @@ export const connections = {
     path: "**/api/connectors/aws",
     notSetUp: {
       access: operator, configured: false, accountId: null, roleName: null, regions: [], health: "not_configured",
-      running: false, schedule: null, latestRun: null, tests: awsTests,
+      disconnected: false, running: false, schedule: null, latestRun: null, tests: awsTests,
     },
     connected: {
       access: operator, configured: true, accountId: "111122223333", roleName: "OpenComplianceReadOnly",
-      regions: ["eu-west-1"], health: "verified", running: false, schedule: null,
+      regions: ["eu-west-1"], health: "verified", disconnected: false, running: false, schedule: null,
       latestRun: {
         trigger: "manual", startedAt: "2026-12-04T08:59:30Z", finishedAt: "2026-12-04T09:00:00Z", complete: true,
         regions: ["eu-west-1"], unreadRegions: [], failure: null,

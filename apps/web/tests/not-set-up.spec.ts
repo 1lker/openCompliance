@@ -45,7 +45,7 @@ const notSetUpConnectors: ReadonlyArray<{
     apiPath: "**/api/connectors/aws",
     payload: {
       access: operator, configured: false, accountId: null, roleName: null, regions: [], health: "not_configured",
-      running: false, schedule: null, latestRun: null,
+      disconnected: false, running: false, schedule: null, latestRun: null,
       tests: [{ ruleId: "aws-root-mfa", title: "The root user has MFA", statement: "The root user has MFA.", latest: null }],
     },
   },

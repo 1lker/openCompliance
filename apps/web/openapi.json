@@ -30707,6 +30707,7 @@
           "roleName",
           "regions",
           "health",
+          "disconnected",
           "schedule",
           "running",
           "latestRun",
@@ -30725,6 +30726,10 @@
           "configured": {
             "type": "boolean",
             "description": "Whether this workspace has an AWS account connected in the deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -30931,7 +30936,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Null while the schedule is off."
+            "description": "Null while the schedule is off or the connector is disconnected."
           }
         }
       },
