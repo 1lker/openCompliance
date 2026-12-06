@@ -10,8 +10,11 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement">
-  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample };
+    "engagement" | "applicabilityStatement" | "reviewSummary">
+  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample;
+    reviewSummary?: ReviewSummary };
+/** The selected checks and reports counted by the reviewer's latest disposition on each. */
+export type ReviewSummary = components["schemas"]["ReviewSummary"];
 export type AuditSelection = components["schemas"]["AuditSelection"];
 /** A selection as the engagement detail reads it back, with the title people know it by. */
 export type PinnedSelection = components["schemas"]["PinnedSelection"];

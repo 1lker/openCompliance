@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import { isNonNegativeSafeInteger, type WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
@@ -42,6 +42,7 @@ import {
   type RecordPeriod,
   type SelectedDocumentVersion,
   type ReviewResponse,
+  type ReviewSummary,
   type WriteAuditFeedback,
 } from "./types";
 
@@ -215,6 +216,11 @@ export async function getAuditEngagement(
   if (policies !== undefined && (!Array.isArray(policies) || !policies.every(isSelectedPolicy))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const reviewSummary = payload.reviewSummary;
+  if (reviewSummary !== undefined && (!isRecord(reviewSummary)
+    || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
@@ -240,6 +246,7 @@ export async function getAuditEngagement(
     ...(githubWindowSample && { githubWindowSample }),
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(policies?.length ? { policies } : {}),
+    ...(reviewSummary && { reviewSummary: reviewSummary as ReviewSummary }),
   };
 }
 
