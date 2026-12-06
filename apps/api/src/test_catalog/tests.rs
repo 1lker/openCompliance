@@ -544,7 +544,10 @@ fn each_rule_supports_its_direct_mappings_and_not_what_its_starter_entries_map_t
         let listed = direct::shipped()
             .unwrap_or_else(|_| panic!("direct mappings"))
             .of(rule.rule.id);
-        let unique: BTreeSet<_> = listed.iter().collect();
+        let unique: BTreeSet<_> = listed
+            .iter()
+            .map(|code| (code.framework, code.edition, code.identifier))
+            .collect();
         assert_eq!(unique.len(), listed.len(), "{}", rule.rule.id);
         assert!(!listed.is_empty(), "{}", rule.rule.id);
     }
