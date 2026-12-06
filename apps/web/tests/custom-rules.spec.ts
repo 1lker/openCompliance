@@ -3,7 +3,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
-import { expectChangedAsksFirst } from "./support/discard";
+import { discardDialog, expectChangedAsksFirst } from "./support/discard";
 import { expectOneToastOnly } from "./support/toast";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -372,6 +372,51 @@ test("closing a define form with input asks first", async ({ page }) => {
   await expectChangedAsksFirst(page, () => openDefine(page),
     (drawer) => drawer.getByRole("textbox", { name: /Title/ }).fill("Firewall rules reviewed"),
     (drawer) => expect(drawer.getByRole("textbox", { name: /Title/ })).toHaveValue("Firewall rules reviewed"));
+  expect(writes).toHaveLength(0);
+});
+
+test("hours Expected every refuses are never sent in place of the hours it took before, and count as input", async ({ page }) => {
+  await signIn(page, operator);
+  const { writes } = await mockCatalog(page, operator, [reported]);
+  await page.goto("/?view=tests");
+  let drawer = await openDefine(page);
+  await fillDefinition(page, firewall.id);
+  const hours = drawer.getByRole("spinbutton", { name: /Expected every/ });
+  await page.keyboard.press("Tab");
+  for (const refused of ["1.5", "24h"]) {
+    await hours.fill(refused);
+    await drawer.getByRole("button", { name: "Define rule" }).click();
+    await expect(hours).toHaveAttribute("aria-invalid", "true");
+    await expect(hours).toBeFocused();
+    await expect(drawer).toBeVisible();
+  }
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discardDialog(page).getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+
+  // Refused text alone is input: closing the form asks first.
+  drawer = await openDefine(page);
+  await drawer.getByRole("spinbutton", { name: /Expected every/ }).fill("24h");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(discardDialog(page)).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
+test("Expected every is checked when it loses focus, against the hours it has just taken", async ({ page }) => {
+  await signIn(page, operator);
+  const { writes } = await mockCatalog(page, operator, [reported]);
+  await page.goto("/?view=tests");
+  const drawer = await openDefine(page);
+  const hours = drawer.getByRole("spinbutton", { name: /Expected every/ });
+  await hours.fill("9999999999");
+  await expect(hours).not.toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Tab");
+  await expect(hours).toHaveAttribute("aria-invalid", "true");
+  await hours.fill("24");
+  await page.keyboard.press("Tab");
+  await expect(hours).not.toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(0);
 });
 

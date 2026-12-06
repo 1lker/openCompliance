@@ -13,6 +13,13 @@ function textProblem(field: Field, value: string, max: number, message: string):
   return !trimmed || [...trimmed].length > max ? { field, message } : null;
 }
 
+/** `rejected`: the field holds typed text it refused, so the hours behind it are not the ones shown. */
+function cadenceProblem(hours: number | undefined, rejected: boolean): FieldProblem<Field> | null {
+  return !rejected && hours !== undefined && Number.isSafeInteger(hours) && hours > 0 && hours <= CADENCE_MAX_HOURS
+    ? null
+    : { field: "cadenceHours", message: `Enter a whole number of hours from 1 to ${CADENCE_MAX_HOURS}.` };
+}
+
 /** DESIGN.md pattern 2: the form that defines a custom rule a script reports results for. */
 export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit }: {
   busy: boolean;
@@ -27,6 +34,10 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
   const [passesWhen, setPassesWhen] = useState("");
   const [failsWhen, setFailsWhen] = useState("");
   const [cadenceHours, setCadenceHours] = useState<number | undefined>();
+  // Text the hours field holds and rejects never reaches onChange: the hours above are then not what the field shows.
+  const [cadenceRejected, setCadenceRejected] = useState(false);
+  // The field commits its text and reports a rejection as it loses focus, before the state above updates.
+  const committedCadence = useRef<{ hours: number | undefined; rejected: boolean }>({ hours: undefined, rejected: false });
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -55,10 +66,7 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
     description: () => textProblem("description", description, TEXT_MAX_CHARS, `Say what the rule checks, in up to ${TEXT_MAX_CHARS} characters.`),
     passesWhen: () => textProblem("passesWhen", passesWhen, TEXT_MAX_CHARS, `Say when it passes, in up to ${TEXT_MAX_CHARS} characters.`),
     failsWhen: () => textProblem("failsWhen", failsWhen, TEXT_MAX_CHARS, `Say when it fails, in up to ${TEXT_MAX_CHARS} characters.`),
-    cadenceHours: () => cadenceHours !== undefined && Number.isSafeInteger(cadenceHours) && cadenceHours > 0
-      && cadenceHours <= CADENCE_MAX_HOURS
-      ? null
-      : { field: "cadenceHours", message: `Enter a whole number of hours from 1 to ${CADENCE_MAX_HOURS}.` },
+    cadenceHours: () => cadenceProblem(cadenceHours, cadenceRejected),
   };
   /** DESIGN.md 1.6: a field that holds input is checked when it loses focus; an empty one waits for submit. */
   const blur = (field: Field, filled: boolean) => {
@@ -88,7 +96,7 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
   return (
     <FormDrawer title="Define custom rule" subtitle="A script reports its results through an API token"
       onClose={onClose} onSubmit={submit} submitLabel="Define rule" isSubmitting={busy}
-      isDirty={Boolean(id || title || description || passesWhen || failsWhen || cadenceHours !== undefined)}
+      isDirty={Boolean(id || title || description || passesWhen || failsWhen || cadenceHours !== undefined || cadenceRejected)}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Identifier" value={id} isDisabled={busy} width="100%" hasAutoFocus
         description="The name a script sends results to, such as backups.restore-tested. It cannot change later."
@@ -108,8 +116,21 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
         onBlur={() => blur("failsWhen", Boolean(failsWhen.trim()))} status={fieldStatus(shown, "failsWhen")} />
       <NumberInput label="Expected every" units="hours" value={cadenceHours} isDisabled={busy} min={1} isIntegerOnly
         description="With no result in this time, the rule shows as not reported."
-        onChange={(value) => { setCadenceHours(value ?? undefined); clear("cadenceHours"); }}
-        onBlur={() => blur("cadenceHours", cadenceHours !== undefined)} status={fieldStatus(shown, "cadenceHours")} />
+        onChange={(value) => {
+          committedCadence.current.hours = value ?? undefined;
+          setCadenceHours(value ?? undefined);
+          clear("cadenceHours");
+        }}
+        onEntryErrorChange={(entry) => {
+          committedCadence.current.rejected = entry !== null;
+          setCadenceRejected(entry !== null);
+          if (entry === null) clear("cadenceHours");
+        }}
+        onBlur={() => {
+          const { hours, rejected } = committedCadence.current;
+          if (hours !== undefined || rejected) setProblem((current) => current ?? cadenceProblem(hours, rejected));
+        }}
+        status={fieldStatus(shown, "cadenceHours")} />
     </FormDrawer>
   );
 }
