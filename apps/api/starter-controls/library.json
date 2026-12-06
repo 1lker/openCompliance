@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 19,
+  "version": 21,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -504,7 +504,10 @@
         "aws-lambda-not-public@1",
         "aws-lambda-function-url-auth@1",
         "aws-ecr-no-public-repository-policy@1",
-        "aws-ssm-documents-not-public@1"
+        "aws-ssm-documents-not-public@1",
+        "azure-backup-vault-rbac-controls@1",
+        "azure-backup-vault-immutability-lock@1",
+        "microsoft-entra-id-backup-role-assignment-controls@1"
       ],
       "mappings": [
         {
@@ -1286,7 +1289,11 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "rippling.device-disk-encryption@1"
+        "rippling.device-disk-encryption@1",
+        "microsoft-entra-id-device-os-version-inventory@1",
+        "google-workspace.chrome-browser-policies@1",
+        "google-workspace.chromeos-mobile-os-eol@1",
+        "google-workspace.chrome-browser-version-extensions@1"
       ],
       "mappings": [
         {
@@ -1454,7 +1461,14 @@
         "github.dependabot-high-within-sla@1",
         "github.dependabot-medium-low-within-sla@1",
         "github.code-scanning-critical-high-within-sla@1",
-        "github.secret-alerts-resolved@1"
+        "github.secret-alerts-resolved@1",
+        "azure-defender-vulnerability-sla@1",
+        "azure-defender-vulnerability-scanning-coverage@1",
+        "azure-vm-os-version-and-eol@1",
+        "azure-unsupported-online-service-runtimes@1",
+        "microsoft-entra-id-device-os-version-inventory@1",
+        "google-workspace.chromeos-mobile-os-eol@1",
+        "google-workspace.chrome-browser-version-extensions@1"
       ],
       "mappings": [
         {
@@ -1569,7 +1583,9 @@
         "email-domain-dmarc-report-destination-authorised@1",
         "email-domain-parked-domains-reject-mail@1",
         "aws-config-recorder-enabled@1",
-        "aws-securityhub-enabled@1"
+        "aws-securityhub-enabled@1",
+        "azure-machine-config-windows-hardening@1",
+        "google-workspace.chrome-browser-policies@1"
       ],
       "mappings": [
         {
@@ -1998,7 +2014,15 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "azure-keyvault-recoverable@1",
-        "aws-backup-recovery-points-encrypted@1"
+        "aws-backup-recovery-points-encrypted@1",
+        "azure-backup-vault-rbac-controls@1",
+        "azure-backup-coverage-and-jobs@1",
+        "azure-backup-restore-jobs@1",
+        "azure-backup-vault-immutability-lock@1",
+        "azure-backup-vault-security-and-resilience@1",
+        "microsoft-entra-id-backup-role-assignment-controls@1",
+        "microsoft-entra-id-m365-backup-policies@1",
+        "microsoft-entra-id-m365-backup-restore-sessions@1"
       ],
       "mappings": [
         {
@@ -2118,7 +2142,8 @@
         "aws-cloudtrail-all-regions@1",
         "aws-guardduty-enabled@1",
         "aws-config-recorder-enabled@1",
-        "aws-securityhub-enabled@1"
+        "aws-securityhub-enabled@1",
+        "azure-monitor-dcr-windows-event-logging@1"
       ],
       "mappings": [
         {

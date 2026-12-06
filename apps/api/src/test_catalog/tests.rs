@@ -546,6 +546,65 @@ fn shipped_catalog_is_valid() {
 }
 
 #[test]
+fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayable_and_linked() {
+    let azure_ids = [
+        "azure-defender-vulnerability-sla",
+        "azure-backup-vault-rbac-controls",
+        "azure-machine-config-windows-hardening",
+        "azure-defender-vulnerability-scanning-coverage",
+        "azure-monitor-dcr-windows-event-logging",
+        "azure-vm-os-version-and-eol",
+        "azure-backup-coverage-and-jobs",
+        "azure-backup-restore-jobs",
+        "azure-backup-vault-immutability-lock",
+        "azure-backup-vault-security-and-resilience",
+        "azure-unsupported-online-service-runtimes",
+    ];
+    let entra_ids = [
+        "microsoft-entra-id-backup-role-assignment-controls",
+        "microsoft-entra-id-device-os-version-inventory",
+        "microsoft-entra-id-m365-backup-policies",
+        "microsoft-entra-id-m365-backup-restore-sessions",
+    ];
+    let gws_ids = [
+        "google-workspace.chrome-browser-policies",
+        "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chrome-browser-version-extensions",
+    ];
+    let all_new: Vec<&str> = azure_ids
+        .into_iter()
+        .chain(entra_ids)
+        .chain(gws_ids)
+        .collect();
+
+    let replayable: BTreeSet<&str> = super::replayable_rules().map(|rule| rule.id).collect();
+    let parameterized: BTreeSet<&str> = super::rule_parameters().map(|rule| rule.rule_id).collect();
+    let judges = super::replay_judges();
+    let judged: BTreeSet<&str> = judges.iter().map(|judge| judge.rule_id).collect();
+    let library = shipped_library();
+    assert_eq!(library.version, 21);
+
+    for id in &all_new {
+        let entry = super::find(SHIPPED, id).unwrap_or_else(|| panic!("{id} missing from SHIPPED"));
+        assert!(!entry.rule.permissions.is_empty(), "{id}");
+        assert!(replayable.contains(id), "{id} missing from replayable_rules");
+        let named = library
+            .entries
+            .iter()
+            .any(|starter| starter.named_rules().any(|rule| rule == entry.rule.version));
+        assert!(named, "{id} not named by any starter control");
+        assert!(
+            !direct_codes(id).is_empty(),
+            "{id} has no direct requirements"
+        );
+    }
+    for id in entra_ids.into_iter().chain(gws_ids) {
+        assert!(parameterized.contains(id), "{id} missing from rule_parameters");
+        assert!(judged.contains(id), "{id} missing from replay_judges");
+    }
+}
+
+#[test]
 fn each_rule_supports_its_direct_mappings_and_not_what_its_starter_entries_map_to() {
     let shipped = shipped_library();
     for rule in SHIPPED {

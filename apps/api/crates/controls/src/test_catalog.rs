@@ -73,6 +73,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::ALL_USERS_2SV_CATALOG,
     google_directory::SUPER_ADMIN_COUNT_CATALOG,
     google_directory::ENFORCEMENT_POLICY_CATALOG,
+    google_directory::essential_eight::CATALOG[0],
+    google_directory::essential_eight::CATALOG[1],
+    google_directory::essential_eight::CATALOG[2],
     CatalogRule {
         rule: gcp::BASIC_ROLES,
         resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
@@ -240,6 +243,17 @@ pub const SHIPPED: &[CatalogRule] = &[
     azure::CATALOG[8],
     azure::CATALOG[9],
     azure::CATALOG[10],
+    azure::CATALOG[11],
+    azure::CATALOG[12],
+    azure::CATALOG[13],
+    azure::CATALOG[14],
+    azure::CATALOG[15],
+    azure::CATALOG[16],
+    azure::CATALOG[17],
+    azure::CATALOG[18],
+    azure::CATALOG[19],
+    azure::CATALOG[20],
+    azure::CATALOG[21],
     github_tests::rules::CATALOG[0],
     github_tests::rules::CATALOG[1],
     github_tests::rules::CATALOG[2],
@@ -301,6 +315,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_REDSHIFT_PORT_NOT_OPEN,
     aws::CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC,
     entra::CATALOG,
+    entra::ESSENTIAL_EIGHT_CATALOG[0],
+    entra::ESSENTIAL_EIGHT_CATALOG[1],
+    entra::ESSENTIAL_EIGHT_CATALOG[2],
+    entra::ESSENTIAL_EIGHT_CATALOG[3],
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
 ];
@@ -319,10 +337,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::ENFORCEMENT_POLICY_V1,
     ]
     .into_iter()
+    .chain(google_directory::essential_eight::RULES)
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
     .chain(aws::ALL)
-    .chain([crate::entra::rules::RULE])
+    .chain(crate::entra::rules::RULES)
     .chain([crate::okta_connector::rules::RULE])
     .chain([crate::rippling::rules::RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
@@ -334,6 +353,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
 pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
     google_directory::PARAMETERS
         .into_iter()
+        .chain(google_directory::essential_eight::PARAMETERS)
+        .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
 }
 
@@ -346,6 +367,8 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn replay_judges() -> Vec<Judge> {
     google_directory::JUDGES
         .into_iter()
+        .chain(google_directory::essential_eight::JUDGES)
+        .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .collect()
 }
