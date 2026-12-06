@@ -4018,7 +4018,7 @@
         },
         "responses": {
           "200": {
-            "description": "Recorded independent decision for the exact proposal",
+            "description": "Recorded decision for the exact proposal, by an internal approver",
             "content": {
               "application/json": {
                 "schema": {
@@ -4028,7 +4028,7 @@
             }
           },
           "400": {
-            "description": "Invalid decision",
+            "description": "Invalid decision, or a single-operator mark on a rejection or from an independent approver",
             "content": {
               "application/json": {
                 "schema": {
@@ -4048,7 +4048,7 @@
             }
           },
           "403": {
-            "description": "Origin, actor or independent reviewer role refused; or the route does not admit the member's role",
+            "description": "Origin or actor refused, a member without approval, or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer, approver_is_exception_owner or approver_owns_control; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4088,7 +4088,7 @@
             }
           }
         },
-        "x-required-capability": "reviewer"
+        "x-required-capability": "approval:workspace"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/retest": {
@@ -24891,6 +24891,17 @@
             ],
             "format": "int32"
           },
+          "exceptionDecision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityExceptionDecision",
+                "description": "For a check exception decision that names its exception (`auditItemId`): who proposed the\nexception and the rule that allowed the decision."
+              }
+            ]
+          },
           "externalFindingId": {
             "type": [
               "string",
@@ -25039,6 +25050,28 @@
               "null"
             ],
             "description": "Name of the vendor an audit reviewer's vendor read is about."
+          }
+        }
+      },
+      "ActivityExceptionDecision": {
+        "type": "object",
+        "required": [
+          "proposedBy",
+          "decidedAs",
+          "singleOperator"
+        ],
+        "properties": {
+          "decidedAs": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role the decider held when deciding."
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who proposed the exception, by display name."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or owner approved it without an independent approver."
           }
         }
       },
@@ -31170,6 +31203,10 @@
           "requestId": {
             "type": "string"
           },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve as the exception's proposer or owner, or as the owner of a control the check is\nevidence for, without an independent approver. The decision keeps this mark."
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -34015,9 +34052,15 @@
           "reason",
           "decidedByMemberId",
           "decidedBy",
-          "decidedAt"
+          "decidedAt",
+          "decidedAs",
+          "singleOperator"
         ],
         "properties": {
+          "decidedAs": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role the decider held when deciding: `operator` for an internal approver, `reviewer`\nfor a decision an external reviewer recorded before exceptions were approved internally."
+          },
           "decidedAt": {
             "type": "string",
             "format": "date-time"
@@ -34033,6 +34076,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or owner approved it without an independent approver."
           }
         }
       },
@@ -45732,6 +45779,17 @@
             "properties": {
               "checkId": {
                 "type": "string"
+              },
+              "exception": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CheckException",
+                    "description": "The exception recorded on this check revision: its proposer, reason and expiry, and once\ndecided its approver, the role they decided as, and whether they approved it without an\nindependent approver."
+                  }
+                ]
               }
             }
           }
