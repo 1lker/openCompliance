@@ -303,7 +303,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
   const current = entry.versions[0];
   const settings = changed && changed.loadedAt === detail.data!.loadedAt
     ? changed.settings
-    : decodeSettings((loaded as { settings?: unknown }).settings);
+    : decodeSettings(loaded.settings);
   const runs = [...loaded.runs, ...older.runs];
   const nextAfter = older.nextAfter === undefined ? loaded.nextAfter : older.nextAfter;
   const lastComplete = lastCompleteRun(entry.scopes);
