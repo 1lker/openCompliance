@@ -1,24 +1,29 @@
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
 };
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    CONTROL_OWNERS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
-    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, control_fields, finish_write, invalid,
-    not_found, positive_id, record_activity,
+    Applicability, CONTROL_OWNERS, Control, ControlActivity, ControlDefinition, ControlQuery,
+    ControlResponse, CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, control_derived_joins,
+    control_fields, due_soon_days,
+    evidence_schedule::{EvidenceCadence, EvidenceInterval},
+    finish_write, invalid, not_found, positive_id, record_activity,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    config::DueSoonWindow,
+    people::PersonRef,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -29,13 +34,216 @@ pub struct ReviseControl {
     expected_revision: i32,
 }
 
+/// One field that changed between the preceding revision and this revision, with both values.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "field", rename_all = "snake_case")]
+enum ControlFieldChange {
+    Title {
+        before: String,
+        after: String,
+    },
+    Objective {
+        before: String,
+        after: String,
+    },
+    Scope {
+        before: String,
+        after: String,
+    },
+    Owner {
+        before: PersonRef,
+        after: PersonRef,
+    },
+    Applicability {
+        before: Applicability,
+        after: Applicability,
+    },
+    ApplicabilityRationale {
+        #[schema(required = true)]
+        before: Option<String>,
+        #[schema(required = true)]
+        after: Option<String>,
+    },
+    NextReviewOn {
+        before: NaiveDate,
+        after: NaiveDate,
+    },
+    EvidenceCadence {
+        #[schema(required = true)]
+        before: Option<EvidenceCadence>,
+        #[schema(required = true)]
+        after: Option<EvidenceCadence>,
+    },
+    AutomatedRule {
+        #[schema(required = true)]
+        before: Option<String>,
+        #[schema(required = true)]
+        after: Option<String>,
+    },
+    EvidenceInterval {
+        #[schema(required = true)]
+        before: Option<EvidenceInterval>,
+        #[schema(required = true)]
+        after: Option<EvidenceInterval>,
+    },
+    EvidenceGraceDays {
+        #[schema(required = true)]
+        before: Option<i32>,
+        #[schema(required = true)]
+        after: Option<i32>,
+    },
+    EvidenceAssignee {
+        #[schema(required = true)]
+        before: Option<PersonRef>,
+        #[schema(required = true)]
+        after: Option<PersonRef>,
+    },
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ControlRevision {
+    #[serde(flatten)]
+    control: Control,
+    /// Fields that changed from the preceding revision, in display order; empty on revision 1.
+    changes: Vec<ControlFieldChange>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RevisionPage {
     access: Member,
-    revisions: Vec<Control>,
+    revisions: Vec<ControlRevision>,
     #[schema(required = true)]
     next_before: Option<String>,
+}
+
+fn parse_cadence(value: &str) -> Option<EvidenceCadence> {
+    match value {
+        "continuous_automated" => Some(EvidenceCadence::ContinuousAutomated),
+        "periodic_manual" => Some(EvidenceCadence::PeriodicManual),
+        "event_driven" => Some(EvidenceCadence::EventDriven),
+        "policy" => Some(EvidenceCadence::Policy),
+        "one_time_design" => Some(EvidenceCadence::OneTimeDesign),
+        _ => None,
+    }
+}
+
+fn parse_interval(value: &str) -> Option<EvidenceInterval> {
+    match value {
+        "monthly" => Some(EvidenceInterval::Monthly),
+        "quarterly" => Some(EvidenceInterval::Quarterly),
+        "half_yearly" => Some(EvidenceInterval::HalfYearly),
+        "yearly" => Some(EvidenceInterval::Yearly),
+        _ => None,
+    }
+}
+
+fn field_changes(previous: &Control, current: &Control) -> Vec<ControlFieldChange> {
+    let mut changes = Vec::new();
+    let before = &previous.definition;
+    let after = &current.definition;
+    if before.title != after.title {
+        changes.push(ControlFieldChange::Title {
+            before: before.title.clone(),
+            after: after.title.clone(),
+        });
+    }
+    if before.objective != after.objective {
+        changes.push(ControlFieldChange::Objective {
+            before: before.objective.clone(),
+            after: after.objective.clone(),
+        });
+    }
+    if before.scope != after.scope {
+        changes.push(ControlFieldChange::Scope {
+            before: before.scope.clone(),
+            after: after.scope.clone(),
+        });
+    }
+    if before.owner_member_id != after.owner_member_id {
+        changes.push(ControlFieldChange::Owner {
+            before: previous.owner.clone(),
+            after: current.owner.clone(),
+        });
+    }
+    if before.applicability != after.applicability {
+        changes.push(ControlFieldChange::Applicability {
+            before: before.applicability,
+            after: after.applicability,
+        });
+    }
+    if before.applicability_rationale != after.applicability_rationale {
+        changes.push(ControlFieldChange::ApplicabilityRationale {
+            before: before.applicability_rationale.clone(),
+            after: after.applicability_rationale.clone(),
+        });
+    }
+    if before.next_review_on != after.next_review_on {
+        changes.push(ControlFieldChange::NextReviewOn {
+            before: before.next_review_on,
+            after: after.next_review_on,
+        });
+    }
+    let before_cadence = before.evidence.cadence().and_then(parse_cadence);
+    let after_cadence = after.evidence.cadence().and_then(parse_cadence);
+    if before_cadence != after_cadence {
+        changes.push(ControlFieldChange::EvidenceCadence {
+            before: before_cadence,
+            after: after_cadence,
+        });
+    }
+    if before.evidence.automated_rule() != after.evidence.automated_rule() {
+        changes.push(ControlFieldChange::AutomatedRule {
+            before: before.evidence.automated_rule().map(str::to_owned),
+            after: after.evidence.automated_rule().map(str::to_owned),
+        });
+    }
+    let before_interval = before.evidence.interval().and_then(parse_interval);
+    let after_interval = after.evidence.interval().and_then(parse_interval);
+    if before_interval != after_interval {
+        changes.push(ControlFieldChange::EvidenceInterval {
+            before: before_interval,
+            after: after_interval,
+        });
+    }
+    if before.evidence.grace_days() != after.evidence.grace_days() {
+        changes.push(ControlFieldChange::EvidenceGraceDays {
+            before: before.evidence.grace_days(),
+            after: after.evidence.grace_days(),
+        });
+    }
+    if before.evidence.assignee() != after.evidence.assignee() {
+        changes.push(ControlFieldChange::EvidenceAssignee {
+            before: previous.evidence_assignee.clone(),
+            after: current.evidence_assignee.clone(),
+        });
+    }
+    changes
+}
+
+fn build_revision_page(rows: Vec<Control>) -> (Vec<ControlRevision>, Option<String>) {
+    let has_more = rows.len() > PAGE_SIZE;
+    let mut revisions = Vec::with_capacity(rows.len().min(PAGE_SIZE));
+    let mut iter = rows.into_iter().peekable();
+    while revisions.len() < PAGE_SIZE {
+        let Some(control) = iter.next() else {
+            break;
+        };
+        let changes = match iter.peek() {
+            Some(previous) => field_changes(previous, &control),
+            None => Vec::new(),
+        };
+        revisions.push(ControlRevision { control, changes });
+    }
+    let next_before = has_more
+        .then(|| {
+            revisions
+                .last()
+                .map(|entry| entry.control.revision.to_string())
+        })
+        .flatten();
+    (revisions, next_before)
 }
 
 #[utoipa::path(
@@ -45,7 +253,7 @@ pub struct RevisionPage {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding history page")
     ),
     responses(
-        (status = 200, description = "Up to 30 immutable control revisions, newest first", body = RevisionPage),
+        (status = 200, description = "Up to 30 immutable control revisions, newest first, each with its changed fields from the preceding revision", body = RevisionPage),
         (status = 400, description = "Invalid control ID or revision cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),
@@ -56,6 +264,7 @@ pub async fn list(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<RevisionPage>, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
@@ -67,8 +276,9 @@ pub async fn list(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let control_fields = control_fields();
-    let mut revisions = sqlx::query_as::<_, Control>(&format!(
+    let control_fields = control_fields("$5::int");
+    let derived_joins = control_derived_joins();
+    let rows = sqlx::query_as::<_, Control>(&format!(
         "{control_fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
@@ -82,6 +292,7 @@ pub async fn list(
              WHERE $3::integer IS NULL OR $3 > 1
              ORDER BY revision DESC LIMIT $4
          ) snapshot
+         {derived_joins}
          WHERE c.workspace_id=$1 AND c.id=$2
          ORDER BY snapshot.revision DESC",
     ))
@@ -89,17 +300,11 @@ pub async fn list(
     .bind(id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(due_soon_days(window))
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if revisions.len() > PAGE_SIZE {
-        revisions.truncate(PAGE_SIZE);
-        revisions
-            .last()
-            .map(|revision| revision.revision.to_string())
-    } else {
-        None
-    };
+    let (revisions, next_before) = build_revision_page(rows);
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(RevisionPage {
         access: member,
@@ -127,9 +332,11 @@ pub async fn append(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ReviseControl>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let due_soon = due_soon_days(window);
     let id = positive_id(&id)?;
     let Json(mut request) = payload.map_err(|_| invalid())?;
     request.input.validate(&member)?;
@@ -141,7 +348,9 @@ pub async fn append(
 
     // Read revisions after acquiring the row lock so a waiting writer sees the committed head.
     let input = &request.input;
-    if let Some(saved) = by_revision_request(&mut tx, &member, id, &input.request_id).await? {
+    if let Some(saved) =
+        by_revision_request(&mut tx, &member, id, &input.request_id, due_soon).await?
+    {
         if saved.revision - 1 != request.expected_revision
             || review_recorded(&mut tx, &member, id, saved.revision).await?
         {
@@ -173,7 +382,7 @@ pub async fn append(
         &input.request_id,
     )
     .await?;
-    let control = by_revision_request(&mut tx, &member, id, &input.request_id)
+    let control = by_revision_request(&mut tx, &member, id, &input.request_id, due_soon)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
@@ -332,13 +541,16 @@ async fn by_revision_request(
     member: &Member,
     id: i64,
     request_id: &str,
+    due_soon: Option<i32>,
 ) -> Result<Option<Control>, ApiFailure> {
-    let control_fields = control_fields();
+    let control_fields = control_fields("$5::int");
+    let derived_joins = control_derived_joins();
     sqlx::query_as(&format!(
         "{control_fields}
          FROM program_controls c
          JOIN program_control_revisions snapshot
            ON (snapshot.workspace_id,snapshot.control_id) = (c.workspace_id,c.id)
+         {derived_joins}
          WHERE c.workspace_id=$1 AND c.id=$2 AND snapshot.revised_by_member_id=$3
            AND snapshot.request_id=$4"
     ))
@@ -346,7 +558,163 @@ async fn by_revision_request(
     .bind(id)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(due_soon)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{DateTime, Utc};
+    use serde_json::json;
+
+    use super::*;
+    use crate::control_register::evidence_schedule::EvidenceSchedule;
+
+    fn sample_person(id: &str, name: &str) -> PersonRef {
+        PersonRef {
+            id: id.to_owned(),
+            display_name: name.to_owned(),
+            active: Some(true),
+        }
+    }
+
+    fn sample_control(revision: i32, definition: ControlDefinition, owner: PersonRef) -> Control {
+        let now: DateTime<Utc> = "2026-12-06T12:00:00Z".parse().unwrap();
+        let evidence_assignee = definition
+            .evidence
+            .assignee()
+            .map(|id| sample_person(id, id));
+        Control {
+            id: "1".to_owned(),
+            definition,
+            created_by_member_id: "operator".to_owned(),
+            created_at: now,
+            revision,
+            revised_by_member_id: "operator".to_owned(),
+            revised_at: now,
+            revised_by: sample_person("operator", "Operator"),
+            owner_active: true,
+            owner,
+            evidence_assignee,
+            review_interval_months: None,
+            review_due_on: None,
+            review_state: None,
+            freshness: None,
+        }
+    }
+
+    fn base_definition() -> ControlDefinition {
+        ControlDefinition {
+            title: "Production access".to_owned(),
+            objective: "Limit production access to approved engineers.".to_owned(),
+            scope: "Production cluster".to_owned(),
+            owner_member_id: "alice".to_owned(),
+            applicability: Applicability::Applicable,
+            applicability_rationale: Some("Required for production.".to_owned()),
+            next_review_on: NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+            evidence: EvidenceSchedule::default(),
+        }
+    }
+
+    #[test]
+    fn owner_and_applicability_diff_lists_only_those_two_fields() {
+        let before = sample_control(1, base_definition(), sample_person("alice", "Alice Chen"));
+        let mut updated = base_definition();
+        updated.owner_member_id = "bob".to_owned();
+        updated.applicability = Applicability::Excluded;
+        let after = sample_control(2, updated, sample_person("bob", "Bob Patel"));
+
+        let changes = field_changes(&before, &after);
+        assert_eq!(
+            changes,
+            vec![
+                ControlFieldChange::Owner {
+                    before: sample_person("alice", "Alice Chen"),
+                    after: sample_person("bob", "Bob Patel"),
+                },
+                ControlFieldChange::Applicability {
+                    before: Applicability::Applicable,
+                    after: Applicability::Excluded,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn evidence_schedule_and_rule_changes_are_reported() {
+        let before_schedule: EvidenceSchedule = serde_json::from_value(json!({
+            "evidenceCadence": "periodic_manual",
+            "evidenceInterval": "quarterly",
+            "evidenceGraceDays": 10,
+            "evidenceAssigneeMemberId": "carol"
+        }))
+        .unwrap();
+        let after_schedule: EvidenceSchedule = serde_json::from_value(json!({
+            "evidenceCadence": "continuous_automated",
+            "automatedRule": "github.change-approval@1"
+        }))
+        .unwrap();
+        let mut before_def = base_definition();
+        before_def.evidence = before_schedule;
+        let mut after_def = base_definition();
+        after_def.evidence = after_schedule;
+        after_def.next_review_on = NaiveDate::from_ymd_opt(2027, 6, 1).unwrap();
+
+        let before = sample_control(1, before_def, sample_person("alice", "Alice Chen"));
+        let after = sample_control(2, after_def, sample_person("alice", "Alice Chen"));
+
+        let changes = field_changes(&before, &after);
+        assert_eq!(
+            changes,
+            vec![
+                ControlFieldChange::NextReviewOn {
+                    before: NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+                    after: NaiveDate::from_ymd_opt(2027, 6, 1).unwrap(),
+                },
+                ControlFieldChange::EvidenceCadence {
+                    before: Some(EvidenceCadence::PeriodicManual),
+                    after: Some(EvidenceCadence::ContinuousAutomated),
+                },
+                ControlFieldChange::AutomatedRule {
+                    before: None,
+                    after: Some("github.change-approval@1".to_owned()),
+                },
+                ControlFieldChange::EvidenceInterval {
+                    before: Some(EvidenceInterval::Quarterly),
+                    after: None,
+                },
+                ControlFieldChange::EvidenceGraceDays {
+                    before: Some(10),
+                    after: None,
+                },
+                ControlFieldChange::EvidenceAssignee {
+                    before: Some(sample_person("carol", "carol")),
+                    after: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn paged_revision_boundary_diffs_oldest_item_on_page_against_predecessor() {
+        let mut rows = Vec::new();
+        for rev in (1..=(PAGE_SIZE as i32 + 1)).rev() {
+            let mut def = base_definition();
+            def.title = format!("Title rev {rev}");
+            rows.push(sample_control(rev, def, sample_person("alice", "Alice")));
+        }
+        let (page, next_before) = build_revision_page(rows);
+        assert_eq!(page.len(), PAGE_SIZE);
+        assert_eq!(next_before.as_deref(), Some("2"));
+        assert_eq!(page.last().unwrap().control.revision, 2);
+        assert_eq!(
+            page.last().unwrap().changes,
+            vec![ControlFieldChange::Title {
+                before: "Title rev 1".to_owned(),
+                after: "Title rev 2".to_owned(),
+            }]
+        );
+    }
 }

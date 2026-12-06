@@ -189,8 +189,9 @@ function isControl(value: unknown): value is Control {
 }
 
 function isControlRevision(value: unknown): value is ControlRevision {
-  return isControl(value)
-    && (value.changes === undefined || (Array.isArray(value.changes) && value.changes.every(isControlFieldChange)));
+  if (!isControl(value)) return false;
+  const changes = (value as Record<string, unknown>).changes;
+  return changes === undefined || (Array.isArray(changes) && changes.every(isControlFieldChange));
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
