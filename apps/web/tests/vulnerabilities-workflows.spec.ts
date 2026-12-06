@@ -1012,3 +1012,333 @@ test("Add vulnerability drawer closes immediately when untouched and confirms di
     "Add vulnerability",
   );
 });
+
+test("Add vulnerability form accepts a full 178-character CVSS v4.0 vector", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const fullVector =
+    "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:U/CR:H/IR:H/AR:H/MAV:N/MAC:L/MAT:N/MPR:N/MUI:N/MVC:H/MVI:H/MVA:H/MSC:S/MSI:S/MSA:S/S:P/AU:Y/R:I/V:C/RE:H/U:Amber";
+  expect(fullVector).toHaveLength(178);
+
+  const createBodies: Record<string, unknown>[] = [];
+  const stored: Vulnerability[] = [];
+
+  await page.route("**/api/vulnerabilities/policy", (route) =>
+    route.fulfill({ json: { access: operatorA, policy: makePolicy() } }),
+  );
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      createBodies.push(body);
+      const created = makeVulnerability({
+        id: "801",
+        title: String(body.title),
+        severity: "critical",
+        severityScale: "cvss_v4",
+        cvssScore: 9.3,
+        cvssVector: String(body.cvssVector),
+        foundAt: String(body.foundAt),
+        dueDate: addDays(String(body.foundAt), 30),
+      });
+      stored.unshift(created);
+      return route.fulfill({ status: 201, json: { access: operatorA, vulnerability: created } });
+    }
+    return route.fulfill({
+      json: { access: operatorA, vulnerabilities: stored, nextBefore: null, summary: summarize(stored) },
+    });
+  });
+  await page.route(/\/api\/vulnerabilities\/801(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDetail(operatorA, stored[0]!) }),
+  );
+
+  await page.goto("/vulnerabilities");
+  await page.getByRole("button", { name: "Add vulnerability", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add vulnerability" });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("CVSS v4.0 full vector finding");
+  await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "Critical");
+  await selectAstryxOption(page, drawer, /^Severity scale/, "CVSS v4.0");
+  await drawer.getByRole("textbox", { name: /^CVSS score/ }).fill("9.3");
+  await drawer.getByRole("textbox", { name: /^CVSS vector/ }).fill(fullVector);
+  await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
+  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]?.cvssVector).toBe(fullVector);
+});
+
+test("Share with audit engagement drawer stays open and shows updated list after removing an engagement", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const vuln = makeVulnerability({ id: "810", title: "Shared audit sample finding" });
+  let selections = [
+    {
+      engagementId: "eng-1",
+      engagementTitle: "SOC 2 Type II 2026",
+      selectedAt: "2026-12-02T10:00:00Z",
+      selectedByMemberId: "priya",
+      selectedBy: priya,
+    },
+    {
+      engagementId: "eng-2",
+      engagementTitle: "ISO 27001 Surveillance",
+      selectedAt: "2026-12-03T11:00:00Z",
+      selectedByMemberId: "priya",
+      selectedBy: priya,
+    },
+  ];
+  const removedIds: string[] = [];
+
+  await page.route("**/api/audit/engagements*", (route) =>
+    route.fulfill({
+      json: {
+        access: operatorA,
+        engagements: [
+          { id: "eng-1", title: "SOC 2 Type II 2026", revokedAt: null, completedAt: null },
+          { id: "eng-2", title: "ISO 27001 Surveillance", revokedAt: null, completedAt: null },
+        ],
+      },
+    }),
+  );
+  await page.route(/\/api\/vulnerabilities\/810\/reviewer-selections\/([^/?]+)/, (route) => {
+    if (route.request().method() === "DELETE") {
+      const targetId = route.request().url().split("/").pop()!;
+      removedIds.push(targetId);
+      selections = selections.filter((item) => item.engagementId !== targetId);
+      return route.fulfill({ json: makeDetail(operatorA, vuln, { reviewerSelections: selections }) });
+    }
+    return route.fulfill({ status: 405, json: { error: "method_not_allowed" } });
+  });
+  await page.route(/\/api\/vulnerabilities\/810(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDetail(operatorA, vuln, { reviewerSelections: selections }) }),
+  );
+
+  await page.goto("/vulnerabilities/810");
+  await expect(page.getByRole("heading", { name: vuln.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Manage engagements", exact: true }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Share with audit engagement" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText("SOC 2 Type II 2026")).toBeVisible();
+  await expect(drawer.getByText("ISO 27001 Surveillance")).toBeVisible();
+
+  await drawer.getByRole("button", { name: "Remove", exact: true }).first().click();
+
+  expect(removedIds).toEqual(["eng-1"]);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText("SOC 2 Type II 2026")).toHaveCount(0);
+  await expect(drawer.getByText("ISO 27001 Surveillance")).toBeVisible();
+});
+
+test("Register row and record header MoreMenu reflect pending proposals", async ({ page }) => {
+  await routeBaseSession(page, operatorB);
+  const pendingAcc: VulnerabilityAcceptance = {
+    id: "acc-p-1",
+    state: "pending",
+    reason: "Waiting for vendor patch window.",
+    expiresOn: utcDay(60),
+    proposedAt: "2026-12-05T10:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: null,
+    decisionReason: null,
+    decidedAt: null,
+    decidedByMemberId: null,
+    decidedBy: null,
+  };
+  const pendingFp: FalsePositiveProposal = {
+    id: "fp-p-1",
+    state: "pending",
+    reason: "Affected library is not packaged in production container.",
+    proposedAt: "2026-12-05T11:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: null,
+    decisionReason: null,
+    decidedAt: null,
+    decidedByMemberId: null,
+    decidedBy: null,
+  };
+  const vulnAcc = makeVulnerability({
+    id: "820",
+    title: "Pending acceptance menu check",
+    acceptance: pendingAcc,
+  });
+  const vulnFp = makeVulnerability({
+    id: "821",
+    title: "Pending false positive menu check",
+    falsePositiveProposal: pendingFp,
+  });
+
+  await page.route("**/api/vulnerabilities/policy", (route) =>
+    route.fulfill({ json: { access: operatorB, policy: makePolicy() } }),
+  );
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operatorB,
+        vulnerabilities: [vulnAcc, vulnFp],
+        nextBefore: null,
+        summary: summarize([vulnAcc, vulnFp]),
+      },
+    }),
+  );
+  await page.route(/\/api\/vulnerabilities\/820(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDetail(operatorB, vulnAcc) }),
+  );
+  await page.route(/\/api\/vulnerabilities\/821(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDetail(operatorB, vulnFp) }),
+  );
+
+  // Register row MoreMenu for pending acceptance hides Propose acceptance and offers Decide acceptance.
+  await page.goto("/vulnerabilities");
+  await page.getByRole("button", { name: `Actions for ${vulnAcc.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Decide acceptance" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Register row MoreMenu for pending false positive hides Propose false positive and offers Review false positive.
+  await page.getByRole("button", { name: `Actions for ${vulnFp.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Propose false positive" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Review false positive" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Record header MoreMenu for pending acceptance.
+  await page.goto("/vulnerabilities/820");
+  await expect(page.getByRole("heading", { name: vulnAcc.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: `More actions for ${vulnAcc.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Decide acceptance" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Record header MoreMenu for pending false positive.
+  await page.goto("/vulnerabilities/821");
+  await expect(page.getByRole("heading", { name: vulnFp.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: `More actions for ${vulnFp.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Propose false positive" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Review false positive" })).toBeVisible();
+});
+
+test("Acceptance rows and decide drawer display status-specific date wording", async ({ page }) => {
+  await routeBaseSession(page, operatorB);
+  const pending: VulnerabilityAcceptance = {
+    id: "acc-s-1",
+    state: "pending",
+    reason: "Pending compensating control review.",
+    expiresOn: "2027-06-30",
+    proposedAt: "2026-12-06T09:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: null,
+    decisionReason: null,
+    decidedAt: null,
+    decidedByMemberId: null,
+    decidedBy: null,
+  };
+  const rejected: VulnerabilityAcceptance = {
+    id: "acc-s-2",
+    state: "rejected",
+    reason: "Requested waiver without compensating control.",
+    expiresOn: "2027-05-15",
+    proposedAt: "2026-12-04T09:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: "rejected",
+    decisionReason: "Insufficient mitigation.",
+    decidedAt: "2026-12-04T11:00:00Z",
+    decidedByMemberId: "marco",
+    decidedBy: marco,
+  };
+  const lapsed: VulnerabilityAcceptance = {
+    id: "acc-s-3",
+    state: "lapsed",
+    reason: "Window passed before review.",
+    expiresOn: "2026-11-10",
+    proposedAt: "2026-11-01T09:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: null,
+    decisionReason: null,
+    decidedAt: null,
+    decidedByMemberId: null,
+    decidedBy: null,
+  };
+  const expired: VulnerabilityAcceptance = {
+    id: "acc-s-4",
+    state: "expired",
+    reason: "Earlier approved waiver that ran out.",
+    expiresOn: "2026-11-20",
+    proposedAt: "2026-10-01T09:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: "approved",
+    decisionReason: "Approved for migration window.",
+    decidedAt: "2026-10-02T09:00:00Z",
+    decidedByMemberId: "marco",
+    decidedBy: marco,
+  };
+  const approved: VulnerabilityAcceptance = {
+    id: "acc-s-5",
+    state: "approved",
+    reason: "Active approved waiver.",
+    expiresOn: "2027-08-01",
+    proposedAt: "2026-12-01T09:00:00Z",
+    proposedByMemberId: "priya",
+    proposedBy: priya,
+    decision: "approved",
+    decisionReason: "Approved with compensating firewall.",
+    decidedAt: "2026-12-01T12:00:00Z",
+    decidedByMemberId: "marco",
+    decidedBy: marco,
+  };
+  const vuln = makeVulnerability({
+    id: "830",
+    title: "Acceptance status wording check",
+    acceptance: pending,
+  });
+
+  await page.route(/\/api\/vulnerabilities\/830(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: makeDetail(operatorB, vuln, {
+        acceptances: [pending, rejected, lapsed, expired, approved],
+      }),
+    }),
+  );
+
+  await page.goto("/vulnerabilities/830");
+  await page.getByRole("tab", { name: /^Closure/ }).click();
+
+  const items = page.getByRole("list", { name: "Acceptance history" }).getByRole("listitem");
+  await expect(items).toHaveCount(5);
+
+  // Pending: Requested until <date>, never Expires.
+  await expect(items.nth(0)).toContainText("Requested until");
+  await expect(items.nth(0)).not.toContainText("Expires");
+
+  // Rejected: no expiry date at all.
+  await expect(items.nth(1)).toContainText("Rejected");
+  await expect(items.nth(1)).not.toContainText("Expires");
+  await expect(items.nth(1)).not.toContainText("Requested until");
+  await expect(items.nth(1).locator('time[datetime="2027-05-15"]')).toHaveCount(0);
+
+  // Lapsed: Not decided in time + Requested until <date>, never Expires or Expired.
+  await expect(items.nth(2)).toContainText("Not decided in time");
+  await expect(items.nth(2)).toContainText("Requested until");
+  await expect(items.nth(2)).not.toContainText("Expires");
+  await expect(items.nth(2)).not.toContainText("Expired");
+
+  // Expired: Expired <date>, not Expires.
+  await expect(items.nth(3)).toContainText("Expired");
+  await expect(items.nth(3)).not.toContainText("Expires");
+
+  // Approved: Expires <date>.
+  await expect(items.nth(4)).toContainText("Expires");
+
+  // Decide drawer labels the pending date "Requested until", not "Expires on".
+  await page.getByRole("button", { name: "Decide acceptance", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Decide risk acceptance" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText("Requested until")).toBeVisible();
+  await expect(drawer.getByText("Expires on")).toHaveCount(0);
+});

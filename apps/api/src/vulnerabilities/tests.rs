@@ -1647,3 +1647,682 @@ async fn due_soon_window_and_cursor_pagination_work_consistently() {
     assert_eq!(page2["vulnerabilities"].as_array().unwrap().len(), 2);
     assert!(page2["nextBefore"].is_null());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_never_receives_owner_active_on_list_or_detail() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let ws = access::random_token().unwrap();
+
+    let op1 = sign_in(&app, &pool, &ws, "op-1", "Priya Shah", Role::Operator).await;
+    let _op_owner = sign_in(&app, &pool, &ws, "op-owner", "Marco Alvarez", Role::Operator).await;
+    let reviewer = sign_in(&app, &pool, &ws, "rev-1", "Daniel Okafor", Role::Reviewer).await;
+
+    let today = today_utc().format("%Y-%m-%d").to_string();
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "owner-active-v1",
+            "source": "manual",
+            "title": "Reviewer ownerActive redaction check",
+            "severity": "high",
+            "foundAt": today,
+            "ownerMemberId": "op-owner",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let vuln_id = created["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    let eng_id = "eng-owner-active-1";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, created_by_member_id,
+              released_at, released_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, 'Audit Redaction Engagement', DATE '2026-01-01', DATE '2026-12-31',
+                 'op-1', statement_timestamp(), 'op-1', 'eng-oa-req-1', $3)",
+    )
+    .bind(&ws)
+    .bind(eng_id)
+    .bind([9u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'rev-1', true, 'op-1')",
+    )
+    .bind(&ws)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/reviewer-selections"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "sel-oa-1",
+            "engagementId": eng_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // While owner is active: operator receives ownerActive=true, reviewer never receives ownerActive.
+    let (status, op_list) = call(&app, Method::GET, "/api/vulnerabilities", &op1, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(op_list["vulnerabilities"][0]["ownerActive"], true);
+    let (status, op_detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(op_detail["vulnerability"]["ownerActive"], true);
+
+    let (status, rev_list) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(rev_list["vulnerabilities"][0].get("ownerActive").is_none());
+    assert!(rev_list["vulnerabilities"][0]["owner"].get("active").is_none());
+
+    let (status, rev_detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(rev_detail["vulnerability"].get("ownerActive").is_none());
+    assert!(rev_detail["vulnerability"]["owner"].get("active").is_none());
+
+    // After owner is revoked: operator receives ownerActive=false, reviewer STILL never receives ownerActive.
+    crate::members::codes::revoke(&pool, &ws, "op-owner")
+        .await
+        .unwrap();
+
+    let (status, op_list_after) = call(&app, Method::GET, "/api/vulnerabilities", &op1, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(op_list_after["vulnerabilities"][0]["ownerActive"], false);
+    let (status, op_detail_after) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(op_detail_after["vulnerability"]["ownerActive"], false);
+
+    let (status, rev_list_after) =
+        call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(rev_list_after["vulnerabilities"][0].get("ownerActive").is_none());
+    assert!(rev_list_after["vulnerabilities"][0]["owner"].get("active").is_none());
+
+    let (status, rev_detail_after) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(rev_detail_after["vulnerability"].get("ownerActive").is_none());
+    assert!(rev_detail_after["vulnerability"]["owner"].get("active").is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn cvss_v4_178_char_vector_is_accepted_by_api_and_csv_import() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let ws = access::random_token().unwrap();
+    let op = sign_in(&app, &pool, &ws, "op-1", "Priya Shah", Role::Operator).await;
+
+    let vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:U/CR:H/IR:H/AR:H/MAV:N/MAC:L/MAT:N/MPR:N/MUI:N/MVC:H/MVI:H/MVA:H/MSC:S/MSI:S/MSA:S/S:P/AU:Y/R:I/V:C/RE:H/U:Amber";
+    assert_eq!(vector.len(), 178);
+    let today = today_utc().format("%Y-%m-%d").to_string();
+
+    // Direct API create accepts 178-character CVSS v4.0 vector.
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "cvss-v4-full-1",
+            "source": "manual",
+            "title": "Full CVSS v4.0 vector manual finding",
+            "severity": "critical",
+            "severityScale": "cvss_v4",
+            "cvssScore": 9.3,
+            "cvssVector": vector,
+            "foundAt": today,
+            "ownerMemberId": "op-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["vulnerability"]["cvssVector"], vector);
+
+    // CSV import preview and apply also accept the 178-character CVSS v4.0 vector.
+    let csv = format!(
+        "external_key,title,severity,severity_scale,cvss_score,cvss_vector,found_at\nCVSS4-1,Full CVSS v4.0 vector CSV finding,critical,cvss_v4,9.3,{vector},{today}\n"
+    );
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "source": "scanner_import",
+            "scannerName": "trivy-v4",
+            "scanComplete": false,
+            "csv": csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview["summary"]["errorCount"], 0);
+    assert_eq!(preview["canApply"], true);
+
+    let (status, applied) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "cvss-v4-import-1",
+            "source": "scanner_import",
+            "scannerName": "trivy-v4",
+            "scanComplete": false,
+            "csv": csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(applied["summary"]["createdCount"], 1);
+
+    let (status, list) = call(&app, Method::GET, "/api/vulnerabilities", &op, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let imported = list["vulnerabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["externalKey"] == "CVSS4-1")
+        .expect("imported CVSS v4 finding");
+    assert_eq!(imported["cvssVector"], vector);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn csv_reimport_preserves_omitted_columns_and_never_modifies_closed_findings() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let ws = access::random_token().unwrap();
+    let op1 = sign_in(&app, &pool, &ws, "op-1", "Priya Shah", Role::Operator).await;
+    let op2 = sign_in(&app, &pool, &ws, "op-2", "Marco Alvarez", Role::Operator).await;
+
+    // Seed a Program scope entry so we can enrich affectedScopeId.
+    let scope_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'system', 'Checkout API', 'Payment service', 'op-1', 'scope-reimport-1')
+         RETURNING id",
+    )
+    .bind(&ws)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let scope_id_str = scope_id.to_string();
+
+    let today = today_utc();
+    let today_str = today.format("%Y-%m-%d").to_string();
+    let future_str = today
+        .checked_add_days(Days::new(45))
+        .unwrap()
+        .format("%Y-%m-%d")
+        .to_string();
+
+    // 1. Import 4 minimal findings under default cvss_v3 policy.
+    let minimal_csv = format!(
+        "external_key,title,severity,found_at\n\
+         ext-enrich,Enrichable scanner finding,high,{today_str}\n\
+         ext-fixed,Already fixed finding,medium,{today_str}\n\
+         ext-accepted,Already accepted finding,low,{today_str}\n\
+         ext-fp,Already false positive finding,low,{today_str}\n"
+    );
+    let (status, applied) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "reimport-init-1",
+            "source": "scanner_import",
+            "scannerName": "grype-prod",
+            "scanComplete": false,
+            "csv": minimal_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(applied["summary"]["createdCount"], 4);
+
+    let (_, list) = call(&app, Method::GET, "/api/vulnerabilities", &op1, None).await;
+    let items = list["vulnerabilities"].as_array().unwrap();
+    let id_of = |key: &str| {
+        items
+            .iter()
+            .find(|v| v["externalKey"] == key)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let id_enrich = id_of("ext-enrich");
+    let id_fixed = id_of("ext-fixed");
+    let id_accepted = id_of("ext-accepted");
+    let id_fp = id_of("ext-fp");
+
+    // 2. Enrich ext-enrich in the UI/API with optional fields.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id_enrich}"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "enrich-1",
+            "title": "Enrichable scanner finding",
+            "description": "Manually verified exploit path in checkout worker.",
+            "affectedScopeId": scope_id_str,
+            "ownerMemberId": "op-1",
+            "severityScale": "cvss_v3",
+            "cvssScore": 8.1,
+            "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+            "references": ["CVE-2026-50001", "https://example.test/advisory/50001"],
+            "status": "open",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 3. Change workspace default severity scale to cvss_v4.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/api/vulnerabilities/policy",
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "policy-scale-v4",
+            "criticalDays": 30,
+            "highDays": 30,
+            "mediumDays": 90,
+            "lowDays": 180,
+            "defaultSeverityScale": "cvss_v4",
+            "closeMissingOnCompleteScan": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 4. Close ext-fixed, accept ext-accepted, and confirm ext-fp as false_positive.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id_fixed}/fix"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "fix-ext-fixed",
+            "evidenceNote": "Patched dependency and verified clean build.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, acc_prop) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id_accepted}/acceptances"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "acc-prop-1",
+            "reason": "Compensating WAF rule active until next release.",
+            "expiresOn": future_str,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let acc_id = acc_prop["acceptance"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id_accepted}/acceptances/{acc_id}/decide"),
+        &op2,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-2",
+            "requestId": "acc-dec-1",
+            "decision": "approved",
+            "reason": "Verified compensating controls.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, fp_prop) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id_fp}/false-positives"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "fp-prop-1",
+            "reason": "Vulnerable symbol is dead code excluded from release build.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let fp_id = fp_prop["proposal"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id_fp}/false-positives/{fp_id}/decide"),
+        &op2,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-2",
+            "requestId": "fp-dec-1",
+            "decision": "confirmed",
+            "reason": "Confirmed symbol is stripped from binary.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 5. Re-import minimal CSV for ext-enrich (missing optional columns) + mutated rows for closed findings.
+    let reimport_csv = format!(
+        "external_key,title,severity,found_at\n\
+         ext-enrich,Enrichable scanner finding,high,{today_str}\n\
+         ext-fixed,Scanner tried to rewrite fixed title,critical,{today_str}\n\
+         ext-accepted,Scanner tried to rewrite accepted title,critical,{today_str}\n\
+         ext-fp,Scanner tried to rewrite false positive title,critical,{today_str}\n"
+    );
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op1,
+        Some(json!({
+            "source": "scanner_import",
+            "scannerName": "grype-prod",
+            "scanComplete": false,
+            "csv": reimport_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview["summary"]["updatedCount"], 0);
+    assert_eq!(preview["summary"]["unchangedCount"], 4);
+
+    let (status, reapplied) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op1,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "reimport-apply-2",
+            "source": "scanner_import",
+            "scannerName": "grype-prod",
+            "scanComplete": false,
+            "csv": reimport_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(reapplied["summary"]["updatedCount"], 0);
+    assert_eq!(reapplied["summary"]["unchangedCount"], 4);
+
+    // Verify ext-enrich kept ALL manually enriched values AND kept cvss_v3.
+    let (_, enriched) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id_enrich}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        enriched["vulnerability"]["description"],
+        "Manually verified exploit path in checkout worker."
+    );
+    assert_eq!(enriched["vulnerability"]["affectedScopeId"], scope_id_str);
+    assert_eq!(enriched["vulnerability"]["severityScale"], "cvss_v3");
+    assert_eq!(enriched["vulnerability"]["cvssScore"], 8.1);
+    assert_eq!(
+        enriched["vulnerability"]["cvssVector"],
+        "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"
+    );
+    assert_eq!(
+        enriched["vulnerability"]["references"],
+        json!(["CVE-2026-50001", "https://example.test/advisory/50001"])
+    );
+
+    // Verify closed findings were not mutated.
+    let (_, fixed_after) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id_fixed}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(fixed_after["vulnerability"]["status"], "fixed");
+    assert_eq!(fixed_after["vulnerability"]["title"], "Already fixed finding");
+    assert_eq!(fixed_after["vulnerability"]["severity"], "medium");
+
+    let (_, accepted_after) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id_accepted}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(accepted_after["vulnerability"]["status"], "accepted");
+    assert_eq!(
+        accepted_after["vulnerability"]["title"],
+        "Already accepted finding"
+    );
+    assert_eq!(accepted_after["vulnerability"]["severity"], "low");
+
+    let (_, fp_after) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id_fp}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(fp_after["vulnerability"]["status"], "false_positive");
+    assert_eq!(
+        fp_after["vulnerability"]["title"],
+        "Already false positive finding"
+    );
+    assert_eq!(fp_after["vulnerability"]["severity"], "low");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn clean_zero_row_complete_scan_closes_remaining_open_findings_when_enabled() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let ws = access::random_token().unwrap();
+    let op = sign_in(&app, &pool, &ws, "op-1", "Priya Shah", Role::Operator).await;
+    let today_str = today_utc().format("%Y-%m-%d").to_string();
+
+    // Seed two open findings from scanner trivy-clean.
+    let initial_csv = format!(
+        "external_key,title,severity,found_at\n\
+         clean-1,First open scanner finding,high,{today_str}\n\
+         clean-2,Second open scanner finding,medium,{today_str}\n"
+    );
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "clean-init-1",
+            "source": "scanner_import",
+            "scannerName": "trivy-clean",
+            "scanComplete": false,
+            "csv": initial_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let header_only_csv = "external_key,title,severity,found_at\n";
+
+    // Policy off -> complete zero-row scan closes nothing and cannot apply.
+    let (status, preview_off) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "source": "scanner_import",
+            "scannerName": "trivy-clean",
+            "scanComplete": true,
+            "csv": header_only_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview_off["summary"]["missingFromScanCount"], 2);
+    assert_eq!(preview_off["summary"]["willCloseCount"], 0);
+    assert_eq!(preview_off["canApply"], false);
+
+    // Enable closeMissingOnCompleteScan in policy.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/api/vulnerabilities/policy",
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "policy-close-on",
+            "criticalDays": 30,
+            "highDays": 30,
+            "mediumDays": 90,
+            "lowDays": 180,
+            "defaultSeverityScale": "cvss_v3",
+            "closeMissingOnCompleteScan": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Incomplete zero-row scan still closes nothing and cannot apply.
+    let (status, preview_incomplete) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "source": "scanner_import",
+            "scannerName": "trivy-clean",
+            "scanComplete": false,
+            "csv": header_only_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview_incomplete["summary"]["willCloseCount"], 0);
+    assert_eq!(preview_incomplete["canApply"], false);
+
+    // Complete zero-row scan CAN apply and closes both open findings.
+    let (status, preview_clean) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "source": "scanner_import",
+            "scannerName": "trivy-clean",
+            "scanComplete": true,
+            "csv": header_only_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview_clean["summary"]["errorCount"], 0);
+    assert_eq!(preview_clean["summary"]["missingFromScanCount"], 2);
+    assert_eq!(preview_clean["summary"]["willCloseCount"], 2);
+    assert_eq!(preview_clean["canApply"], true);
+
+    let (status, applied_clean) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "op-1",
+            "requestId": "clean-apply-1",
+            "source": "scanner_import",
+            "scannerName": "trivy-clean",
+            "scanComplete": true,
+            "csv": header_only_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(applied_clean["closeMissingApplied"], true);
+    assert_eq!(applied_clean["summary"]["closedAsFixedCount"], 2);
+
+    let (_, list_after) = call(&app, Method::GET, "/api/vulnerabilities", &op, None).await;
+    let items = list_after["vulnerabilities"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().all(|v| v["status"] == "fixed"));
+}
