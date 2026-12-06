@@ -1,8 +1,8 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { withRequestTimeout } from "../requestTimeout";
 import { apiTokenKeys, apiTokenUploadTargetKeys } from "./queries";
 import {
@@ -46,33 +46,29 @@ function merge(existing: ApiTokenRow[], incoming: ApiTokenRow[]) {
  */
 export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
-  const [cursors, setCursors] = useState<string[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
 
-  const after = cursors.at(-1) ?? null;
   const family = apiTokenKeys.all(access);
-  const queryKey = apiTokenKeys.page(access, after);
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => listApiTokens(access, after, withRequestTimeout(signal)),
-    placeholderData: keepPreviousData,
-    enabled: !unavailable,
-  });
-
-  const kept = useRef<{ data: ApiTokenRegister; at: number; after: string | null } | undefined>(undefined);
-  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
-    kept.current = { data: query.data, at: query.dataUpdatedAt, after };
-  }
   const familyRef = useRef(family);
   familyRef.current = family;
-  const afterRef = useRef(after);
-  afterRef.current = after;
-  const queryRef = useRef(query);
-  queryRef.current = query;
+  const abortLifetime = useCallback(() => { lifetime.current?.abort(); }, []);
+
+  const paged = useCursorPagedQuery<ApiTokenRegister>({
+    family,
+    pageKey: (after) => apiTokenKeys.page(access, after),
+    read: (after, signal) => listApiTokens(access, after, signal),
+    getNextCursor: (page) => page.nextAfter,
+    onWithdraw: abortLifetime,
+  });
+  const { withdraw, updateKept, resetToFirstPage, refetch } = paged;
+
+  const afterRef = useRef(paged.cursor);
+  afterRef.current = paged.cursor;
+  const shownAfterRef = useRef(paged.shownCursor);
+  shownAfterRef.current = paged.shownCursor;
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -80,45 +76,12 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
     return () => controller.abort();
   }, []);
 
-  const failure = query.error;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
-    lifetime.current?.abort();
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    if (failure instanceof ControlScopeError) onAccessChange();
-  }, [failure, onAccessChange, queryClient, unavailable]);
-
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
-  // A page that failed before it was ever read shows the one read last.
-  const shown = outOfScope ? undefined
-    : query.data !== undefined
-      ? { data: query.data, at: query.dataUpdatedAt, after: query.isPlaceholderData ? (kept.current?.after ?? after) : after }
-      : query.isError ? kept.current : undefined;
-  const shownAfterRef = useRef<string | null>(shown?.after ?? null);
-  shownAfterRef.current = shown?.after ?? null;
-
-  /** The page the open key read itself: not one shown while it loads, nor one kept after it failed. */
-  const current = outOfScope || query.isPlaceholderData ? undefined : query.data;
-  const nextAfter = current?.nextAfter ?? null;
-  const settled = !query.isPlaceholderData && !query.isFetching;
-  const status: ApiTokensStatus = outOfScope
-    ? "unavailable"
-    : query.isError ? "error" : shown ? "ready" : "loading";
-
   const rejectScope = useCallback((error: unknown) => {
-    if (!(error instanceof ControlScopeError)
-      && !(error instanceof ApiError && [401, 403].includes(error.status))) return false;
-    lifetime.current?.abort();
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    onAccessChange(error instanceof ApiError ? error : undefined);
+    if (!(error instanceof ControlScopeError) && !isAuthFailure(error)) return false;
+    withdraw();
+    if (isAuthFailure(error)) onAccessChange(error);
     return true;
-  }, [onAccessChange, queryClient]);
+  }, [onAccessChange, withdraw]);
 
   const applyMutation = useCallback((token: ApiTokenRow, kind: "create" | "revoke") => {
     if (kind === "create") {
@@ -130,20 +93,16 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
         queryKey: familyRef.current,
         predicate: (entry) => entry.queryKey[entry.queryKey.length - 1] !== null,
       });
-      if (kept.current?.after === null) {
-        kept.current = { ...kept.current, data: { ...kept.current.data, tokens: merge(kept.current.data.tokens, [token]) } };
-      }
-      setCursors([]);
+      updateKept(null, (existing) => ({ ...existing, tokens: merge(existing.tokens, [token]) }));
+      resetToFirstPage();
     } else {
       const targetAfter = shownAfterRef.current;
       const targetKey = apiTokenKeys.page(access, targetAfter);
       queryClient.setQueryData<ApiTokenRegister>(targetKey, (existing) =>
         existing && { ...existing, tokens: merge(existing.tokens, [token]) });
-      if (kept.current && kept.current.after === targetAfter) {
-        kept.current = { ...kept.current, data: { ...kept.current.data, tokens: merge(kept.current.data.tokens, [token]) } };
-      }
+      updateKept(targetAfter, (existing) => ({ ...existing, tokens: merge(existing.tokens, [token]) }));
     }
-  }, [access, queryClient]);
+  }, [access, queryClient, resetToFirstPage, updateKept]);
 
   /** An identical retry reuses its request ID, so the server answers it from the saved request. */
   const mutate = useCallback(async <T extends { token: ApiTokenRow }>(
@@ -171,7 +130,7 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
           queryKey: familyRef.current,
           predicate: (entry) => entry.queryKey[entry.queryKey.length - 1] !== afterRef.current,
         });
-        void queryRef.current.refetch();
+        refetch();
         return { message: TOKEN_CHANGED, changed: true };
       }
       if (rejectScope(error)) return { message: "" };
@@ -191,27 +150,20 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
     }
-  }, [access, applyMutation, queryClient, rejectScope]);
+  }, [access, applyMutation, queryClient, refetch, rejectScope]);
 
   return {
-    register: shown?.data,
-    loadedAt: shown?.at,
-    current,
-    status,
-    isFetching: query.isFetching,
+    register: paged.data,
+    loadedAt: paged.loadedAt,
+    current: paged.current,
+    status: paged.status,
+    isFetching: paged.isFetching,
     busy,
-    page: cursors.length + 1,
-    hasMore: nextAfter !== null,
-    settled,
-    retry: () => {
-      if (!outOfScope && !query.isFetching) void query.refetch();
-    },
-    /** Moves one page forward or back; ignored while a read is in flight, so a cursor is never used twice. */
-    goTo: (target: number) => {
-      if (!settled) return;
-      if (target > cursors.length + 1 && nextAfter) setCursors([...cursors, nextAfter]);
-      else if (target < cursors.length + 1) setCursors(cursors.slice(0, Math.max(target - 1, 0)));
-    },
+    page: paged.page,
+    hasMore: paged.hasMore,
+    settled: paged.settled,
+    retry: paged.retry,
+    goTo: paged.goTo,
     create: (input: NewApiToken) => mutate<CreatedApiToken>("create", JSON.stringify(["create", input]),
       (signal, requestId) => createApiToken(access, input, requestId, signal)),
     revoke: (id: string) => mutate("revoke", JSON.stringify(["revoke", id]),

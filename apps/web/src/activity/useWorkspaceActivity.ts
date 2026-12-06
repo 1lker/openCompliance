@@ -1,7 +1,6 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
 
 export type ActivityPageData = {
@@ -29,79 +28,26 @@ function isActivityScopeFailure(error: unknown): boolean {
  */
 export function useWorkspaceActivity(
   access: WorkspaceAccess,
-  onAccessChange: (error?: ApiError) => void,
+  _onAccessChange?: (error?: ApiError) => void,
 ) {
-  const queryClient = useQueryClient();
-  const [cursors, setCursors] = useState<string[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
-
-  const before = cursors.at(-1) ?? null;
-  const family = activityKeys.all(access);
-  const queryKey = activityKeys.page(access, before);
-
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => listActivity(access, before, signal),
-    placeholderData: keepPreviousData,
-    enabled: !unavailable,
+  const paged = useCursorPagedQuery<ActivityPageData>({
+    family: activityKeys.all(access),
+    pageKey: (before) => activityKeys.page(access, before),
+    read: (before, signal) => listActivity(access, before, signal),
+    getNextCursor: (page) => page.nextBefore,
+    isOutOfScope: isActivityScopeFailure,
   });
 
-  const kept = useRef<{ data: ActivityPageData; at: number } | undefined>(undefined);
-  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
-    kept.current = { data: query.data, at: query.dataUpdatedAt };
-  }
-
-  const familyRef = useRef(family);
-  familyRef.current = family;
-
-  const failure = query.error;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isActivityScopeFailure(failure)) return;
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChange(failure);
-    }
-  }, [failure, onAccessChange, queryClient, unavailable]);
-
-  const outOfScope = unavailable || (failure !== null && isActivityScopeFailure(failure));
-  // A page that failed before it was ever read keeps the one read last.
-  const shown = outOfScope
-    ? undefined
-    : query.data !== undefined
-      ? { data: query.data, at: query.dataUpdatedAt }
-      : query.isError
-        ? kept.current
-        : undefined;
-  const current = outOfScope || query.isPlaceholderData ? undefined : query.data;
-  const nextBefore = current?.nextBefore ?? null;
-  const settled = !query.isPlaceholderData;
-  const page = cursors.length + 1;
-  const { isFetching, refetch } = query;
-
-  /** Moves forward or back by page; ignored while another page is still in flight so a cursor is never reused. */
-  const goTo = useCallback((target: number) => {
-    if (!settled) return;
-    if (target > page && nextBefore !== null) setCursors((existing) => [...existing, nextBefore]);
-    else if (target < page) setCursors((existing) => existing.slice(0, Math.max(0, target - 1)));
-  }, [nextBefore, page, settled]);
-
-  const retry = useCallback(() => {
-    if (!outOfScope && !isFetching) void refetch();
-  }, [isFetching, outOfScope, refetch]);
-
   return {
-    data: shown?.data,
-    loadedAt: shown?.at,
-    page,
-    hasMore: nextBefore !== null,
-    settled,
-    isFetching,
-    failure: outOfScope ? null : failure,
-    unavailable: outOfScope,
-    goTo,
-    retry,
+    data: paged.data,
+    loadedAt: paged.loadedAt,
+    page: paged.page,
+    hasMore: paged.hasMore,
+    settled: paged.settled,
+    isFetching: paged.isFetching,
+    failure: paged.failure,
+    unavailable: paged.unavailable,
+    goTo: paged.goTo,
+    retry: paged.retry,
   };
 }

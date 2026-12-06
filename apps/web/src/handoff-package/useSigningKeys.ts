@@ -1,11 +1,11 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import { ControlApiError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
+import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { withRequestTimeout } from "../requestTimeout";
 import { loadSigningKeys, rotateSigningKey, type SigningKeys } from "./transport";
 
 const refusals: Record<string, string> = {
@@ -26,66 +26,16 @@ export const signingKeysKeys = {
  */
 export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
-  const scopeKey = sessionScopeKey(access).join("\0");
-  const [scope, setScope] = useState(scopeKey);
-  const [cursors, setCursors] = useState<string[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const request = useRef<string | undefined>(undefined);
-  const kept = useRef<{ scope: string; data: SigningKeys; at: number } | undefined>(undefined);
 
-  if (scope !== scopeKey) {
-    setScope(scopeKey);
-    setCursors([]);
-    setUnavailable(false);
-    kept.current = undefined;
-  }
-
-  const activeCursors = scope === scopeKey ? cursors : [];
-  const activeUnavailable = scope === scopeKey && unavailable;
-  const after = activeCursors.at(-1) ?? null;
-  const family = signingKeysKeys.all(access);
-  const familyRef = useRef(family);
-  familyRef.current = family;
-
-  const query = useQuery({
-    queryKey: signingKeysKeys.page(access, after),
-    queryFn: ({ signal }) => loadSigningKeys(access, withRequestTimeout(signal), after ?? undefined),
-    placeholderData: keepPreviousData,
-    enabled: !activeUnavailable,
+  const paged = useCursorPagedQuery<SigningKeys>({
+    family: signingKeysKeys.all(access),
+    pageKey: (after) => signingKeysKeys.page(access, after),
+    read: (after, signal) => loadSigningKeys(access, signal, after ?? undefined),
+    getNextCursor: (page) => page.nextAfter,
   });
-
-  if (!activeUnavailable && query.data !== undefined && !query.isPlaceholderData) {
-    kept.current = { scope: scopeKey, data: query.data, at: query.dataUpdatedAt };
-  }
-
-  const failure = query.error;
-  useLayoutEffect(() => {
-    if (activeUnavailable || !failure || !isScopeFailure(failure)) return;
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    if (failure instanceof ControlScopeError) onAccessChange();
-  }, [activeUnavailable, failure, onAccessChange, queryClient]);
-
-  const outOfScope = activeUnavailable || (failure !== null && isScopeFailure(failure));
-  const keptForScope = kept.current?.scope === scopeKey ? kept.current : undefined;
-  // A page that failed before it was ever read shows the one read last.
-  const shown = outOfScope ? undefined
-    : query.data !== undefined ? { data: query.data, at: query.dataUpdatedAt }
-      : query.isError ? keptForScope : undefined;
-  // The page the open key read itself: not one shown while it loads, nor one kept after it failed.
-  const current = outOfScope || query.isPlaceholderData ? undefined : query.data;
-  const nextAfter = current?.nextAfter ?? null;
-  const settled = !query.isPlaceholderData && !(query.isError && query.isFetching);
-  const page = activeCursors.length + 1;
-
-  const goTo = useCallback((target: number) => {
-    if (!settled) return;
-    if (target > activeCursors.length + 1 && nextAfter) setCursors([...activeCursors, nextAfter]);
-    else if (target < activeCursors.length + 1) setCursors(activeCursors.slice(0, Math.max(0, target - 1)));
-  }, [activeCursors, nextAfter, settled]);
+  const { withdraw, setKept, resetToFirstPage } = paged;
 
   /** Rotates the key; a retry after a lost answer reuses the request ID, so it never rotates twice. Returns an error message, or nothing on success. */
   const rotate = useCallback(async (): Promise<string | undefined> => {
@@ -94,22 +44,18 @@ export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?:
     try {
       const rotated = await rotateSigningKey(access, request.current);
       request.current = undefined;
-      kept.current = { scope: scopeKey, data: rotated, at: Date.now() };
+      setKept(null, rotated);
       queryClient.removeQueries({
         queryKey: signingKeysKeys.all(access),
         predicate: (cached) => cached.queryKey[cached.queryKey.length - 1] !== null,
       });
       queryClient.setQueryData(signingKeysKeys.page(access, null), rotated);
-      setCursors([]);
+      resetToFirstPage();
       return undefined;
     } catch (err) {
       if (isScopeFailure(err)) {
-        setUnavailable(true);
-        kept.current = undefined;
-        void queryClient.cancelQueries({ queryKey: signingKeysKeys.all(access) });
-        queryClient.removeQueries({ queryKey: signingKeysKeys.all(access) });
-        if (err instanceof ControlScopeError) onAccessChange();
-        else if (err instanceof ApiError && [401, 403].includes(err.status)) onAccessChange(err);
+        withdraw();
+        if (isAuthFailure(err)) onAccessChange(err);
         return "";
       }
       const code = err instanceof ControlApiError ? err.code : undefined;
@@ -117,22 +63,23 @@ export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?:
     } finally {
       setBusy(false);
     }
-  }, [access, onAccessChange, queryClient, scopeKey]);
+  }, [access, onAccessChange, queryClient, resetToFirstPage, setKept, withdraw]);
 
   const forgetRequest = useCallback(() => { request.current = undefined; }, []);
 
   return {
-    keys: shown?.data,
-    loadedAt: shown?.at,
-    loading: !outOfScope && !shown && !failure,
-    failure: outOfScope ? null : failure,
-    unavailable: outOfScope,
-    page,
-    hasMore: nextAfter !== null,
-    settled,
+    keys: paged.data,
+    loadedAt: paged.loadedAt,
+    loading: paged.status === "loading",
+    failure: paged.failure,
+    unavailable: paged.unavailable,
+    isFetching: paged.isFetching,
+    page: paged.page,
+    hasMore: paged.hasMore,
+    settled: paged.settled,
     busy,
-    retry: () => { if (!outOfScope) void query.refetch(); },
-    goTo,
+    retry: paged.retry,
+    goTo: paged.goTo,
     rotate,
     forgetRequest,
   };
