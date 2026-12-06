@@ -8,6 +8,7 @@ use std::{
     path::Path as FsPath,
     process::Command,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::{
@@ -784,6 +785,9 @@ struct GitHub {
     /// Held once at the organization read: the first is notified when the read arrives, and the
     /// read answers only once the second is notified.
     hold: Option<(Arc<Notify>, Arc<Notify>)>,
+    /// The endpoints that are never answered (`members`, `outside_collaborators` and
+    /// `access_tokens`), so a read of one runs into its time limit.
+    stalled: BTreeSet<&'static str>,
 }
 
 #[derive(Clone)]
@@ -873,6 +877,13 @@ impl Synthetic {
             .with_state(self)
     }
 
+    /// Never returns when `endpoint` is stalled.
+    async fn stall(&self, endpoint: &str) {
+        if self.with(|github| github.stalled.contains(endpoint)) {
+            std::future::pending::<()>().await;
+        }
+    }
+
     /// The status a refused path answers with, recording the request either way.
     fn answer(&self, path: String) -> Option<StatusCode> {
         self.with(|github| {
@@ -893,6 +904,7 @@ async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> J
 }
 
 async fn token(State(source): State<Synthetic>, Json(request): Json<Value>) -> Response {
+    source.stall("access_tokens").await;
     let accepted = source.with(|github| {
         github.token_requests.push(request.clone());
         github.granted = request["permissions"].clone();
@@ -1095,6 +1107,7 @@ async fn organization_accounts(
     Query(query): Query<BTreeMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    source.stall(&listing).await;
     let filter = query
         .get("filter")
         .cloned()
@@ -1481,11 +1494,37 @@ async fn secret_scanning_takes_a_code_security_configuration_only_where_github_a
     assert_eq!(partial, ((enabled, None), InsufficientEvidence));
 }
 
+/// A read that must finish has no time limit.
+const UNLIMITED: Duration = Duration::MAX;
+/// The time limit of a read that must run into it, in place of the 30 seconds a run gives each.
+const READ_LIMIT: Duration = Duration::from_secs(1);
+/// How long a test waits for a read that must run into its time limit. A limit that is gone
+/// fails the test at this bound instead of hanging it, before the transport's own 10 seconds
+/// per request could end the read.
+const GUARD: Duration = Duration::from_secs(5);
+
+async fn guarded<T>(read: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(GUARD, read)
+        .await
+        .expect("the read did not end on its time limit")
+}
+
 /// The members and outside collaborators the synthetic GitHub lists, as the run reads them.
 async fn read_accounts(source: &Synthetic) -> Vec<TwoFactorAccounts> {
+    read_accounts_within(source, UNLIMITED).await
+}
+
+/// The same, with `limit` as the time each read has.
+async fn read_accounts_within(source: &Synthetic, limit: Duration) -> Vec<TwoFactorAccounts> {
     let (transport, credentials, server) = serve(source).await;
     let installation = transport.installation(&credentials).await.unwrap();
-    let read = collect::two_factor_accounts(&transport, &credentials, &installation).await;
+    let read = guarded(collect::two_factor_accounts(
+        &transport,
+        &credentials,
+        &installation,
+        limit,
+    ))
+    .await;
     server.abort();
     read
 }
@@ -1600,6 +1639,92 @@ async fn without_members_accepted_no_account_is_listed_and_the_gap_names_the_per
         );
         assert!(github.token_requests.is_empty());
     });
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn a_listing_that_runs_out_of_time_leaves_the_other_kind_of_account_read() {
+    use Outcome::*;
+    let source = Synthetic::new(&ALL);
+    for (stalled, slow) in [("members", 0), ("outside_collaborators", 1)] {
+        source.with(|github| github.stalled = BTreeSet::from([stalled]));
+        let read = read_accounts_within(&source, READ_LIMIT).await;
+        for (index, accounts) in read.iter().enumerate() {
+            let evaluation = evaluate::two_factor_accounts(accounts);
+            if index == slow {
+                assert_eq!(evaluation.outcome, InsufficientEvidence, "{stalled}");
+                assert_eq!(
+                    evaluation.gaps,
+                    vec![Gap::because(CoverageReason::SourceUnavailable)],
+                    "{stalled}"
+                );
+            } else {
+                assert_eq!(evaluation.outcome, Passed, "{stalled}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn a_token_that_runs_out_of_time_leaves_both_kinds_of_account_unread() {
+    let source = Synthetic::new(&ALL);
+    source.with(|github| github.stalled = BTreeSet::from(["access_tokens"]));
+    let read = read_accounts_within(&source, READ_LIMIT).await;
+    assert_eq!(read.len(), 2);
+    for accounts in &read {
+        let evaluation = evaluate::two_factor_accounts(accounts);
+        assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            evaluation.gaps,
+            vec![Gap::because(CoverageReason::SourceUnavailable)]
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn an_organization_read_that_runs_out_of_time_is_recorded_against_the_organization() {
+    let source = Synthetic::new(&ALL);
+    // GitHub never answers the read of the organization.
+    let (reached, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    source.with(|github| github.hold = Some((reached.clone(), release)));
+    let (transport, credentials, server) = serve(&source).await;
+    let installation = transport.installation(&credentials).await.unwrap();
+    let now = chrono::Utc::now();
+    let results = guarded(run::organization(
+        "workspace",
+        &transport,
+        &credentials,
+        &installation,
+        now,
+        READ_LIMIT,
+    ))
+    .await;
+    server.abort();
+    reached.notified().await;
+    let ids: Vec<&str> = results
+        .iter()
+        .map(|result| result.collection().rule.id)
+        .collect();
+    assert_eq!(
+        ids,
+        rules::ORGANIZATION_RULES.map(|rule| rule.id),
+        "{results:?}"
+    );
+    // The organization is recorded as unread, against the organization; the members and the
+    // outside collaborators were still read.
+    let organization = &results[0];
+    assert_eq!(organization.outcome(), Outcome::InsufficientEvidence);
+    let keys: Vec<&str> = organization
+        .observations()
+        .iter()
+        .map(|fact| fact.key.as_str())
+        .collect();
+    assert_eq!(keys, vec!["organization"]);
+    for accounts in &results[1..] {
+        assert_eq!(accounts.outcome(), Outcome::Passed);
+    }
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@
 //! organization, each recorded as a check through the connector contract. A source that
 //! cannot be read records insufficient evidence; nothing stops the next run.
 
-use std::num::NonZeroU64;
+use std::{num::NonZeroU64, time::Duration};
 
 use chrono::{DateTime, Utc};
 use sqlx::{Connection as _, PgConnection};
@@ -173,23 +173,34 @@ pub async fn collect(
         && installation.organization
     {
         results.extend(
-            organization(workspace, transport, credentials, installation, started_at).await,
+            organization(
+                workspace,
+                transport,
+                credentials,
+                installation,
+                started_at,
+                PREPARE_TIMEOUT,
+            )
+            .await,
         );
     }
     results
 }
 
 /// Every organization rule's result on the installation's organization, in
-/// [`ORGANIZATION_RULES`] order.
-async fn organization(
+/// [`ORGANIZATION_RULES`] order. The organization and each kind of account have `limit` to be
+/// read: one that runs out of time is recorded as insufficient evidence and leaves the others
+/// read.
+pub async fn organization(
     workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
     started_at: DateTime<Utc>,
+    limit: Duration,
 ) -> Vec<CheckResult> {
     let two_factor = tokio::time::timeout(
-        PREPARE_TIMEOUT,
+        limit,
         collect::organization(transport, credentials, installation),
     )
     .await
@@ -197,7 +208,7 @@ async fn organization(
         |_| evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable)),
         |facts| evaluate::organization_two_factor(&facts),
     );
-    let accounts = collect::two_factor_accounts(transport, credentials, installation)
+    let accounts = collect::two_factor_accounts(transport, credentials, installation, limit)
         .await
         .into_iter()
         .map(|accounts| {

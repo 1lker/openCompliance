@@ -2,7 +2,7 @@
 //! permissions the installation has accepted. A read whose permission is not accepted is
 //! not attempted and becomes a gap that names the permission.
 
-use std::num::NonZeroU64;
+use std::{num::NonZeroU64, time::Duration};
 
 use serde_json::Value;
 
@@ -18,7 +18,6 @@ use super::{
 };
 use crate::{
     connector_contract::{CoverageReason, github::reason},
-    github_schedule::PREPARE_TIMEOUT,
     github_transport::{Answer, AppCredentials, GitHubTransport, Installation, SourceError},
 };
 
@@ -311,12 +310,13 @@ fn accounts_of(records: &[Value]) -> Source<Vec<Account>> {
 
 /// Reads the organization's members and outside collaborators: every account of each, then the
 /// accounts each two-factor filter returns, every listing through all its pages. Without Members
-/// (read) nothing is read and the gap names the permission. Each kind of account has its own
-/// time limit, so a slow listing of one leaves the other read.
+/// (read) nothing is read and the gap names the permission. The token and each kind of account
+/// have `limit` of their own to answer, so a slow listing of one leaves the other read.
 pub async fn two_factor_accounts(
     transport: &GitHubTransport,
     credentials: &AppCredentials,
     installation: &Installation,
+    limit: Duration,
 ) -> Vec<TwoFactorAccounts> {
     let unread = |kind: AccountKind, gap: Gap| TwoFactorAccounts {
         kind,
@@ -334,7 +334,7 @@ pub async fn two_factor_accounts(
         return all_unread(gap);
     }
     let token = match tokio::time::timeout(
-        PREPARE_TIMEOUT,
+        limit,
         transport.settings_token(credentials, None, &[MEMBERS]),
     )
     .await
@@ -355,7 +355,7 @@ pub async fn two_factor_accounts(
             }
         };
         read.push(
-            tokio::time::timeout(PREPARE_TIMEOUT, listed)
+            tokio::time::timeout(limit, listed)
                 .await
                 .unwrap_or_else(|_| unread(kind, gap(SourceError::Unavailable))),
         );
