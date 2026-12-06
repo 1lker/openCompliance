@@ -15,26 +15,41 @@ function validateReason(value: string): string {
   return "";
 }
 
+export interface SendBackFixDialogProps {
+  isOpen?: boolean;
+  taskTitle?: string;
+  busy: boolean;
+  error: string;
+  onSubmit: (reason: string) => void;
+  onClose: () => void;
+}
+
 /**
  * Prompts program management for a required reason to send a recorded fix back to its assignee.
- * Follows DESIGN.md 1.1 / 1.8: default-width form Dialog, required Reason field, ghost Cancel, primary Send back.
+ * Validates on blur and submit (DESIGN.md 1.1 / 1.6 / 1.8): default-width form Dialog, required
+ * Reason field, ghost Cancel, primary Send back.
  */
-export default function SendBackFixDialog({
+export function SendBackFixDialog({
+  isOpen = true,
   taskTitle,
   busy,
   error,
   onSubmit,
   onClose,
-}: {
-  taskTitle: string;
-  busy: boolean;
-  error: string;
-  onSubmit: (reason: string) => void;
-  onClose: () => void;
-}) {
+}: SendBackFixDialogProps) {
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
   const formRef = useRef<HTMLFormElement>(null);
+
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setReason("");
+      setTouched(false);
+    }
+  }
+
   const reasonError = validateReason(reason);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,7 +64,7 @@ export default function SendBackFixDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
+    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
       <form ref={formRef} noValidate onSubmit={submit}>
         <Layout
           header={(
@@ -69,6 +84,7 @@ export default function SendBackFixDialog({
                   value={reason}
                   onChange={setReason}
                   onBlur={() => setTouched(true)}
+                  maxLength={SEND_BACK_REASON_MAX}
                   rows={4}
                   hasAutoFocus
                   isDisabled={busy}
@@ -90,3 +106,5 @@ export default function SendBackFixDialog({
     </Dialog>
   );
 }
+
+export default SendBackFixDialog;

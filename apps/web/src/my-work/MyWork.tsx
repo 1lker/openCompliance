@@ -10,7 +10,7 @@ import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
-import MyWorkRemediationDrawer from "./MyWorkRemediationDrawer";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
@@ -479,7 +479,7 @@ export default function MyWork({
         </>
       )}
       {opened?.kind === "remediation_task" && (
-        <MyWorkRemediationDrawer access={access} taskId={opened.id} onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+        <RemediationTaskDrawer access={access} taskId={opened.id} onClose={() => setOpened(undefined)} onAccessError={onAccessError}
           onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
       )}
       {opened?.kind === "evidence_request" && opened.parentId && (
