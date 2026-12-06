@@ -567,7 +567,10 @@ async fn ian99_full_success_flow_audit_nonconformity_review_and_engagement_selec
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{completed_action}");
-    assert_eq!(completed_action["review"]["openActionsCount"], 0);
+    assert_eq!(
+        completed_action["review"]["actions"][0]["status"],
+        "completed"
+    );
 
     let (status, completed_review) = post(
         &app,
@@ -1217,7 +1220,7 @@ async fn overdue_management_reviews_audits_and_corrective_actions_appear_in_over
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_workspace_is_byte_identical_404()
-{
+ {
     let pool = pool().await;
     let app = signed_app(&pool);
     let ws_a = access::random_token().unwrap();
@@ -1602,7 +1605,10 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     assert_eq!(cross_pin["error"], "selection_unavailable");
 
     // Non-admitted roles & presets receive 403 role_not_allowed.
-    let forbidden = (StatusCode::FORBIDDEN, json!({ "error": "role_not_allowed" }));
+    let forbidden = (
+        StatusCode::FORBIDDEN,
+        json!({ "error": "role_not_allowed" }),
+    );
     assert_eq!(
         get(&app, "/api/governance/cadence", &reviewer_a).await,
         forbidden
@@ -1642,7 +1648,39 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
         "{read_events:?}"
     );
 
-    // Revoking the engagement ends the reviewer's session and cuts off reads even if re-signed in.
+    // Open a second engagement for rev-a selecting only review_ids[1], then revoke eng_id:
+    // rev-a stays signed in via the second engagement, immediately loses access to audit_ids[0],
+    // and once the second engagement is also revoked their session ends (401).
+    let (status, eng2) = post(
+        &app,
+        "/api/audit-engagements",
+        &op_a,
+        json!({
+            "workspaceId": ws_a,
+            "memberId": "op-a",
+            "requestId": "eng-scope-2",
+            "title": "Second Scoped Review",
+            "reviewerMemberId": "rev-a",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 10),
+            "selections": [],
+            "managementReviewIds": [&review_ids[1]]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng2}");
+    let eng2_id = eng2["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng2_id}/release"),
+        &op_a,
+        json!({ "workspaceId": ws_a, "memberId": "op-a" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
     let (status, _) = post(
         &app,
         &format!("/api/audit-engagements/{eng_id}/revoke"),
@@ -1652,18 +1690,26 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    let (status, _) = get(&app, "/api/internal-audits", &reviewer_a).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    let reviewer_a_again = sign_in_as(&pool, &app, &ws_a, "rev-a", Role::Reviewer, &[]).await;
-    let (status, after_revoke) = get(&app, "/api/internal-audits", &reviewer_a_again).await;
+    let (status, after_revoke) = get(&app, "/api/internal-audits", &reviewer_a).await;
     assert_eq!(status, StatusCode::OK, "{after_revoke}");
     assert!(after_revoke["audits"].as_array().unwrap().is_empty());
     let (status, _) = get(
         &app,
         &format!("/api/internal-audits/{}", audit_ids[0]),
-        &reviewer_a_again,
+        &reviewer_a,
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Revoking the final engagement ends the reviewer's session.
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng2_id}/revoke"),
+        &op_a,
+        json!({ "workspaceId": ws_a, "memberId": "op-a" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = get(&app, "/api/internal-audits", &reviewer_a).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

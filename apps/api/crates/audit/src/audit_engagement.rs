@@ -747,8 +747,7 @@ pub async fn create(
         .iter()
         .map(|id| positive_id(id))
         .collect::<Result<Vec<_>, _>>()?;
-    if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids)
-        .await?
+    if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids).await?
     {
         return Err(selection_unavailable().into());
     }

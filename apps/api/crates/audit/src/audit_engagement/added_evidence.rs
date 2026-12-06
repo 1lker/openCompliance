@@ -241,8 +241,7 @@ pub async fn add(
     {
         return Err(selection_unavailable().into());
     }
-    if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids)
-        .await?
+    if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids).await?
     {
         return Err(selection_unavailable().into());
     }

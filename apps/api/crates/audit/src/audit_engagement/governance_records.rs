@@ -225,14 +225,9 @@ pub async fn raise_nonconformity(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let feedback_id = positive_id(&feedback_id)?;
-    let (status, nonconformity) = nonconformities::create_from_engagement_feedback(
-        &mut tx,
-        &member,
-        &id,
-        feedback_id,
-        input,
-    )
-    .await?;
+    let (status, nonconformity) =
+        nonconformities::create_from_engagement_feedback(&mut tx, &member, &id, feedback_id, input)
+            .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,

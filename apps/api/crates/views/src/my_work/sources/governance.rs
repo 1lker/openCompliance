@@ -112,5 +112,5 @@ fn corrective_actions() -> String {
          ORDER BY rev.revision DESC LIMIT 1
      ) latest ON TRUE
      WHERE nc.workspace_id = $1 AND latest.status <> 'closed'"
-    .to_owned()
+        .to_owned()
 }
