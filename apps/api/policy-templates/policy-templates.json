@@ -106,6 +106,18 @@
             "CIR-1.1",
             "CIR-1.2"
           ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-9, RTS-1774-ART-2, RTS-1774-ART-29)",
+          "requirements": [
+            "DORA-ART-9",
+            "RTS-1774-ART-2",
+            "RTS-1774-ART-29"
+          ]
         }
       ],
       "placeholders": [
@@ -268,6 +280,19 @@
             "CIR-2.2",
             "CIR-2.3"
           ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-6, RTS-1774-ART-2, RTS-1774-ART-3, RTS-1774-ART-29)",
+          "requirements": [
+            "DORA-ART-6",
+            "RTS-1774-ART-2",
+            "RTS-1774-ART-3",
+            "RTS-1774-ART-29"
+          ]
         }
       ],
       "placeholders": [
@@ -425,6 +450,19 @@
             "CIR-11.1",
             "CIR-11.3"
           ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-9, RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33)",
+          "requirements": [
+            "DORA-ART-9",
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
         }
       ],
       "placeholders": [
@@ -562,6 +600,19 @@
             "CIR-6.4",
             "CIR-6.5"
           ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-9, RTS-1774-ART-15, RTS-1774-ART-17, RTS-1774-ART-38)",
+          "requirements": [
+            "DORA-ART-9",
+            "RTS-1774-ART-15",
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
         }
       ],
       "placeholders": [
@@ -682,6 +733,18 @@
           "basis": "Supports detection and security of processing (Art. 32)",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-10, RTS-1774-ART-12, RTS-1774-ART-23)",
+          "requirements": [
+            "DORA-ART-10",
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-23"
           ]
         }
       ],
@@ -823,6 +886,19 @@
             "CIR-4.1",
             "CIR-4.3"
           ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-11, RTS-1774-ART-24, RTS-1774-ART-26, RTS-1774-ART-39)",
+          "requirements": [
+            "DORA-ART-11",
+            "RTS-1774-ART-24",
+            "RTS-1774-ART-26",
+            "RTS-1774-ART-39"
+          ]
         }
       ],
       "placeholders": [
@@ -963,6 +1039,19 @@
             "ART-21(2)(b)",
             "ART-23",
             "CIR-3.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-17, DORA-ART-19, RTS-1774-ART-22, RTS-301-ART-5)",
+          "requirements": [
+            "DORA-ART-17",
+            "DORA-ART-19",
+            "RTS-1774-ART-22",
+            "RTS-301-ART-5"
           ]
         }
       ],
@@ -1106,6 +1195,19 @@
           "requirements": [
             "ART-21(2)(d)",
             "CIR-5.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-28(2), RTS-1773-ART-3, RTS-1773-ART-4, RTS-532-ART-4)",
+          "requirements": [
+            "DORA-ART-28(2)",
+            "RTS-1773-ART-3",
+            "RTS-1773-ART-4",
+            "RTS-532-ART-4"
           ]
         }
       ],
@@ -1377,6 +1479,17 @@
           "requirements": [
             "ART-21(2)(c)",
             "CIR-4.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-12, RTS-1774-ART-34)",
+          "requirements": [
+            "DORA-ART-12",
+            "RTS-1774-ART-34"
           ]
         }
       ],
