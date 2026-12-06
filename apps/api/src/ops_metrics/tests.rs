@@ -63,7 +63,7 @@ fn lazy_state(public_demo: bool) -> AppState {
     }
 }
 
-fn env_lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + '_ {
+fn env_lookup<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
     move |key| {
         pairs
             .iter()
