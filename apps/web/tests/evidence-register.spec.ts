@@ -364,6 +364,34 @@ test("pages move by link, and an empty later page leads back to the first", asyn
   await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).toHaveAttribute("href", /section=requests$/);
 });
 
+test("leaving the register while a bulk action waits for its answer stops the request", async ({ page }) => {
+  await mockRegister(page);
+  await page.route(/\/api\/documents(\?|$)/, (route) => route.fulfill({ json: { access: operator, documents: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  // The write never answers, so only the page can end it.
+  await page.route("**/api/workspace/evidence-requests/reassign", () => undefined);
+  let stopped = false;
+  page.on("requestfailed", (request) => {
+    if (request.url().includes("/api/workspace/evidence-requests/reassign")) stopped = true;
+  });
+  await page.goto("/evidence?section=documents");
+  await page.getByRole("link", { name: "Requests", exact: true }).click();
+  await table(page).getByRole("checkbox", { name: rows[3]!.prompt }).check();
+  await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence request" });
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await dialog.getByLabel("Reason").fill("Priya runs the access review this quarter.");
+  const write = page.waitForRequest("**/api/workspace/evidence-requests/reassign");
+  await dialog.getByRole("button", { name: "Reassign request", exact: true }).click();
+  await write;
+  await page.goBack();
+  await expect(page).toHaveURL(/section=documents/);
+  // Stopped as the register closes, well before the request's own time limit.
+  await expect.poll(() => stopped).toBe(true);
+});
+
 test("the owner filter names people as people, and a malformed link reads the register unfiltered", async ({ page }) => {
   const blank = person("blank-name", " ");
   const queries = await mockRegister(page, () => rows, { owners: [person(operator.memberId, "Dana Lee"), blank] });
