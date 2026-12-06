@@ -1791,7 +1791,7 @@ test("Map control loads paged controls into the record picker without Load more 
   const openMap = async () => {
     await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
     const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
-    await expect(drawer.getByRole("table", { name: "Controls" })).toBeVisible();
+    await expect(drawer.getByRole("region", { name: "Choose controls" }).getByRole("table")).toBeVisible();
     return drawer;
   };
 
@@ -1907,7 +1907,8 @@ test("every framework register row fills its Coverage cell for active, inactive,
   }));
   await page.goto("/frameworks");
 
-  const table = page.getByRole("table", { name: "All frameworks" });
+  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  await expect(table.getByRole("columnheader", { name: "Coverage" })).toBeVisible();
   const headers = await table.getByRole("columnheader").allInnerTexts();
   const coverageCol = headers.findIndex((text) => text.trim() === "Coverage");
   expect(coverageCol).toBeGreaterThan(-1);
