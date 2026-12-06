@@ -18,6 +18,18 @@ async function choose(page: Page, field: RegExp, option: RegExp) {
   if (await page.getByRole("listbox").isVisible()) await page.keyboard.press("Escape");
 }
 
+type ScopePeriod = { inScopeFrom: string; retiredOn: string | null };
+
+/**
+ * The register's rule for the days from `from` up to the day before `until`, which its list and its engagement
+ * check both apply: an entry is in scope when one of its periods holds one of them. A period holds the days up to its
+ * retirement day, so one retired on the day it began holds none.
+ */
+function holdsADay(periods: readonly ScopePeriod[], from: string, until: string) {
+  return periods.some((period) => period.inScopeFrom < until
+    && (period.retiredOn === null || (period.retiredOn > from && period.retiredOn > period.inScopeFrom)));
+}
+
 test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
@@ -337,19 +349,28 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   const access = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" };
-  const entry = scopeRegisterEntry({ id: "23", name: "Same-day sandbox", description: "Added in error", inScopeFrom: "2026-02-10" });
-  // Another operator retires the entry on its first day after this form loaded it as in scope with no end date.
-  let retired = false;
-  await page.route("**/api/program/scope*", (route) => route.fulfill({ json: { access, nextBefore: null, entries: [entry] } }));
+  const firstDay = "2026-02-10";
+  const entry = scopeRegisterEntry({ id: "23", name: "Same-day sandbox", description: "Added in error", inScopeFrom: firstDay });
+  // One state answers both calls by the register's rule. The form loads the entry as in scope with no end date; another
+  // operator then retires it on its first day, and the refusal is what the register answers once that has happened.
+  let retiredOn: string | null = null;
+  const periods = () => [{ inScopeFrom: firstDay, retiredOn }];
+  const offered: boolean[] = [];
+  await page.route("**/api/program/scope*", (route) => {
+    const url = new URL(route.request().url());
+    const listed = holdsADay(periods(), url.searchParams.get("periodFrom")!, url.searchParams.get("periodUntil")!);
+    const current = { ...entry, retiredOn, status: retiredOn === null ? "active" : "retired" };
+    return route.fulfill({ json: { access, nextBefore: null, entries: listed ? [current] : [] } });
+  });
   await page.route("**/api/audit-engagements", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    expect(retired).toBe(true);
-    // The period starts on the retirement day, so the register counts no day of it in scope for a period that begins that day.
+    const body = route.request().postDataJSON() as { periodFrom: string; periodUntil: string };
+    offered.push(holdsADay(periods(), body.periodFrom, body.periodUntil));
     return route.fulfill({
       status: 409,
       json: {
         error: "scope_entry_not_in_scope",
-        scopeEntries: [{ id: "23", kind: "system", name: "Same-day sandbox", inScope: [{ inScopeFrom: "2026-02-10", retiredOn: "2026-02-10" }] }],
+        scopeEntries: [{ id: "23", kind: "system", name: "Same-day sandbox", inScope: periods() }],
       },
     });
   });
@@ -359,7 +380,7 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
-  await drawer.getByLabel("Audit period start").fill("2026-02-10");
+  await drawer.getByLabel("Audit period start").fill("2026-01-01");
   await drawer.getByLabel("Audit period end").fill("2026-07-01");
   await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
   await expect(page.getByRole("option", { name: /^Same-day sandbox/ })).toContainText("In scope 10 Feb 2026 – no end date");
@@ -369,12 +390,13 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   await choose(page, /^Policies/, /^Change management/);
   await drawer.getByLabel("Access starts").fill("2026-07-06");
   await drawer.getByLabel("Access ends").fill("2026-09-30");
-  retired = true;
+  retiredOn = firstDay;
   await drawer.getByRole("button", { name: "Create engagement" }).click();
   const scopeField = drawer.getByRole("combobox", { name: /^Program scope/ });
   await expect(scopeField).toHaveAccessibleDescription(/Same-day sandbox \(in scope on no day\)/);
   await expect(scopeField).not.toHaveAccessibleDescription(/Never in scope/);
   await expect(scopeField).not.toHaveAccessibleDescription(/9 Feb 2026/);
+  expect(offered).toEqual([false]);
 });
 
 test("the picker describes a re-entered entry by its latest period without calling the entry never in scope", async ({ page }) => {
@@ -385,14 +407,13 @@ test("the picker describes a re-entered entry by its latest period without calli
   const entry = { ...scopeRegisterEntry({ id: "24", name: "Billing service", description: "Invoicing", inScopeFrom: "2026-06-01" }), status: "retired", retiredOn: "2026-06-01" };
   const periods = [{ inScopeFrom: "2025-01-01", retiredOn: "2026-01-01" }, { inScopeFrom: "2026-06-01", retiredOn: "2026-06-01" }];
   const reads: string[] = [];
-  // The register's rule: an entry is offered when one of its periods held a day of the audit period.
+  // An entry is offered when one of its periods held a day of the audit period.
   await page.route("**/api/program/scope*", (route) => {
     const url = new URL(route.request().url());
     reads.push(url.search);
     const from = url.searchParams.get("periodFrom")!;
     const until = url.searchParams.get("periodUntil")!;
-    const held = periods.some((period) => period.inScopeFrom < until && period.retiredOn > from && period.retiredOn > period.inScopeFrom);
-    return route.fulfill({ json: { access, nextBefore: null, entries: held ? [entry] : [] } });
+    return route.fulfill({ json: { access, nextBefore: null, entries: holdsADay(periods, from, until) ? [entry] : [] } });
   });
   await page.goto("/?view=engagements");
 
