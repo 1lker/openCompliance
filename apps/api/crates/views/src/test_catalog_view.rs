@@ -1,6 +1,9 @@
 //! Catalog entries joined with the stored results a member may read.
 
-use std::{collections::BTreeMap, num::NonZeroU64};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -415,6 +418,22 @@ async fn scheduled_results(
     Ok(rows.into_iter().map(|row| row.scope(rules)).collect())
 }
 
+/// The rules of which the viewer may read any record, however old and whichever installation read
+/// it.
+async fn visible_rules(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    let rules: Vec<String> = sqlx::query_scalar(&format!(
+        "SELECT DISTINCT record.rule_id FROM connector_check_records record WHERE {VISIBLE}"
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .fetch_all(connection)
+    .await?;
+    Ok(rules.into_iter().collect())
+}
+
 /// Whether the viewer may read any record of the rule.
 async fn any_visible(
     connection: &mut PgConnection,
@@ -533,7 +552,8 @@ fn entry(
 }
 
 /// Every catalog entry with its per-scope state, plus stored results of unknown rules.
-/// A reviewer sees only entries backed by a check selected for them.
+/// A reviewer sees only entries backed by a check selected for them, whether or not that check is
+/// the rule's latest result for the connection as it is now.
 pub(crate) async fn catalog(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
@@ -545,16 +565,22 @@ pub(crate) async fn catalog(
     for row in latest_results(connection, viewer, sources.github_installation, None).await? {
         by_rule.entry(row.rule_id.clone()).or_default().push(row);
     }
+    let selected = match viewer.reviewer {
+        Some(_) => visible_rules(connection, viewer).await?,
+        None => BTreeSet::new(),
+    };
     let mut entries = Vec::with_capacity(rules.len());
     for catalog_rule in rules {
         let rows = by_rule.remove(catalog_rule.rule.id).unwrap_or_default();
-        let recorded = !rows.is_empty();
         let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
             scheduled_results(connection, viewer, rules).await?
         } else {
             rows.into_iter().map(|row| row.scope(rules)).collect()
         };
-        if viewer.reviewer.is_some() && !recorded && scopes.is_empty() {
+        if viewer.reviewer.is_some()
+            && scopes.is_empty()
+            && !selected.contains(catalog_rule.rule.id)
+        {
             continue;
         }
         entries.push(entry(catalog_rule, library, sources, scopes));
