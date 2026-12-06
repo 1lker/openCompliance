@@ -265,6 +265,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_VOLUMES_ENCRYPTED,
     aws::CATALOG_PUBLIC_SNAPSHOTS,
     aws::CATALOG_PUBLIC_IMAGES,
+    aws::CATALOG_RDS_NOT_PUBLIC,
+    aws::CATALOG_RDS_ENCRYPTED,
+    aws::CATALOG_RDS_SNAPSHOTS_NOT_PUBLIC,
+    aws::CATALOG_RDS_SNAPSHOTS_ENCRYPTED,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
 ];

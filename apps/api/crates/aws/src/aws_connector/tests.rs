@@ -14,11 +14,12 @@ use super::{
     PasswordStandard, collect,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
-        CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
-        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
+        BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
+        CredentialReport, CredentialRow, DbInstance, DbResource, InlinePolicy, ManagedPolicy,
+        ManagementEvents, NetworkInterface, Page, PasswordPolicy, Principal, PublicAccessBlock,
+        RecorderLastStatus, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail,
+        TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::connector_contract::{
@@ -32,6 +33,7 @@ const MULTI: &str = "arn:aws:cloudtrail:us-east-1:111122223333:trail/organizatio
 const REGIONAL: &str = "arn:aws:cloudtrail:eu-west-1:111122223333:trail/eu-only";
 
 type Answer<T> = Result<T, CallError>;
+type DbPage = Answer<Page<DbResource>>;
 
 #[derive(Clone)]
 struct Fake {
@@ -66,6 +68,14 @@ struct Fake {
     snapshot_state: HashMap<String, Answer<BlockPublicAccess>>,
     images: HashMap<(String, Option<String>), Answer<Page<String>>>,
     image_state: HashMap<String, Answer<BlockPublicAccess>>,
+    db_instances: HashMap<(String, Option<String>), Answer<Page<DbInstance>>>,
+    /// DB clusters by Region, engine filter and page.
+    db_clusters: HashMap<(String, Option<&'static str>, Option<String>), DbPage>,
+    db_snapshots: HashMap<(String, Snapshots, Option<String>), DbPage>,
+    db_cluster_snapshots: HashMap<(String, Snapshots, Option<String>), DbPage>,
+    /// The restore attribute values of a manual snapshot, by Region and snapshot.
+    db_snapshot_restore: HashMap<(String, String), Answer<Option<Vec<String>>>>,
+    db_cluster_snapshot_restore: HashMap<(String, String), Answer<Option<Vec<String>>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -178,6 +188,100 @@ fn volume(id: &str, in_use: bool, encrypted: Option<bool>) -> Volume {
     }
 }
 
+/// Encryption at rest as RDS reports it: `StorageEncryptionType` and `StorageEncrypted`.
+fn stored(encryption_type: Option<&str>, encrypted: Option<bool>) -> AtRest {
+    AtRest {
+        encryption_type: encryption_type.map(str::to_owned),
+        encrypted,
+    }
+}
+
+fn kms() -> AtRest {
+    stored(Some("sse-kms"), Some(true))
+}
+
+fn db_instance(id: &str, publicly_accessible: Option<bool>, at_rest: AtRest) -> DbInstance {
+    DbInstance {
+        id: id.to_owned(),
+        engine: Some("postgres".to_owned()),
+        publicly_accessible,
+        at_rest,
+    }
+}
+
+fn db_resource(id: &str, engine: &str, at_rest: AtRest) -> DbResource {
+    DbResource {
+        id: id.to_owned(),
+        engine: Some(engine.to_owned()),
+        at_rest,
+    }
+}
+
+const ORDERS_DB: &str = "orders-db";
+const MANUAL_SNAPSHOT: &str = "orders-before-migration";
+const MANUAL_CLUSTER_SNAPSHOT: &str = "billing-archive";
+const PARTNER_ACCOUNT: &str = "444455556666";
+
+/// One Region's RDS resources in the healthy account: a private encrypted instance, an
+/// Aurora cluster encrypted with a customer key, a cluster encrypted with an AWS owned key
+/// (StorageEncrypted false, StorageEncryptionType sse-rds), an automated and a manual
+/// snapshot of each kind, and manual snapshots shared with no account or with one partner
+/// account.
+fn healthy_rds(fake: &mut Fake, region: &str) {
+    let region = region.to_owned();
+    fake.db_instances.insert(
+        (region.clone(), None),
+        page(vec![db_instance(ORDERS_DB, Some(false), kms())]),
+    );
+    fake.db_clusters.insert(
+        (region.clone(), None, None),
+        page(vec![
+            db_resource("billing", "aurora-postgresql", kms()),
+            db_resource(
+                "sessions",
+                "aurora-mysql",
+                stored(Some("sse-rds"), Some(false)),
+            ),
+        ]),
+    );
+    let manual = db_resource(MANUAL_SNAPSHOT, "postgres", kms());
+    fake.db_snapshots.insert(
+        (region.clone(), Snapshots::AutomatedAndManual, None),
+        page(vec![
+            db_resource("rds:orders-db-2026-12-05-03-10", "postgres", kms()),
+            manual.clone(),
+        ]),
+    );
+    fake.db_snapshots.insert(
+        (region.clone(), Snapshots::Manual, None),
+        page(vec![manual]),
+    );
+    let manual_cluster = db_resource(
+        MANUAL_CLUSTER_SNAPSHOT,
+        "aurora-postgresql",
+        stored(None, Some(true)),
+    );
+    fake.db_cluster_snapshots.insert(
+        (region.clone(), Snapshots::AutomatedAndManual, None),
+        page(vec![
+            db_resource("rds:billing-2026-12-05-03-10", "aurora-postgresql", kms()),
+            manual_cluster.clone(),
+        ]),
+    );
+    fake.db_cluster_snapshots.insert(
+        (region.clone(), Snapshots::Manual, None),
+        page(vec![manual_cluster]),
+    );
+    fake.db_snapshot_restore.insert(
+        (region.clone(), MANUAL_SNAPSHOT.to_owned()),
+        Ok(Some(Vec::new())),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (region, MANUAL_CLUSTER_SNAPSHOT.to_owned()),
+        Ok(Some(vec![PARTNER_ACCOUNT.to_owned()])),
+    );
+}
+
 fn recorder() -> ConfigState {
     ConfigState {
         recorder: Some(ConfigRecorder {
@@ -252,8 +356,15 @@ fn healthy() -> Fake {
         snapshot_state: HashMap::new(),
         images: HashMap::new(),
         image_state: HashMap::new(),
+        db_instances: HashMap::new(),
+        db_clusters: HashMap::new(),
+        db_snapshots: HashMap::new(),
+        db_cluster_snapshots: HashMap::new(),
+        db_snapshot_restore: HashMap::new(),
+        db_cluster_snapshot_restore: HashMap::new(),
     };
     for region in regions() {
+        healthy_rds(&mut fake, &region);
         fake.trails
             .insert(region.clone(), Ok(vec![multi_region_trail()]));
         let detector = format!("detector-{region}");
@@ -398,6 +509,56 @@ impl Source for Fake {
     }
     async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
         get(&self.image_state, &region.to_owned())
+    }
+    async fn db_instances(&self, region: &str, token: Option<String>) -> Answer<Page<DbInstance>> {
+        get(&self.db_instances, &(region.to_owned(), token))
+    }
+    async fn db_clusters(
+        &self,
+        region: &str,
+        engine: Option<&'static str>,
+        token: Option<String>,
+    ) -> Answer<Page<DbResource>> {
+        get(&self.db_clusters, &(region.to_owned(), engine, token))
+    }
+    async fn db_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> Answer<Page<DbResource>> {
+        get(&self.db_snapshots, &(region.to_owned(), kind, token))
+    }
+    async fn db_cluster_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> Answer<Page<DbResource>> {
+        get(
+            &self.db_cluster_snapshots,
+            &(region.to_owned(), kind, token),
+        )
+    }
+    async fn db_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> Answer<Option<Vec<String>>> {
+        get(
+            &self.db_snapshot_restore,
+            &(region.to_owned(), snapshot.to_owned()),
+        )
+    }
+    async fn db_cluster_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> Answer<Option<Vec<String>>> {
+        get(
+            &self.db_cluster_snapshot_restore,
+            &(region.to_owned(), snapshot.to_owned()),
+        )
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -1825,6 +1986,310 @@ async fn an_ec2_answer_that_cannot_be_read_is_a_gap_that_names_the_call() {
     }
 }
 
+/// A DB instance RDS reports as publicly accessible fails and is named with its engine; one
+/// RDS said nothing about is a gap that names the call, never a private instance, and both
+/// are reported when one Region holds each.
+#[tokio::test]
+async fn a_publicly_accessible_db_instance_fails_and_names_it() {
+    let mut fake = healthy();
+    fake.db_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            db_instance(ORDERS_DB, Some(false), kms()),
+            db_instance("legacy-db", Some(true), kms()),
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_NOT_PUBLIC).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let us = region_fact(&evaluated(&fake, rules::RDS_NOT_PUBLIC).await, US).to_owned();
+    assert!(us.contains("DB instance legacy-db (postgres)"), "{us}");
+    assert!(!us.contains(ORDERS_DB), "{us}");
+
+    fake.db_instances.insert(
+        (US.to_owned(), None),
+        page(vec![db_instance("reports-db", None, kms())]),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_NOT_PUBLIC).await;
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    assert!(region_fact(&evaluation, US).contains("RDS DescribeDBInstances did not say"));
+
+    fake.db_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            db_instance("legacy-db", Some(true), kms()),
+            db_instance("reports-db", None, kms()),
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_NOT_PUBLIC).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let us = region_fact(&evaluated(&fake, rules::RDS_NOT_PUBLIC).await, US).to_owned();
+    assert!(us.contains("legacy-db"), "{us}");
+    assert!(us.contains("reports-db"), "{us}");
+}
+
+/// Encryption at rest is read from StorageEncryptionType first: a cluster with an AWS owned
+/// key reports StorageEncrypted false and still passes, `none` fails, and a type RDS does not
+/// document or no state at all is a gap that names the call and the resource.
+#[tokio::test]
+async fn rds_encryption_reads_the_encryption_type_before_the_flag() {
+    let mut fake = healthy();
+    fake.db_clusters.insert(
+        (EU.to_owned(), None, None),
+        page(vec![db_resource(
+            "sessions",
+            "aurora-mysql",
+            stored(Some("sse-rds"), Some(false)),
+        )]),
+    );
+    assert_eq!(outcome(&fake, rules::RDS_ENCRYPTED).await, Outcome::Passed);
+
+    fake.db_instances.insert(
+        (EU.to_owned(), None),
+        page(vec![db_instance(
+            "legacy-db",
+            Some(false),
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, EU).contains("Not encrypted at rest: DB instance legacy-db"));
+
+    // Without the type, StorageEncrypted decides.
+    let mut fake = healthy();
+    fake.db_clusters.insert(
+        (US.to_owned(), None, None),
+        page(vec![db_resource(
+            "audit",
+            "aurora-postgresql",
+            stored(None, Some(false)),
+        )]),
+    );
+    assert_eq!(outcome(&fake, rules::RDS_ENCRYPTED).await, Outcome::Failed);
+
+    for (state, why) in [
+        (
+            stored(Some("sse-future"), Some(true)),
+            "an encryption type RDS does not document: sse-future",
+        ),
+        (stored(None, None), "no encryption state"),
+    ] {
+        let mut fake = healthy();
+        fake.db_clusters.insert(
+            (US.to_owned(), None, None),
+            page(vec![db_resource("audit", "aurora-postgresql", state)]),
+        );
+        assert_eq!(
+            settled(&fake, rules::RDS_ENCRYPTED).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{why}"
+        );
+        let us = region_fact(&evaluated(&fake, rules::RDS_ENCRYPTED).await, US).to_owned();
+        assert!(us.contains("RDS DescribeDBClusters did not say"), "{us}");
+        assert!(
+            us.contains(&format!("DB cluster audit (aurora-postgresql), {why}")),
+            "{us}"
+        );
+    }
+
+    // The same reading applies to automated and manual snapshots of both kinds.
+    let mut fake = healthy();
+    fake.db_cluster_snapshots.insert(
+        (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+        page(vec![db_resource(
+            "rds:sessions-2026-12-05-03-10",
+            "aurora-mysql",
+            stored(Some("sse-rds"), Some(false)),
+        )]),
+    );
+    assert_eq!(
+        outcome(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+        Outcome::Passed
+    );
+    fake.db_snapshots.insert(
+        (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+        page(vec![db_resource(
+            "rds:legacy-db-2026-12-05-03-10",
+            "mysql",
+            stored(None, Some(false)),
+        )]),
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(
+        region_fact(&evaluation, EU).contains("DB snapshot rds:legacy-db-2026-12-05-03-10 (mysql)")
+    );
+}
+
+/// A manual snapshot whose restore attribute holds `all` fails and is named; a snapshot
+/// shared with named accounts is not public. A restore attribute that could not be read, or
+/// an answer without it, is a gap that names the call and the snapshot, and stays reported
+/// next to a public snapshot in the same Region.
+#[tokio::test]
+async fn a_manual_snapshot_every_account_may_restore_fails() {
+    let mut fake = healthy();
+    fake.db_cluster_snapshot_restore.insert(
+        (US.to_owned(), MANUAL_CLUSTER_SNAPSHOT.to_owned()),
+        Ok(Some(vec![PARTNER_ACCOUNT.to_owned(), "all".to_owned()])),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let us = region_fact(&evaluated(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await, US).to_owned();
+    assert!(
+        us.contains("DB cluster snapshot billing-archive (aurora-postgresql)"),
+        "{us}"
+    );
+    assert!(!us.contains(MANUAL_SNAPSHOT), "{us}");
+
+    let mut fake = healthy();
+    fake.db_snapshot_restore.insert(
+        (EU.to_owned(), MANUAL_SNAPSHOT.to_owned()),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+    let eu = region_fact(&evaluation, EU).to_owned();
+    assert!(
+        eu.contains("RDS DescribeDBSnapshotAttributes was denied for orders-before-migration"),
+        "{eu}"
+    );
+
+    let mut fake = healthy();
+    fake.db_snapshot_restore
+        .insert((EU.to_owned(), MANUAL_SNAPSHOT.to_owned()), Ok(None));
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        region_fact(&evaluated(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await, EU)
+            .contains("returned no restore attribute for orders-before-migration")
+    );
+
+    // A public DB snapshot next to a cluster snapshot whose attributes were rate limited.
+    fake.db_snapshot_restore.insert(
+        (EU.to_owned(), MANUAL_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (EU.to_owned(), MANUAL_CLUSTER_SNAPSHOT.to_owned()),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+    let eu = region_fact(&evaluation, EU).to_owned();
+    assert!(
+        eu.contains("DB snapshot orders-before-migration (postgres)"),
+        "{eu}"
+    );
+    assert!(
+        eu.contains("RDS DescribeDBClusterSnapshotAttributes was rate limited for billing-archive"),
+        "{eu}"
+    );
+}
+
+/// An RDS listing is read to its last page; one that stops before it is a gap with the
+/// reason of the page that failed, and a listing that failed is named even when another
+/// listing of the same test answered.
+#[tokio::test]
+async fn an_rds_listing_is_read_to_its_last_page() {
+    let mut fake = healthy();
+    fake.db_instances.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![db_instance(ORDERS_DB, Some(false), kms())],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.db_instances.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        page(vec![db_instance(
+            "legacy-db",
+            Some(true),
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    assert_eq!(outcome(&fake, rules::RDS_NOT_PUBLIC).await, Outcome::Failed);
+    assert_eq!(outcome(&fake, rules::RDS_ENCRYPTED).await, Outcome::Failed);
+
+    fake.db_instances.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    for rule in [rules::RDS_NOT_PUBLIC, rules::RDS_ENCRYPTED] {
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::RateLimit]
+            ),
+            "{}",
+            rule.id
+        );
+    }
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshots.insert(
+        (EU.to_owned(), Snapshots::Manual, None),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    assert!(
+        region_fact(&evaluated(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await, EU)
+            .contains("RDS DescribeDBClusterSnapshots was denied")
+    );
+}
+
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
 /// detector ID.
 #[tokio::test]
@@ -1878,7 +2343,7 @@ fn replayed(
     .replay(rules::ALL)
 }
 
-/// The healthy account, except that each test added with the IAM and EC2 reads fails.
+/// The healthy account, except that each test added with the IAM, EC2 and RDS reads fails.
 fn failing() -> Fake {
     let mut fake = healthy();
     with_report_users(&mut fake, vec![console_user("priya", false)]);
@@ -1918,10 +2383,32 @@ fn failing() -> Fake {
         (EU.to_owned(), None),
         page(vec!["ami-0123456789abcdef0".to_owned()]),
     );
+    // A public instance without encryption, an unencrypted automated snapshot and a manual
+    // snapshot every AWS account may restore.
+    fake.db_instances.insert(
+        (US.to_owned(), None),
+        page(vec![db_instance(
+            "legacy-db",
+            Some(true),
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    fake.db_snapshots.insert(
+        (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+        page(vec![db_resource(
+            "rds:legacy-db-2026-12-05-03-10",
+            "postgres",
+            stored(None, Some(false)),
+        )]),
+    );
+    fake.db_snapshot_restore.insert(
+        (EU.to_owned(), MANUAL_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
     fake
 }
 
-/// The healthy account, except that every IAM and EC2 read of those tests is denied.
+/// The healthy account, except that every IAM, EC2 and RDS read of those tests is denied.
 fn denied() -> Fake {
     let mut fake = healthy();
     fake.report = Err(CallError::Denied);
@@ -1937,13 +2424,24 @@ fn denied() -> Fake {
             .insert(region.clone(), Err(CallError::Denied));
         fake.images
             .insert((region.clone(), None), Err(CallError::Denied));
-        fake.image_state.insert(region, Err(CallError::Denied));
+        fake.image_state
+            .insert(region.clone(), Err(CallError::Denied));
+        fake.db_instances
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.db_clusters
+            .insert((region.clone(), None, None), Err(CallError::Denied));
+        for kind in [Snapshots::AutomatedAndManual, Snapshots::Manual] {
+            fake.db_snapshots
+                .insert((region.clone(), kind, None), Err(CallError::Denied));
+            fake.db_cluster_snapshots
+                .insert((region.clone(), kind, None), Err(CallError::Denied));
+        }
     }
     fake
 }
 
 /// Every receipt replays offline to the outcome it recorded: passed on the healthy account,
-/// failed where each IAM and EC2 test finds a problem, and insufficient evidence where their
+/// failed where each IAM, EC2 and RDS test finds a problem, and insufficient evidence where their
 /// reads are denied. A denied receipt relabelled as passed does not replay.
 #[tokio::test]
 async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
@@ -1978,6 +2476,10 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::VOLUMES_ENCRYPTED,
         rules::PUBLIC_SNAPSHOTS,
         rules::PUBLIC_IMAGES,
+        rules::RDS_NOT_PUBLIC,
+        rules::RDS_ENCRYPTED,
+        rules::RDS_SNAPSHOTS_NOT_PUBLIC,
+        rules::RDS_SNAPSHOTS_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -2097,6 +2599,47 @@ impl Source for Hanging {
     }
     async fn public_images(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
         self.0.public_images(region, token).await
+    }
+    async fn db_instances(&self, region: &str, token: Option<String>) -> Answer<Page<DbInstance>> {
+        self.0.db_instances(region, token).await
+    }
+    async fn db_clusters(
+        &self,
+        region: &str,
+        engine: Option<&'static str>,
+        token: Option<String>,
+    ) -> Answer<Page<DbResource>> {
+        self.0.db_clusters(region, engine, token).await
+    }
+    async fn db_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> Answer<Page<DbResource>> {
+        self.0.db_snapshots(region, kind, token).await
+    }
+    async fn db_cluster_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> Answer<Page<DbResource>> {
+        self.0.db_cluster_snapshots(region, kind, token).await
+    }
+    async fn db_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> Answer<Option<Vec<String>>> {
+        self.0.db_snapshot_restore(region, snapshot).await
+    }
+    async fn db_cluster_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> Answer<Option<Vec<String>>> {
+        self.0.db_cluster_snapshot_restore(region, snapshot).await
     }
     async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
         self.0.image_block_public_access(region).await

@@ -23,6 +23,7 @@ use crate::connector_contract::{
 
 mod ec2;
 mod iam;
+mod rds;
 
 use iam::Authorizations;
 
@@ -864,6 +865,15 @@ pub(crate) async fn run_all<S: Source>(
     let volumes = test_by(deadline, ec2::volumes_encrypted(source, regions)).await;
     let snapshots = test_by(deadline, ec2::public_snapshots(source, regions)).await;
     let images = test_by(deadline, ec2::public_images(source, regions)).await;
+    let rds_public = test_by(deadline, rds::instances_not_public(source, regions)).await;
+    let rds_encrypted = test_by(
+        deadline,
+        rds::instances_and_clusters_encrypted(source, regions),
+    )
+    .await;
+    let rds_snapshots_public = test_by(deadline, rds::snapshots_not_public(source, regions)).await;
+    let rds_snapshots_encrypted =
+        test_by(deadline, rds::snapshots_encrypted(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -902,6 +912,10 @@ pub(crate) async fn run_all<S: Source>(
         (rules::VOLUMES_ENCRYPTED, volumes),
         (rules::PUBLIC_SNAPSHOTS, snapshots),
         (rules::PUBLIC_IMAGES, images),
+        (rules::RDS_NOT_PUBLIC, rds_public),
+        (rules::RDS_ENCRYPTED, rds_encrypted),
+        (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
+        (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
     ]
 }
 
