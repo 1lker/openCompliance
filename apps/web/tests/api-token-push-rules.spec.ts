@@ -176,3 +176,24 @@ test("a token the server cannot take for its size is refused in the form, which 
   await expect(refusal).toHaveCount(0);
   expect(writes).toHaveLength(1);
 });
+
+test("changing only the scope to push results asks before the form is closed", async ({ page }) => {
+  await signIn(page);
+  await mockTokens(page, [backups]);
+  await mockRules(page, () => ({ rules: [backups], nextAfter: null }));
+  const drawer = await openPushForm(page);
+  await expect(ruleBox(drawer, backups)).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(drawer).toBeVisible();
+
+  // The form as it opened is no change.
+  await drawer.getByRole("checkbox", { name: /Read status/ }).check();
+  await drawer.getByRole("checkbox", { name: /Push results/ }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(discard).toHaveCount(0);
+});

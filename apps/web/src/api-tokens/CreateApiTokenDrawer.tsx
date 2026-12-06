@@ -105,8 +105,8 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   return (
     <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created"
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || scopes.length !== 1 || customRules.length > 0 || expiresOn !== expiry.defaultExpiresOn
-        || dateRejected}
+      isDirty={Boolean(name.trim()) || scopes.join() !== DEFAULT_SCOPES.join() || customRules.length > 0
+        || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       disabledReason={noRuleToChoose} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
