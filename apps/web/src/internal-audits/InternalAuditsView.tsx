@@ -10,6 +10,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
+import { reachesSection } from "../workspace-session/capabilities";
 import CadenceDialog from "./CadenceDialog";
 import { INTERNAL_AUDITS_DESCRIPTION } from "./constants";
 import { InternalAuditFormDrawer, RecordFindingDrawer } from "./InternalAuditDrawers";
@@ -27,7 +28,14 @@ import {
 } from "./NonconformityDrawers";
 import NonconformityRecord from "./NonconformityRecord";
 import { cadenceQuery, governanceKeys } from "./queries";
-import { buildGovernanceSearch, parseGovernanceRoute, type GovernanceRoute } from "./route";
+import {
+  buildGovernanceSearch,
+  internalAuditHref,
+  managementReviewHref,
+  nonconformityHref,
+  parseGovernanceRoute,
+  type GovernanceRoute,
+} from "./route";
 import { CadenceDueText, CadenceIntervalText } from "./StatusBadges";
 import { readInternalAudit, readManagementReview, readNonconformity } from "./transport";
 import type {
@@ -68,7 +76,8 @@ export default function InternalAuditsView({
   const route = useMemo(() => parseGovernanceRoute(search), [search]);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const operator = access.role === "operator";
+  const operator = reachesSection(access, "manageGovernance");
+  const canReadCadence = reachesSection(access, "governanceCadence");
   const [drawer, setDrawer] = useState<ActiveDrawer | null>(null);
 
   const navigate = (next: Partial<GovernanceRoute>, replace = false) => {
@@ -77,7 +86,7 @@ export default function InternalAuditsView({
 
   // Reviewers never call GET /api/governance/cadence (operator-only management route).
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
-  const cadence = useQuery(cadenceQuery(access, operator && isListView));
+  const cadence = useQuery(cadenceQuery(access, canReadCadence && isListView));
   useEffect(() => {
     const err = cadence.error;
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
@@ -136,10 +145,7 @@ export default function InternalAuditsView({
     queryClient.setQueryData(governanceKeys.auditDetail(access, detail.audit.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.audits(access) });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.cadence(access) });
-    toast.done(message);
-    if (!route.auditId) {
-      navigate({ section: "audits", peek: { kind: "audit", id: detail.audit.id } });
-    }
+    toast.done(message, route.auditId ? undefined : { href: internalAuditHref(detail.audit.id) });
   }
 
   function onReviewSaved(detail: ManagementReviewDetail, message: string) {
@@ -147,10 +153,7 @@ export default function InternalAuditsView({
     queryClient.setQueryData(governanceKeys.reviewDetail(access, detail.review.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.reviews(access) });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.cadence(access) });
-    toast.done(message);
-    if (!route.reviewId) {
-      navigate({ section: "reviews", peek: { kind: "review", id: detail.review.id } });
-    }
+    toast.done(message, route.reviewId ? undefined : { href: managementReviewHref(detail.review.id) });
   }
 
   function onNonconformitySaved(detail: NonconformityDetail, message: string) {
@@ -162,10 +165,7 @@ export default function InternalAuditsView({
         queryKey: governanceKeys.auditDetail(access, detail.nonconformity.internalAuditId),
       });
     }
-    toast.done(message);
-    if (!route.nonconformityId && route.section === "corrective-actions") {
-      navigate({ section: "corrective-actions", peek: { kind: "nonconformity", id: detail.nonconformity.id } });
-    }
+    toast.done(message, route.nonconformityId ? undefined : { href: nonconformityHref(detail.nonconformity.id) });
   }
 
   const primaryAction = operator ? (

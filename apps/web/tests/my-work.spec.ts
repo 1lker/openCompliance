@@ -53,6 +53,9 @@ const actions: Record<WorkKind, WorkAction> = {
   connector_attention: "open_connection",
   risk_acceptance_decision: "decide_risk_acceptance",
   risk_acceptance_review: "review_risk_acceptance",
+  management_review: "open_management_review",
+  internal_audit: "open_internal_audit",
+  corrective_action: "open_corrective_action",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {

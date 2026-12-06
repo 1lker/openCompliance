@@ -491,7 +491,8 @@ test("internal audit warns when the chosen auditor owns an audited control and r
     independenceConflictReason: "Small security team; Finance controller will independently inspect sample evidence.",
   })]);
 
-  // Opens peek drawer, then navigates to full record and records a finding.
+  // Opens peek drawer from the register row, then navigates to full record and records a finding.
+  await page.getByRole("link", { name: "Annual IAM audit" }).click();
   const peek = page.getByRole("dialog", { name: "Annual IAM audit" });
   await expect(peek).toBeVisible();
   await peek.getByRole("link", { name: "Open full record" }).click();
@@ -874,4 +875,116 @@ test("reviewers inspect selected governance records read-only without requesting
   await page.goto("/internal-audits");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   expect(testerReadAudit).toBe(false);
+});
+
+test("overdue management reviews and corrective actions appear in Overview and My work with direct links (Acc 5)", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: {
+      access: operator,
+      total: 0,
+      passed: 0,
+      failed: 0,
+      insufficientEvidence: 0,
+      tenantCount: 0,
+      repositoryCount: 0,
+      latestCheckedAt: null,
+      recentChecks: [],
+    },
+  }));
+  await page.route("**/api/framework-packs*", (route) =>
+    route.fulfill({ json: { access: operator, packs: [] } }));
+  await page.route("**/api/workspace/setup-checklist*", (route) =>
+    route.fulfill({ json: { access: operator, stages: [] } }));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
+    json: { access: operator, scope: "mine", asOf: "2026-12-06", totalOverdue: 0, requests: [], nextAfter: null },
+  }));
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: operator,
+      asOf: "2026-12-06T12:00:00Z",
+      dueSoonDays: 30,
+      asked: ["management_review", "internal_audit", "corrective_action"],
+      groups: {
+        overdue: {
+          total: 3,
+          nextCursor: null,
+          items: [
+            {
+              kind: "management_review",
+              primaryAction: "open_management_review",
+              id: "21",
+              parentId: null,
+              revision: 1,
+              checkId: null,
+              evidenceRevisionDigest: null,
+              title: "Q4 ISMS management review",
+              detail: null,
+              dueOn: "2026-11-20",
+              waitingSince: null,
+              count: 1,
+            },
+            {
+              kind: "management_review",
+              primaryAction: "open_management_review",
+              id: "cadence",
+              parentId: null,
+              revision: null,
+              checkId: null,
+              evidenceRevisionDigest: null,
+              title: "Scheduled management review",
+              detail: null,
+              dueOn: "2026-11-25",
+              waitingSince: null,
+              count: 1,
+            },
+            {
+              kind: "corrective_action",
+              primaryAction: "open_corrective_action",
+              id: "31",
+              parentId: null,
+              revision: 1,
+              checkId: null,
+              evidenceRevisionDigest: null,
+              title: "Stale admin sessions not revoked within SLA",
+              detail: null,
+              dueOn: "2026-11-28",
+              waitingSince: null,
+              count: 1,
+            },
+          ],
+        },
+        waiting: { total: 0, nextCursor: null, items: [] },
+        dueSoon: { total: 0, nextCursor: null, items: [] },
+        upcoming: { total: 0, nextCursor: null, items: [] },
+        noDate: { total: 0, nextCursor: null, items: [] },
+      },
+    },
+  }));
+
+  await page.goto("/");
+  const homeQueue = page.getByRole("region", { name: /Needs attention/i });
+  await expect(homeQueue.getByRole("link", { name: "Q4 ISMS management review" })).toHaveAttribute(
+    "href",
+    "/internal-audits?review=21",
+  );
+  await expect(homeQueue.getByRole("link", { name: "Scheduled management review" })).toHaveAttribute(
+    "href",
+    "/internal-audits?section=reviews",
+  );
+  await expect(homeQueue.getByRole("link", { name: "Stale admin sessions not revoked within SLA" })).toHaveAttribute(
+    "href",
+    "/internal-audits?nonconformity=31",
+  );
+
+  await page.goto("/my-work");
+  const overdueRegion = page.getByRole("region", { name: /Overdue/i });
+  await expect(overdueRegion.getByRole("link", { name: "Q4 ISMS management review" })).toHaveAttribute(
+    "href",
+    "/internal-audits?review=21",
+  );
+  await expect(overdueRegion.getByRole("link", { name: "Stale admin sessions not revoked within SLA" })).toHaveAttribute(
+    "href",
+    "/internal-audits?nonconformity=31",
+  );
 });

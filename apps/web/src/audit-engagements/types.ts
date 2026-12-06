@@ -14,7 +14,7 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "reviewSummary" | "risks">
+    "engagement" | "applicabilityStatement" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;

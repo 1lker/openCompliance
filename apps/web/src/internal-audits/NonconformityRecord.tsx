@@ -328,7 +328,7 @@ export default function NonconformityRecord({
               ) : undefined}
             />
           ) : (
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Effectiveness reviews" hasDividers edge="flush">
                 {detail.effectivenessReviews.map((review) => (
                   <ListItem
@@ -373,7 +373,7 @@ export default function NonconformityRecord({
               endContent={<Button label="Retry" variant="secondary" onClick={() => void revisionsQuery.refetch()} />}
             />
           ) : (
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Corrective action revisions" hasDividers edge="flush">
                 {(revisionsQuery.data?.revisions ?? [nc]).map((rev) => (
                   <ListItem

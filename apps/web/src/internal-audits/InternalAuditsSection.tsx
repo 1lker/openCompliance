@@ -9,7 +9,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -229,11 +229,17 @@ export default function InternalAuditsSection({
             </Text>
             <HStack gap={3} vAlign="center" wrap="wrap">
               <AuditStatusText status={audit.status} />
-              <DueText
-                date={audit.plannedDate}
-                state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-                prefix="Planned"
-              />
+              {audit.auditDate ? (
+                <Text type="supporting" color="secondary">
+                  Held <DateText value={audit.auditDate} />
+                </Text>
+              ) : (
+                <DueText
+                  date={audit.plannedDate}
+                  state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
+                  prefix="Planned"
+                />
+              )}
             </HStack>
           </VStack>
         ),
@@ -242,7 +248,7 @@ export default function InternalAuditsSection({
         {
           key: "title",
           header: "Audit",
-          width: proportional(2, { minWidth: 220 }),
+          width: proportional(2.4),
           renderCell: (audit) => (
             <VStack gap={0.5}>
               <Link
@@ -266,7 +272,7 @@ export default function InternalAuditsSection({
         {
           key: "auditor",
           header: "Auditor",
-          width: proportional(1, { minWidth: 160 }),
+          width: proportional(1.3),
           renderCell: (audit) => (
             audit.auditor
               ? <Person person={audit.auditor} />
@@ -276,13 +282,13 @@ export default function InternalAuditsSection({
         {
           key: "status",
           header: "Status",
-          width: pixel(130),
+          width: proportional(1),
           renderCell: (audit) => <AuditStatusText status={audit.status} />,
         },
         {
           key: "date",
           header: "Planned / held",
-          width: proportional(1, { minWidth: 170 }),
+          width: proportional(1.2),
           renderCell: (audit) => (
             audit.auditDate
               ? <DateText value={audit.auditDate} />
@@ -297,7 +303,7 @@ export default function InternalAuditsSection({
         {
           key: "findings",
           header: "Findings",
-          width: pixel(96),
+          width: proportional(0.7),
           align: "end",
           renderCell: (audit) => <Text hasTabularNumbers>{audit.findingCount}</Text>,
         },
@@ -307,7 +313,7 @@ export default function InternalAuditsSection({
 
   return (
     <VStack gap={4}>
-      <HStack gap={3} vAlign="end" wrap="wrap">
+      <HStack gap={3} vAlign="center" wrap="wrap">
         <TextInput
           label="Search internal audits"
           isLabelHidden
@@ -315,7 +321,7 @@ export default function InternalAuditsSection({
           type="search"
           value={route.q}
           onChange={(q) => onNavigate({ q, before: null }, true)}
-          width="min(100%, 20rem)"
+          width={narrow ? "100%" : "min(100%, 20rem)"}
         />
         <Selector
           label="Status"
@@ -323,7 +329,7 @@ export default function InternalAuditsSection({
           options={STATUS_OPTIONS}
           value={route.status}
           onChange={(value) => onNavigate({ status: value ?? "", before: null }, true)}
-          width="12rem"
+          width={narrow ? "100%" : "12rem"}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
           {page

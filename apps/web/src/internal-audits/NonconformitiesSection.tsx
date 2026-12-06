@@ -9,7 +9,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -247,7 +247,7 @@ export default function NonconformitiesSection({
         {
           key: "title",
           header: "Nonconformity",
-          width: proportional(2, { minWidth: 220 }),
+          width: proportional(2.5),
           renderCell: (nc) => (
             <VStack gap={0.5}>
               <Link
@@ -271,19 +271,19 @@ export default function NonconformitiesSection({
         {
           key: "owner",
           header: "Owner",
-          width: proportional(1, { minWidth: 160 }),
+          width: proportional(1.3),
           renderCell: (nc) => <Person person={nc.owner} />,
         },
         {
           key: "status",
           header: "Status",
-          width: pixel(150),
+          width: proportional(1.2),
           renderCell: (nc) => <NonconformityStatusText status={nc.status} />,
         },
         {
           key: "due",
           header: "Due date",
-          width: proportional(1, { minWidth: 170 }),
+          width: proportional(1.2),
           renderCell: (nc) => (
             nc.status === "closed"
               ? <DateText value={nc.dueOn} />
@@ -296,7 +296,7 @@ export default function NonconformitiesSection({
 
   return (
     <VStack gap={4}>
-      <HStack gap={3} vAlign="end" wrap="wrap">
+      <HStack gap={3} vAlign="center" wrap="wrap">
         <TextInput
           label="Search corrective actions"
           isLabelHidden
@@ -304,7 +304,7 @@ export default function NonconformitiesSection({
           type="search"
           value={route.q}
           onChange={(q) => onNavigate({ q, before: null }, true)}
-          width="min(100%, 20rem)"
+          width={narrow ? "100%" : "min(100%, 20rem)"}
         />
         <Selector
           label="Status"
@@ -312,7 +312,7 @@ export default function NonconformitiesSection({
           options={STATUS_OPTIONS}
           value={route.status}
           onChange={(value) => onNavigate({ status: value ?? "", before: null }, true)}
-          width="12rem"
+          width={narrow ? "100%" : "12rem"}
         />
         <Selector
           label="Source"
@@ -320,7 +320,7 @@ export default function NonconformitiesSection({
           options={SOURCE_OPTIONS}
           value={route.source}
           onChange={(value) => onNavigate({ source: value ?? "", before: null }, true)}
-          width="13rem"
+          width={narrow ? "100%" : "13rem"}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
           {page

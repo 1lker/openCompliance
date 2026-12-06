@@ -238,7 +238,7 @@ function decodeScopeEntryRef(value: unknown): AuditScopeEntryRef {
   if (!isRecord(value) || !isString(value.id) || !isString(value.name)) {
     throw new GovernanceScopeError("Invalid scope entry reference");
   }
-  return { id: value.id, kind: isString(value.kind) ? value.kind : "system", name: value.name };
+  return { id: value.id, kind: isString(value.kind) ? value.kind : "", name: value.name };
 }
 
 function decodeFinding(value: unknown): InternalAuditFinding {

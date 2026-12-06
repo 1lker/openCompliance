@@ -9,7 +9,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -236,7 +236,7 @@ export default function ManagementReviewsSection({
         {
           key: "title",
           header: "Review",
-          width: proportional(2, { minWidth: 220 }),
+          width: proportional(2.5),
           renderCell: (review) => (
             <VStack gap={0.5}>
               <Link
@@ -260,13 +260,13 @@ export default function ManagementReviewsSection({
         {
           key: "status",
           header: "Status",
-          width: pixel(130),
+          width: proportional(1),
           renderCell: (review) => <ReviewStatusText status={review.status} />,
         },
         {
           key: "inputs",
           header: "Inputs covered",
-          width: pixel(140),
+          width: proportional(1.1),
           renderCell: (review) => (
             <Text hasTabularNumbers>
               {review.addressedCount + review.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length}
@@ -276,7 +276,7 @@ export default function ManagementReviewsSection({
         {
           key: "date",
           header: "Meeting date",
-          width: proportional(1, { minWidth: 170 }),
+          width: proportional(1.2),
           renderCell: (review) => (
             review.status === "completed"
               ? <DateText value={review.reviewDate} />
@@ -286,7 +286,7 @@ export default function ManagementReviewsSection({
         {
           key: "decisions",
           header: "Decisions",
-          width: pixel(100),
+          width: proportional(0.7),
           align: "end",
           renderCell: (review) => <Text hasTabularNumbers>{review.decisions.length}</Text>,
         },
@@ -296,7 +296,7 @@ export default function ManagementReviewsSection({
 
   return (
     <VStack gap={4}>
-      <HStack gap={3} vAlign="end" wrap="wrap">
+      <HStack gap={3} vAlign="center" wrap="wrap">
         <TextInput
           label="Search management reviews"
           isLabelHidden
@@ -304,7 +304,7 @@ export default function ManagementReviewsSection({
           type="search"
           value={route.q}
           onChange={(q) => onNavigate({ q, before: null }, true)}
-          width="min(100%, 20rem)"
+          width={narrow ? "100%" : "min(100%, 20rem)"}
         />
         <Selector
           label="Status"
@@ -312,7 +312,7 @@ export default function ManagementReviewsSection({
           options={STATUS_OPTIONS}
           value={route.status}
           onChange={(value) => onNavigate({ status: value ?? "", before: null }, true)}
-          width="12rem"
+          width={narrow ? "100%" : "12rem"}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
           {page

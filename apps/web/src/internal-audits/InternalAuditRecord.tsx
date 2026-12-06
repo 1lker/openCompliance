@@ -13,6 +13,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { scopeKinds } from "../program-scope/transport";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -264,7 +265,7 @@ export default function InternalAuditRecord({
             {detail.auditedControls.length === 0 ? (
               <Text color="secondary">No controls were linked to this audit revision.</Text>
             ) : (
-              <Panel layout="flush">
+              <Panel layout="padded">
                 <List aria-label="Audited controls" hasDividers edge="flush">
                   {detail.auditedControls.map((control) => (
                     <ListItem
@@ -287,10 +288,14 @@ export default function InternalAuditRecord({
 
           {detail.scopeEntries.length > 0 && (
             <Region title="Program scope entries" meta={`${detail.scopeEntries.length}`}>
-              <Panel layout="flush">
+              <Panel layout="padded">
                 <List aria-label="Program scope entries" hasDividers edge="flush">
                   {detail.scopeEntries.map((entry) => (
-                    <ListItem key={entry.id} label={entry.name} description={entry.kind} />
+                    <ListItem
+                      key={entry.id}
+                      label={entry.name}
+                      description={entry.kind ? (scopeKinds[entry.kind as keyof typeof scopeKinds] ?? entry.kind) : undefined}
+                    />
                   ))}
                 </List>
               </Panel>
@@ -320,7 +325,7 @@ export default function InternalAuditRecord({
                 : undefined}
             />
           ) : (
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Audit findings" hasDividers edge="flush">
                 {detail.findings.map((finding) => (
                   <ListItem
@@ -379,7 +384,7 @@ export default function InternalAuditRecord({
               endContent={<Button label="Retry" variant="secondary" onClick={() => void revisionsQuery.refetch()} />}
             />
           ) : (
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Internal audit revisions" hasDividers edge="flush">
                 {(revisionsQuery.data?.revisions ?? [audit]).map((rev) => (
                   <ListItem

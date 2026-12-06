@@ -318,7 +318,7 @@ export default function ManagementReviewRecord({
       {tab === "inputs" && (
         <VStack gap={5}>
           <Region title="Required clause 9.3.2 inputs" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Management review inputs" hasDividers edge="flush">
                 {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                   const entry = review.inputs.find((item) => item.key === canonical.key);
@@ -391,7 +391,7 @@ export default function ManagementReviewRecord({
             {detail.linkedAudits.length === 0 ? (
               <Text color="secondary">No internal audits linked to this review.</Text>
             ) : (
-              <Panel layout="flush">
+              <Panel layout="padded">
                 <List aria-label="Linked internal audits" hasDividers edge="flush">
                   {detail.linkedAudits.map((audit) => (
                     <ListItem
@@ -423,7 +423,7 @@ export default function ManagementReviewRecord({
             {detail.linkedNonconformities.length === 0 ? (
               <Text color="secondary">No corrective actions linked to this review.</Text>
             ) : (
-              <Panel layout="flush">
+              <Panel layout="padded">
                 <List aria-label="Linked corrective actions" hasDividers edge="flush">
                   {detail.linkedNonconformities.map((nc) => (
                     <ListItem
@@ -453,7 +453,7 @@ export default function ManagementReviewRecord({
       {tab === "decisions" && (
         <VStack gap={5}>
           <Region title="Recorded outputs and decisions" meta={`${review.decisions.length}`}>
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Mandatory management review outputs" hasDividers edge="flush">
                 {MANDATORY_REVIEW_OUTPUTS.map((output) => {
                   if (output.category === "signoff") {
@@ -529,7 +529,7 @@ export default function ManagementReviewRecord({
                   : undefined}
               />
             ) : (
-              <Panel layout="flush">
+              <Panel layout="padded">
                 <List aria-label="Management review actions" hasDividers edge="flush">
                   {detail.actions.map((action) => (
                     <ListItem
@@ -593,7 +593,7 @@ export default function ManagementReviewRecord({
               endContent={<Button label="Retry" variant="secondary" onClick={() => void revisionsQuery.refetch()} />}
             />
           ) : (
-            <Panel layout="flush">
+            <Panel layout="padded">
               <List aria-label="Management review revisions" hasDividers edge="flush">
                 {(revisionsQuery.data?.revisions ?? [review]).map((rev) => (
                   <ListItem

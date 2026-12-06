@@ -24,7 +24,10 @@ test.describe("Workflow navigation", () => {
       },
       {
         title: "Audits & review",
-        keys: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
+        keys: [
+          "engagements", "findings", "internal-audits", "members", "api-tokens", "activity", "notifications",
+          "migrations", "setup-check",
+        ],
       },
     ]);
 
@@ -45,7 +48,7 @@ test.describe("Workflow navigation", () => {
       { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "tests"] },
       { title: "Controls & governance", keys: ["vendors"] },
-      { title: "Audits & review", keys: ["engagements"] },
+      { title: "Audits & review", keys: ["engagements", "internal-audits"] },
     ]);
 
     const testerGroups = resolveWorkflowNavGroups(
