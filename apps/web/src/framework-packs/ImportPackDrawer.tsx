@@ -19,6 +19,7 @@ export const problemText: Record<PackProblem["code"], string> = {
   unknown_field: "The pack format has no field by this name",
   field_not_in_format_version: "This field needs a later format version",
   missing_field: "A required field is missing",
+  duplicate_field: "The field is given twice",
   invalid_field: "This field's value is not in the expected form",
   unknown_policy_need: "Unknown policy need",
   duplicate_policy: "A policy or its starter control is listed twice",

@@ -564,7 +564,8 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
 }
 
 /// A pack shaped like NIST SP 800-53: a family that only groups controls, a base control that is
-/// itself a requirement over its enhancement, and a family the pack marks as a section.
+/// itself a requirement over its enhancement, and two families the pack marks as sections, one
+/// with nothing under it.
 fn marked_pack() -> Value {
     json!({
         "formatVersion": 2, "framework": "nist-sp-800-53", "name": "NIST SP 800-53",
@@ -578,7 +579,8 @@ fn marked_pack() -> Value {
             {"identifier": "AC-2(1)", "title": "Automated account management", "parent": "AC-2",
              "kind": "control_enhancement", "baselines": ["moderate", "high"]},
             {"identifier": "AT", "title": "Awareness and training", "section": true},
-            {"identifier": "AT-2", "title": "Literacy training", "parent": "AT", "appliesFrom": "2027-01-01"}
+            {"identifier": "AT-2", "title": "Literacy training", "parent": "AT", "appliesFrom": "2027-01-01"},
+            {"identifier": "AU", "title": "Audit and accountability", "section": true}
         ]
     })
 }
@@ -630,7 +632,7 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
-    // AC-2, AC-2(1) and AT-2 are requirements; AC and AT are sections.
+    // AC-2, AC-2(1) and AT-2 are requirements; AC, AT and AU are sections.
     assert_eq!(imported["pack"]["requirementCount"], 3);
     assert_eq!(
         imported["pack"]["sourceEdition"],
@@ -666,7 +668,7 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
         .await;
         assert_eq!(status, StatusCode::CREATED, "{requirement}: {mapped}");
     }
-    for (request, requirement) in [("map-ac", "AC"), ("map-at", "AT")] {
+    for (request, requirement) in [("map-ac", "AC"), ("map-at", "AT"), ("map-au", "AU")] {
         assert_eq!(
             call(
                 &app,
@@ -707,7 +709,8 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
             ("AC-2", "mapped"),
             ("AC-2(1)", "mapped"),
             ("AT", "section"),
-            ("AT-2", "no_control")
+            ("AT-2", "no_control"),
+            ("AU", "section")
         ]
     );
     assert_eq!(
@@ -750,18 +753,20 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{adopted}");
-    let (status, refused) = call(
-        &app,
-        "/api/starter-controls/imports",
-        Some(&operator),
-        Some(control_list("list-ac", "AC")),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
-    assert_eq!(
-        refused["problems"],
-        json!([{"code":"unknown_requirement","line":1,"identifier":"AC"}])
-    );
+    for section in ["AC", "AU"] {
+        let (status, refused) = call(
+            &app,
+            "/api/starter-controls/imports",
+            Some(&operator),
+            Some(control_list(&format!("list-{section}"), section)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert_eq!(
+            refused["problems"],
+            json!([{"code":"unknown_requirement","line":1,"identifier":section}])
+        );
+    }
     let (_, view) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
     assert_eq!(
         requirement(&view, "AC-2")["controls"]
@@ -809,30 +814,46 @@ async fn an_import_names_the_requirement_field_and_rule_it_refuses() {
     long_title["requirements"][2]["title"] = json!("x".repeat(161));
     let mut bad_value = marked_pack();
     bad_value["requirements"][4]["appliesFrom"] = json!("1 January 2027");
+    let mut no_version = marked_pack();
+    no_version.as_object_mut().unwrap().remove("formatVersion");
+    let repeated = marked_pack().to_string().replacen(
+        r#""title":"Account management""#,
+        r#""title":"Account management","title":"Accounts""#,
+        1,
+    );
+    assert_ne!(repeated, marked_pack().to_string());
     let cases = [
         (
-            unknown,
+            unknown.to_string(),
             json!([
                 {"code":"unknown_field","line":null,"identifier":null,"field":"baselineSummary"},
                 {"code":"unknown_field","line":2,"identifier":"AC-2","field":"note"}
             ]),
         ),
         (
-            older,
+            older.to_string(),
             json!([{"code":"field_not_in_format_version","line":1,"identifier":"AT-2","field":"appliesFrom"}]),
         ),
         (
-            long_title,
+            long_title.to_string(),
             json!([{"code":"invalid_title","line":3,"identifier":"AC-2(1)","field":"title"}]),
         ),
         (
-            bad_value,
+            bad_value.to_string(),
             json!([{"code":"invalid_field","line":5,"identifier":"AT-2","field":"appliesFrom"}]),
+        ),
+        (
+            no_version.to_string(),
+            json!([{"code":"missing_field","line":null,"identifier":null,"field":"formatVersion"}]),
+        ),
+        (
+            repeated,
+            json!([{"code":"duplicate_field","line":2,"identifier":"AC-2","field":"title"}]),
         ),
     ];
     for (index, (file, problems)) in cases.into_iter().enumerate() {
         let body = json!({"workspaceId":workspace,"memberId":"operator",
-            "requestId":format!("refused-{index}"),"format":"json","content":file.to_string()});
+            "requestId":format!("refused-{index}"),"format":"json","content":file});
         let (status, preview) = call(
             &app,
             &format!("{PACKS}/imports/preview"),
@@ -856,4 +877,15 @@ async fn an_import_names_the_requirement_field_and_rule_it_refuses() {
             )
         );
     }
+    // A refused import stores nothing: the workspace lists no custom pack.
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert!(
+        list["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|pack| pack["origin"] == "shipped"),
+        "{list}"
+    );
 }

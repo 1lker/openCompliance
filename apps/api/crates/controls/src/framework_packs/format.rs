@@ -1,12 +1,16 @@
 //! Framework pack data format, shared by shipped packs and operator imports.
 
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     fmt,
 };
 
-use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use chrono::{Datelike, NaiveDate};
+use serde::{
+    Deserialize, Serialize,
+    de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor},
+};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -18,7 +22,7 @@ pub(crate) const FORMAT_VERSION: u32 = 1;
 pub(crate) const LATEST_FORMAT_VERSION: u32 = 2;
 pub const IDENTIFIER_MAX: usize = 64;
 pub const EDITION_MAX: usize = 32;
-const TITLE_MAX: usize = 160;
+pub(crate) const TITLE_MAX: usize = 160;
 const NOTE_MAX: usize = 2000;
 const CSV_HEADER: [&str; 3] = ["identifier", "title", "parent"];
 
@@ -39,15 +43,25 @@ impl Shape {
             Self::Count => value.as_u64().is_some(),
             Self::Text => value.is_string(),
             Self::Flag => value.is_boolean(),
-            Self::Date => value
-                .as_str()
-                .is_some_and(|date| date.parse::<NaiveDate>().is_ok()),
+            Self::Date => value.as_str().is_some_and(full_date),
             Self::TextList => value
                 .as_array()
                 .is_some_and(|items| items.iter().all(Value::is_string)),
             Self::List => value.is_array(),
         }
     }
+}
+
+/// A date written `YYYY-MM-DD`, in the years 1 to 9999.
+fn full_date(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(index, byte)| match index {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+        && text
+            .parse::<NaiveDate>()
+            .is_ok_and(|day| (1..=9999).contains(&day.year()))
 }
 
 /// A field the format names: its key, the first format version that has it, the shape of its
@@ -80,6 +94,9 @@ impl Field {
     }
 }
 
+/// The pack field that holds a shipped pack's policy list.
+pub(crate) const REQUIRED_POLICIES: &str = "requiredPolicies";
+
 /// Every field of a pack file.
 const PACK_FIELDS: &[Field] = &[
     Field::required("formatVersion", 1, Shape::Count),
@@ -90,7 +107,7 @@ const PACK_FIELDS: &[Field] = &[
     Field::required("sourceNote", 1, Shape::Text),
     Field::required("licenceNote", 1, Shape::Text),
     Field::optional("legacyFramework", 1, Shape::Text),
-    Field::optional("requiredPolicies", 1, Shape::List),
+    Field::optional(REQUIRED_POLICIES, 1, Shape::List),
     Field::required("requirements", 1, Shape::List),
 ];
 
@@ -269,6 +286,8 @@ pub(crate) enum ProblemCode {
     FieldNotInFormatVersion,
     /// A field the format requires is missing.
     MissingField,
+    /// The same object names the field twice.
+    DuplicateField,
     /// The field's value has the wrong shape or content.
     InvalidField,
     /// A required policy's `need` is not one the format names.
@@ -418,40 +437,189 @@ pub(crate) fn field_problems(
     problems
 }
 
-/// Reads a pack file. Every field must be one the file's format version names, with a value of
-/// the right shape; only then are the requirements themselves checked.
-pub(crate) fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
-    let value: Value = serde_json::from_str(text).map_err(|error| {
+/// One step from a pack file's top object down to a value inside it.
+#[derive(Clone, Debug)]
+enum Step {
+    Key(String),
+    Index(usize),
+}
+
+/// Reads JSON into a value as serde does, and records each key an object repeats with the path
+/// to that object. Serde keeps the last value of a repeated key and says nothing.
+struct Checked<'a> {
+    path: Vec<Step>,
+    repeated: &'a RefCell<Vec<(Vec<Step>, String)>>,
+}
+
+impl Checked<'_> {
+    fn at(&self, step: Step) -> Self {
+        let mut path = self.path.clone();
+        path.push(step);
+        Self {
+            path,
+            repeated: self.repeated,
+        }
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for Checked<'_> {
+    type Value = Value;
+
+    fn deserialize<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Checked<'_> {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+        Ok(serde_json::Number::from_f64(value).map_or(Value::Null, Value::Number))
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Value, E> {
+        Ok(Value::String(value))
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
+        let mut values = Vec::new();
+        while let Some(value) = items.next_element_seed(self.at(Step::Index(values.len())))? {
+            values.push(value);
+        }
+        Ok(Value::Array(values))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Value, A::Error> {
+        let mut object = Map::new();
+        while let Some(key) = entries.next_key::<String>()? {
+            let value = entries.next_value_seed(self.at(Step::Key(key.clone())))?;
+            if object.insert(key.clone(), value).is_some() {
+                self.repeated.borrow_mut().push((self.path.clone(), key));
+            }
+        }
+        Ok(Value::Object(object))
+    }
+}
+
+/// The problem for a key an object repeats. A repeat in a requirement or a `requiredPolicies`
+/// entry names that entry and its position; a repeat deeper down names the field that holds it.
+fn repeated_problem(file: &Map<String, Value>, path: &[Step], key: &str) -> PackProblem {
+    let (list, index, rest) = match path {
+        [Step::Key(list), Step::Index(index), rest @ ..]
+            if list == "requirements" || list == REQUIRED_POLICIES =>
+        {
+            (Some(list.as_str()), Some(*index), rest)
+        }
+        _ => (None, None, path),
+    };
+    let field = match rest.first() {
+        Some(Step::Key(field)) => field.as_str(),
+        _ => key,
+    };
+    let entry = list
+        .zip(index)
+        .and_then(|(list, index)| file.get(list)?.get(index));
+    let (identifier, prefix) = if list == Some(REQUIRED_POLICIES) {
+        (
+            entry.and_then(|entry| entry.get("policy")),
+            "requiredPolicies.",
+        )
+    } else {
+        (entry.and_then(|entry| entry.get("identifier")), "")
+    };
+    PackProblem::new(
+        ProblemCode::DuplicateField,
+        index.map(|index| index + 1),
+        identifier.and_then(Value::as_str),
+    )
+    .in_field(&format!("{prefix}{field}"))
+}
+
+/// Reads the top object of a pack file. A file that is not a JSON object is malformed, and a key
+/// any object in it repeats is refused by name rather than read as its last value.
+pub(crate) fn read_object(text: &str) -> Result<Map<String, Value>, Vec<PackProblem>> {
+    let malformed = |error: serde_json::Error| {
         vec![PackProblem::new(
             ProblemCode::MalformedFile,
             Some(error.line()),
             None,
         )]
-    })?;
-    let Value::Object(object) = &value else {
+    };
+    let repeated = RefCell::new(Vec::new());
+    let mut reader = serde_json::Deserializer::from_str(text);
+    let value = Checked {
+        path: Vec::new(),
+        repeated: &repeated,
+    }
+    .deserialize(&mut reader)
+    .map_err(malformed)?;
+    reader.end().map_err(malformed)?;
+    let Value::Object(object) = value else {
         return Err(vec![PackProblem::new(
             ProblemCode::MalformedFile,
             None,
             None,
         )]);
     };
-    let version = match object.get("formatVersion").and_then(Value::as_u64) {
-        Some(version) if (1..=u64::from(LATEST_FORMAT_VERSION)).contains(&version) => {
-            version as u32
-        }
-        _ => {
-            return Err(vec![
-                PackProblem::new(ProblemCode::UnsupportedFormatVersion, None, None)
-                    .in_field("formatVersion"),
-            ]);
-        }
-    };
+    let repeated = repeated.into_inner();
+    if repeated.is_empty() {
+        Ok(object)
+    } else {
+        Err(repeated
+            .iter()
+            .map(|(path, key)| repeated_problem(&object, path, key))
+            .collect())
+    }
+}
+
+/// Reads a pack file. Every field must be one the file's format version names, with a value of
+/// the right shape; only then are the requirements themselves checked.
+pub(crate) fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
+    parse_object(read_object(text)?)
+}
+
+/// Reads a pack from the top object of its file.
+pub(crate) fn parse_object(object: Map<String, Value>) -> Result<ValidPack, Vec<PackProblem>> {
+    let version = match object.get("formatVersion") {
+        None => Err(ProblemCode::MissingField),
+        Some(value) if !Shape::Count.fits(value) => Err(ProblemCode::InvalidField),
+        Some(value) => value
+            .as_u64()
+            .and_then(|version| u32::try_from(version).ok())
+            .filter(|version| (1..=LATEST_FORMAT_VERSION).contains(version))
+            .ok_or(ProblemCode::UnsupportedFormatVersion),
+    }
+    .map_err(|code| vec![PackProblem::new(code, None, None).in_field("formatVersion")])?;
     let top = Place {
         line: None,
         identifier: None,
         prefix: "",
     };
-    let mut problems = field_problems(object, PACK_FIELDS, version, top);
+    let mut problems = field_problems(&object, PACK_FIELDS, version, top);
     if let Some(Value::Array(requirements)) = object.get("requirements") {
         for (index, requirement) in requirements.iter().enumerate() {
             let line = Some(index + 1);
@@ -476,7 +644,7 @@ pub(crate) fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
     if !problems.is_empty() {
         return Err(problems);
     }
-    let file: PackFile = serde_json::from_value(value)
+    let file: PackFile = serde_json::from_value(Value::Object(object))
         .map_err(|_| vec![PackProblem::new(ProblemCode::MalformedFile, None, None)])?;
     validate(file, None)
 }
@@ -787,7 +955,7 @@ fn digest(file: &PackFile) -> String {
         .collect()
 }
 
-fn text(value: &str, maximum: usize) -> Option<String> {
+pub(crate) fn text(value: &str, maximum: usize) -> Option<String> {
     let value = value.trim();
     (!value.is_empty() && !value.contains('\0') && value.chars().count() <= maximum)
         .then(|| value.to_owned())
@@ -987,17 +1155,41 @@ mod tests {
                 "appliesFrom"
             )]
         );
+        // A missing version, a version that is not a whole number and a version the format does
+        // not have are three different problems.
+        let version = |code| [(code, None, None, Some("formatVersion".to_owned()))];
         assert_eq!(
-            refused(&|file| file["formatVersion"] = 3.into()),
-            [(
-                ProblemCode::UnsupportedFormatVersion,
-                None,
-                None,
-                Some("formatVersion".to_owned())
-            )]
+            refused(&|file| {
+                file.as_object_mut().unwrap().remove("formatVersion");
+            }),
+            version(ProblemCode::MissingField)
         );
+        for value in [
+            serde_json::json!("2"),
+            serde_json::Value::Null,
+            serde_json::json!(2.5),
+        ] {
+            assert_eq!(
+                refused(&|file| file["formatVersion"] = value.clone()),
+                version(ProblemCode::InvalidField),
+                "{value}"
+            );
+        }
+        for value in [0, 3] {
+            assert_eq!(
+                refused(&|file| file["formatVersion"] = value.into()),
+                version(ProblemCode::UnsupportedFormatVersion),
+                "{value}"
+            );
+        }
         for (field, value) in [
             ("appliesFrom", serde_json::json!("18 October 2024")),
+            ("appliesFrom", serde_json::json!("2024-1-5")),
+            ("appliesFrom", serde_json::json!("+10000-01-01")),
+            ("appliesFrom", serde_json::json!("-0001-01-01")),
+            ("appliesFrom", serde_json::json!("0000-01-01")),
+            ("appliesFrom", serde_json::json!("2024-02-30")),
+            ("amendedFrom", serde_json::json!(" 2026-07-27")),
             ("section", serde_json::json!("no")),
             ("baselines", serde_json::json!("low")),
             ("title", serde_json::json!(5)),
@@ -1006,7 +1198,7 @@ mod tests {
             assert_eq!(
                 refused(&|file| file["requirements"][0][field] = value.clone()),
                 [at(ProblemCode::InvalidField, 1, "ART-21", field)],
-                "{field}"
+                "{field} {value}"
             );
         }
         assert_eq!(
@@ -1077,12 +1269,59 @@ mod tests {
                 {"identifier": "AC-2", "title": "Account management", "parent": "AC", "section": false},
                 {"identifier": "AC-2(1)", "title": "Automated account management", "parent": "AC-2"},
                 {"identifier": "AT", "title": "Awareness and training", "section": true},
-                {"identifier": "AT-2", "title": "Literacy training", "parent": "AT"}
+                {"identifier": "AT-2", "title": "Literacy training", "parent": "AT"},
+                {"identifier": "AU", "title": "Audit and accountability", "section": true}
             ]
         });
         let pack = parse_json(&file.to_string()).unwrap();
+        // `AU` has no requirement under it: only its mark makes it a section.
         assert_eq!(pack.mappable(), HashSet::from(["AC-2", "AC-2(1)", "AT-2"]));
         assert_eq!(pack.requirement_count(), 3);
+    }
+
+    #[test]
+    fn a_field_named_twice_is_refused_by_name_not_read_as_its_last_value() {
+        let repeat = |old: &str, new: &str| {
+            assert_eq!(VERSION_2.matches(old).count(), 1, "{old}");
+            named(parse_json(&VERSION_2.replacen(old, new, 1)))
+        };
+        assert_eq!(
+            repeat(
+                r#""name": "NIS2 Directive","#,
+                r#""name": "NIS2 Directive", "name": "NIS2","#
+            ),
+            [(
+                ProblemCode::DuplicateField,
+                None,
+                None,
+                Some("name".to_owned())
+            )]
+        );
+        assert_eq!(
+            repeat(
+                r#""oscalId": "ac-2.1""#,
+                r#""section": true, "section": false, "oscalId": "ac-2.1""#
+            ),
+            [(
+                ProblemCode::DuplicateField,
+                Some(3),
+                Some("AC-2(1)".to_owned()),
+                Some("section".to_owned())
+            )]
+        );
+        // A repeat inside a value names the field that holds it.
+        assert_eq!(
+            repeat(
+                r#""baselines": []"#,
+                r#""baselines": [], "role": {"a": 1, "a": 2}"#
+            ),
+            [(
+                ProblemCode::DuplicateField,
+                Some(6),
+                Some("ART-79(2)&(4)".to_owned()),
+                Some("role".to_owned())
+            )]
+        );
     }
 
     fn codes(result: Result<ValidPack, Vec<PackProblem>>) -> Vec<(ProblemCode, Option<String>)> {

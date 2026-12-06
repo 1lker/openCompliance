@@ -1,13 +1,16 @@
 //! Framework packs shipped with the product as data files.
 
-use std::{collections::HashSet, sync::OnceLock};
+use std::{collections::HashSet, io, sync::OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use super::format::{self, Field, PackProblem, Place, ProblemCode, Shape, ValidPack};
-use crate::control_register::starter_controls::library;
+use super::format::{
+    self, Field, IDENTIFIER_MAX, PackProblem, Place, ProblemCode, REQUIRED_POLICIES, Shape,
+    ValidPack,
+};
+use crate::control_register::{policies::TITLE_MAX as POLICY_TITLE_MAX, starter_controls::library};
 
 /// Why a framework lists a policy.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -36,8 +39,6 @@ pub struct RequiredPolicyItem {
     pub starter_control: String,
 }
 
-const REQUIRED_POLICIES: &str = "requiredPolicies";
-
 /// Every field of a required policy entry.
 const POLICY_FIELDS: &[Field] = &[
     Field::required("policy", 1, Shape::Text),
@@ -54,22 +55,15 @@ struct Shipped {
 
 /// Splits the shipped-only policy list from the pack, so the pack itself validates and digests
 /// exactly as an imported pack with the same requirements would. A pack whose policy list has
-/// any problem is refused with it, as a pack with a problem in its requirements is.
+/// any problem is refused with it, as a pack with a problem in its requirements is. A `null`
+/// list counts as no list, as a `null` optional field does.
 fn parse_shipped(text: &str, starter_entries: &HashSet<&str>) -> Result<Shipped, Vec<PackProblem>> {
-    let mut value: Value = serde_json::from_str(text).map_err(|error| {
-        vec![PackProblem::new(
-            ProblemCode::MalformedFile,
-            Some(error.line()),
-            None,
-        )]
-    })?;
-    let list = value
-        .as_object_mut()
-        .and_then(|object| object.remove(REQUIRED_POLICIES));
-    let pack = format::parse_json(&value.to_string())?;
+    let mut object = format::read_object(text)?;
+    let list = object.remove(REQUIRED_POLICIES);
+    let pack = format::parse_object(object)?;
     let required_policies = match list {
+        None | Some(Value::Null) => Vec::new(),
         Some(list) => policy_list(&pack, list, starter_entries)?,
-        None => Vec::new(),
     };
     Ok(Shipped {
         pack,
@@ -123,7 +117,7 @@ fn policy_list(
             problems.extend(shape);
             continue;
         }
-        let Ok(item) = serde_json::from_value::<RequiredPolicyItem>(entry.clone()) else {
+        let Ok(mut item) = serde_json::from_value::<RequiredPolicyItem>(entry.clone()) else {
             problems.push(
                 PackProblem::new(
                     ProblemCode::UnknownPolicyNeed,
@@ -138,6 +132,17 @@ fn policy_list(
             PackProblem::new(code, line, Some(identifier))
                 .in_field(&format!("requiredPolicies.{field}"))
         };
+        match format::text(&item.policy, IDENTIFIER_MAX) {
+            Some(policy) => item.policy = policy,
+            None => problems.push(
+                PackProblem::new(ProblemCode::InvalidField, line, None)
+                    .in_field("requiredPolicies.policy"),
+            ),
+        }
+        match format::text(&item.title, POLICY_TITLE_MAX) {
+            Some(title) => item.title = title,
+            None => problems.push(problem(ProblemCode::InvalidField, &item.policy, "title")),
+        }
         if !policies.insert(item.policy.clone()) {
             problems.push(problem(
                 ProblemCode::DuplicatePolicy,
@@ -190,16 +195,32 @@ fn policy_list(
     }
 }
 
-/// The framework and edition a pack file names, for a refusal that has no valid pack to name.
-fn pack_name(text: &str) -> String {
-    let value: Value = serde_json::from_str(text).unwrap_or_default();
-    let part = |field: &str| value[field].as_str().unwrap_or("?").to_owned();
-    format!("{}/{}", part("framework"), part("edition"))
+/// The shipped packs, each read once: those that passed, and a line for each problem of one
+/// that did not, naming its file, as no valid pack is there to name.
+struct Catalogue {
+    packs: Vec<Shipped>,
+    refusals: Vec<String>,
 }
 
-fn shipped() -> &'static [Shipped] {
-    static PACKS: OnceLock<Vec<Shipped>> = OnceLock::new();
-    PACKS.get_or_init(|| {
+fn load(files: &[(&str, &str)], starter_entries: &HashSet<&str>) -> Catalogue {
+    let mut catalogue = Catalogue {
+        packs: Vec::new(),
+        refusals: Vec::new(),
+    };
+    for (file, text) in files {
+        match parse_shipped(text, starter_entries) {
+            Ok(shipped) => catalogue.packs.push(shipped),
+            Err(problems) => catalogue
+                .refusals
+                .extend(problems.iter().map(|problem| format!("{file}: {problem}"))),
+        }
+    }
+    catalogue
+}
+
+fn catalogue() -> &'static Catalogue {
+    static CATALOGUE: OnceLock<Catalogue> = OnceLock::new();
+    CATALOGUE.get_or_init(|| {
         // The library as written: validating it reads these packs, so it cannot be used here.
         let library = library::deserialize(library::SHIPPED).ok();
         let starter_entries: HashSet<&str> = library
@@ -207,20 +228,30 @@ fn shipped() -> &'static [Shipped] {
             .flat_map(|library| &library.entries)
             .map(|entry| entry.id.as_str())
             .collect();
-        SHIPPED
-            .iter()
-            .filter_map(|text| match parse_shipped(text, &starter_entries) {
-                Ok(shipped) => Some(shipped),
-                Err(problems) => {
-                    let pack = pack_name(text);
-                    for problem in &problems {
-                        tracing::error!(%pack, %problem, "Shipped framework pack refused");
-                    }
-                    None
-                }
-            })
-            .collect()
+        load(&SHIPPED, &starter_entries)
     })
+}
+
+fn shipped() -> &'static [Shipped] {
+    &catalogue().packs
+}
+
+/// Refuses to start when a shipped pack fails validation. The error names each refused pack's
+/// file and each of its problems with the rule, the field and the requirement or policy. It runs
+/// before logging is set up, so the refusal is never only a log line nobody sees.
+pub fn require_valid() -> io::Result<()> {
+    startup_check(catalogue())
+}
+
+fn startup_check(catalogue: &Catalogue) -> io::Result<()> {
+    if catalogue.refusals.is_empty() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "The shipped framework packs failed validation: {}",
+            catalogue.refusals.join("; ")
+        )))
+    }
 }
 
 /// Policies the shipped pack lists; empty for an imported or unknown pack.
@@ -233,23 +264,28 @@ pub fn required_policies(framework: &str, edition: &str) -> &'static [RequiredPo
         .map_or(&[], |shipped| shipped.required_policies.as_slice())
 }
 
-const SHIPPED: [&str; 3] = [
-    include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../framework-packs/aicpa-soc2-security-2017.json"
-    )),
-    include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../framework-packs/iso-iec-27001-2022.json"
-    )),
-    include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../framework-packs/eu-gdpr-2016-679.json"
-    )),
+/// A shipped pack file: its name in `apps/api/framework-packs` and its text.
+macro_rules! shipped_pack {
+    ($file:literal) => {
+        (
+            $file,
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../framework-packs/",
+                $file
+            )),
+        )
+    };
+}
+
+const SHIPPED: [(&str, &str); 3] = [
+    shipped_pack!("aicpa-soc2-security-2017.json"),
+    shipped_pack!("iso-iec-27001-2022.json"),
+    shipped_pack!("eu-gdpr-2016-679.json"),
 ];
 
-/// Every shipped pack, validated once. A shipped pack that fails validation is a build defect,
-/// caught by the catalogue unit test, and is left out rather than served.
+/// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
+/// [`require_valid`] stops the API at startup and the catalogue unit test fails on it.
 pub fn all() -> &'static [ValidPack] {
     static PACKS: OnceLock<Vec<ValidPack>> = OnceLock::new();
     PACKS.get_or_init(|| {
@@ -270,6 +306,16 @@ pub(crate) fn find(framework: &str, edition: &str) -> Option<&'static ValidPack>
 mod tests {
     use super::*;
 
+    fn gdpr() -> &'static str {
+        let Some((_, text)) = SHIPPED
+            .iter()
+            .find(|(file, _)| *file == "eu-gdpr-2016-679.json")
+        else {
+            panic!("no shipped GDPR pack");
+        };
+        text
+    }
+
     #[test]
     fn every_listed_policy_names_requirements_of_its_pack_and_a_starter_control_mapped_to_it() {
         let library = library::deserialize(library::SHIPPED).unwrap();
@@ -278,10 +324,10 @@ mod tests {
             .iter()
             .map(|entry| entry.id.as_str())
             .collect();
-        for text in SHIPPED {
+        for (file, text) in SHIPPED {
             if let Err(problems) = parse_shipped(text, &starter_entries) {
                 let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
-                panic!("{} refused: {}", pack_name(text), problems.join("; "));
+                panic!("{file} refused: {}", problems.join("; "));
             }
         }
         assert_eq!(shipped().len(), SHIPPED.len());
@@ -357,9 +403,7 @@ mod tests {
 
     #[test]
     fn a_policy_list_with_any_problem_refuses_its_pack_naming_the_policy_and_the_rule() {
-        let Some(gdpr) = SHIPPED.iter().find(|text| text.contains("\"eu-gdpr\"")) else {
-            panic!("no shipped GDPR pack");
-        };
+        let gdpr = gdpr();
         let starter_entries = HashSet::from(["data-protection-policy"]);
         let base: serde_json::Value = serde_json::from_str(gdpr).unwrap();
         let read = |file: &serde_json::Value| parse_shipped(&file.to_string(), &starter_entries);
@@ -465,9 +509,7 @@ mod tests {
 
     #[test]
     fn a_policy_may_answer_a_parent_the_pack_marks_as_a_requirement() {
-        let Some(gdpr) = SHIPPED.iter().find(|text| text.contains("\"eu-gdpr\"")) else {
-            panic!("no shipped GDPR pack");
-        };
+        let gdpr = gdpr();
         let starter_entries = HashSet::from(["data-protection-policy"]);
         let mut file: serde_json::Value = serde_json::from_str(gdpr).unwrap();
         file["formatVersion"] = 2.into();
@@ -477,5 +519,138 @@ mod tests {
             panic!("pack refused");
         };
         assert_eq!(shipped.required_policies[0].requirements, ["S1", "ART-24"]);
+    }
+
+    /// A problem as its rule, position, requirement or policy, and field.
+    type Named = (ProblemCode, Option<usize>, Option<String>, Option<String>);
+
+    fn named(problems: Vec<PackProblem>) -> Vec<Named> {
+        problems
+            .into_iter()
+            .map(|problem| {
+                (
+                    problem.code,
+                    problem.line,
+                    problem.identifier,
+                    problem.field,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_shipped_pack_that_names_a_field_twice_is_refused_naming_the_field() {
+        let starter_entries = HashSet::from(["data-protection-policy"]);
+        let read = |text: &str| match parse_shipped(text, &starter_entries) {
+            Ok(_) => panic!("pack kept with a repeated field"),
+            Err(problems) => named(problems),
+        };
+        let repeat = |old: &str, new: &str| {
+            assert_eq!(gdpr().matches(old).count(), 1, "{old}");
+            read(&gdpr().replacen(old, new, 1))
+        };
+        assert_eq!(
+            repeat(
+                "\"name\": \"GDPR\",",
+                "\"name\": \"GDPR\", \"name\": \"General Data Protection Regulation\","
+            ),
+            [(
+                ProblemCode::DuplicateField,
+                None,
+                None,
+                Some("name".to_owned())
+            )]
+        );
+        assert_eq!(
+            repeat(
+                "\"title\": \"Processing principles\",",
+                "\"title\": \"Processing principles\", \"title\": \"Principles\","
+            ),
+            [(
+                ProblemCode::DuplicateField,
+                Some(2),
+                Some("ART-5".to_owned()),
+                Some("title".to_owned())
+            )]
+        );
+        assert_eq!(
+            repeat(
+                "\"need\": \"required_when_proportionate\",",
+                "\"need\": \"required\", \"need\": \"required_when_proportionate\","
+            ),
+            [(
+                ProblemCode::DuplicateField,
+                Some(1),
+                Some("data-protection-policy".to_owned()),
+                Some("requiredPolicies.need".to_owned())
+            )]
+        );
+    }
+
+    #[test]
+    fn a_refused_shipped_pack_stops_startup_naming_its_file_field_and_rule() {
+        let starter_entries = HashSet::from(["data-protection-policy"]);
+        let mut file: serde_json::Value = serde_json::from_str(gdpr()).unwrap();
+        file["requirements"][1]["title"] = "x".repeat(format::TITLE_MAX + 1).into();
+        let long_title = file.to_string();
+        let catalogue = load(
+            &[
+                ("eu-gdpr-2016-679.json", gdpr()),
+                ("long-title.json", &long_title),
+                ("not-json.json", "{"),
+            ],
+            &starter_entries,
+        );
+        assert_eq!(catalogue.packs.len(), 1);
+        let Err(error) = startup_check(&catalogue) else {
+            panic!("startup check passed with refused packs");
+        };
+        let error = error.to_string();
+        for expected in [
+            "long-title.json: invalid_title in field title of ART-5 at position 2",
+            "not-json.json: malformed_file",
+        ] {
+            assert!(error.contains(expected), "{expected} not in {error}");
+        }
+        assert!(require_valid().is_ok());
+    }
+
+    #[test]
+    fn a_policy_needs_its_key_and_title_and_a_null_list_is_no_list() {
+        let starter_entries = HashSet::from(["data-protection-policy"]);
+        let base: serde_json::Value = serde_json::from_str(gdpr()).unwrap();
+        let read = |file: &serde_json::Value| parse_shipped(&file.to_string(), &starter_entries);
+        for (field, value, identifier) in [
+            ("policy", "", None),
+            ("policy", "   ", None),
+            ("title", "  ", Some("data-protection-policy")),
+            (
+                "title",
+                &"x".repeat(POLICY_TITLE_MAX + 1),
+                Some("data-protection-policy"),
+            ),
+        ] {
+            let mut file = base.clone();
+            file[REQUIRED_POLICIES][0][field] = value.into();
+            let Err(problems) = read(&file) else {
+                panic!("pack kept with a {field} of {value:?}");
+            };
+            assert_eq!(
+                named(problems),
+                [(
+                    ProblemCode::InvalidField,
+                    Some(1),
+                    identifier.map(str::to_owned),
+                    Some(format!("requiredPolicies.{field}"))
+                )],
+                "{field} {value:?}"
+            );
+        }
+        let mut file = base.clone();
+        file[REQUIRED_POLICIES] = serde_json::Value::Null;
+        let Ok(shipped) = read(&file) else {
+            panic!("a null policy list refused the pack");
+        };
+        assert!(shipped.required_policies.is_empty());
     }
 }

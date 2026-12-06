@@ -41162,6 +41162,7 @@
           "unknown_field",
           "field_not_in_format_version",
           "missing_field",
+          "duplicate_field",
           "invalid_field",
           "unknown_policy_need",
           "duplicate_policy",
