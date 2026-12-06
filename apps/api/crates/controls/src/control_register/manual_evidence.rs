@@ -49,6 +49,9 @@ pub(crate) fn stored_file_json(holder: &str) -> String {
         "(SELECT jsonb_build_object('documentId',stored.document_id::text,'version',stored.version,
                 'digest','sha256:'||stored.content_digest,'fileName',stored.file_name,
                 'contentType',stored.content_type,'sizeBytes',stored.size_bytes)
+              || COALESCE((SELECT jsonb_build_object('uploadedThrough',token.name) FROM api_tokens token
+                           WHERE (token.workspace_id,token.id)=(stored.workspace_id,stored.api_token_id)),
+                          '{{}}'::jsonb)
           FROM evidence_document_versions stored
           WHERE (stored.workspace_id,stored.document_id,stored.version)
               =({holder}.workspace_id,{holder}.document_id,{holder}.document_version))"
@@ -249,6 +252,11 @@ pub(crate) struct StoredEvidenceFile {
     pub(crate) file_name: String,
     pub(crate) content_type: String,
     pub(crate) size_bytes: i64,
+    /// The name of the API token the version was uploaded through; absent when a member
+    /// uploaded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) uploaded_through: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, ToSchema)]

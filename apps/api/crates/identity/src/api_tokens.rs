@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use open_compliance_core::api_tokens::{self, Scope, Settings};
+use open_compliance_core::api_tokens::{self, Scope, Settings, TokenControl, TokenEvidenceRequest};
 
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -24,7 +24,7 @@ use crate::{
     assignment_members::PAGE_SIZE,
     members::types::{DISPLAY_NAME_MAX_CHARS, bounded_text},
     people::{PersonRef, person_json},
-    valid_id,
+    route_guard, valid_id,
 };
 
 /// Whether a token still works, as the server's clock decides it.
@@ -49,6 +49,12 @@ pub struct ApiTokenRow {
     /// The custom rules a token with the push scope may report results for, by identifier; empty
     /// for a token without it.
     custom_rules: Vec<TokenCustomRule>,
+    /// The controls a token with the upload scope may upload evidence files to; empty for a token
+    /// without it.
+    controls: Vec<TokenControl>,
+    /// The evidence requests a token with the upload scope may upload evidence files to; empty
+    /// for a token without it.
+    evidence_requests: Vec<TokenEvidenceRequest>,
     /// The start of the token's value, which may be shown: `oct_` and its public part.
     hint: String,
     state: TokenState,
@@ -74,6 +80,24 @@ pub struct TokenCustomRule {
     title: String,
 }
 
+/// SQL: the title of the control `control` (a `program_controls` row) in its current revision.
+fn current_control_title(control: &str) -> String {
+    format!(
+        "COALESCE((SELECT revision.definition->>'title' FROM program_control_revisions revision
+                   WHERE (revision.workspace_id, revision.control_id) = ({control}.workspace_id, {control}.id)
+                   ORDER BY revision.revision DESC LIMIT 1), {control}.title)"
+    )
+}
+
+/// SQL: the owner of the control `control` (a `program_controls` row) in its current revision.
+fn current_control_owner(control: &str) -> String {
+    format!(
+        "COALESCE((SELECT revision.definition->>'ownerMemberId' FROM program_control_revisions revision
+                   WHERE (revision.workspace_id, revision.control_id) = ({control}.workspace_id, {control}.id)
+                   ORDER BY revision.revision DESC LIMIT 1), {control}.owner_member_id)"
+    )
+}
+
 #[derive(sqlx::FromRow)]
 struct StoredRow {
     id: String,
@@ -81,6 +105,10 @@ struct StoredRow {
     scopes: Vec<String>,
     #[sqlx(json)]
     custom_rules: Vec<TokenCustomRule>,
+    #[sqlx(json)]
+    controls: Vec<TokenControl>,
+    #[sqlx(json)]
+    evidence_requests: Vec<TokenEvidenceRequest>,
     public_id: String,
     state: TokenState,
     #[sqlx(json)]
@@ -102,6 +130,8 @@ impl From<StoredRow> for ApiTokenRow {
             name: row.name,
             scopes,
             custom_rules: row.custom_rules,
+            controls: row.controls,
+            evidence_requests: row.evidence_requests,
             hint: api_tokens::hint(&row.public_id),
             state: row.state,
             created_by: row.created_by,
@@ -159,6 +189,14 @@ pub struct CreateApiToken {
     /// at least one. Without it, none.
     #[serde(default)]
     custom_rules: Vec<String>,
+    /// With the upload scope, the IDs of the controls the token may upload evidence files to.
+    /// With it the token names at least one control or evidence request; without it, none.
+    #[serde(default)]
+    controls: Vec<String>,
+    /// With the upload scope, the IDs of the evidence requests the token may upload evidence
+    /// files to.
+    #[serde(default)]
+    evidence_requests: Vec<String>,
     /// The UTC date the token stops working, from its start: after today, and no later than the
     /// deployment allows.
     expires_on: NaiveDate,
@@ -193,6 +231,27 @@ fn row_statement(filter: &str) -> String {
                             ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
                           WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
                          '[]'::jsonb) AS custom_rules,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('id', control.id::text,
+                                                              'title', {control_title})
+                                           ORDER BY control.id)
+                          FROM api_token_controls granted
+                          JOIN program_controls control
+                            ON (control.workspace_id, control.id) = (granted.workspace_id, granted.control_id)
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
+                         '[]'::jsonb) AS controls,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('id', request.id::text,
+                                                              'controlId', control.id::text,
+                                                              'controlTitle', {control_title},
+                                                              'prompt', request.prompt)
+                                           ORDER BY request.id)
+                          FROM api_token_evidence_requests granted
+                          JOIN control_evidence_requests request
+                            ON (request.workspace_id, request.control_id, request.id)
+                             = (granted.workspace_id, granted.control_id, granted.evidence_request_id)
+                          JOIN program_controls control
+                            ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
+                         '[]'::jsonb) AS evidence_requests,
                 CASE WHEN t.revoked_at IS NOT NULL THEN 'revoked'
                      WHEN t.expires_at <= statement_timestamp() THEN 'expired'
                      ELSE 'active' END AS state,
@@ -202,6 +261,7 @@ fn row_statement(filter: &str) -> String {
          WHERE t.workspace_id = $1 {filter}",
         created_by = person_json("t.workspace_id", "t.created_by_member_id"),
         revoked_by = person_json("t.workspace_id", "t.revoked_by_member_id"),
+        control_title = current_control_title("control"),
     )
 }
 
@@ -335,7 +395,27 @@ struct ValidCreate {
     scopes: Vec<Scope>,
     /// Once each, in order.
     custom_rules: Vec<String>,
+    /// Once each, in order.
+    controls: Vec<i64>,
+    /// Once each, in order.
+    evidence_requests: Vec<i64>,
     expires_on: NaiveDate,
+}
+
+/// Record IDs from a create request, once each and in order, or `None` when one is not an ID.
+fn record_ids(values: &[String]) -> Option<Vec<i64>> {
+    let mut ids = values
+        .iter()
+        .map(|value| {
+            value
+                .parse::<i64>()
+                .ok()
+                .filter(|id| *id > 0 && id.to_string() == *value)
+        })
+        .collect::<Option<Vec<i64>>>()?;
+    ids.sort_unstable();
+    ids.dedup();
+    Some(ids)
 }
 
 impl CreateApiToken {
@@ -359,11 +439,22 @@ impl CreateApiToken {
         {
             return Err(api_error(StatusCode::BAD_REQUEST, "invalid_custom_rules"));
         }
+        let invalid_targets = || api_error(StatusCode::BAD_REQUEST, "invalid_evidence_targets");
+        let controls = record_ids(&self.controls).ok_or_else(invalid_targets)?;
+        let evidence_requests = record_ids(&self.evidence_requests).ok_or_else(invalid_targets)?;
+        // An upload token names where it may upload; any other token names nothing.
+        if scopes.contains(&Scope::UploadEvidence)
+            == (controls.is_empty() && evidence_requests.is_empty())
+        {
+            return Err(invalid_targets());
+        }
         Ok(ValidCreate {
             request_id: self.request_id,
             name,
             scopes,
             custom_rules,
+            controls,
+            evidence_requests,
             expires_on: self.expires_on,
         })
     }
@@ -378,11 +469,11 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
     request_body = CreateApiToken,
     responses(
         (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedApiToken),
-        (status = 400, description = "Invalid name, scopes, custom rules, request ID or expiry: the expiry must be after today, and a token names custom rules exactly when it has the push scope", body = ApiError),
+        (status = 400, description = "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 409, description = "The request ID was used for a different request", body = ApiError),
-        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule the token names does not exist in the workspace", body = ApiError),
+        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to", body = ApiError),
         (status = 500, description = "The token could not be created", body = ApiError)
     )
 )]
@@ -422,13 +513,77 @@ pub async fn create(
             "unknown_custom_rule",
         ));
     }
+    // A token never carries more than its creator can do in the browser: check upload capability
+    // before reading control/request rows so a member who cannot upload learns nothing about IDs.
+    if !input.controls.is_empty() && !route_guard::OWN_CONTROLS.admits(&actor) {
+        return Err(route_guard::wrong_role());
+    }
+    if !input.evidence_requests.is_empty() && !route_guard::ASSIGNED_WORK.admits(&actor) {
+        return Err(route_guard::wrong_role());
+    }
+    let known_controls = if input.controls.is_empty() {
+        0
+    } else if let Some(own) = actor.contribution_scope() {
+        // A creator whose contribution reaches only their own controls cannot target another
+        // owner's control; it reads like a missing one.
+        sqlx::query_scalar::<_, i64>(&format!(
+            "SELECT count(*) FROM program_controls control
+             WHERE control.workspace_id = $1 AND control.id = ANY($2) AND {owner} = $3",
+            owner = current_control_owner("control"),
+        ))
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .bind(own)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM program_controls WHERE workspace_id = $1 AND id = ANY($2)",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    };
+    let known_requests = if input.evidence_requests.is_empty() {
+        0
+    } else {
+        // A creator can only target evidence requests assigned to them; another member's request
+        // reads like a missing one.
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM control_evidence_requests
+             WHERE workspace_id = $1 AND id = ANY($2) AND assignee_member_id = $3",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.evidence_requests)
+        .bind(&actor.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    };
+    if usize::try_from(known_controls).ok() != Some(input.controls.len())
+        || usize::try_from(known_requests).ok() != Some(input.evidence_requests.len())
+    {
+        return Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unknown_evidence_target",
+        ));
+    }
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,
                 t.name = $4 AND t.scopes = $5::text[]
                     AND t.expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC'
                     AND ARRAY(SELECT granted.rule_id FROM api_token_custom_rules granted
                               WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
-                              ORDER BY granted.rule_id COLLATE \"C\") = $7::text[],
+                              ORDER BY granted.rule_id COLLATE \"C\") = $7::text[]
+                    AND ARRAY(SELECT granted.control_id FROM api_token_controls granted
+                              WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
+                              ORDER BY granted.control_id) = $8::bigint[]
+                    AND ARRAY(SELECT granted.evidence_request_id FROM api_token_evidence_requests granted
+                              WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
+                              ORDER BY granted.evidence_request_id) = $9::bigint[],
                 t.last_used_at IS NULL AND t.revoked_at IS NULL
          FROM api_tokens t
          WHERE t.workspace_id = $1 AND t.created_by_member_id = $2 AND t.request_id = $3
@@ -441,6 +596,8 @@ pub async fn create(
     .bind(&scopes)
     .bind(input.expires_on)
     .bind(&input.custom_rules)
+    .bind(&input.controls)
+    .bind(&input.evidence_requests)
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -492,6 +649,29 @@ pub async fn create(
             .bind(&actor.workspace_id)
             .bind(id)
             .bind(&input.custom_rules)
+            .execute(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            sqlx::query(
+                "INSERT INTO api_token_controls (workspace_id, token_id, control_id)
+                 SELECT $1, $2, control FROM unnest($3::bigint[]) control",
+            )
+            .bind(&actor.workspace_id)
+            .bind(id)
+            .bind(&input.controls)
+            .execute(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            sqlx::query(
+                "INSERT INTO api_token_evidence_requests
+                     (workspace_id, token_id, control_id, evidence_request_id)
+                 SELECT request.workspace_id, $2, request.control_id, request.id
+                 FROM control_evidence_requests request
+                 WHERE request.workspace_id = $1 AND request.id = ANY($3)",
+            )
+            .bind(&actor.workspace_id)
+            .bind(id)
+            .bind(&input.evidence_requests)
             .execute(&mut *tx)
             .await
             .map_err(access::unavailable)?;

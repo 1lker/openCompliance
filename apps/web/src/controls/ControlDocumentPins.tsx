@@ -12,6 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { Identifier } from "../ui/Identifier";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
@@ -32,7 +33,9 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
   return (
     <VStack gap={1}>
       <Text type="supporting">Version {pin.version} · {pin.fileName}</Text>
-      <Text type="supporting">Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} withTime /></Text>
+      <Text type="supporting">
+        Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} withTime /><ThroughApiToken name={pin.uploadedThrough} />
+      </Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
         <Identifier value={pin.digest} label="SHA-256 hash" />

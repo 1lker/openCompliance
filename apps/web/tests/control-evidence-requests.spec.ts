@@ -395,6 +395,23 @@ test("loads the exact custody record before accepting and retries the same revie
     attempt: 1, review: { kind: "accepted", reason: acceptedReason } });
 });
 
+test("a submitted file a token uploaded names the token, and a member's file does not", async ({ page }) => {
+  await mockWorkspace(page, () => requester, [changed]);
+  const file = { documentId: "81", version: 1, digest: `sha256:${"e".repeat(64)}`, fileName: "key-receipt.pdf",
+    contentType: "application/pdf", sizeBytes: 2048 };
+  const withFile = (request: EvidenceRequest, stored: typeof file & { uploadedThrough?: string }): EvidenceRequest => ({
+    ...request, submission: { ...request.submission!, document: stored },
+  });
+  const byScript = withFile(submittedRequest, { ...file, uploadedThrough: "Backup script" });
+  const byMember = withFile({ ...submittedRequest, id: "22", prompt: "Record the member's receipt." }, file);
+  await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [byMember, byScript], nextBefore: null } }));
+  const panel = await openRequests(page, changed);
+  await expect(panel.getByRole("listitem").filter({ hasText: open.prompt })).toContainText("Backup script");
+  const member = panel.getByRole("listitem").filter({ hasText: "Record the member's receipt." });
+  await expect(member.getByText(file.fileName)).toBeVisible();
+  await expect(member).not.toContainText(/API token/);
+});
+
 test("names the requester, submitter and reviewer instead of showing member IDs", async ({ page }) => {
   const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
   const daniel = { id: assignee.memberId, displayName: "Daniel Okafor", active: true };

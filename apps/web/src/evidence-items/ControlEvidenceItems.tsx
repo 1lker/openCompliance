@@ -14,6 +14,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
 import { ControlApiError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -97,6 +98,9 @@ function ItemRow({ item, busy, canChange, onTask }: {
             <HStack paddingInlineStart={2}>
               <Text type="supporting" dir="auto">
                 {item.latestDocument.title}, version {item.latestDocument.version}
+                {item.latestDocument.uploadedThrough && (
+                  <> · Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
+                )}
                 {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
               </Text>
             </HStack>

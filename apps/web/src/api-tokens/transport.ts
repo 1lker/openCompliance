@@ -2,10 +2,13 @@ import { isRecord, type WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { isProgramRecordId } from "../program-scope/transport";
 
 export type ApiTokenRow = components["schemas"]["ApiTokenRow"];
 export type ApiTokenScope = components["schemas"]["ApiTokenScope"];
 export type ApiTokenState = components["schemas"]["ApiTokenState"];
+export type ApiTokenControl = components["schemas"]["ApiTokenControl"];
+export type ApiTokenEvidenceRequest = components["schemas"]["ApiTokenEvidenceRequest"];
 export type ExpiryChoice = components["schemas"]["ApiTokenExpiryChoice"];
 type CreateApiTokenBody = components["schemas"]["CreateApiToken"];
 
@@ -29,6 +32,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     label: "Push results",
     description: "Report results for the custom rules chosen below, and no other. No status, evidence or records.",
   },
+  upload_evidence: {
+    label: "Upload evidence",
+    description: "Upload files to the evidence requests and controls chosen below, and no others. Reads no status, evidence or records.",
+  },
 };
 
 /** The bound the API puts on a token's name, the same as a member's display name. */
@@ -50,11 +57,26 @@ function isTokenId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
 }
 
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isUploadControl(value: unknown): value is ApiTokenControl {
+  return isRecord(value) && isProgramRecordId(value.id) && isText(value.title);
+}
+
+function isUploadEvidenceRequest(value: unknown): value is ApiTokenEvidenceRequest {
+  return isRecord(value) && isProgramRecordId(value.id) && isProgramRecordId(value.controlId)
+    && isText(value.controlTitle) && typeof value.prompt === "string";
+}
+
 function isApiTokenRow(value: unknown): value is ApiTokenRow {
   return isRecord(value) && isTokenId(value.id) && typeof value.name === "string" && value.name.trim() !== ""
     && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
     && Array.isArray(value.customRules)
     && value.customRules.every((rule) => isRecord(rule) && typeof rule.id === "string" && typeof rule.title === "string")
+    && Array.isArray(value.controls) && value.controls.every(isUploadControl)
+    && Array.isArray(value.evidenceRequests) && value.evidenceRequests.every(isUploadEvidenceRequest)
     && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)
     && typeof value.state === "string" && states.has(value.state)
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isTimestamp(value.expiresAt)
@@ -78,6 +100,30 @@ export async function listApiTokens(access: WorkspaceAccess, after: string | nul
     throw new Error("Invalid API token register");
   }
   return { tokens, nextAfter, expiry, requestsPerMinute };
+}
+
+/** One page of what a token that uploads evidence may be limited to, 30 at a time by identifier. */
+export type UploadTargetPage<T> = { items: T[]; nextAfter: string | null };
+
+async function listUploadTargets<T>(kind: "controls" | "evidence-requests", key: "controls" | "evidenceRequests",
+  isItem: (value: unknown) => value is T, access: WorkspaceAccess, after: string | null,
+  signal: AbortSignal): Promise<UploadTargetPage<T>> {
+  const path = `${tokensPath}/upload-targets/${kind}${after ? `?${new URLSearchParams({ after })}` : ""}`;
+  const payload = await requestControlPayload(path, access, { signal });
+  const items = payload[key];
+  const { nextAfter } = payload;
+  if (!Array.isArray(items) || !items.every(isItem) || (nextAfter !== null && !isProgramRecordId(nextAfter))) {
+    throw new Error("Invalid API token upload targets");
+  }
+  return { items, nextAfter };
+}
+
+export function listUploadControls(access: WorkspaceAccess, after: string | null, signal: AbortSignal) {
+  return listUploadTargets("controls", "controls", isUploadControl, access, after, signal);
+}
+
+export function listUploadEvidenceRequests(access: WorkspaceAccess, after: string | null, signal: AbortSignal) {
+  return listUploadTargets("evidence-requests", "evidenceRequests", isUploadEvidenceRequest, access, after, signal);
 }
 
 function post(access: WorkspaceAccess, path: string, body: object, signal: AbortSignal) {

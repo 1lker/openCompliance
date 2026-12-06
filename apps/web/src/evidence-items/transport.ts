@@ -74,7 +74,8 @@ function isDefinition(value: Record<string, unknown>) {
 function isLinkedDocument(value: unknown) {
   return value === null || (isRecord(value) && typeof value.documentId === "string" && recordId.test(value.documentId)
     && isText(value.title) && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
-    && isControlDate(value.evidenceOn));
+    && isControlDate(value.evidenceOn)
+    && (value.uploadedThrough === undefined || isText(value.uploadedThrough)));
 }
 
 function isTimestamp(value: unknown) {

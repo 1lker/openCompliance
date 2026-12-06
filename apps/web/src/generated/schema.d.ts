@@ -20,6 +20,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/api-tokens/upload-targets/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApiTokenControlChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/api-tokens/upload-targets/evidence-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApiTokenEvidenceRequestChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/api-tokens/{token_id}/revoke": {
         parameters: {
             query?: never;
@@ -3620,6 +3652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/controls/{controlId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadControlEvidenceFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/custom-rules/{ruleId}/results": {
         parameters: {
             query?: never;
@@ -3630,6 +3678,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["pushCustomRuleResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evidence-requests/{evidenceRequestId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadEvidenceRequestFile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4264,10 +4328,39 @@ export interface components {
         ApiError: {
             error: string;
         };
+        /** @description A control a token with the upload scope may upload evidence files to. */
+        ApiTokenControl: {
+            id: string;
+            /** @description The control's title in its current revision. */
+            title: string;
+        };
+        /** @description The controls a new token's upload scope may name, a page at a time. */
+        ApiTokenControlChoices: {
+            access: components["schemas"]["Member"];
+            /** @description By ID. */
+            controls: components["schemas"]["ApiTokenControl"][];
+            nextAfter: string | null;
+        };
         /** @description A custom rule a token may report results for. */
         ApiTokenCustomRule: {
             id: string;
             title: string;
+        };
+        /** @description An evidence request a token with the upload scope may upload evidence files to. */
+        ApiTokenEvidenceRequest: {
+            controlId: string;
+            /** @description The control's title in its current revision. */
+            controlTitle: string;
+            id: string;
+            /** @description What the request asks for. */
+            prompt: string;
+        };
+        /** @description The evidence requests a new token's upload scope may name, a page at a time. */
+        ApiTokenEvidenceRequestChoices: {
+            access: components["schemas"]["Member"];
+            /** @description By ID: the requests that wait for a submission, that is open or returned. */
+            evidenceRequests: components["schemas"]["ApiTokenEvidenceRequest"][];
+            nextAfter: string | null;
         };
         /**
          * @description The expiry dates the create form offers and allows, from the deployment's settings and the
@@ -4304,6 +4397,11 @@ export interface components {
         };
         /** @description A token as the register shows it. Its value is never part of it. */
         ApiTokenRow: {
+            /**
+             * @description The controls a token with the upload scope may upload evidence files to; empty for a token
+             *     without it.
+             */
+            controls: components["schemas"]["ApiTokenControl"][];
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -4312,6 +4410,11 @@ export interface components {
              *     for a token without it.
              */
             customRules: components["schemas"]["ApiTokenCustomRule"][];
+            /**
+             * @description The evidence requests a token with the upload scope may upload evidence files to; empty
+             *     for a token without it.
+             */
+            evidenceRequests: components["schemas"]["ApiTokenEvidenceRequest"][];
             /**
              * Format: date-time
              * @description When the token stops working: the start of its expiry date, UTC.
@@ -4337,7 +4440,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -5959,10 +6062,20 @@ export interface components {
         };
         CreateApiToken: {
             /**
+             * @description With the upload scope, the IDs of the controls the token may upload evidence files to.
+             *     With it the token names at least one control or evidence request; without it, none.
+             */
+            controls?: string[];
+            /**
              * @description With the push scope, the identifiers of the custom rules the token may report results for:
              *     at least one. Without it, none.
              */
             customRules?: string[];
+            /**
+             * @description With the upload scope, the IDs of the evidence requests the token may upload evidence
+             *     files to.
+             */
+            evidenceRequests?: string[];
             /**
              * Format: date
              * @description The UTC date the token stops working, from its start: after today, and no later than the
@@ -6481,6 +6594,11 @@ export interface components {
              * @description When the server stored this version.
              */
             uploadedAt: string;
+            /**
+             * @description The name of the API token the pinned version was uploaded through; absent when a member
+             *     uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -6509,6 +6627,11 @@ export interface components {
             uploadedAt: string;
             uploadedBy: components["schemas"]["PersonRef"];
             uploadedByMemberId: string;
+            /**
+             * @description The name of the API token the version was uploaded through, under its creator; absent
+             *     when a member uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -7264,6 +7387,11 @@ export interface components {
             documentId: string;
             fileName: string;
             title: string;
+            /**
+             * @description The name of the API token the examined version was uploaded through; absent when a member
+             *     uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -7482,6 +7610,11 @@ export interface components {
         FixDocument: {
             id: string;
             title: string;
+            /**
+             * @description The name of the API token the fix document version was uploaded through; absent when a
+             *     member uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -8466,6 +8599,11 @@ export interface components {
              */
             evidenceOn: string;
             title: string;
+            /**
+             * @description The name of the API token the linked version was uploaded through; absent when a member
+             *     uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -11203,6 +11341,11 @@ export interface components {
              * @description When the server stored this version.
              */
             uploadedAt: string;
+            /**
+             * @description The name of the API token the version was uploaded through; absent when a member
+             *     uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
             /**
@@ -11608,6 +11751,11 @@ export interface components {
             fileName: string;
             /** Format: int64 */
             sizeBytes: number;
+            /**
+             * @description The name of the API token the version was uploaded through; absent when a member
+             *     uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -12088,6 +12236,27 @@ export interface components {
              */
             reviewIntervalMonths?: number | null;
             workspaceId: string;
+        };
+        /** @description A file a token uploaded, and where it went. */
+        UploadedEvidence: {
+            contentType: string;
+            /** @description The control the file is evidence for. */
+            controlId: string;
+            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
+            digest: string;
+            documentId: string;
+            /**
+             * @description For an upload to an evidence request, the request the file was submitted for; it waits
+             *     for a reviewer. Null for an upload to a control, which pins the file to the control.
+             */
+            evidenceRequestId: string | null;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            /** Format: int32 */
+            version: number;
         };
         Vendor: {
             approvalConditions: string | null;
@@ -12593,7 +12762,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedApiToken"];
                 };
             };
-            /** @description Invalid name, scopes, custom rules, request ID or expiry: the expiry must be after today, and a token names custom rules exactly when it has the push scope */
+            /** @description Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12638,7 +12807,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The expiry is later than the deployment allows, or a custom rule the token names does not exist in the workspace */
+            /** @description The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12648,6 +12817,142 @@ export interface operations {
                 };
             };
             /** @description The token could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listApiTokenControlChoices: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 of the workspace's controls by ID, with their current titles, for a token's upload scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenControlChoices"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API tokens are unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The controls could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listApiTokenEvidenceRequestChoices: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 of the workspace's evidence requests that wait for a submission, by ID, for a token's upload scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenEvidenceRequestChoices"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API tokens are unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The evidence requests could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -32017,6 +32322,147 @@ export interface operations {
             };
         };
     };
+    uploadControlEvidenceFile: {
+        parameters: {
+            query: {
+                /** @description Document title, up to 160 characters */
+                title: string;
+                /** @description Document classification */
+                classification: components["schemas"]["Classification"];
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+                /** @description The date the file is evidence for */
+                evidenceOn: string;
+            };
+            header: {
+                /** @description Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same upload returns what it stored and stores nothing */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description A control the token's upload scope names */
+                controlId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description The idempotency key was sent before with the same upload: what it stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedEvidence"];
+                };
+            };
+            /** @description Stored as a document under the token's creator, labelled as uploaded through the token, and pinned to the control's current revision. Recorded in Activity with the token's name */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedEvidence"];
+                };
+            };
+            /** @description Missing, repeated or invalid idempotency key, invalid metadata or file name, an empty file, or the declared hash does not match the bytes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description scope_not_granted, recorded in Activity: the token's upload scope does not name this control, or it does not exist; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token routes are unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The idempotency key was sent before with a different upload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     pushCustomRuleResult: {
         parameters: {
             query?: never;
@@ -32110,6 +32556,160 @@ export interface operations {
             };
             /** @description The result could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadEvidenceRequestFile: {
+        parameters: {
+            query: {
+                /** @description Document and submission title, up to 160 characters */
+                title: string;
+                /** @description Document classification */
+                classification: components["schemas"]["Classification"];
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+                /** @description The day the evidenced activity happened, or the as-of date; within the period the request asks for */
+                evidenceOn: string;
+                /** @description With coversTo, the period the file covers, for a request that asks for no period */
+                coversFrom?: string;
+                /** @description With coversFrom, the last day of the period the file covers */
+                coversTo?: string;
+            };
+            header: {
+                /** @description Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same upload returns what it stored and stores nothing */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description An evidence request the token's upload scope names */
+                evidenceRequestId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description The idempotency key was sent before with the same upload: what it stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedEvidence"];
+                };
+            };
+            /** @description Stored as a document under the token's creator, labelled as uploaded through the token, and submitted for the request, where it waits for a reviewer. The operator who asked for the evidence owns the document. Recorded in Activity with the token's name */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedEvidence"];
+                };
+            };
+            /** @description Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description scope_not_granted, recorded in Activity: the token's upload scope does not name this evidence request, or it does not exist; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token routes are unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The evidence date or the declared period ends after the upload (evidence_date_after_upload) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
