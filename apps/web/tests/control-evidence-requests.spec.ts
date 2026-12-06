@@ -379,8 +379,12 @@ async function fillFollowUp(page: Page, panel: Locator, dueOn: string) {
   const review = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await review.getByRole("radio", { name: "Accept and request follow-up", exact: true }).check();
   await review.getByLabel("Review reason").fill(followUpReason);
-  await review.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  await page.getByRole("option", { name: /^Reza Requesting/ }).click();
+  const assigneeField = review.getByRole("combobox", { name: /^Assignee\b/ });
+  await assigneeField.click();
+  await expect(page.getByRole("option", { name: /^Reza Requesting/ })).toBeVisible();
+  await assigneeField.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(chosenPerson(review, "Assignee")).toHaveText("Reza Requesting");
   await review.getByLabel("Evidence requested").fill(child.prompt);
   await review.getByLabel("Due date (UTC)").fill(dueOn);
   return review;
@@ -452,8 +456,8 @@ test("names the requester, submitter and reviewer instead of showing member IDs"
   await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [named], nextBefore: null } }));
   const panel = await openRequests(page);
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
-  await expect(row.getByText(priya.displayName, { exact: true })).toHaveCount(2);
-  await expect(row.getByText(daniel.displayName, { exact: true })).toHaveCount(2);
+  await expect(row.getByText(new RegExp(`^${priya.displayName}\\b`))).toHaveCount(2);
+  await expect(row.getByText(new RegExp(`^${daniel.displayName}\\b`))).toHaveCount(2);
   for (const member of [requester.memberId, assignee.memberId]) {
     await expect(row.locator("code").filter({ hasText: member })).toHaveCount(0);
   }
