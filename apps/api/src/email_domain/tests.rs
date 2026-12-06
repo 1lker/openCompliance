@@ -2226,7 +2226,8 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
     let mut covering = std::collections::BTreeSet::new();
     for listed in email["tests"].as_array().unwrap() {
         let rule = listed["ruleId"].as_str().unwrap();
-        // Each email domain test lists exactly the requirements its research names.
+        // Each email domain test lists exactly the requirements of the active packs it maps to
+        // directly.
         let listed_codes: Vec<(String, String)> = listed["requirements"]
             .as_array()
             .unwrap()
@@ -2241,6 +2242,7 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
         let named: Vec<(String, String)> = direct
             .of(rule)
             .iter()
+            .filter(|supported| packs.contains(&(supported.framework, supported.edition)))
             .map(|supported| {
                 (
                     supported.framework.to_owned(),
