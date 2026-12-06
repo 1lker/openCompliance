@@ -267,3 +267,38 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
   await expect(table.getByRole("button", { name: `${passed.title} ${passed.repository}`, exact: true })).toContainText("Self-reported");
   await expect(table.getByRole("button", { name: `${connector.title} ${connector.repository}`, exact: true })).not.toContainText("Self-reported");
 });
+
+const coverageCases = [
+  { name: "complete", status: "failed", coverage: "complete", reason: null, label: "Covered" },
+  { name: "incomplete", status: "failed", coverage: "incomplete", reason: "Two archive tables were skipped", label: "Partly covered" },
+  { name: "not_stated", status: "insufficient_evidence", coverage: "not_stated", reason: null, label: "Not assessed" },
+] as const;
+
+for (const { name, status, coverage, reason, label } of coverageCases) {
+  test(`a ${status} self-reported check with ${name} coverage shows its facts and never reads GitHub remediation`, async ({ page }) => {
+    const evidence: Check = { ...scripted, status, selfReported: { ...source, coverage, coverageReason: reason } };
+    const remediationReads: string[] = [];
+    await signIn(page, operator);
+    await page.route(/\/api\/(?:remediations\/github|connectors\/github\/schedule)(?:\?|$)/, (route) => {
+      remediationReads.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    });
+    await page.route("**/api/check-summaries*", (route) => route.fulfill({
+      json: { access: operator, checks: [summaryOf(evidence)], nextCursor: null },
+    }));
+    await page.route(/\/api\/checks\/[^/?]+$/, (route) => route.fulfill({ json: { access: operator, check: evidence } }));
+    await page.route(`**/api/checks/${evidence.id}/review`, (route) => route.fulfill({ json: reviewOf(operator, evidence) }));
+
+    await page.goto(`/?view=evidence&check=${evidence.id}`);
+    const details = page.getByRole("article", { name: evidence.title, exact: true });
+    await expect(details.getByText("Subject", { exact: true })).toBeVisible();
+    await expect(details.getByText("billing-db")).toBeVisible();
+    await expect(details.getByText("Backup script", { exact: true })).toBeVisible();
+    await expect(details.getByText("Coverage", { exact: true })).toBeVisible();
+    await expect(details.getByText(label)).toBeVisible();
+    if (reason) await expect(details.getByText(reason)).toBeVisible();
+    await expect(details.getByText("Repository", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Independent review", exact: true })).toBeVisible();
+    expect(remediationReads).toEqual([]);
+  });
+}
