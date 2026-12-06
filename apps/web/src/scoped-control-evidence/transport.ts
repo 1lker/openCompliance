@@ -11,9 +11,11 @@ type WithOptionalCheckOutcomes<T> = Omit<T, "currentCheckOutcomes"> & {
 };
 // Older self-hosted releases return no freshness; the view then shows evidence presence only.
 type WithOptionalFreshness<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-// Older self-hosted releases do not count pinned checks that were not applicable.
-export type ScopeCheckOutcomes = Omit<components["schemas"]["ScopeCheckOutcomes"], "notApplicable"> & {
+// Older self-hosted releases do not count pinned checks that were not applicable, nor passed
+// checks whose custom rule is not reported.
+export type ScopeCheckOutcomes = Omit<components["schemas"]["ScopeCheckOutcomes"], "notApplicable" | "notReported"> & {
   notApplicable?: number;
+  notReported?: number;
 };
 export type Freshness = components["schemas"]["Freshness"];
 export type FreshnessCounts = components["schemas"]["FreshnessCounts"];
@@ -66,24 +68,30 @@ function isRecordedEvidenceStatus(value: unknown): value is RecordedEvidenceStat
 function decodeCheckOutcomes(value: unknown): ScopeCheckOutcomes | undefined {
   // Older self-hosted releases return only evidence presence.
   if (value === undefined) return undefined;
-  const { passed, failed, insufficientEvidence, notApplicable } = record(value);
+  const { passed, failed, insufficientEvidence, notApplicable, notReported } = record(value);
   if (
     !isNonNegativeSafeInteger(passed)
     || !isNonNegativeSafeInteger(failed)
     || !isNonNegativeSafeInteger(insufficientEvidence)
     || !(notApplicable === undefined || isNonNegativeSafeInteger(notApplicable))
-    || !Number.isSafeInteger(passed + failed + insufficientEvidence + (notApplicable ?? 0))
+    || !(notReported === undefined || isNonNegativeSafeInteger(notReported))
+    || !Number.isSafeInteger(passed + failed + insufficientEvidence + (notApplicable ?? 0) + (notReported ?? 0))
   ) {
     throw new ControlScopeError();
   }
-  return notApplicable === undefined
-    ? { passed, failed, insufficientEvidence }
-    : { passed, failed, insufficientEvidence, notApplicable };
+  return {
+    passed, failed, insufficientEvidence,
+    ...(notApplicable === undefined ? {} : { notApplicable }),
+    ...(notReported === undefined ? {} : { notReported }),
+  };
 }
 
-/** Pinned checks that are evidence: a check that was not applicable is counted, but is not evidence. */
-export function evidencingChecks({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes): number {
-  return passed + failed + insufficientEvidence;
+/**
+ * Pinned checks that are evidence: a check that was not applicable is counted, but is not
+ * evidence. A passed check whose custom rule is not reported is evidence that does not pass.
+ */
+export function evidencingChecks({ passed, failed, insufficientEvidence, notReported }: ScopeCheckOutcomes): number {
+  return passed + failed + insufficientEvidence + (notReported ?? 0);
 }
 
 const freshnessStates = new Set<Freshness["state"]>(["current", "due_soon", "stale", "never_provided"]);
@@ -230,8 +238,8 @@ export function checkOutcomesMatchScope(
   complete: boolean,
 ): boolean {
   if (!expected) return controls.every((control) => control.currentCheckOutcomes === undefined);
-  const outcomes = ["passed", "failed", "insufficientEvidence", "notApplicable"] as const;
-  const total = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0 };
+  const outcomes = ["passed", "failed", "insufficientEvidence", "notApplicable", "notReported"] as const;
+  const total = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 };
   for (const { currentCheckOutcomes } of controls) {
     if (!currentCheckOutcomes
       || (currentCheckOutcomes.notApplicable === undefined) !== (expected.notApplicable === undefined)) return false;
