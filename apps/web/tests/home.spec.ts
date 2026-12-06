@@ -318,7 +318,7 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(coverage.getByText("%")).toHaveCount(1);
 });
 
-test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
+test("Home, the frameworks list and the framework page show the same readiness figure", { tag: "@matrix" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
     json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },

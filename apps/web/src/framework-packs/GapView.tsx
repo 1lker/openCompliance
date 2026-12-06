@@ -13,7 +13,7 @@ import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
@@ -22,12 +22,12 @@ import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { packKeys, readinessQuery } from "./queries";
-import { MissingList, ReadinessSummary, type MissingPart } from "./Readiness";
+import { MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { FreshnessText } from "../ui/status/FreshnessText";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { StatusMark } from "../ui/status/StatusMark";
-import { Person } from "../ui/Person";
+import { PinnedChecksText } from "../ui/status/PinnedChecksText";
+import { DateText } from "../ui/DateText";
+import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import "./framework-packs.css";
@@ -95,23 +95,16 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
 
 /**
  * A mapped control's evidence today: its freshness, then its pinned checks, the worst outcome first. An excluded
- * control is not judged, so it shows none.
+ * control is not judged, so it shows none. On a narrow row the two share one line, wrapping when they must.
  */
-function ControlEvidenceText({ control }: { control: MappedControl }) {
+function ControlEvidenceText({ control, inline = false }: { control: MappedControl; inline?: boolean }) {
   const { evidence } = control;
   if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">Not counted</Text>;
-  const { passed, failed, insufficientEvidence } = evidence.checks;
-  const pinned = passed + failed + insufficientEvidence;
-  const checks = pinned === 0 ? null
-    : failed > 0 ? <HStack as="span" gap={1.5} vAlign="center"><CheckResultBadge result="failed" /><Text type="supporting" color="secondary" hasTabularNumbers>{`${failed} of ${pinned} checks`}</Text></HStack>
-      : insufficientEvidence > 0 ? <HStack as="span" gap={1.5} vAlign="center"><CheckResultBadge result="insufficient_evidence" /><Text type="supporting" color="secondary" hasTabularNumbers>{`${insufficientEvidence} of ${pinned} checks`}</Text></HStack>
-        : <StatusMark form="done" label="Checks passed" detail={<span className="framework-count">{`${passed} of ${pinned}`}</span>} />;
-  return (
-    <VStack gap={1}>
-      <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />
-      {checks}
-    </VStack>
-  );
+  const freshness = <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
+  const checks = <PinnedChecksText {...evidence.checks} />;
+  return inline
+    ? <HStack gap={3} wrap="wrap" vAlign="center">{freshness}{checks}</HStack>
+    : <VStack gap={1}>{freshness}{checks}</VStack>;
 }
 
 function MappedControls({ requirement, narrow, onMap }: { requirement: Requirement; narrow: boolean; onMap: () => void }) {
@@ -135,10 +128,12 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             key: "title", header: "Control",
             renderCell: (control) => (
               <VStack gap={1}>
-                <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
-                <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
-                {control.owner !== undefined && <Person person={control.owner} inline secondary="Owner" />}
-                <ControlEvidenceText control={control} />
+                <Text type="body"><Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link></Text>
+                <Text type="supporting">
+                  {applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} />
+                  {" · "}{control.owner ? `Owned by ${personName(control.owner)}` : NO_OWNER_LABEL}
+                </Text>
+                <ControlEvidenceText control={control} inline />
               </VStack>
             ),
           },
@@ -200,14 +195,17 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const queryClient = useQueryClient();
   const readiness = useQuery(readinessQuery(access, pack));
-  const readinessKey = packKeys.readiness(access, pack);
-  // Controls the starter flow added change the figure. A mapping opens its requirement, and that navigation reads the figure again.
+  // A mapping and the controls the starter flow added change this framework's figure and the list's figures.
+  const readAgain = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: packKeys.readiness(access, pack), exact: true });
+    void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+  }, [queryClient, access, pack.origin, pack.framework, pack.edition]);
   const seenAdditions = useRef(additions);
   useEffect(() => {
     if (additions === seenAdditions.current) return;
     seenAdditions.current = additions;
-    void queryClient.invalidateQueries({ queryKey: readinessKey, exact: true });
-  }, [additions, readinessKey, queryClient]);
+    readAgain();
+  }, [additions, readAgain]);
   const toast = useActionToast();
   const narrow = useIsNarrow();
   const [filter, setFilter] = useState<Filter>("all");
@@ -243,13 +241,18 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   useRecordTitle(view && [openRequirement && `${openRequirement.identifier} ${openRequirement.title}`, view.pack.name]
     .filter(Boolean).join(" · "));
 
-  if (gaps.status === "unavailable") {
+  const readinessFailure = readiness.error;
+  const readinessUnavailable = readinessFailure !== null && isScopeFailure(readinessFailure);
+  const readinessInactive = readinessFailure instanceof ApiError && readinessFailure.status === 409
+    && "code" in readinessFailure && readinessFailure.code === "pack_inactive";
+
+  if (gaps.status === "unavailable" || readinessUnavailable) {
     return <EmptyState title="Framework unavailable" headingLevel={2}
       description="This framework is not available in the current workspace."
       actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
   }
-  if (!view) {
-    if (gaps.status === "error" && gaps.failureCode === "pack_inactive") {
+  if (!view || readinessInactive) {
+    if ((gaps.status === "error" && gaps.failureCode === "pack_inactive") || readinessInactive) {
       return <EmptyState title="Framework not active" headingLevel={2}
         description="Activate this framework from the frameworks list to see its requirements."
         actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
@@ -265,10 +268,22 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const total = view.counts.noControl + view.counts.mapped;
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
 
-  const readinessFailed = readiness.isError && !isScopeFailure(readiness.error);
-  const missingList = missing && readiness.data
-    ? <MissingList pack={pack} part={missing} readiness={readiness.data} narrow={narrow} onClose={() => open(null)} />
-    : undefined;
+  const readinessFailed = readiness.isError;
+  // Refreshes that failed while the last result stays on screen share the page's one banner (DESIGN.md 4.5).
+  const staleRequirements = gaps.status === "error";
+  const staleReadiness = readinessFailed && readiness.data !== undefined;
+  const staleWhen = (
+    <>
+      {staleRequirements && <>results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} /></>}
+      {staleRequirements && staleReadiness && " and "}
+      {staleReadiness && <>readiness as of <DateText value={readiness.data!.asOf} withTime /></>}
+    </>
+  );
+  // A missing list waits for the readiness it lists in its own skeleton; if the readiness cannot be read, the tree shows.
+  const missingList = !missing ? undefined
+    : readiness.data ? <MissingList pack={pack} part={missing} readiness={readiness.data} narrow={narrow} onClose={() => open(null)} />
+      : readiness.isPending ? <MissingListSkeleton part={missing} />
+        : undefined;
 
   return (
     <VStack gap={4} className="framework-packs" data-has-detail={selected && !missingList ? "true" : undefined}>
@@ -297,13 +312,20 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
             onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
         </HStack>
       </HStack>
-      {gaps.status === "error" && (
-        <Banner status="error" role="alert" title="Could not refresh requirements."
-          description={<>Showing results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void gaps.load()} />} />
+      {(staleRequirements || staleReadiness) && (
+        <Banner status="warning"
+          title={`Could not refresh ${[staleRequirements && "requirements", staleReadiness && "readiness"].filter(Boolean).join(" and ")}.`}
+          description={<>Showing {staleWhen}.</>}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => {
+            if (staleRequirements) void gaps.load();
+            if (staleReadiness) void readiness.refetch();
+          }} />} />
       )}
-      <ReadinessSummary pack={pack} readiness={readiness.data} failed={readinessFailed} onRetry={() => void readiness.refetch()} />
+      <ReadinessSummary pack={pack} readiness={readiness.data} failed={readinessFailed} active={missingList ? missing : undefined}
+        narrow={narrow} onRetry={() => void readiness.refetch()} />
       {missingList ?? (<>
+      <VStack as="section" gap={2} aria-labelledby="framework-requirements-heading">
+      <Heading id="framework-requirements-heading" level={3} className="framework-requirements-heading">Requirements</Heading>
       <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
         <TextInput label="Search requirements" value={query} onChange={setQuery} />
         <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
@@ -317,7 +339,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
       </HStack>
       <HStack gap={4} className="framework-gap-layout">
         <VStack gap={2} className="framework-tree">
-          {tree.length ? <TreeList items={tree} density="compact" header={<Heading level={3}>Requirements</Heading>} />
+          {tree.length ? <TreeList items={tree} density="compact" aria-labelledby="framework-requirements-heading" />
             : <EmptyState title="No requirements match" headingLevel={2}
               actions={<Button label="Clear filters" variant="secondary" onClick={() => { setFilter("all"); setQuery(""); }} />} />}
         </VStack>
@@ -353,6 +375,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
           </VStack>
         )}
       </HStack>
+      </VStack>
       {view.unmappedCitations.length > 0 && (
         <VStack gap={2} as="section" aria-labelledby="framework-citations-heading">
           <Heading id="framework-citations-heading" level={3}>Unmapped citations</Heading>
@@ -390,6 +413,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
           toast.done(`${title} mapped to ${identifier}.`);
           open(identifier);
           void gaps.load();
+          readAgain();
         }}
         onScopeFailure={gaps.rejectScope} />
     </VStack>

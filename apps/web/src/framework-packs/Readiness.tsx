@@ -7,13 +7,16 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { HStack } from "@astryxdesign/core/HStack";
+import { pixel } from "@astryxdesign/core/Table";
 import { Fragment, type ReactNode } from "react";
+import { evidenceHref } from "../overview-workflow/workflowState";
 import PolicyStatus from "../policies/PolicyStatus";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -67,12 +70,39 @@ function missingHref(pack: PackKey, part: MissingPart) {
 
 const PART_LABELS = ["Controls with current evidence", "Checks passing", "Policies in force", "Evidence documents collected"] as const;
 
-/** A count with its total and no percent sign, linked to the list of what it is missing. */
-function PartLink({ pack, part, met, total, label }: { pack: PackKey; part: MissingPart; met: number; total: number; label: string }) {
+/**
+ * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): no underline, the
+ * primary text colour and a heavier weight, where the others stay underlined links.
+ */
+function MissingLink({ pack, part, active, label, children }: {
+  pack: PackKey;
+  part: MissingPart;
+  active?: MissingPart;
+  label?: string;
+  children: ReactNode;
+}) {
+  const current = part === active;
   return (
-    <Link href={missingHref(pack, part)} hasUnderline label={`${label}: ${met} of ${total}`}>
-      <Text type="body" hasTabularNumbers>{`${met} of ${total}`}</Text>
+    <Link href={missingHref(pack, part)} hasUnderline={!current} label={label} aria-current={current ? "true" : undefined}
+      color={current ? "primary" : undefined} weight={current ? "semibold" : undefined}>
+      {children}
     </Link>
+  );
+}
+
+/** A count with its total and no percent sign, linked to the list of what it is missing. */
+function PartLink({ pack, part, active, met, total, label }: {
+  pack: PackKey;
+  part: MissingPart;
+  active?: MissingPart;
+  met: number;
+  total: number;
+  label: string;
+}) {
+  return (
+    <MissingLink pack={pack} part={part} active={active} label={`${label}: ${met} of ${total}`}>
+      <Text type="body" hasTabularNumbers weight={part === active ? "semibold" : undefined}>{`${met} of ${total}`}</Text>
+    </MissingLink>
   );
 }
 
@@ -80,12 +110,18 @@ function PartLink({ pack, part, met, total, label }: { pack: PackKey; part: Miss
  * The framework page's readiness: the one figure, how the rest of the requirements stand, and the four parts, each
  * linked to what it is missing. The rule it counts by is written under the heading.
  */
-export function ReadinessSummary({ pack, readiness, failed, onRetry }: {
+export function ReadinessSummary({ pack, readiness, failed, active, narrow, onRetry }: {
   pack: PackKey;
   readiness: FrameworkReadiness | undefined;
+  /** The read failed. Without a last result the region says so with Retry; with one, the page's refresh banner does. */
   failed: boolean;
+  /** The part whose missing list is open. */
+  active?: MissingPart;
+  /** Below 768 px the four parts stack, each value beside its label. */
+  narrow: boolean;
   onRetry: () => void;
 }) {
+  const orientation = narrow ? "vertical" : "horizontal";
   const body = (): ReactNode => {
     if (!readiness) {
       return failed ? (
@@ -97,7 +133,7 @@ export function ReadinessSummary({ pack, readiness, failed, onRetry }: {
             <Skeleton height="var(--spacing-5)" width="40%" />
             <Skeleton height="var(--spacing-4)" width="25%" />
           </VStack>
-          <MetadataList orientation="horizontal" aria-label="Readiness parts">
+          <MetadataList orientation={orientation} aria-label="Readiness parts">
             {PART_LABELS.map((label) => (
               <MetadataListItem key={label} label={label}><Skeleton height="var(--spacing-5)" width="100%" /></MetadataListItem>
             ))}
@@ -119,29 +155,24 @@ export function ReadinessSummary({ pack, readiness, failed, onRetry }: {
           {breakdown.length > 0 && (
             <Text type="supporting" color="secondary" hasTabularNumbers>
               {breakdown.map((piece, index) => <Fragment key={piece}>{index > 0 && " · "}{piece}</Fragment>)}
-              {unmet > 0 && <>{" · "}<Link href={missingHref(pack, "requirements")} hasUnderline>Requirements not met</Link></>}
+              {unmet > 0 && <>{" · "}<MissingLink pack={pack} part="requirements" active={active}>Requirements not met</MissingLink></>}
             </Text>
           )}
         </VStack>
-        <MetadataList orientation="horizontal" aria-label="Readiness parts">
+        <MetadataList orientation={orientation} aria-label="Readiness parts">
           <MetadataListItem label="Controls with current evidence">
-            <PartLink pack={pack} part="controls" label="Controls with current evidence" {...readiness.controls} />
+            <PartLink pack={pack} part="controls" active={active} label="Controls with current evidence" {...readiness.controls} />
           </MetadataListItem>
           <MetadataListItem label="Checks passing">
-            <PartLink pack={pack} part="checks" label="Checks passing" {...readiness.checks} />
+            <PartLink pack={pack} part="checks" active={active} label="Checks passing" {...readiness.checks} />
           </MetadataListItem>
           <MetadataListItem label="Policies in force">
-            <PartLink pack={pack} part="policies" label="Policies in force" {...readiness.policies} />
+            <PartLink pack={pack} part="policies" active={active} label="Policies in force" {...readiness.policies} />
           </MetadataListItem>
           <MetadataListItem label="Evidence documents collected">
-            <PartLink pack={pack} part="documents" label="Evidence documents collected" {...readiness.evidenceDocuments} />
+            <PartLink pack={pack} part="documents" active={active} label="Evidence documents collected" {...readiness.evidenceDocuments} />
           </MetadataListItem>
         </MetadataList>
-        {failed && (
-          <Banner status="error" role="alert" title="Could not refresh readiness."
-            description={<>Showing readiness as of <DateText value={readiness.asOf} withTime />.</>}
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
-        )}
       </VStack>
     );
   };
@@ -172,7 +203,14 @@ function ControlLink({ id, title }: { id: string; title: string }) {
   return <Text type="body"><Link href={workspaceHref("controls", { control: id })} hasUnderline>{title}</Link></Text>;
 }
 
-type Column<T> = { key: string; header: string; renderCell: (row: T) => ReactNode };
+type Column<T> = {
+  key: string;
+  header: string;
+  width?: ReturnType<typeof pixel>;
+  /** Where the column goes on a narrow row: the supporting line under the title, or the status line under that. */
+  narrow?: "supporting" | "status";
+  renderCell: (row: T) => ReactNode;
+};
 type Keyed<T> = T & { key: string };
 type RequirementRow = Keyed<FrameworkReadiness["requirements"][number]>;
 type ControlRow = Keyed<FrameworkReadiness["controls"]["missing"][number]>;
@@ -180,19 +218,47 @@ type CheckRow = Keyed<FrameworkReadiness["checks"]["missing"][number]>;
 type PolicyRow = Keyed<FrameworkReadiness["policies"]["missing"][number]>;
 type DocumentRow = Keyed<FrameworkReadiness["evidenceDocuments"]["missing"][number]>;
 
-/** On a narrow screen every column stacks under the first one, so the list never scrolls sideways. */
+/** Cells on one line, `·` between them, wrapping when the line is full. */
+function Line({ children }: { children: ReactNode[] }) {
+  return (
+    <HStack gap={1.5} wrap="wrap" vAlign="center">
+      {children.map((child, index) => (
+        <Fragment key={index}>{index > 0 && <Text type="body" color="secondary" aria-hidden>·</Text>}{child}</Fragment>
+      ))}
+    </HStack>
+  );
+}
+
+/**
+ * On a narrow screen a row is three layers at most (DESIGN.md 4.3): the first column as its title, the supporting
+ * columns on one line, then its status with the requirements it touches. The list never scrolls sideways.
+ */
 function stacked<T>(columns: Column<T>[], narrow: boolean): Column<T>[] {
   const [first, ...rest] = columns;
   if (!narrow || !first) return columns;
+  const supporting = rest.filter((column) => column.narrow === "supporting");
+  const status = rest.filter((column) => column.narrow !== "supporting");
   return [{
     key: first.key, header: first.header,
     renderCell: (row: T) => (
       <VStack gap={1}>
         {first.renderCell(row)}
-        {rest.map((column) => <Fragment key={column.key}>{column.renderCell(row)}</Fragment>)}
+        {supporting.length > 0 && <Line>{supporting.map((column) => column.renderCell(row))}</Line>}
+        {status.length > 0 && <Line>{status.map((column) => column.renderCell(row))}</Line>}
       </VStack>
     ),
   }];
+}
+
+/** A missing list while the readiness it lists is read: its heading and rows in the same place, so nothing moves. */
+export function MissingListSkeleton({ part }: { part: MissingPart }) {
+  return (
+    <Region title={MISSING_TITLES[part]} level={3} headingId="framework-missing-heading">
+      <VStack gap={3} aria-busy="true" aria-label={`Loading ${MISSING_TITLES[part].toLowerCase()}`}>
+        {[0, 1, 2].map((row) => <Skeleton key={row} height="var(--spacing-6)" width="100%" />)}
+      </VStack>
+    </Region>
+  );
 }
 
 /** Exactly the items one readiness part is missing, from the same answer as the figure above it. */
@@ -220,9 +286,11 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
               {
                 key: "identifier", header: "Requirement",
                 renderCell: (row) => (
-                  <Link href={packHref(pack, row.identifier)} hasUnderline>
-                    <span className="framework-mono">{row.identifier}</span> {row.title}
-                  </Link>
+                  <Text type="body">
+                    <Link href={packHref(pack, row.identifier)} hasUnderline>
+                      <span className="framework-mono">{row.identifier}</span> {row.title}
+                    </Link>
+                  </Text>
                 ),
               },
               { key: "state", header: "Readiness", renderCell: (row) => <ReadinessText state={row.state} /> },
@@ -233,7 +301,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
           <Table data={readiness.controls.missing.map((row) => ({ ...row, key: row.controlId }))} idKey="key" emptyState={empty}
             columns={stacked<ControlRow>([
               { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} /> },
-              { key: "owner", header: "Owner", renderCell: (row) => <Person person={row.owner} inline /> },
+              { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row) => <Person person={row.owner} inline /> },
               { key: "freshness", header: "Evidence", renderCell: (row) => <FreshnessText state={row.freshness.state} date={row.freshness.date} /> },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
@@ -242,10 +310,16 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
         return (
           <Table data={readiness.checks.missing.map((row) => ({ ...row, key: `${row.controlId}:${row.checkId}` }))} idKey="key" emptyState={empty}
             columns={stacked<CheckRow>([
-              { key: "title", header: "Check", renderCell: (row) => <Text type="body" dir="auto">{row.title}</Text> },
-              { key: "control", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
-              { key: "result", header: "Result", renderCell: (row) => <CheckResultBadge result={row.result} /> },
-              { key: "checkedAt", header: "Checked", renderCell: (row) => <Text type="body"><DateText value={row.checkedAt} withTime /></Text> },
+              {
+                key: "title", header: "Check",
+                renderCell: (row) => <Text type="body" dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
+              },
+              { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
+              { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (row) => <CheckResultBadge result={row.result} /> },
+              {
+                key: "checkedAt", header: "Checked", narrow: "supporting",
+                renderCell: (row) => <Text type="body"><DateText value={row.checkedAt} withTime /></Text>,
+              },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );
@@ -256,7 +330,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
               { key: "title", header: "Policy", renderCell: (row) => <Text type="body" dir="auto">{row.policy.title}</Text> },
               { key: "state", header: "Status", renderCell: (row) => <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} /> },
               {
-                key: "controls", header: "Linked to",
+                key: "controls", header: "Linked to", narrow: "supporting",
                 renderCell: (row) => (
                   <Text type="body">
                     {row.controls.map((control, index) => (
@@ -273,7 +347,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
           <Table data={readiness.evidenceDocuments.missing.map((row) => ({ ...row, key: row.itemId }))} idKey="key" emptyState={empty}
             columns={stacked<DocumentRow>([
               { key: "name", header: "Evidence item", renderCell: (row) => <Text type="body" dir="auto">{row.name}</Text> },
-              { key: "control", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
+              { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
               { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={null} dueOn={null} /> },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />

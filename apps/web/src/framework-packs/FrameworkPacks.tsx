@@ -23,7 +23,7 @@ import { parseMissingPart, readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
-import { isScopeFailure, useIsNarrow } from "./useFrameworkPacks";
+import { isScopeFailure, useIsBelowWide, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
@@ -76,6 +76,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
   const narrow = useIsNarrow();
+  const belowWide = useIsBelowWide();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [activating, setActivating] = useState<PackSummary>();
@@ -147,45 +148,65 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     .map((pack) => ({ ...pack, key: packKey(pack) }));
   const clearFilters = () => { setQuery(""); setStateFilter("all"); };
 
+  const name = (pack: PackSummary) => (
+    <Mark kind="framework" id={pack.framework}>
+      {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
+    </Mark>
+  );
+  const supporting = (pack: PackSummary) => (
+    <Text type="supporting">
+      {pack.origin === "custom" ? "Custom pack" : "Official identifiers"} · {pack.edition} edition · {pack.requirementCount} requirements
+    </Text>
+  );
+  /**
+   * Below 768 px a row is three layers (DESIGN.md 4.3): the name, one supporting line, then the status with the
+   * readiness at body size before the coverage it does not depend on.
+   */
   const nameCell = (pack: PackSummary) => (
-    <VStack gap={1}>
-      <Mark kind="framework" id={pack.framework}>
-        {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
-      </Mark>
-      <OriginLabel pack={pack} />
-      {narrow && <Text type="supporting">{pack.edition} edition · {pack.requirementCount} requirements</Text>}
-      {narrow && <PackStatus pack={pack} />}
-      {narrow && pack.active && pack.readiness && <Text type="supporting" hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text>}
-      {narrow && <FrameworkCoverage pack={pack} />}
-    </VStack>
+    narrow ? (
+      <VStack gap={1}>
+        {name(pack)}
+        {supporting(pack)}
+        <HStack gap={3} wrap="wrap" vAlign="start">
+          <PackStatus pack={pack} />
+          {pack.active && pack.readiness && <Text hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text>}
+          <FrameworkCoverage pack={pack} />
+        </HStack>
+      </VStack>
+    ) : belowWide ? (
+      <VStack gap={1}>{name(pack)}{supporting(pack)}</VStack>
+    ) : (
+      <VStack gap={1}>{name(pack)}<OriginLabel pack={pack} /></VStack>
+    )
   );
   const actionCell = (pack: PackSummary) => (
     <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
       variant="secondary" size="sm" isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
       onClick={() => (pack.active ? deactivate(pack) : setActivating(pack))} />
   );
+  const status = {
+    key: "active", header: "Status",
+    renderCell: (pack: PackSummary) => (
+      <VStack gap={1}>
+        <PackStatus pack={pack} />
+        <ActiveSince pack={pack} />
+      </VStack>
+    ),
+  };
+  const readiness = { key: "readiness", header: "Readiness", renderCell: (pack: PackSummary) => <ReadinessCell pack={pack} /> };
+  const coverage = { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> };
+  const action = { key: "action", header: "Action", renderCell: actionCell };
+  // From 768 to 1023 px the edition and size join the name's supporting line, so every column keeps its words whole.
   const columns = narrow
-    ? [
-      { key: "name", header: "Framework", renderCell: nameCell },
-      { key: "action", header: "Action", renderCell: actionCell },
-    ]
-    : [
-      { key: "name", header: "Framework", width: proportional(2), renderCell: nameCell },
-      { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
-      { key: "requirementCount", header: "Requirements", renderCell: (pack: PackSummary) => <Text className="framework-count">{pack.requirementCount}</Text> },
-      {
-        key: "active", header: "Status",
-        renderCell: (pack: PackSummary) => (
-          <VStack gap={1}>
-            <PackStatus pack={pack} />
-            <ActiveSince pack={pack} />
-          </VStack>
-        ),
-      },
-      { key: "readiness", header: "Readiness", renderCell: (pack: PackSummary) => <ReadinessCell pack={pack} /> },
-      { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> },
-      { key: "action", header: "Action", renderCell: actionCell },
-    ];
+    ? [{ key: "name", header: "Framework", renderCell: nameCell }, action]
+    : belowWide
+      ? [{ key: "name", header: "Framework", renderCell: nameCell }, status, readiness, coverage, action]
+      : [
+        { key: "name", header: "Framework", width: proportional(2), renderCell: nameCell },
+        { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
+        { key: "requirementCount", header: "Requirements", renderCell: (pack: PackSummary) => <Text className="framework-count">{pack.requirementCount}</Text> },
+        status, readiness, coverage, action,
+      ];
 
   return (
     <VStack gap={4} className="framework-packs">

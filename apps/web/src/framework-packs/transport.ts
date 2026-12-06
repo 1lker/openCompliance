@@ -72,11 +72,28 @@ export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: A
   return payload as unknown as GapView;
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** The readiness figure: how many requirements are met of those that apply, and the percentage, `null` when none apply. */
+function isReadinessFigure(value: unknown) {
+  return isRecord(value) && isCount(value.met) && isCount(value.applicable) && isCount(value.notMet)
+    && isCount(value.notApplicable) && (value.percent === null || isCount(value.percent));
+}
+
+/** One readiness part: how many of its items are in place of how many it counts, and the ones that are not. */
+function isReadinessPart(value: unknown) {
+  return isRecord(value) && isCount(value.met) && isCount(value.total) && Array.isArray(value.missing);
+}
+
 /** An active framework's readiness: the figure, its parts and what each part is missing. */
 export async function readReadiness(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal): Promise<FrameworkReadiness> {
   const { payload, status } = await requestControlResponse(packPath(pack, "readiness"), access, { signal });
   const readiness = payload.readiness;
-  if (status !== 200 || !isRecord(readiness) || !isRecord(readiness.figure) || !Array.isArray(readiness.requirements)) {
+  if (status !== 200 || !isRecord(readiness) || typeof readiness.asOf !== "string" || !isReadinessFigure(readiness.figure)
+    || !isReadinessPart(readiness.controls) || !isReadinessPart(readiness.checks) || !isReadinessPart(readiness.policies)
+    || !isReadinessPart(readiness.evidenceDocuments) || !Array.isArray(readiness.requirements)) {
     throw new ControlScopeError();
   }
   return readiness as unknown as FrameworkReadiness;

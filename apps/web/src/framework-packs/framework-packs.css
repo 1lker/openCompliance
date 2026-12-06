@@ -53,7 +53,8 @@
 
 @media (max-width: 1023px) {
   .framework-packs[data-has-detail="true"] .framework-tree,
-  .framework-packs[data-has-detail="true"] .framework-filters {
+  .framework-packs[data-has-detail="true"] .framework-filters,
+  .framework-packs[data-has-detail="true"] .framework-requirements-heading {
     display: none;
   }
 
