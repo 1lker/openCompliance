@@ -98,10 +98,14 @@ function currentResult(page: Page) {
   return page.getByRole("article", { name: check.title, exact: true }).locator(":scope > header").getByText("Failed", { exact: true });
 }
 
+function proposalDrawer(page: Page, title = "Propose exception") {
+  return page.getByRole("dialog", { name: title, exact: true });
+}
+
 async function enterProposal(page: Page) {
   await governance(page).getByRole("button", { name: "Propose exception", exact: true }).press("Enter");
-  const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
-  await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
+  const form = proposalDrawer(page);
+  await expect(form).toBeVisible();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].label }).check();
@@ -1047,8 +1051,8 @@ test("an operator renews an expired exception from the Needs attention link, nam
 
   await page.goto(`${route}&renew=${expired.id}`);
   const section = governance(page);
-  const form = section.getByRole("region", { name: "Renew exception", exact: true });
-  await expect(form.getByRole("heading", { name: "Renew exception" })).toBeFocused();
+  const form = proposalDrawer(page, "Renew exception");
+  await expect(form).toBeVisible();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label }).check();
@@ -1104,7 +1108,7 @@ test("requires a structured reason code alongside the rationale, submits both an
 
   await page.goto(route);
   await governance(page).getByRole("button", { name: "Propose exception", exact: true }).click();
-  const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
+  const form = proposalDrawer(page);
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(note);

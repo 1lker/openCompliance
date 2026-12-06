@@ -33,6 +33,46 @@ button.exception-banner-action {
   white-space: normal;
 }
 
+/*
+ * DESIGN.md 4.6 & 4.8: keep section actions at the end of the heading row whenever they fit;
+ * whenever the split pane or narrow viewport wraps them onto the next line, the button fills the row.
+ */
+.exception-governance-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.exception-governance-heading {
+  flex: 9999 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.exception-governance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  flex: 1 0 auto;
+  max-inline-size: 100%;
+}
+
+.exception-governance-button {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.exception-governance-button > * {
+  flex: 1 1 auto;
+}
+
+.exception-governance-menu {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 @media (pointer: coarse) {
   .exception-action {
     min-block-size: var(--spacing-11);

@@ -83,6 +83,10 @@ async function openHistoricalException(page: Page) {
   return page.getByRole("region", { name: "Historical exception governance", exact: true });
 }
 
+function retestDrawer(page: Page) {
+  return page.getByRole("dialog", { name: "Choose verified retest", exact: true });
+}
+
 test("links the same verified scheduled retest to the expired historical exception with an exact retry", { tag: "@matrix" }, async ({ page }) => {
   await mockReview(page, operator, true);
   const cursors: Array<string | null> = [];
@@ -115,8 +119,8 @@ test("links the same verified scheduled retest to the expired historical excepti
   await expect(governance.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
   await expect(governance.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
-  const picker = governance.getByRole("region", { name: "Choose verified retest" });
-  await expect(picker.getByRole("heading", { name: "Choose verified retest" })).toBeFocused();
+  const picker = retestDrawer(page);
+  await expect(picker).toBeVisible();
   await expect(picker).toContainText("Remediation lookup incomplete");
   // The banner holds the picker's only way forward, so it cannot be dismissed.
   await expect(picker.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
@@ -174,7 +178,7 @@ test("the action of an incomplete retest lookup shows its whole label on a narro
   await page.goto(evidenceUrl);
   const governance = await openHistoricalException(page);
   await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
-  const picker = governance.getByRole("region", { name: "Choose verified retest" });
+  const picker = retestDrawer(page);
   const action = picker.getByRole("button", { name: "Search older remediations" });
   await expect(action).toBeVisible();
   // Neither the action nor anything inside it holds more than it shows.
@@ -236,7 +240,7 @@ test("rejects a changed retest echo and preserves the recorded failure", async (
   await page.goto(evidenceUrl);
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   await governance.getByRole("button", { name: "Choose verified retest" }).click();
-  await governance.getByRole("button", { name: "Link verified retest" }).click();
+  await retestDrawer(page).getByRole("button", { name: "Link verified retest" }).click();
   await expect(governance.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toHaveCount(0);
   await expect(governance.getByText("Verified retest linked.", { exact: true })).toHaveCount(0);
@@ -258,7 +262,7 @@ test("rejects a retest echo that drops the decision's single-operator mark", asy
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   await expect(governance.getByText(/^No independent approver/)).toBeVisible();
   await governance.getByRole("button", { name: "Choose verified retest" }).click();
-  await governance.getByRole("button", { name: "Link verified retest" }).click();
+  await retestDrawer(page).getByRole("button", { name: "Link verified retest" }).click();
   await expect(governance.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toHaveCount(0);
 });
@@ -289,6 +293,8 @@ test("discards an old retest lookup when its historical snapshot closes", async 
   const history = page.getByRole("region", { name: "Historical evidence snapshot" });
   try {
     await started;
+    await retestDrawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(retestDrawer(page)).toHaveCount(0);
     await history.getByRole("button", { name: "Close snapshot" }).click();
     await expect(governance).toHaveCount(0);
   } finally {

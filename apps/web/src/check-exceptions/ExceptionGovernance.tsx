@@ -4,6 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -240,30 +241,18 @@ export default function ExceptionGovernance({
   const opened = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const menuOpener = useRef<HTMLButtonElement>(null);
+  const lastOpener = useRef<"button" | "menu">("button");
   const conflictAction = useRef<HTMLButtonElement>(null);
   const actions: { mode: typeof mode; label: string }[] = [
     ...(vm.canDecide ? [{ mode: "decision" as const, label: "Record exception decision" }] : []),
     ...(vm.canPropose ? [{ mode: "proposal" as const, label: renewing ? "Renew exception" : "Propose exception" }] : []),
     ...(vm.canLinkRetest ? [{ mode: "retest" as const, label: "Choose verified retest" }] : []),
   ];
-  const actionButtons = canEdit && !showingForm && (narrow ? (
-    <VStack gap={2}>
-      {actions.map((action, index) => (
-        <Button key={action.mode} ref={index === 0 ? opener : undefined} label={action.label}
-          variant="secondary" width="100%" className="exception-action"
-          onClick={() => open(action.mode)} />
-      ))}
-    </VStack>
-  ) : (
-    <HStack gap={2} wrap="wrap">
-      {actions.map((action, index) => (
-        <Button key={action.mode} ref={index === 0 ? opener : undefined} label={action.label}
-          variant="secondary" className="exception-action"
-          onClick={() => open(action.mode)} />
-      ))}
-    </HStack>
-  ));
-  function open(next: typeof mode) {
+  const primaryAction = actions[0];
+  const overflowActions = actions.slice(1);
+  function open(next: typeof mode, source: "button" | "menu" = "button") {
+    lastOpener.current = source;
     setMode(next);
     vm.openForm();
   }
@@ -277,22 +266,40 @@ export default function ExceptionGovernance({
   });
 
   useLayoutEffect(() => {
-    if (opened.current && !showingForm) (conflictAction.current ?? opener.current ?? heading.current)?.focus();
+    if (opened.current && !showingForm) {
+      const trigger = lastOpener.current === "menu" ? menuOpener.current : opener.current;
+      (conflictAction.current ?? trigger ?? opener.current ?? heading.current)?.focus();
+    }
     opened.current = Boolean(showingForm);
   }, [showingForm]);
 
   return (
     <VStack as="section" aria-labelledby={headingId} gap={3}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <Heading id={headingId} level={3} accessibilityLevel={historical ? 4 : 3} ref={heading} tabIndex={-1}>
-            {historical ? "Historical exception governance" : "Exception governance"}
-          </Heading>
-          {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
-        </HStack>
-        {!narrow && actionButtons}
-      </HStack>
-      {narrow && actionButtons}
+      <div className="exception-governance-header">
+        <Heading id={headingId} level={3} accessibilityLevel={historical ? 4 : 3} ref={heading} tabIndex={-1}
+          className="exception-governance-heading">
+          {historical ? "Historical exception governance" : "Exception governance"}
+        </Heading>
+        {canEdit && primaryAction && (
+          <div className="exception-governance-actions">
+            <span className="exception-governance-button">
+              <Button ref={opener} label={primaryAction.label} variant="secondary" className="exception-action"
+                onClick={() => open(primaryAction.mode, "button")} />
+            </span>
+            {overflowActions.length > 0 && (
+              <span className="exception-governance-menu">
+                <MoreMenu ref={menuOpener} label="More exception actions" alignment="end"
+                  items={overflowActions.map((action) => ({
+                    id: action.mode,
+                    label: action.label,
+                    onClick: () => open(action.mode, "menu"),
+                  }))} />
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
       {vm.status === "loading" && <Spinner label="Loading exception governance" />}
       {vm.status === "error" && (
         <Banner status="error" role="alert" title="Could not load exception governance"

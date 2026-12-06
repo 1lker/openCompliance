@@ -245,7 +245,7 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await contained(page);
   // The proposal names nothing to renew.
   await governance(page).getByRole("button", { name: "Propose exception", exact: true }).click();
-  const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
+  const form = page.getByRole("dialog", { name: "Propose exception", exact: true });
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
   await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
@@ -372,7 +372,7 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     });
     await page.goto(`/?view=evidence&check=${later.id}`);
     await governance(page).getByRole("button", { name: "Renew exception", exact: true }).click();
-    const form = governance(page).getByRole("region", { name: "Renew exception", exact: true });
+    const form = page.getByRole("dialog", { name: "Renew exception", exact: true });
     const expiry = form.getByLabel("Expires at (UTC)");
     await expect(expiry).toHaveAttribute("max", "2027-09-04T09:30");
     await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
@@ -390,7 +390,7 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     expect(writes[0]).toMatchObject({
       reasonCode: "PROPORTIONALITY_COST_VS_IMPACT", renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z",
     });
-    await expect(form.getByRole("alert")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
+    await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
     await accessible(page);
     await contained(page);
   });
