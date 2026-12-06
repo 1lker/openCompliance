@@ -84,7 +84,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
       return;
     }
     serverError.submitted();
-    onSubmit({ name: name.trim(), scopes, customRules: pushes ? customRules : [], expiresOn });
+    onSubmit({ name: name.trim(), scopes, ...(pushes ? { customRules } : {}), expiresOn });
   }
 
   return (

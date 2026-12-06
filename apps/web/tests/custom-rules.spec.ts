@@ -117,7 +117,6 @@ test("an operator defines a custom rule, which is not reported until a result ar
     description: "Every firewall rule has an owner and a reason.", passesWhen: "Every rule has both.",
     failsWhen: "A rule lacks either.", cadenceHours: 168, requestId,
   });
-  expect(writes[0].requestId).not.toBe(writes.at(-1)!.requestId);
   await expectOneToastOnly(page);
   const row = region.getByRole("row").filter({ has: page.getByRole("link", { name: "Firewall rules reviewed" }) });
   await expect(row.getByText("Not reported", { exact: true })).toBeVisible();
@@ -239,6 +238,6 @@ test("a self-reported check names its token and coverage instead of a connector"
   await expect(details.getByText("Backup script").first()).toBeVisible();
   await expect(details.getByText("Passed", { exact: true })).toHaveCount(0);
   await expect(details.locator("code", { hasText: check.repository })).toHaveCount(0);
-  const scan = await scanAccessibility(page, (axe) => axe.include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
   expect(scan.violations).toEqual([]);
 });

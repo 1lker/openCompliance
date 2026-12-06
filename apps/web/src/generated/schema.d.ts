@@ -2020,6 +2020,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/custom-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomRules"];
+        put?: never;
+        post: operations["createCustomRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readCustomRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents": {
         parameters: {
             query?: never;
@@ -3396,6 +3428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/custom-rules/{ruleId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pushCustomRuleResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/status": {
         parameters: {
             query?: never;
@@ -3765,6 +3813,8 @@ export interface components {
             controlRevision: number | null;
             /** @description Title of the control the event is about, in the revision the event names. */
             controlTitle?: string | null;
+            /** @description Title of the custom rule the event is about. */
+            customRuleTitle?: string | null;
             documentId?: string | null;
             /** @description Title of the evidence document the event is about. */
             documentTitle?: string | null;
@@ -3898,6 +3948,11 @@ export interface components {
         ApiError: {
             error: string;
         };
+        /** @description A custom rule a token may report results for. */
+        ApiTokenCustomRule: {
+            id: string;
+            title: string;
+        };
         /**
          * @description The expiry dates the create form offers and allows, from the deployment's settings and the
          *     database's UTC date.
@@ -3937,6 +3992,11 @@ export interface components {
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             /**
+             * @description The custom rules a token with the push scope may report results for, by identifier; empty
+             *     for a token without it.
+             */
+            customRules: components["schemas"]["ApiTokenCustomRule"][];
+            /**
              * Format: date-time
              * @description When the token stops working: the start of its expiry date, UTC.
              */
@@ -3961,7 +4021,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status";
+        ApiTokenScope: "read_status" | "push_results";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -4736,6 +4796,7 @@ export interface components {
             observations: components["schemas"]["Observation"][];
             repository: string;
             rule: string;
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
             source?: null | components["schemas"]["CheckSource"];
             status: components["schemas"]["CheckStatus"];
             title: string;
@@ -5414,6 +5475,11 @@ export interface components {
         };
         CreateApiToken: {
             /**
+             * @description With the push scope, the identifiers of the custom rules the token may report results for:
+             *     at least one. Without it, none.
+             */
+            customRules?: string[];
+            /**
              * Format: date
              * @description The UTC date the token stops working, from its start: after today, and no later than the
              *     deployment allows.
@@ -5508,6 +5574,23 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        CreateCustomRule: {
+            /**
+             * Format: int32
+             * @description How often, in hours, a result is expected: a whole number above zero.
+             */
+            cadenceHours: number;
+            description: string;
+            failsWhen: string;
+            /**
+             * @description Lowercase letters and digits in words joined by dots or hyphens, such as
+             *     `backups.restore-tested`. It cannot be a shipped rule's identifier and never changes.
+             */
+            id: string;
+            passesWhen: string;
+            requestId: string;
+            title: string;
+        };
         CreateEvidenceRequest: {
             /** @description An active operator or participant. */
             assigneeMemberId: string;
@@ -5577,6 +5660,10 @@ export interface components {
              */
             value: string | null;
         };
+        CreatedCustomRule: {
+            access: components["schemas"]["Member"];
+            rule: components["schemas"]["CustomRuleDefinition"];
+        };
         CreatedGitHubApp: {
             /** @description The numeric App ID, as a decimal string, for `OPEN_COMPLIANCE_GITHUB_APP_ID`. */
             appId: string;
@@ -5586,6 +5673,107 @@ export interface components {
             /** @description The App's private key in PEM. Shown once; Open Compliance does not keep it. */
             privateKey: string;
             slug: string;
+        };
+        /** @description A custom rule in the catalog. Its results are self-reported. */
+        CustomCatalogEntry: {
+            /**
+             * Format: date-time
+             * @description When the latest result was observed; null before the first.
+             */
+            latestReportedAt: string | null;
+            rule: components["schemas"]["CustomRuleDefinition"];
+            state: components["schemas"]["CustomRuleState"];
+            /** @description The latest result per subject, by subject. */
+            subjects: components["schemas"]["CustomSubjectResult"][];
+        };
+        /** @description Whether the script read everything the rule covers for the subject. */
+        CustomCoverageStatement: {
+            /** @enum {string} */
+            state: "complete";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            state: "incomplete";
+        };
+        /**
+         * @description The outcome a script reports.
+         * @enum {string}
+         */
+        CustomReportedOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /**
+         * @description The coverage a stored result carries.
+         * @enum {string}
+         */
+        CustomResultCoverage: "complete" | "incomplete" | "not_stated";
+        /** @description A custom rule as the operator defined it. */
+        CustomRuleDefinition: {
+            /**
+             * Format: int32
+             * @description How often, in hours, a result is expected. A rule with no result within it is not
+             *     reported.
+             */
+            cadenceHours: number;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            /** @description What the rule checks. */
+            description: string;
+            failsWhen: string;
+            /** @description The identifier a script names the rule by. */
+            id: string;
+            passesWhen: string;
+            title: string;
+        };
+        CustomRuleDetail: {
+            access: components["schemas"]["Member"];
+            /** @description Controls that pin one of the rule's results as evidence; operators only. */
+            controls: components["schemas"]["TestPinnedControl"][];
+            entry: components["schemas"]["CustomCatalogEntry"];
+            /** @description Pass as `after` to read older results. */
+            nextAfter: string | null;
+            /** @description Newest first. */
+            results: components["schemas"]["CustomRuleResult"][];
+        };
+        CustomRuleList: {
+            access: components["schemas"]["Member"];
+            /** @description Every custom rule of the workspace, by identifier. */
+            rules: components["schemas"]["CustomRuleDefinition"][];
+        };
+        /** @description One self-reported result of a custom rule. */
+        CustomRuleResult: {
+            checkId: string;
+            /**
+             * Format: date-time
+             * @description The observation time, or the time the result arrived when the reported time is later.
+             */
+            checkedAt: string;
+            coverage: components["schemas"]["CustomResultCoverage"];
+            coverageReason: string | null;
+            /** @description The outcome the script reported. */
+            reportedOutcome: components["schemas"]["CheckStatus"];
+            /** @description The stored outcome, after the coverage rule. */
+            result: components["schemas"]["CheckStatus"];
+            subject: string;
+            /** @description The API token that pushed it. */
+            tokenName: string;
+        };
+        /**
+         * @description Whether a custom rule has a result within its cadence.
+         * @enum {string}
+         */
+        CustomRuleState: "reported" | "not_reported";
+        /** @description The latest self-reported result for one subject. */
+        CustomSubjectResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["CustomResultCoverage"];
+            coverageReason: string | null;
+            /** @description The stored outcome, after the coverage rule. */
+            result: components["schemas"]["CheckStatus"];
+            subject: string;
+            /** @description The API token that pushed it. */
+            tokenName: string;
         };
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
@@ -8843,6 +9031,39 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        PushResult: {
+            coverage?: null | components["schemas"]["CustomCoverageStatement"];
+            observations?: components["schemas"]["PushedObservation"][];
+            /**
+             * Format: date-time
+             * @description When the script observed the result. A time after the server received it counts as the
+             *     time it was received.
+             */
+            observedAt: string;
+            outcome: components["schemas"]["CustomReportedOutcome"];
+            /** @description What the result is about, such as a host, an account or a backup set. */
+            subject: string;
+        };
+        PushedObservation: {
+            detail: string;
+            label: string;
+        };
+        /** @description A result as the server stored it. */
+        PushedResult: {
+            coverage: components["schemas"]["CustomResultCoverage"];
+            coverageReason: string | null;
+            /** Format: date-time */
+            observedAt: string;
+            /** @description The stored outcome, after the coverage rule. */
+            outcome: components["schemas"]["CheckStatus"];
+            /** Format: date-time */
+            receivedAt: string;
+            reportedOutcome: components["schemas"]["CheckStatus"];
+            /** @description The check the result is stored as. */
+            resultId: string;
+            ruleId: string;
+            subject: string;
+        };
         QuestionCondition: {
             field: string;
             note: string;
@@ -9863,6 +10084,18 @@ export interface components {
             controlId: string;
             evidence: components["schemas"]["ProwlerEvidence"];
         };
+        /**
+         * @description The custom rule and the API token behind a self-reported check, and the coverage the script
+         *     stated.
+         */
+        SelfReportedSource: {
+            /** @description complete, incomplete or not_stated. */
+            coverage: string;
+            coverageReason: string | null;
+            ruleId: string;
+            ruleTitle: string;
+            tokenName: string;
+        };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
@@ -10281,6 +10514,8 @@ export interface components {
         };
         TestCatalog: {
             access?: null | components["schemas"]["Member"];
+            /** @description The workspace's custom rules, whose results are self-reported. */
+            custom: components["schemas"]["CustomCatalogEntry"][];
             entries: components["schemas"]["TestCatalogEntry"][];
             unknown: components["schemas"]["UnknownTestRule"][];
         };
@@ -11014,7 +11249,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedApiToken"];
                 };
             };
-            /** @description Invalid name, scopes, request ID or expiry: the expiry must be after today */
+            /** @description Invalid name, scopes, custom rules, request ID or expiry: the expiry must be after today, and a token names custom rules exactly when it has the push scope */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11059,7 +11294,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The expiry is later than the deployment allows */
+            /** @description The expiry is later than the deployment allows, or a custom rule the token names does not exist in the workspace */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -21267,6 +21502,211 @@ export interface operations {
             };
         };
     };
+    listCustomRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's custom rules, by identifier */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomRuleList"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rules could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createCustomRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomRule"];
+            };
+        };
+        responses: {
+            /** @description Rule defined and recorded in Activity. Repeating the request ID with the same request returns the rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedCustomRule"];
+                };
+            };
+            /** @description Invalid identifier, text, cadence or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The identifier is taken by another custom rule or a shipped rule, or the request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rule could not be defined */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readCustomRule: {
+        parameters: {
+            query?: {
+                /** @description The nextAfter value of the previous page of results */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The custom rule's identifier */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule, whether it is reported, its self-reported results newest first and the controls that pin one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomRuleDetail"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown rule, or no result of it selected for this reviewer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listEvidenceDocuments: {
         parameters: {
             query?: {
@@ -29175,7 +29615,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules */
+            /** @description Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, stored results of unknown rules, and the workspace's custom rules with their self-reported results */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29283,6 +29723,108 @@ export interface operations {
                 };
             };
             /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pushCustomRuleResult: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same request returns the result it created and creates nothing */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The custom rule's identifier */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushResult"];
+            };
+        };
+        responses: {
+            /** @description The idempotency key was sent before with the same request: the result it created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushedResult"];
+                };
+            };
+            /** @description Result stored as a self-reported check and recorded in Activity under the token's name. A result whose coverage is incomplete or not stated is stored as insufficient evidence, or as failed when it reports a failure with incomplete coverage */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushedResult"];
+                };
+            };
+            /** @description Missing or invalid idempotency key, or an invalid result */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token routes are unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The idempotency key was sent before with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The result could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;

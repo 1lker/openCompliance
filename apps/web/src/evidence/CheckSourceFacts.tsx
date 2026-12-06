@@ -62,7 +62,7 @@ export function CheckSourceFacts({ check }: { check: Check }) {
           <Text>Self-reported through the API token <bdi>{reported.tokenName}</bdi></Text>
         </MetadataListItem>
         <MetadataListItem label="Coverage">
-          <CoverageText coverage={selfReportedCoverage[reported.coverage]} detail={reported.coverageReason ?? undefined} />
+          <CoverageText coverage={selfReportedCoverage[reported.coverage] ?? "not_assessed"} detail={reported.coverageReason ?? undefined} />
         </MetadataListItem>
       </>
     );
