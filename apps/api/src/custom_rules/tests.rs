@@ -1153,6 +1153,123 @@ async fn a_pushed_check_a_framework_counts_as_not_passing_is_labelled_self_repor
     assert_not_self_reported(find_by(missing, "checkId", &connector));
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pass_in_readiness() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 48).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // A passing result observed three days ago: past the rule's 48 hours today.
+    let answer = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "restore",
+        &result("orders-db", "passed", complete(), 72),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    let pushed = answer.body["resultId"].as_str().unwrap().to_owned();
+    let imported = send(
+        &app,
+        Method::POST,
+        "/api/framework-packs/imports",
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "readiness-pack",
+            "format": "csv", "content": "identifier,title,parent\nR1,Backups restore,\n",
+            "framework": "readiness-ops", "name": "Readiness operations", "edition": "2026",
+            "sourceNote": "Written by the operator", "licenceNote": "Internal use",
+        })),
+    )
+    .await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.text);
+    let pack = "/api/framework-packs/custom/readiness-ops/2026";
+    let control = pin_to_control(&pool, &workspace, &pushed).await;
+    let mapped = send(
+        &app,
+        Method::POST,
+        &format!("{pack}/mappings"),
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "map-backups",
+            "requirementIdentifier": "R1", "controlId": control,
+        })),
+    )
+    .await;
+    assert_eq!(mapped.status, StatusCode::CREATED, "{}", mapped.text);
+
+    // Today the rule is not reported, so its passed result is listed as not passing.
+    let today = get(&app, &cookie, &format!("{pack}/readiness")).await;
+    assert_eq!(today.status, StatusCode::OK, "{}", today.text);
+    let checks = &today.body["readiness"]["checks"];
+    assert_eq!((&checks["met"], &checks["total"]), (&json!(0), &json!(1)));
+    let gap = find_by(&checks["missing"], "checkId", &pushed);
+    assert_eq!(
+        (&gap["result"], &gap["notReported"]),
+        (&json!("passed"), &json!(true))
+    );
+    assert_self_reported(gap);
+    let requirements = get(&app, &cookie, &format!("{pack}/requirements")).await;
+    let item = find_by(&requirements.body["requirements"], "identifier", "R1");
+    assert_eq!(
+        item["controls"][0]["evidence"]["checks"],
+        json!({"passed":0,"failed":0,"insufficientEvidence":0,"notReported":1})
+    );
+
+    // Everything was recorded three days ago, and a closed audit period of the framework ended
+    // two days ago: the result was then inside the rule's cadence, so the check passed.
+    for statement in [
+        "UPDATE custom_rule_results SET received_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
+        "UPDATE program_controls SET created_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
+        "UPDATE framework_requirement_mappings SET mapped_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
+        "UPDATE control_evidence_links SET linked_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let period: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+             request_digest, framework_pack_id)
+         SELECT $1, 'Backups audit', today - 30, today - 1, 'operator', 'backups-audit',
+                sha256('backups-audit'::bytea), p.id
+         FROM framework_packs p, (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
+         WHERE p.workspace_id = $1 AND p.framework = 'readiness-ops'
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let then = get(&app, &cookie, &format!("{pack}/readiness?period={period}")).await;
+    assert_eq!(then.status, StatusCode::OK, "{}", then.text);
+    let checks = &then.body["readiness"]["checks"];
+    assert_eq!(
+        (&checks["met"], &checks["total"], &checks["missing"]),
+        (&json!(1), &json!(1), &json!([]))
+    );
+    assert_eq!(
+        then.body["readiness"]["judgedOn"],
+        then.body["period"]["lastDay"]
+    );
+    // Today's figure is unchanged.
+    let again = get(&app, &cookie, &format!("{pack}/readiness")).await;
+    assert_eq!(
+        again.body["readiness"]["checks"],
+        today.body["readiness"]["checks"]
+    );
+}
+
 /// The custom-rule checks My Work asks the operator about.
 /// The given checks My work lists, each with whether it is labelled self-reported.
 async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {

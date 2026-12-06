@@ -84,6 +84,16 @@ pub struct CustomRuleDefinition {
     pub created_at: DateTime<Utc>,
 }
 
+/// SQL: whether a custom rule is reported at `at` (a `timestamptz` expression): its latest result
+/// was checked at `latest` (a `timestamptz` expression, `NULL` before the first) and no longer than
+/// the rule's cadence, `cadence_hours`, before `at`. Otherwise it is not reported, and it never
+/// counts as passed. The catalog, a rule's record and a framework's readiness judge it so.
+pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
+    format!(
+        "({latest} IS NOT NULL AND EXTRACT(EPOCH FROM {at} - {latest}) <= {cadence_hours} * 3600.0)"
+    )
+}
+
 /// The columns of a definition, from `custom_rules rule`.
 pub fn definition_columns() -> String {
     format!(
