@@ -4614,3 +4614,435 @@ async fn q6_q8_api_version_app_control_sets_cross_sub_dcr_and_exploited_sla() {
         "observation must state when exploitability metadata was not available"
     );
 }
+
+#[tokio::test]
+async fn p2_283_40_free_plan_disabled_extension_alongside_standard_p2_passes() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    // 1. Free CloudPosture with disabled AgentlessVmScanning alongside Standard VirtualMachines P2
+    // with AgentlessVmScanning enabled and no Update Manager scans -> both coverage and SLA pass.
+    for free_plan in ["CloudPosture", "Containers"] {
+        let mut mock = compliant_mock(now);
+        let other_free = if free_plan == "CloudPosture" {
+            "Containers"
+        } else {
+            "CloudPosture"
+        };
+        mock.list(
+            "Microsoft.Security/pricings",
+            collect::PRICINGS_API,
+            json!([
+                {
+                    "name": "VirtualMachines",
+                    "properties": {
+                        "pricingTier": "Standard",
+                        "subPlan": "P2",
+                        "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "True" }]
+                    }
+                },
+                {
+                    "name": free_plan,
+                    "properties": {
+                        "pricingTier": "Free",
+                        "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                    }
+                },
+                { "name": other_free, "properties": { "pricingTier": "Free" } }
+            ]),
+        );
+        mock.list(
+            "Microsoft.Security/assessments",
+            collect::ASSESSMENTS_API,
+            json!([]),
+        );
+        mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+        mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+        let res = evaluate_all(&mock, &params, now).await;
+        assert_eq!(
+            find_rule(
+                &res,
+                essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+            )
+            .outcome(),
+            Outcome::Passed,
+            "Free {free_plan} with disabled AgentlessVmScanning must not fail Standard VirtualMachines P2 coverage"
+        );
+        assert_eq!(
+            find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+            Outcome::Passed,
+            "Free {free_plan} with disabled AgentlessVmScanning must not degrade Standard VirtualMachines P2 SLA"
+        );
+    }
+
+    // 2. Free CloudPosture with disabled AgentlessVmScanning alongside Standard VirtualMachines P2
+    // (without explicit extensions) and a Healthy subscription VA assessment -> both pass.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            {
+                "name": "VirtualMachines",
+                "properties": { "pricingTier": "Standard", "subPlan": "P2" }
+            },
+            {
+                "name": "CloudPosture",
+                "properties": {
+                    "pricingTier": "Free",
+                    "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                }
+            },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::Passed,
+        "Free CloudPosture disabled extension must not cancel Standard VirtualMachines P2 + Healthy VA"
+    );
+    assert_eq!(
+        find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::Passed,
+        "Free CloudPosture disabled extension must not degrade SLA for Standard VirtualMachines P2 + Healthy VA"
+    );
+}
+
+#[tokio::test]
+async fn p2_283_40_all_free_subscription_with_disabled_extension_is_insufficient() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            {
+                "name": "VirtualMachines",
+                "properties": {
+                    "pricingTier": "Free",
+                    "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                }
+            },
+            {
+                "name": "CloudPosture",
+                "properties": {
+                    "pricingTier": "Free",
+                    "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                }
+            },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::InsufficientEvidence,
+        "all-Free subscription with disabled AgentlessVmScanning and no other evidence must return InsufficientEvidence, not Failed"
+    );
+    assert_eq!(
+        find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::InsufficientEvidence,
+        "all-Free subscription with no other evidence must return InsufficientEvidence for SLA"
+    );
+}
+
+#[tokio::test]
+async fn p2_283_40_two_standard_plans_one_enabling_agentless_passes() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let cases = [
+        (
+            "VirtualMachines enabled, CloudPosture disabled",
+            json!([
+                {
+                    "name": "VirtualMachines",
+                    "properties": {
+                        "pricingTier": "Standard",
+                        "subPlan": "P2",
+                        "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "True" }]
+                    }
+                },
+                {
+                    "name": "CloudPosture",
+                    "properties": {
+                        "pricingTier": "Standard",
+                        "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                    }
+                },
+                { "name": "Containers", "properties": { "pricingTier": "Free" } }
+            ]),
+        ),
+        (
+            "CloudPosture enabled, VirtualMachines disabled",
+            json!([
+                {
+                    "name": "VirtualMachines",
+                    "properties": {
+                        "pricingTier": "Standard",
+                        "subPlan": "P2",
+                        "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                    }
+                },
+                {
+                    "name": "CloudPosture",
+                    "properties": {
+                        "pricingTier": "Standard",
+                        "extensions": [
+                            { "name": "AgentlessVmScanning", "isEnabled": "True" },
+                            { "name": "ContainerRegistriesVulnerabilityAssessments", "isEnabled": "False" }
+                        ]
+                    }
+                },
+                { "name": "Containers", "properties": { "pricingTier": "Free" } }
+            ]),
+        ),
+    ];
+
+    for (label, pricings) in cases {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Security/pricings",
+            collect::PRICINGS_API,
+            pricings,
+        );
+        mock.list(
+            "Microsoft.Security/assessments",
+            collect::ASSESSMENTS_API,
+            json!([]),
+        );
+        mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+        mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+        let res = evaluate_all(&mock, &params, now).await;
+        assert_eq!(
+            find_rule(
+                &res,
+                essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+            )
+            .outcome(),
+            Outcome::Passed,
+            "dual Standard plans ({label}) must pass scanning coverage"
+        );
+        assert_eq!(
+            find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+            Outcome::Passed,
+            "dual Standard plans ({label}) must pass vulnerability SLA"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p2_283_40_healthy_per_vm_va_assessment_decides_coverage_per_vm() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let vm_va_assessment = |vm_id: &str| {
+        json!({
+            "id": format!("{vm_id}/providers/Microsoft.Security/assessments/ffff0522-1e88-47fc-8382-2a80ba848f5d"),
+            "name": "ffff0522-1e88-47fc-8382-2a80ba848f5d",
+            "properties": {
+                "displayName": "Machines should have a vulnerability assessment solution",
+                "resourceDetails": { "id": vm_id },
+                "status": { "code": "Healthy" }
+            }
+        })
+    };
+
+    let disabled_vm_pricings = json!([
+        {
+            "name": "VirtualMachines",
+            "properties": {
+                "pricingTier": "Standard",
+                "subPlan": "P2",
+                "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+            }
+        },
+        { "name": "CloudPosture", "properties": { "pricingTier": "Free" } },
+        { "name": "Containers", "properties": { "pricingTier": "Free" } }
+    ]);
+
+    // 1. Both VMs covered by Healthy per-VM Defender VA assessments alongside disabled
+    // AgentlessVmScanning -> both coverage and SLA pass.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        disabled_vm_pricings.clone(),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([
+            vm_va_assessment(VM_PUBLIC_ID),
+            vm_va_assessment(VM_INTERNAL_ID)
+        ]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::Passed,
+        "VMs covered by Healthy per-VM VA assessments must pass coverage even when AgentlessVmScanning is disabled"
+    );
+    assert_eq!(
+        find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::Passed,
+        "VMs covered by Healthy per-VM VA assessments must pass SLA even when AgentlessVmScanning is disabled"
+    );
+
+    // 2. Mixed per-VM coverage: nw-web-01 has a Healthy per-VM VA assessment, nw-app-01 has none.
+    // Coverage must decide per VM (nw-web-01 covered, nw-app-01 uncovered) in both rules.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        disabled_vm_pricings,
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([vm_va_assessment(VM_PUBLIC_ID)]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+    let res = evaluate_all(&mock, &params, now).await;
+    let coverage = find_rule(
+        &res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(
+        coverage.outcome(),
+        Outcome::Failed,
+        "uncovered nw-app-01 must fail scanning coverage"
+    );
+    assert!(
+        coverage.observations().iter().any(|obs| {
+            obs.detail.contains("nw-web-01")
+                && obs
+                    .detail
+                    .contains("covered by active Defender VM vulnerability scanning")
+        }),
+        "nw-web-01 must be reported as covered by active Defender VM scanning; got: {:?}",
+        coverage.observations()
+    );
+    assert!(
+        coverage.observations().iter().any(|obs| {
+            obs.detail.contains("nw-app-01")
+                && obs
+                    .detail
+                    .contains("no active Defender VM vulnerability assessment")
+        }),
+        "nw-app-01 must be reported as missing VM scan; got: {:?}",
+        coverage.observations()
+    );
+
+    let sla = find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA);
+    assert_eq!(
+        sla.outcome(),
+        Outcome::InsufficientEvidence,
+        "uncovered nw-app-01 must make vulnerability SLA InsufficientEvidence"
+    );
+    assert!(
+        sla.observations().iter().any(|obs| {
+            obs.detail.contains("nw-app-01")
+                && obs
+                    .detail
+                    .contains("no active Defender VM vulnerability scanner coverage")
+        }),
+        "SLA must report missing scanner coverage for nw-app-01; got: {:?}",
+        sla.observations()
+    );
+    assert!(
+        !sla.observations().iter().any(|obs| {
+            obs.detail.contains("nw-web-01")
+                && obs
+                    .detail
+                    .contains("no active Defender VM vulnerability scanner coverage")
+        }),
+        "SLA must not report missing scanner coverage for covered nw-web-01; got: {:?}",
+        sla.observations()
+    );
+}
+
+#[tokio::test]
+async fn p2_283_40_genuine_disabled_extension_without_other_coverage_still_fails() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            {
+                "name": "VirtualMachines",
+                "properties": {
+                    "pricingTier": "Standard",
+                    "subPlan": "P2",
+                    "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                }
+            },
+            { "name": "CloudPosture", "properties": { "pricingTier": "Free" } },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::Failed,
+        "Standard VirtualMachines plan with disabled AgentlessVmScanning and no other active coverage must remain Failed"
+    );
+    assert_eq!(
+        find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::InsufficientEvidence,
+        "Standard VirtualMachines plan with disabled AgentlessVmScanning and no other active coverage must keep SLA InsufficientEvidence"
+    );
+}
