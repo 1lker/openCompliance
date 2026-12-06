@@ -39,7 +39,7 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
   const current = request.assigneeMemberIds ?? [request.assigneeMemberId];
   const several = current.length > 1;
   const assigneeError = !returned.has(assigneeMemberId) ? `Select an active ${role}.`
-    : current.every((held) => held === assigneeMemberId)
+    : current.length > 0 && current.every((held) => held === assigneeMemberId)
       ? several ? "Select someone other than the member who holds them all." : "Select someone other than the current assignee."
       : "";
   const reasonError = !trimmed || trimmed.includes("\0")

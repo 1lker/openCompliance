@@ -142,7 +142,8 @@ function StateCounts({ page, filters }: { page: RegisterPage; filters: RegisterF
   );
 }
 
-type Dialog = { kind: "reassign" | "due" } | null;
+/** A bulk dialog and the requests it was opened for: a refetch under it cannot change them. */
+type Dialog = { kind: "reassign" | "due"; requests: RegisterRequest[] } | null;
 type BulkInput = { assigneeMemberId: string; reason: string } | { dueOn: string; reason: string };
 
 function failureMessage(failure: unknown) {
@@ -207,6 +208,7 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
     setShownQuery(query);
     setSelectedKeys(new Set());
     setSkipped([]);
+    setDialog(null);
   }
   const requestId = useRef<{ key: string; id: string } | null>(null);
   const inflight = useRef<AbortController | null>(null);
@@ -222,7 +224,8 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
   const selection = useTableSelection({ ...selectionConfig, getRowLabel: (row) => row.prompt, hasRowHighlight: false });
   const plugins = useMemo(() => ({ selection }), [selection]);
   const chosen = rows.filter((row) => selectedKeys.has(requestKey(row)));
-  const subtitle = chosen.length === 1 ? chosen[0]!.controlTitle : `${requestCount(chosen.length)} selected`;
+  const targets = dialog?.requests ?? [];
+  const subtitle = targets.length === 1 ? targets[0]!.controlTitle : `${requestCount(targets.length)} selected`;
 
   const mutation = useMutation({
     mutationFn: ({ input, requests, signal }: { input: BulkInput; requests: RegisterRequest[]; signal: AbortSignal }) => {
@@ -257,15 +260,17 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
   });
 
   function run(input: BulkInput) {
+    if (targets.length === 0) return;
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
-    mutation.mutate({ input, requests: chosen, signal: bounded(controller.signal) });
+    mutation.mutate({ input, requests: targets, signal: bounded(controller.signal) });
   }
 
   function open(kind: "reassign" | "due") {
+    if (chosen.length === 0) return;
     setError("");
-    setDialog({ kind });
+    setDialog({ kind, requests: chosen });
   }
 
   const columns: TableColumn<RegisterRequest>[] = narrow
@@ -341,14 +346,14 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
       {narrow && toolbar}
       {dialog?.kind === "reassign" && (
         <ReassignEvidenceRequestDialog access={access}
-          request={{ controlTitle: subtitle, assigneeMemberId: chosen[0]?.assigneeMemberId ?? "",
-            assigneeMemberIds: chosen.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")) }}
+          request={{ controlTitle: subtitle, assigneeMemberId: targets[0]?.assigneeMemberId ?? "",
+            assigneeMemberIds: targets.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")) }}
           busy={mutation.isPending} error={error} onAuthFailure={onAccessChange}
           onCancel={() => setDialog(null)}
           onConfirm={run} />
       )}
       {dialog?.kind === "due" && (
-        <DueDateDialog subtitle={subtitle} count={chosen.length} busy={mutation.isPending} error={error}
+        <DueDateDialog subtitle={subtitle} count={targets.length} busy={mutation.isPending} error={error}
           onCancel={() => setDialog(null)}
           onConfirm={run} />
       )}
