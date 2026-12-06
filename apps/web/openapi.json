@@ -48761,7 +48761,8 @@
           "workspaceId": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "PushResult": {
         "type": "object",
@@ -56618,7 +56619,8 @@
           "workspaceId": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "UploadedEvidence": {
         "type": "object",
@@ -57898,7 +57900,8 @@
           "workspaceId": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "WithdrawnDocumentVersion": {
         "type": "object",

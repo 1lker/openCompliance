@@ -32,6 +32,7 @@ pub const BODY_LIMIT: usize = 16 * 1024;
 
 const DEFAULT_TITLE: &str = "Trust Center";
 const MAX_DOCUMENTS: i64 = 200;
+const MAX_SUBPROCESSORS: i64 = 200;
 const DIGEST_PREFIX: &str = "sha256:";
 const PUBLICATION_ID_LEN: usize = 32;
 
@@ -370,9 +371,11 @@ async fn load_subprocessors(
          WHERE v.workspace_id = $1
            AND v.processing_role = 'subprocessor'
            AND v.status = 'in_use'
-         ORDER BY lower(v.name) ASC, v.vendor_id ASC",
+         ORDER BY lower(v.name) ASC, v.vendor_id ASC
+         LIMIT $2",
     )
     .bind(workspace_id)
+    .bind(MAX_SUBPROCESSORS)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)

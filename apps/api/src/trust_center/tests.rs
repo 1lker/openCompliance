@@ -336,7 +336,11 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
     // Anonymous requests get 401 on every operator route.
     for (method, path, body) in &routes {
         let (status, answer) = call_json(&fx.app, method.clone(), path, None, body.clone()).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}: {answer}");
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}: {answer}"
+        );
     }
 
     // External roles (reviewer, tester, participant) and internal presets without program
@@ -356,7 +360,10 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
                 call_json(&fx.app, method.clone(), path, Some(&cookie), body.clone()).await;
             assert_eq!(
                 (status, answer),
-                (StatusCode::FORBIDDEN, json!({ "error": "role_not_allowed" })),
+                (
+                    StatusCode::FORBIDDEN,
+                    json!({ "error": "role_not_allowed" })
+                ),
                 "{member_id} {method} {path}"
             );
         }
@@ -372,8 +379,14 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
         &[Preset::ComplianceManager],
     )
     .await;
-    let (status, overview) =
-        call_json(&fx.app, Method::GET, "/api/trust-center", Some(&cm_cookie), None).await;
+    let (status, overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&cm_cookie),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{overview}");
     assert_eq!(overview["settings"]["subprocessorsEnabled"], false);
 }
@@ -451,7 +464,10 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     let pub_id = published["document"]["id"].as_str().unwrap().to_owned();
     assert_eq!(published["document"]["status"], "published");
     assert_eq!(published["document"]["documentVersion"], 1);
-    assert_eq!(published["document"]["publicTitle"], "SOC 2 Type II Attestation");
+    assert_eq!(
+        published["document"]["publicTitle"],
+        "SOC 2 Type II Attestation"
+    );
 
     // Idempotent retry returns 200 OK with the exact same publication record.
     let (status, replayed) = call_json(
@@ -482,7 +498,10 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     .await;
     assert_eq!(
         (status, reused),
-        (StatusCode::CONFLICT, json!({ "error": "request_id_reused" }))
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "request_id_reused" })
+        )
     );
 
     // Publishing the same active document version under a new requestId returns 409.
@@ -557,8 +576,7 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     let download_path = docs[0]["downloadPath"].as_str().unwrap();
 
     // Anonymous download serves the frozen v1 bytes with attachment + no-store + nosniff + sandbox CSP.
-    let (status, headers, bytes) =
-        send_raw(&fx.app, Method::GET, download_path, None, None).await;
+    let (status, headers, bytes) = send_raw(&fx.app, Method::GET, download_path, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, v1_bytes);
     assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
@@ -634,8 +652,14 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     assert_eq!(withdrawn_dl_bytes, missing_bytes);
 
     // Operator overview retains the withdrawn disclosure history.
-    let (status, admin_overview) =
-        call_json(&fx.app, Method::GET, "/api/trust-center", Some(&fx.operator), None).await;
+    let (status, admin_overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{admin_overview}");
     assert_eq!(admin_overview["publishedCount"], 0);
     assert_eq!(admin_overview["withdrawnCount"], 1);
@@ -672,8 +696,15 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
 async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_data() {
     let fx_a = fixture().await;
     let workspace_b = access::random_token().unwrap();
-    let operator_b =
-        sign_in_as(&fx_a.pool, &fx_a.app, &workspace_b, "noor", Role::Operator, &[]).await;
+    let operator_b = sign_in_as(
+        &fx_a.pool,
+        &fx_a.app,
+        &workspace_b,
+        "noor",
+        Role::Operator,
+        &[],
+    )
+    .await;
 
     let actor_b = UploadActor {
         app: &fx_a.app,
@@ -899,7 +930,10 @@ async fn subprocessor_list_defaults_off_reflects_live_vendor_changes_and_limits_
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created_proposed}");
-    let proposed_id = created_proposed["vendor"]["id"].as_str().unwrap().to_owned();
+    let proposed_id = created_proposed["vendor"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (status, created_processor) = call_json(
         &fx.app,
@@ -920,7 +954,10 @@ async fn subprocessor_list_defaults_off_reflects_live_vendor_changes_and_limits_
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created_processor}");
-    let proc_id = created_processor["vendor"]["id"].as_str().unwrap().to_owned();
+    let proc_id = created_processor["vendor"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let (status, _) = call_json(
         &fx.app,
         Method::POST,
@@ -1030,7 +1067,10 @@ async fn subprocessor_list_defaults_off_reflects_live_vendor_changes_and_limits_
         "revisedBy",
         "createdBy",
     ] {
-        assert!(!entry.contains_key(forbidden), "leaked {forbidden}: {entry:?}");
+        assert!(
+            !entry.contains_key(forbidden),
+            "leaked {forbidden}: {entry:?}"
+        );
     }
     assert_eq!(entry["name"], "CloudHost EU");
     assert_eq!(entry["processingRole"], "subprocessor");
@@ -1169,8 +1209,14 @@ async fn subprocessor_list_defaults_off_reflects_live_vendor_changes_and_limits_
     }
 
     // Demo workspace and unknown slugs answer 404 with byte-identical body.
-    let (demo_status, _, demo_bytes) =
-        send_raw(&fx.app, Method::GET, "/api/public/trust-center/demo", None, None).await;
+    let (demo_status, _, demo_bytes) = send_raw(
+        &fx.app,
+        Method::GET,
+        "/api/public/trust-center/demo",
+        None,
+        None,
+    )
+    .await;
     let (missing_status, _, missing_bytes) = send_raw(
         &fx.app,
         Method::GET,
