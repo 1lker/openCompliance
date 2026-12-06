@@ -8,6 +8,7 @@ import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { DateText } from "../ui/DateText";
 import { PageHeaderDescription } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ConnectorList from "./ConnectorList";
 import ConnectorPeek from "./ConnectorPeek";
 import { connectorPeekSearch, openedConnectorFromSearch } from "./display";
@@ -19,7 +20,7 @@ const LIST_SEARCH = "?view=connector-coverage";
 export default function ConnectorCoverage({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const accessFailure = useCallback((failure: unknown) => {
@@ -55,15 +56,21 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
           endContent={<Button label="Retry" variant="secondary" onClick={reload} />} />
       )}
       <FrameworkCounts frameworks={coverage.frameworks} isNarrow={isNarrow} />
-      <ConnectorList connectors={coverage.connectors} opened={selected?.provider} isNarrow={isNarrow} />
+      <ConnectorList
+        connectors={coverage.connectors}
+        opened={selected?.provider}
+        isNarrow={isNarrow}
+        onOpen={(provider) => onNavigateSearch(connectorPeekSearch(provider), { settled: true })}
+      />
       {selected && (
         <ConnectorPeek
           access={access}
           connector={selected}
           hasFrameworks={coverage.frameworks.length > 0}
-          onClose={() => onNavigateSearch(LIST_SEARCH, { replace: true })}
-          onPrevious={previous ? () => onNavigateSearch(connectorPeekSearch(previous.provider), { replace: true }) : undefined}
-          onNext={next ? () => onNavigateSearch(connectorPeekSearch(next.provider), { replace: true }) : undefined}
+          isNarrow={isNarrow}
+          onClose={() => onNavigateSearch(LIST_SEARCH, { replace: true, settled: true })}
+          onPrevious={previous ? () => onNavigateSearch(connectorPeekSearch(previous.provider), { replace: true, settled: true }) : undefined}
+          onNext={next ? () => onNavigateSearch(connectorPeekSearch(next.provider), { replace: true, settled: true }) : undefined}
           hasNavigation={coverage.connectors.length > 1}
         />
       )}

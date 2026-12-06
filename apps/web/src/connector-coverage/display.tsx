@@ -113,12 +113,14 @@ export function RequirementCodes({ requirements }: { requirements: CoverageRequi
         <Mark key={group.key} kind="framework" id={group.framework}>
           <Text>
             <Text as="span" type="supporting" color="secondary">{group.name}</Text>{" "}
-            {group.codes.map((requirement, index) => (
-              <span key={requirement.identifier}>
-                {index > 0 && ", "}
-                <Text as="span" className="oc-machine-text">{requirement.identifier}</Text>
-              </span>
-            ))}
+            <Text as="span" type="supporting">
+              {group.codes.map((requirement, index) => (
+                <span key={requirement.identifier}>
+                  {index > 0 && ", "}
+                  <span className="oc-machine-text">{requirement.identifier}</span>
+                </span>
+              ))}
+            </Text>
           </Text>
         </Mark>
       ))}

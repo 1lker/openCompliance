@@ -51,7 +51,6 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
             <Link href={packHref(framework)} hasUnderline>{framework.name}</Link>
           </Mark>
           <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
-            <Fact>{framework.edition} edition</Fact>
             <Fact>
               {framework.withTest === 0
                 ? NO_AUTOMATED_TEST

@@ -80,10 +80,11 @@ function Test({ connector, test, hasFrameworks }: {
  * Non-modal peek for one connector: its health, what it reads, its setup links, its tests in three
  * layers each, and the requirements that stay manual without it. Footer link opens its connection page.
  */
-export default function ConnectorPeek({ access, connector, hasFrameworks, onClose, onPrevious, onNext, hasNavigation }: {
+export default function ConnectorPeek({ access, connector, hasFrameworks, isNarrow = false, onClose, onPrevious, onNext, hasNavigation }: {
   access: WorkspaceAccess;
   connector: CoverageConnector;
   hasFrameworks: boolean;
+  isNarrow?: boolean;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -107,7 +108,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
       footer={administers ? <Link href={setup.href} hasUnderline>Open connection</Link> : undefined}
     >
       <VStack gap={5}>
-        <MetadataList orientation="vertical" label={{ position: "start" }}>
+        <MetadataList orientation="vertical" label={{ position: isNarrow ? "top" : "start" }}>
           <MetadataListItem label="Connection">
             <ConnectorHealthText state={health} reason={detail} />
           </MetadataListItem>

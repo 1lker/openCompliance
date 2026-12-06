@@ -3,7 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
@@ -77,6 +77,12 @@ export function PeekPanel({
   }, [isOpen, onNext, onPrevious]);
 
   const close = (open: boolean) => { if (!open) onClose(); };
+  // Set the native `autofocus` attribute before `Drawer`'s `showPopover()` runs so Chromium's
+  // dialog focusing steps land on the title directly instead of transiently focusing a header
+  // button whose tooltip would queue a deferred popover show and absorb the next Escape press.
+  const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
+    if (el) el.setAttribute("autofocus", "");
+  }, []);
   const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
   const endContent = showNav || headerEndContent ? (
     <HStack gap={1} vAlign="center">
@@ -117,7 +123,7 @@ export function PeekPanel({
       <Layout
         header={(
           <DrawerHeader
-            title={<span tabIndex={-1} data-autofocus="">{titleNode}</span>}
+            title={<span ref={focusTitleRef} tabIndex={-1} data-autofocus="">{titleNode}</span>}
             subtitle={subtitle}
             endContent={endContent}
             hasDivider
