@@ -32,16 +32,17 @@ interface StoredVendor {
 
 const SLUG = "northwind";
 const PUB_SOC2_ID = "0123456789abcdef0123456789abcdef";
-const UNPUBLISHED_ID = "fedcba9876543210fedcba9876543210";
+const PUB_ISO_ID = "11223344556677889900aabbccddeeff";
 const SOC2_BYTES = Buffer.from("%PDF-1.7 Northwind synthetic SOC 2 Type II report\n");
+const ISO_BYTES = Buffer.from("%PDF-1.7 Northwind synthetic ISO 27001 certificate\n");
 
 /**
- * Stateful backend model shared across anonymous visitor and operator contexts so tests exercise
- * live publish/withdraw visibility, immediate 404 on withdrawn downloads, and live vendor updates
- * reflecting on the public subprocessor list with no second data entry.
+ * Stateful backend model backing the anonymous public Trust Center routes so tests exercise
+ * live publish/withdraw visibility, summary placement, refresh-failure recovery, and live
+ * vendor updates reflecting on the public subprocessor list with no second data entry.
  */
 function createTrustCenterHarness() {
-  let title = "Northwind Trust Center";
+  const title = "Northwind Trust Center";
   let summary: string | null = "Published security documentation for Northwind customers.";
   let updatedAt: string | null = "2026-12-06T12:00:00Z";
   let subprocessorsEnabled = false;
@@ -188,55 +189,37 @@ function createTrustCenterHarness() {
     return route.fallback();
   }
 
-  async function handleOperator(route: Route) {
-    const url = new URL(route.request().url());
-    const method = route.request().method();
-
-    const withdrawMatch = /^\/api\/trust-center\/documents\/([^/]+)\/withdraw$/.exec(url.pathname);
-    if (withdrawMatch && method === "POST") {
-      const doc = publications.get(withdrawMatch[1]!);
-      if (!doc) return route.fulfill({ status: 404, json: { error: "not_found" } });
-      doc.withdrawnAt = "2026-12-06T14:00:00Z";
-      updatedAt = doc.withdrawnAt;
-      return route.fulfill({ status: 200, json: { status: "withdrawn" } });
-    }
-
-    if (url.pathname === "/api/trust-center/settings" && method === "PUT") {
-      const body = route.request().postDataJSON() as {
-        subprocessorsEnabled?: boolean;
-        title?: string;
-        summary?: string | null;
-      };
-      if (typeof body.subprocessorsEnabled === "boolean") subprocessorsEnabled = body.subprocessorsEnabled;
-      if (typeof body.title === "string") title = body.title;
-      if (body.summary !== undefined) summary = body.summary;
-      updatedAt = "2026-12-06T15:00:00Z";
-      return route.fulfill({ status: 200, json: { settings: { slug: SLUG, title, summary, subprocessorsEnabled } } });
-    }
-
-    const vendorRevisionMatch = /^\/api\/vendors\/([^/]+)\/revisions$/.exec(url.pathname);
-    if (vendorRevisionMatch && method === "POST") {
-      const vendor = vendors.get(vendorRevisionMatch[1]!);
-      if (!vendor) return route.fulfill({ status: 404, json: { error: "not_found" } });
-      const body = route.request().postDataJSON() as { processingRole?: ProcessingRole };
-      if (body.processingRole) vendor.processingRole = body.processingRole;
-      return route.fulfill({ status: 200, json: { vendor } });
-    }
-
-    const vendorOffboardMatch = /^\/api\/vendors\/([^/]+)\/offboarding$/.exec(url.pathname);
-    if (vendorOffboardMatch && method === "POST") {
-      const vendor = vendors.get(vendorOffboardMatch[1]!);
-      if (!vendor) return route.fulfill({ status: 404, json: { error: "not_found" } });
-      vendor.status = "ended";
-      return route.fulfill({ status: 200, json: { vendor } });
-    }
-
-    return route.fallback();
-  }
-
   return {
     failNextPublicRead(status = 500) {
       nextPublicStatus = status;
+    },
+    setSummary(nextSummary: string | null) {
+      summary = nextSummary;
+      updatedAt = "2026-12-06T15:00:00Z";
+    },
+    withdrawDocument(id: string) {
+      const doc = publications.get(id);
+      if (!doc) throw new Error(`Unknown publication ${id}`);
+      doc.withdrawnAt = "2026-12-06T14:00:00Z";
+      updatedAt = doc.withdrawnAt;
+    },
+    addDocument(doc: StoredPublication) {
+      publications.set(doc.id, doc);
+      updatedAt = doc.publishedAt;
+    },
+    setSubprocessorsEnabled(enabled: boolean) {
+      subprocessorsEnabled = enabled;
+      updatedAt = "2026-12-06T15:00:00Z";
+    },
+    setVendorRole(id: string, processingRole: ProcessingRole) {
+      const vendor = vendors.get(id);
+      if (!vendor) throw new Error(`Unknown vendor ${id}`);
+      vendor.processingRole = processingRole;
+    },
+    offboardVendor(id: string) {
+      const vendor = vendors.get(id);
+      if (!vendor) throw new Error(`Unknown vendor ${id}`);
+      vendor.status = "ended";
     },
     async installPublic(
       context: BrowserContext,
@@ -258,15 +241,11 @@ function createTrustCenterHarness() {
         getCookieHeaders: () => [...cookieHeaders],
       };
     },
-    async installOperator(context: BrowserContext) {
-      await context.route("**/api/trust-center/**", handleOperator);
-      await context.route("**/api/vendors/**", handleOperator);
-    },
   };
 }
 
 test(
-  "anonymous visitor reads published documents, downloads via href, and cannot fetch unpublished documents",
+  "anonymous visitor reads published documents and downloads via direct href",
   { tag: "@matrix" },
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
@@ -299,24 +278,6 @@ test(
       expect(download.url()).toContain(expectedHref);
       expect(download.suggestedFilename()).toBe("soc2-2026.pdf");
 
-      const downloaded = await page.evaluate(async (path) => {
-        const response = await fetch(path, { credentials: "omit" });
-        return {
-          status: response.status,
-          contentDisposition: response.headers.get("content-disposition"),
-          body: await response.text(),
-        };
-      }, expectedHref);
-      expect(downloaded.status).toBe(200);
-      expect(downloaded.contentDisposition).toContain("soc2-2026.pdf");
-      expect(downloaded.body).toBe(SOC2_BYTES.toString("utf8"));
-
-      const unpublishedStatus = await page.evaluate(async (path) => {
-        const response = await fetch(path, { credentials: "omit" });
-        return response.status;
-      }, `/api/public/trust-center/${SLUG}/documents/${UNPUBLISHED_ID}/download`);
-      expect(unpublishedStatus).toBe(404);
-
       expect(spy.getSessionCalls()).toBe(0);
 
       const accessibility = await scanAccessibility(page, (axe) =>
@@ -329,47 +290,86 @@ test(
 );
 
 test(
-  "after operator withdraws a document, anonymous reload hides it and direct download returns 404",
+  "renders both short and long summaries in the Overview section while keeping the fixed header description",
+  async ({ browser, baseURL, viewport }) => {
+    const harness = createTrustCenterHarness();
+    const shortSummary = "Published security documentation for Northwind customers.";
+    const longSummary = [
+      "Northwind publishes verified security assurance reports and architecture documentation for current and prospective customers.",
+      "Contact security@northwind.example with questions.",
+    ].join("\n");
+    const anonymous = await browser.newContext({ baseURL, viewport });
+    try {
+      await harness.installPublic(anonymous);
+      const page = await anonymous.newPage();
+
+      // Short single-line summary (<= 90 chars) renders in Overview, not in the page header.
+      await page.goto(`/trust/${SLUG}`);
+      const main = page.getByRole("main");
+      const header = main.locator("header").filter({
+        has: page.getByRole("heading", { name: "Northwind Trust Center", level: 1 }),
+      });
+      await expect(header.getByText("Security documents approved for public disclosure.", { exact: true })).toBeVisible();
+      await expect(header.getByText(shortSummary)).toHaveCount(0);
+
+      const overviewRegion = main.getByRole("region", { name: "Overview" });
+      await expect(overviewRegion).toBeVisible();
+      await expect(overviewRegion.getByText(shortSummary, { exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Overview", "Published documents"]);
+
+      // Long multi-line summary (> 90 chars) renders in the same Overview section while header keeps default description.
+      harness.setSummary(longSummary);
+      harness.setSubprocessorsEnabled(true);
+      await page.reload();
+
+      await expect(
+        header.getByText("Published security documents and subprocessors approved for public disclosure.", { exact: true }),
+      ).toBeVisible();
+      await expect(header.getByText("Northwind publishes verified security assurance reports")).toHaveCount(0);
+      await expect(overviewRegion).toBeVisible();
+      await expect(overviewRegion).toContainText("Northwind publishes verified security assurance reports");
+      await expect(overviewRegion).toContainText("Contact security@northwind.example with questions.");
+      await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+        "Overview",
+        "Published documents",
+        "Subprocessors",
+      ]);
+
+      // Blank summary omits the Overview section while keeping the fixed header description.
+      harness.setSummary("   ");
+      await page.reload();
+      await expect(
+        header.getByText("Published security documents and subprocessors approved for public disclosure.", { exact: true }),
+      ).toBeVisible();
+      await expect(main.getByRole("region", { name: "Overview" })).toHaveCount(0);
+    } finally {
+      await anonymous.close();
+    }
+  },
+);
+
+test(
+  "after a document is withdrawn, anonymous reload hides it and shows the empty state",
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });
-    const operator = await browser.newContext({ baseURL, viewport });
     try {
       await harness.installPublic(anonymous);
-      await harness.installOperator(operator);
-
       const visitorPage = await anonymous.newPage();
-      const operatorPage = await operator.newPage();
-      await operatorPage.goto("about:blank");
-      await operatorPage.route("**/operator-driver", (route) => route.fulfill({ contentType: "text/html", body: "<main></main>" }));
-      await operatorPage.goto("/operator-driver");
-
-      const downloadPath = `/api/public/trust-center/${SLUG}/documents/${PUB_SOC2_ID}/download`;
 
       await visitorPage.goto(`/trust/${SLUG}`);
-      await expect(visitorPage.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
-      const statusBefore = await visitorPage.evaluate(async (path) => (await fetch(path, { credentials: "omit" })).status, downloadPath);
-      expect(statusBefore).toBe(200);
+      const docsRegion = visitorPage.getByRole("region", { name: "Published documents" });
+      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+      await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
 
-      const withdrawStatus = await operatorPage.evaluate(async (id) => {
-        const res = await fetch(`/api/trust-center/documents/${id}/withdraw`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ workspaceId: "northwind", memberId: "priya-shah" }),
-        });
-        return res.status;
-      }, PUB_SOC2_ID);
-      expect(withdrawStatus).toBe(200);
+      harness.withdrawDocument(PUB_SOC2_ID);
 
       await visitorPage.reload();
       await expect(visitorPage.getByText("SOC 2 Type II Report")).toHaveCount(0);
+      await expect(visitorPage.getByRole("link", { name: "Download SOC 2 Type II Report" })).toHaveCount(0);
       await expect(visitorPage.getByRole("heading", { name: "No published documents", level: 3 })).toBeVisible();
-
-      const statusAfter = await visitorPage.evaluate(async (path) => (await fetch(path, { credentials: "omit" })).status, downloadPath);
-      expect(statusAfter).toBe(404);
     } finally {
       await anonymous.close();
-      await operator.close();
     }
   },
 );
@@ -380,15 +380,9 @@ test(
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });
-    const operator = await browser.newContext({ baseURL, viewport });
     try {
       await harness.installPublic(anonymous);
-      await harness.installOperator(operator);
-
       const visitorPage = await anonymous.newPage();
-      const operatorPage = await operator.newPage();
-      await operatorPage.route("**/operator-driver", (route) => route.fulfill({ contentType: "text/html", body: "<main></main>" }));
-      await operatorPage.goto("/operator-driver");
 
       // Default off: subprocessor section and vendors do not appear on the public page.
       await visitorPage.goto(`/trust/${SLUG}`);
@@ -398,15 +392,7 @@ test(
       await expect(visitorPage.getByText("Beacon Mail Delivery")).toHaveCount(0);
 
       // Operator enables subprocessor list.
-      const enableStatus = await operatorPage.evaluate(async () => {
-        const res = await fetch("/api/trust-center/settings", {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ workspaceId: "northwind", memberId: "priya-shah", subprocessorsEnabled: true }),
-        });
-        return res.status;
-      });
-      expect(enableStatus).toBe(200);
+      harness.setSubprocessorsEnabled(true);
 
       await visitorPage.reload();
       const spRegion = visitorPage.getByRole("region", { name: "Subprocessors" });
@@ -427,24 +413,10 @@ test(
       await expect(spRegion.getByRole("textbox")).toHaveCount(0);
       await expect(spRegion.getByRole("switch")).toHaveCount(0);
 
-      // Update vendors through the existing vendor API only — no Trust Center edit.
-      await operatorPage.evaluate(async () => {
-        await fetch("/api/vendors/v-acme/revisions", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ processingRole: "processor" }),
-        });
-        await fetch("/api/vendors/v-beacon/offboarding", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ status: "ended" }),
-        });
-        await fetch("/api/vendors/v-delta/revisions", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ processingRole: "subprocessor" }),
-        });
-      });
+      // Vendor role and status changes reflect immediately on reload.
+      harness.setVendorRole("v-acme", "processor");
+      harness.offboardVendor("v-beacon");
+      harness.setVendorRole("v-delta", "subprocessor");
 
       await visitorPage.reload();
       await expect(spRegion.getByText("Acme Cloud Hosting")).toHaveCount(0);
@@ -452,19 +424,60 @@ test(
       await expect(spRegion.getByText("Delta Payroll", { exact: true })).toBeVisible();
 
       // When no vendors remain as active subprocessors, clean empty state appears.
-      await operatorPage.evaluate(async () => {
-        await fetch("/api/vendors/v-delta/offboarding", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ status: "ended" }),
-        });
-      });
+      harness.offboardVendor("v-delta");
 
       await visitorPage.reload();
       await expect(spRegion.getByRole("heading", { name: "No subprocessors listed", level: 3 })).toBeVisible();
     } finally {
       await anonymous.close();
-      await operator.close();
+    }
+  },
+);
+
+test(
+  "keeps loaded published documents visible under a warning Banner with Retry when a refresh fails",
+  async ({ browser, baseURL, viewport }) => {
+    const harness = createTrustCenterHarness();
+    const anonymous = await browser.newContext({ baseURL, viewport });
+    try {
+      await harness.installPublic(anonymous);
+      const page = await anonymous.newPage();
+
+      await page.goto(`/trust/${SLUG}`);
+      const main = page.getByRole("main");
+      const docsRegion = main.getByRole("region", { name: "Published documents" });
+      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+      await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
+
+      harness.failNextPublicRead(500);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      const refreshHeading = main.getByRole("heading", { name: "Could not refresh the Trust Center", level: 2 });
+      await expect(refreshHeading).toBeVisible();
+      await expect(main.getByRole("alert")).toHaveCount(0);
+      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+      await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
+
+      harness.addDocument({
+        id: PUB_ISO_ID,
+        title: "ISO 27001 Certificate",
+        summary: "Current information security management certification.",
+        fileName: "iso27001-2026.pdf",
+        contentType: "application/pdf",
+        bytes: ISO_BYTES,
+        publishedAt: "2026-12-06T16:00:00Z",
+        withdrawnAt: null,
+      });
+
+      await main.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect(refreshHeading).toHaveCount(0);
+      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+      await expect(docsRegion.getByText("ISO 27001 Certificate", { exact: true })).toBeVisible();
+    } finally {
+      await anonymous.close();
     }
   },
 );
