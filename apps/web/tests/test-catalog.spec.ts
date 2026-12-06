@@ -568,3 +568,100 @@ test("shows Retry when loading tests fails and loads the catalog on retry", asyn
   await retry.click();
   await expect(page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" })).toBeVisible();
 });
+
+test("pages a test record's runs forward and backward, scopes paging errors to the Runs tab, and retries cleanly", async ({ page }) => {
+  const page1Runs = [
+    run(184, "github-approval-6a1f", "failed", "2026-12-02T09:00:00Z"),
+    run(183, "github-approval-5e02", "passed", "2026-12-02T08:40:00Z"),
+  ];
+  const page2Runs = [
+    run(179, "github-approval-10b4", "passed", "2026-11-30T09:00:00Z"),
+    run(178, "github-approval-09a1", "failed", "2026-11-29T09:00:00Z"),
+  ];
+  const requestedCursors: (string | null)[] = [];
+  let failForward = true;
+  let failBackward = false;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/test-catalog\/github\.change-approval(?:\?|$)/, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    requestedCursors.push(after);
+    if (after === "cursor-page-2") {
+      if (failForward) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+      return route.fulfill({ json: { ...detail(operator, github), runs: page2Runs, nextAfter: null } });
+    }
+    if (failBackward) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: { ...detail(operator, github), runs: page1Runs, nextAfter: "cursor-page-2" } });
+  });
+
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("button", { name: /^Runs 2\+$/ })).toBeVisible();
+
+  const runsSection = page.getByRole("region", { name: "Runs" });
+  const runPages = runsSection.getByRole("navigation", { name: "Run pages" });
+  const next = runPages.getByRole("button", { name: "Go to next page" });
+  const previous = runPages.getByRole("button", { name: "Go to previous page" });
+
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+
+  // Forward paging failure stays scoped to the Runs tab and does not leak onto other tabs.
+  await next.click();
+  const forwardAlert = runsSection.getByRole("alert");
+  await expect(forwardAlert).toBeVisible();
+  await expect(forwardAlert).toContainText(/older runs/i);
+  await expect(runsSection.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await expect(runsSection.getByRole("alert")).toBeVisible();
+
+  // Retrying forward paging clears the error and loads page 2 runs.
+  failForward = false;
+  await runsSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toHaveCount(0);
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeDisabled();
+  expect(requestedCursors.filter((cursor) => cursor === "cursor-page-2")).toHaveLength(2);
+
+  // Backward paging failure uses an accurate title (not "older runs") and stays scoped to Runs.
+  failBackward = true;
+  await previous.click();
+  const backwardAlert = runsSection.getByRole("alert");
+  await expect(backwardAlert).toBeVisible();
+  await expect(backwardAlert).not.toContainText(/older runs/i);
+  await expect(backwardAlert).toContainText(/newer runs/i);
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await expect(runsSection.getByRole("alert")).toBeVisible();
+
+  // Retrying backward paging returns to page 1 cleanly.
+  failBackward = false;
+  await runsSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+
+  // Clean Next -> Previous traversal without errors.
+  await next.click();
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
+  await previous.click();
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+});
