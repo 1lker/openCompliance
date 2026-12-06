@@ -694,3 +694,197 @@ async fn collects_org_units_and_paginated_policies_and_classifies_http_errors() 
         assert_eq!(result.chrome_policies, Err(expected), "{status}");
     }
 }
+
+#[tokio::test]
+async fn resolves_apps_and_recommended_sub_namespaces_with_leaf_only_wildcards() {
+    use std::sync::Mutex;
+
+    let seen_filters: Arc<Mutex<BTreeSet<String>>> = Arc::new(Mutex::new(BTreeSet::new()));
+    let seen_filters_post = seen_filters.clone();
+
+    let app = Router::new()
+        .route(
+            "/admin/directory/v1/customer/Cfixture/orgunits",
+            get(async || {
+                Json(json!({
+                    "organizationUnits": [
+                        { "orgUnitId": "id:03phapps", "orgUnitPath": "/Apps", "name": "Apps" },
+                        { "orgUnitId": "id:03phrec", "orgUnitPath": "/Rec", "name": "Rec" }
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/policies:resolve",
+            post(async move |Json(body): Json<Value>| {
+                let target = body["policyTargetKey"]["targetResource"]
+                    .as_str()
+                    .unwrap_or_default();
+                let filter = body["policySchemaFilter"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                seen_filters_post.lock().unwrap().insert(filter.clone());
+
+                // Google Chrome Policy API v1 `*` wildcard is leaf-only and never returns
+                // sub-namespaces (`chrome.users.apps.*`, `chrome.users.recommended.*`) when
+                // only `chrome.users.*` is requested.
+                match (target, filter.as_str()) {
+                    ("orgunits/03phapps", "chrome.users.*") => Json(json!({
+                        "resolvedPolicies": [
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phapps" },
+                                "value": {
+                                    "policySchema": SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
+                                    "value": { "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION" }
+                                }
+                            },
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phapps" },
+                                "value": {
+                                    "policySchema": SCHEMA_SITE_PER_PROCESS,
+                                    "value": { "sitePerProcess": true }
+                                }
+                            },
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phapps" },
+                                "value": {
+                                    "policySchema": SCHEMA_ADS_INTRUSIVE,
+                                    "value": { "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }
+                                }
+                            },
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phapps" },
+                                "value": {
+                                    "policySchema": SCHEMA_EXTENSION_BLOCKLIST,
+                                    "value": { "extensionInstallBlocklist": ["*"] }
+                                }
+                            }
+                        ]
+                    }))
+                    .into_response(),
+                    ("orgunits/03phapps", "chrome.users.apps.*") => Json(json!({
+                        "resolvedPolicies": [{
+                            "targetKey": {
+                                "targetResource": "orgunits/03phapps",
+                                "additionalTargetKeys": {
+                                    "app_id": format!("chrome:{AD_BLOCKER_ID}")
+                                }
+                            },
+                            "value": {
+                                "policySchema": SCHEMA_APPS_INSTALL_TYPE,
+                                "value": { "appInstallType": "FORCED" }
+                            }
+                        }]
+                    }))
+                    .into_response(),
+                    ("orgunits/03phrec", "chrome.users.*") => Json(json!({
+                        "resolvedPolicies": [
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phrec" },
+                                "value": {
+                                    "policySchema": SCHEMA_SITE_PER_PROCESS,
+                                    "value": { "sitePerProcess": true }
+                                }
+                            },
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phrec" },
+                                "value": {
+                                    "policySchema": SCHEMA_ADS_INTRUSIVE,
+                                    "value": { "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }
+                                }
+                            },
+                            {
+                                "targetKey": { "targetResource": "orgunits/03phrec" },
+                                "value": {
+                                    "policySchema": SCHEMA_EXTENSION_BLOCKLIST,
+                                    "value": { "extensionInstallBlocklist": ["*"] }
+                                }
+                            }
+                        ]
+                    }))
+                    .into_response(),
+                    ("orgunits/03phrec", "chrome.users.apps.*") => Json(json!({
+                        "resolvedPolicies": [{
+                            "targetKey": {
+                                "targetResource": "orgunits/03phrec",
+                                "additionalTargetKeys": {
+                                    "app_id": format!("chrome:{AD_BLOCKER_ID}")
+                                }
+                            },
+                            "value": {
+                                "policySchema": SCHEMA_APPS_INSTALL_TYPE,
+                                "value": { "appInstallType": "FORCED" }
+                            }
+                        }]
+                    }))
+                    .into_response(),
+                    ("orgunits/03phrec", "chrome.users.recommended.*") => Json(json!({
+                        "resolvedPolicies": [{
+                            "targetKey": { "targetResource": "orgunits/03phrec" },
+                            "value": {
+                                "policySchema": "chrome.users.recommended.SafeBrowsingProtectionLevel",
+                                "value": { "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION" }
+                            }
+                        }]
+                    }))
+                    .into_response(),
+                    _ => Json(json!({ "resolvedPolicies": [] })).into_response(),
+                }
+            }),
+        );
+
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(Duration::from_millis(1));
+    let reading = directory
+        .read_essential_eight(
+            "Cfixture",
+            &[ORGUNIT_SCOPE.to_owned(), CHROME_POLICY_SCOPE.to_owned()],
+            "fixture-access",
+        )
+        .await;
+    let snapshot = reading.chrome_policies.unwrap();
+    let filters = seen_filters.lock().unwrap().clone();
+    assert!(
+        filters.contains("chrome.users.*")
+            && filters.contains("chrome.users.apps.*")
+            && filters.contains("chrome.users.recommended.*"),
+        "expected leaf-only sub-namespace filters, saw {filters:?}"
+    );
+
+    let apps_ou = snapshot
+        .org_units
+        .iter()
+        .find(|ou| ou.org_unit.org_unit_id == "03phapps")
+        .unwrap()
+        .clone();
+    let apps_eval = evaluate(
+        &Snapshot {
+            org_units: vec![apps_ou],
+        },
+        &configured_params(&[AD_BLOCKER_ID], &[]),
+    );
+    assert_eq!(apps_eval.outcome, Outcome::Passed);
+
+    let rec_ou = snapshot
+        .org_units
+        .iter()
+        .find(|ou| ou.org_unit.org_unit_id == "03phrec")
+        .unwrap()
+        .clone();
+    let rec_eval = evaluate(
+        &Snapshot {
+            org_units: vec![rec_ou],
+        },
+        &configured_params(&[AD_BLOCKER_ID], &[]),
+    );
+    assert_eq!(rec_eval.outcome, Outcome::Failed);
+    assert!(rec_eval.non_compliant_ous[0].violations.iter().any(|v| {
+        matches!(
+            v,
+            Violation::RecommendedOnlyPolicy(s)
+                if s == "chrome.users.recommended.SafeBrowsingProtectionLevel"
+        )
+    }));
+}

@@ -325,3 +325,114 @@ async fn collects_paginated_chrome_reports_parses_int64_strings_and_classifies_e
         Err(SourceError::InvalidResponse)
     );
 }
+
+#[tokio::test]
+async fn counts_managed_chrome_profile_installs_in_total_and_flags_profile_only_apps() {
+    let app = Router::new()
+        .route(
+            "/v1/customers/Cfixture/reports:countChromeVersions",
+            get(async || {
+                Json(json!({
+                    "browserVersions": [{
+                        "version": "132.0.6834.154",
+                        "channel": "STABLE",
+                        "count": "20",
+                        "system": "SYSTEM_MAC"
+                    }]
+                }))
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/reports:countInstalledApps",
+            get(async || {
+                Json(json!({
+                    "installedApps": [{
+                        "appId": EXT_BAD,
+                        "appType": "EXTENSION",
+                        "appInstallType": "NORMAL",
+                        "appSource": "CHROME_WEBSTORE",
+                        "displayName": "Profile-Only Unsupported Extension",
+                        "browserDeviceCount": "0",
+                        "osUserCount": "0",
+                        "profileCount": "15"
+                    }]
+                }))
+            }),
+        );
+
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(Duration::from_millis(1));
+    let reading = directory
+        .read_essential_eight(
+            "Cfixture",
+            &[CHROME_REPORTS_SCOPE.to_owned()],
+            "fixture-access",
+        )
+        .await;
+    let snapshot = reading.chrome_reports.unwrap();
+    assert_eq!(snapshot.installed_apps.len(), 1);
+    assert_eq!(snapshot.installed_apps[0].total_installs(), Some(15));
+
+    let eval = evaluate(&snapshot, &params(&[131, 132], Some(&[EXT_BAD])));
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert_eq!(eval.active_extension_count, 1);
+    assert_eq!(eval.flagged_apps.len(), 1);
+    assert_eq!(eval.flagged_apps[0].app_id, EXT_BAD);
+    assert_eq!(eval.flagged_apps[0].installs, 15);
+
+    // Overflow across browserDeviceCount + osUserCount + profileCount is rejected.
+    let overflow_app = Router::new()
+        .route(
+            "/v1/customers/Cfixture/reports:countChromeVersions",
+            get(async || {
+                Json(json!({
+                    "browserVersions": [{ "version": "132.0.6834.154", "count": "1" }]
+                }))
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/reports:countInstalledApps",
+            get(async || {
+                Json(json!({
+                    "installedApps": [{
+                        "appId": EXT_A,
+                        "appType": "EXTENSION",
+                        "browserDeviceCount": "1",
+                        "osUserCount": "0",
+                        "profileCount": u64::MAX.to_string()
+                    }]
+                }))
+            }),
+        );
+    let overflow_dir = directory_serving(overflow_app).await;
+    let overflow_reading = overflow_dir
+        .read_essential_eight(
+            "Cfixture",
+            &[CHROME_REPORTS_SCOPE.to_owned()],
+            "fixture-access",
+        )
+        .await;
+    assert_eq!(
+        overflow_reading.chrome_reports,
+        Err(SourceError::InvalidResponse)
+    );
+}
+
+#[test]
+fn aggregates_duplicate_count_installed_apps_rows_per_app_id() {
+    let mut normal_row = extension(EXT_BAD, "Legacy Extension", 3, 2);
+    normal_row.app_install_type = Some("NORMAL".to_owned());
+    let snapshot = Snapshot {
+        browser_versions: vec![browser("132.0.6834.154", 10, "STABLE")],
+        installed_apps: vec![
+            extension(EXT_BAD, "Legacy Extension", 5, 0),
+            normal_row,
+        ],
+    };
+    let eval = evaluate(&snapshot, &params(&[131, 132], Some(&[EXT_BAD])));
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert_eq!(eval.flagged_apps.len(), 1);
+    assert_eq!(eval.flagged_apps[0].app_id, EXT_BAD);
+    assert_eq!(eval.flagged_apps[0].installs, 10);
+}

@@ -2401,3 +2401,919 @@ fn oauth_refused_credential_maps_to_source_unavailable_not_missing_permission() 
         );
     }
 }
+
+fn assert_unique_observation_keys(result: &CheckResult) {
+    let mut seen = std::collections::HashSet::new();
+    for obs in result.observations() {
+        assert!(
+            seen.insert(obs.key.as_str()),
+            "duplicate observation key '{}' in rule '{}'",
+            obs.key,
+            result.collection().rule.id
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_283_1_azure_observation_keys_are_unique_across_collisions() {
+    let now = fixed_now();
+
+    // 1. Multi-runtime Windows App Service must emit unique keys across runtimes.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Web/sites",
+        collect::WEB_APPS_API,
+        json!([{ "id": WEBAPP_ID, "name": "nw-portal", "kind": "app", "properties": { "reserved": false } }]),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({ "name": "web", "properties": { "phpVersion": "8.3", "nodeVersion": "22-lts" } })),
+    );
+    let multi_rt_params = Parameters {
+        supported_online_runtimes: Some(vec![
+            "php:8.3".to_owned(),
+            "node:22-lts".to_owned(),
+            "aks:1.34".to_owned(),
+        ]),
+        ..configured_params()
+    };
+    let res = evaluate_all(&mock, &multi_rt_params, now).await;
+    assert_unique_observation_keys(find_rule(
+        &res,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ));
+
+    // 2. Two VMs sharing a sub-assessment name and pending patch name must emit unique keys.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([
+            {
+                "id": format!("{VM_PUBLIC_ID}/providers/Microsoft.Security/assessments/va/subAssessments/cve-shared"),
+                "name": "cve-shared",
+                "properties": {
+                    "status": { "code": "Unhealthy", "severity": "Critical" },
+                    "resourceDetails": { "id": VM_PUBLIC_ID },
+                    "additionalData": { "patchable": true, "publishedTime": (now - Duration::hours(50)).to_rfc3339() }
+                }
+            },
+            {
+                "id": format!("{VM_INTERNAL_ID}/providers/Microsoft.Security/assessments/va/subAssessments/cve-shared"),
+                "name": "cve-shared",
+                "properties": {
+                    "status": { "code": "Unhealthy", "severity": "Critical" },
+                    "resourceDetails": { "id": VM_INTERNAL_ID },
+                    "additionalData": { "patchable": true, "publishedTime": (now - Duration::hours(60)).to_rfc3339() }
+                }
+            }
+        ]),
+    );
+    mock.set_graph(
+        "softwarepatches",
+        Ok(json!({
+            "data": [
+                {
+                    "id": format!("{VM_PUBLIC_ID}/patchAssessmentResults/latest/softwarePatches/p1"),
+                    "type": "microsoft.compute/virtualmachines/patchassessmentresults/softwarepatches",
+                    "properties": {
+                        "classifications": ["Security"],
+                        "publishedDateTime": (now - Duration::days(40)).to_rfc3339(),
+                        "patchName": "Shared Security Update"
+                    }
+                },
+                {
+                    "id": format!("{VM_INTERNAL_ID}/patchAssessmentResults/latest/softwarePatches/p2"),
+                    "type": "microsoft.compute/virtualmachines/patchassessmentresults/softwarepatches",
+                    "properties": {
+                        "classifications": ["Security"],
+                        "publishedDateTime": (now - Duration::days(50)).to_rfc3339(),
+                        "patchName": "Shared Security Update"
+                    }
+                }
+            ]
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_unique_observation_keys(find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA));
+
+    // 3. One principal holding two privileged roles on the same vault must emit unique keys.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        collect::vault_role_assignments_url(RSV_ID),
+        Ok(json!({
+            "value": [
+                {
+                    "id": format!("{RSV_ID}/providers/Microsoft.Authorization/roleAssignments/assign-1"),
+                    "name": "assign-1",
+                    "properties": {
+                        "principalId": ADMIN_PRINCIPAL,
+                        "principalType": "User",
+                        "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/5e467623-bb1f-42f4-a55d-6e525e11384b"),
+                        "scope": RSV_ID
+                    }
+                },
+                {
+                    "id": format!("{RSV_ID}/providers/Microsoft.Authorization/roleAssignments/assign-2"),
+                    "name": "assign-2",
+                    "properties": {
+                        "principalId": ADMIN_PRINCIPAL,
+                        "principalType": "User",
+                        "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/00c29273-979b-4161-815c-10b084fb9324"),
+                        "scope": RSV_ID
+                    }
+                }
+            ]
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_unique_observation_keys(find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS));
+
+    // 4. Two VMs sharing the same short name in different resource groups must emit unique keys.
+    let vm_rg_a = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-a/providers/Microsoft.Compute/virtualMachines/shared-vm"
+    );
+    let vm_rg_b = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-b/providers/Microsoft.Compute/virtualMachines/shared-vm"
+    );
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([
+            { "id": vm_rg_a, "name": "shared-vm", "properties": { "storageProfile": { "osDisk": { "osType": "Windows" } } } },
+            { "id": vm_rg_b, "name": "shared-vm", "properties": { "storageProfile": { "osDisk": { "osType": "Windows" } } } }
+        ]),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{vm_rg_a}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Windows Server 2025 Datacenter",
+            "osVersion": "10.0.26100",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{vm_rg_b}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Windows Server 2022 Datacenter",
+            "osVersion": "10.0.20348",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    for vm_id in [&vm_rg_a, &vm_rg_b] {
+        mock.set(
+            format!(
+                "{RESOURCE_MANAGER}{vm_id}/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={}",
+                collect::MONITOR_DCR_API
+            ),
+            Ok(json!({ "value": [] })),
+        );
+    }
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_unique_observation_keys(find_rule(&res, essential_eight::VM_OS_VERSION_AND_EOL));
+
+    // 5. Same-name Recovery Services and Data Protection vaults in one RG must emit unique keys.
+    let rsv_shared = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-bkp/providers/Microsoft.RecoveryServices/vaults/shared-vault"
+    );
+    let dpv_shared = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-bkp/providers/Microsoft.DataProtection/backupVaults/shared-vault"
+    );
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.RecoveryServices/vaults",
+        collect::RECOVERY_SERVICES_API,
+        json!([{
+            "id": rsv_shared,
+            "name": "shared-vault",
+            "properties": {
+                "redundancySettings": { "standardTierStorageRedundancy": "GeoRedundant", "crossRegionRestore": "Enabled" },
+                "securitySettings": {
+                    "immutabilitySettings": { "state": "Locked" },
+                    "softDeleteSettings": { "softDeleteState": "AlwaysON", "softDeleteRetentionPeriodInDays": 14 }
+                }
+            }
+        }]),
+    );
+    mock.list(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+        json!([{
+            "id": dpv_shared,
+            "name": "shared-vault",
+            "properties": {
+                "storageSettings": [{ "type": "GeoRedundant", "datastoreType": "VaultStore" }],
+                "featureSettings": { "crossRegionRestoreSettings": { "state": "Enabled" } },
+                "securitySettings": {
+                    "immutabilitySettings": { "state": "Unlocked" },
+                    "softDeleteSettings": { "state": "AlwaysOn", "retentionDurationInDays": 14 }
+                }
+            }
+        }]),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{rsv_shared}/backupResourceGuardProxies?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({ "value": [] })),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{dpv_shared}/backupResourceGuardProxies?api-version={}",
+            collect::DATA_PROTECTION_API
+        ),
+        Ok(json!({ "value": [] })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_unique_observation_keys(find_rule(
+        &res,
+        essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+    ));
+    assert_unique_observation_keys(find_rule(
+        &res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    ));
+}
+
+#[tokio::test]
+async fn p1_283_2_rbac_separates_data_not_actions_and_flags_auth_privileges() {
+    let now = fixed_now();
+    let custom_role_id = format!(
+        "/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/99999999-1111-2222-3333-444444444444"
+    );
+
+    let cases: [(&str, Value); 5] = [
+        (
+            "notDataActions wildcard must never exclude control-plane actions wildcard",
+            json!({
+                "actions": ["*"],
+                "notActions": [],
+                "dataActions": [],
+                "notDataActions": ["*"]
+            }),
+        ),
+        (
+            "Microsoft.Authorization/* minus roleAssignments/write retains privileged auth actions",
+            json!({
+                "actions": ["Microsoft.Authorization/*"],
+                "notActions": ["Microsoft.Authorization/roleAssignments/write"],
+                "dataActions": [],
+                "notDataActions": []
+            }),
+        ),
+        (
+            "Microsoft.Authorization/roleDefinitions/write is privileged",
+            json!({
+                "actions": ["Microsoft.Authorization/roleDefinitions/write"],
+                "notActions": []
+            }),
+        ),
+        (
+            "Microsoft.Authorization/roleAssignments/delete is privileged",
+            json!({
+                "actions": ["Microsoft.Authorization/roleAssignments/delete"],
+                "notActions": []
+            }),
+        ),
+        (
+            "Microsoft.Authorization/elevateAccess/action is privileged",
+            json!({
+                "actions": ["Microsoft.Authorization/elevateAccess/action"],
+                "notActions": []
+            }),
+        ),
+    ];
+
+    for (label, perm) in cases {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Authorization/roleDefinitions",
+            collect::PERMISSIONS_API,
+            json!([{
+                "id": custom_role_id,
+                "name": "99999999-1111-2222-3333-444444444444",
+                "properties": {
+                    "roleName": "Escalation Role",
+                    "permissions": [perm]
+                }
+            }]),
+        );
+        mock.set(
+            collect::vault_role_assignments_url(RSV_ID),
+            Ok(json!({
+                "value": [{
+                    "id": format!("{RSV_ID}/providers/Microsoft.Authorization/roleAssignments/a1"),
+                    "name": "a1",
+                    "properties": {
+                        "principalId": UNAPPROVED_PRINCIPAL,
+                        "principalType": "User",
+                        "roleDefinitionId": custom_role_id,
+                        "scope": RSV_ID
+                    }
+                }]
+            })),
+        );
+        let res = evaluate_all(&mock, &configured_params(), now).await;
+        assert_eq!(
+            find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS).outcome(),
+            Outcome::Failed,
+            "{label}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_283_3_data_protection_backup_status_uses_backup_jobs_not_fabricated_fields() {
+    let now = fixed_now();
+    let recent = (now - Duration::hours(2)).to_rfc3339();
+    let pg_id = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-db/providers/Microsoft.DBforPostgreSQL/flexibleServers/nw-pg"
+    );
+    let instance_id = format!("{DPV_ID}/backupInstances/pg-instance");
+
+    assert!(
+        essential_eight::BACKUP_COVERAGE_AND_JOBS
+            .permissions
+            .contains(&"Microsoft.DataProtection/backupVaults/backupJobs/read"),
+        "BACKUP_COVERAGE_AND_JOBS must declare Data Protection backupJobs/read permission"
+    );
+
+    // Real ARM BackupInstance omits lastBackupStatus/lastBackupTime; fresh Completed Backup job passes.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{DPV_ID}/backupInstances?api-version={}",
+            collect::DATA_PROTECTION_API
+        ),
+        Ok(json!({
+            "value": [{
+                "id": instance_id,
+                "name": "pg-instance",
+                "properties": {
+                    "dataSourceInfo": { "resourceID": pg_id },
+                    "policyInfo": { "policyId": format!("{DPV_ID}/backupPolicies/dp-daily-30d") },
+                    "currentProtectionState": "ProtectionConfigured"
+                }
+            }]
+        })),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{DPV_ID}/backupJobs?api-version={}",
+            collect::DATA_PROTECTION_API
+        ),
+        Ok(json!({
+            "value": [
+                {
+                    "name": "dp-backup-1",
+                    "properties": {
+                        "operationCategory": "Backup",
+                        "operation": "Backup",
+                        "backupInstanceId": instance_id,
+                        "dataSourceId": pg_id,
+                        "status": "Completed",
+                        "startTime": recent,
+                        "endTime": recent
+                    }
+                },
+                {
+                    "name": "dp-restore-1",
+                    "properties": {
+                        "operationCategory": "Restore",
+                        "status": "Completed",
+                        "startTime": recent,
+                        "endTime": recent
+                    }
+                }
+            ]
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::BACKUP_COVERAGE_AND_JOBS).outcome(),
+        Outcome::Passed,
+        "real ARM BackupInstance with fresh Completed Backup job must pass"
+    );
+
+    // Failed Backup job for real ARM BackupInstance must Fail (not InsufficientEvidence).
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{DPV_ID}/backupJobs?api-version={}",
+            collect::DATA_PROTECTION_API
+        ),
+        Ok(json!({
+            "value": [{
+                "name": "dp-backup-failed",
+                "properties": {
+                    "operationCategory": "Backup",
+                    "operation": "Backup",
+                    "backupInstanceId": instance_id,
+                    "dataSourceId": pg_id,
+                    "status": "Failed",
+                    "startTime": recent,
+                    "endTime": recent
+                }
+            }]
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::BACKUP_COVERAGE_AND_JOBS).outcome(),
+        Outcome::Failed,
+        "real ARM BackupInstance with Failed Backup job must fail"
+    );
+}
+
+#[tokio::test]
+async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
+    let now = fixed_now();
+
+    // 1. Linux App Service retaining Azure's default netFrameworkVersion="v4.0" must Pass.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Web/sites",
+        collect::WEB_APPS_API,
+        json!([{ "id": WEBAPP_ID, "name": "nw-portal", "kind": "app,linux", "properties": { "reserved": true } }]),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({
+            "name": "web",
+            "properties": {
+                "linuxFxVersion": "NODE|22-lts",
+                "netFrameworkVersion": "v4.0"
+            }
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).outcome(),
+        Outcome::Passed,
+        "Linux App Service must ignore unused default netFrameworkVersion"
+    );
+
+    // 2. Windows App Service running EOL Java 8 must Fail even when dotnet:v4.0 is allowlisted.
+    let dotnet_params = Parameters {
+        supported_online_runtimes: Some(vec!["dotnet:v4.0".to_owned(), "aks:1.34".to_owned()]),
+        ..configured_params()
+    };
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Web/sites",
+        collect::WEB_APPS_API,
+        json!([{ "id": WEBAPP_ID, "name": "nw-portal", "kind": "app", "properties": { "reserved": false } }]),
+    );
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({
+            "name": "web",
+            "properties": {
+                "netFrameworkVersion": "v4.0",
+                "javaVersion": "1.8"
+            }
+        })),
+    );
+    let res = evaluate_all(&mock, &dotnet_params, now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).outcome(),
+        Outcome::Failed,
+        "Windows App Service running EOL javaVersion 1.8 must fail"
+    );
+
+    // 3. Windows App Service custom container (windowsFxVersion DOCKER|...) must be InsufficientEvidence.
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({
+            "name": "web",
+            "properties": {
+                "netFrameworkVersion": "v4.0",
+                "windowsFxVersion": "DOCKER|mcr.microsoft.com/windows/nanoserver:ltsc2022"
+            }
+        })),
+    );
+    let res = evaluate_all(&mock, &dotnet_params, now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).outcome(),
+        Outcome::InsufficientEvidence,
+        "Windows custom container in windowsFxVersion must return InsufficientEvidence"
+    );
+
+    // 4. AKS cluster with supported control plane 1.34.1 and EOL node pool 1.28.9 must Fail.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.ContainerService/managedClusters",
+        collect::AKS_API,
+        json!([{
+            "id": AKS_ID,
+            "name": "nw-aks",
+            "properties": {
+                "currentKubernetesVersion": "1.34.1",
+                "agentPoolProfiles": [
+                    { "name": "system", "currentOrchestratorVersion": "1.34.1" },
+                    { "name": "legacy", "currentOrchestratorVersion": "1.28.9" }
+                ]
+            }
+        }]),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).outcome(),
+        Outcome::Failed,
+        "AKS cluster with EOL node pool currentOrchestratorVersion must fail"
+    );
+}
+
+#[tokio::test]
+async fn p1_283_5_dcr_xpath_requires_allowed_and_blocked_per_channel_and_powershell_4103_4104() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let dcr_with = |xpaths: Vec<&str>| {
+        json!([{
+            "id": DCR_ID,
+            "name": "nw-e8-dcr",
+            "properties": {
+                "dataSources": {
+                    "windowsEventLogs": [{
+                        "name": "e8-events",
+                        "streams": ["Microsoft-Event"],
+                        "xPathQueries": xpaths
+                    }],
+                    "logFiles": [{
+                        "name": "powershell-transcripts",
+                        "streams": ["Custom-PowerShellTranscripts_CL"],
+                        "filePatterns": ["C:\\ProgramData\\PowerShellTranscripts\\*.txt"]
+                    }]
+                },
+                "destinations": {
+                    "logAnalytics": [{ "name": "central-law", "workspaceResourceId": LAW_ID }]
+                },
+                "dataFlows": [
+                    { "streams": ["Microsoft-Event"], "destinations": ["central-law"] },
+                    { "streams": ["Custom-PowerShellTranscripts_CL"], "destinations": ["central-law"] }
+                ]
+            }
+        }])
+    };
+
+    let bad_app_control_cases: [(&str, Vec<&str>); 5] = [
+        (
+            "Level>=4 drops Error/Warning blocked events",
+            vec![
+                "Microsoft-Windows-CodeIntegrity/Operational!*[System[(Level>=4)]]",
+                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                "Microsoft-Windows-PowerShell/Operational!*",
+                "Security!*[System[(EventID=4688)]]",
+            ],
+        ),
+        (
+            "Level=4 alone drops Error/Warning blocked events",
+            vec![
+                "Microsoft-Windows-CodeIntegrity/Operational!*[System[(Level=4)]]",
+                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                "Microsoft-Windows-PowerShell/Operational!*",
+                "Security!*[System[(EventID=4688)]]",
+            ],
+        ),
+        (
+            "Level=0 alone drops Error/Warning/Info events",
+            vec![
+                "Microsoft-Windows-CodeIntegrity/Operational!*[System[(Level=0)]]",
+                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                "Microsoft-Windows-PowerShell/Operational!*",
+                "Security!*[System[(EventID=4688)]]",
+            ],
+        ),
+        (
+            "wrong-channel AppLocker ID 8002 on CodeIntegrity/Operational must fail",
+            vec![
+                "Microsoft-Windows-CodeIntegrity/Operational!*[System[(EventID=8002)]]",
+                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                "Microsoft-Windows-PowerShell/Operational!*",
+                "Security!*[System[(EventID=4688)]]",
+            ],
+        ),
+        (
+            "allowed-only EventID=8002 without blocked 8004 on AppLocker EXE/DLL must fail",
+            vec![
+                "Microsoft-Windows-CodeIntegrity/Operational!*",
+                "Microsoft-Windows-AppLocker/EXE and DLL!*[System[(EventID=8002)]]",
+                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                "Microsoft-Windows-PowerShell/Operational!*",
+                "Security!*[System[(EventID=4688)]]",
+            ],
+        ),
+    ];
+
+    for (label, xpaths) in bad_app_control_cases {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Insights/dataCollectionRules",
+            collect::MONITOR_DCR_API,
+            dcr_with(xpaths),
+        );
+        let res = evaluate_all(&mock, &params, now).await;
+        assert_eq!(
+            find_rule(&res, essential_eight::MONITOR_DCR_WINDOWS_EVENT_LOGGING).outcome(),
+            Outcome::Failed,
+            "{label}"
+        );
+    }
+
+    for bad_ps in [
+        "Microsoft-Windows-PowerShell/Operational!*[System[(EventID=40961)]]",
+        "Microsoft-Windows-PowerShell/Operational!*[System[(EventID!=4104)]]",
+        "Microsoft-Windows-PowerShell/Operational!*[System[(EventID=4104)]]",
+    ] {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Insights/dataCollectionRules",
+            collect::MONITOR_DCR_API,
+            dcr_with(vec![
+                "Microsoft-Windows-CodeIntegrity/Operational!*",
+                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                bad_ps,
+                "Security!*[System[(EventID=4688)]]",
+            ]),
+        );
+        let res = evaluate_all(&mock, &params, now).await;
+        assert_eq!(
+            find_rule(&res, essential_eight::MONITOR_DCR_WINDOWS_EVENT_LOGGING).outcome(),
+            Outcome::Failed,
+            "bad PowerShell Operational XPath must fail: {bad_ps}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_283_6_defender_checks_agentless_vm_scanning_and_requires_positive_vm_coverage() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    // 1. CloudPosture Standard with AgentlessVmScanning disabled, Free VMs, empty assessments,
+    // and stale (40-day) patch scans must Fail scanning coverage.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } },
+            {
+                "name": "CloudPosture",
+                "properties": {
+                    "pricingTier": "Standard",
+                    "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+                }
+            }
+        ]),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph(
+        "patchassessmentresults'",
+        Ok(json!({
+            "data": [{
+                "id": format!("{VM_PUBLIC_ID}/patchAssessmentResults/latest"),
+                "type": "microsoft.compute/virtualmachines/patchassessmentresults",
+                "properties": { "lastModifiedDateTime": (now - Duration::days(40)).to_rfc3339() }
+            }]
+        })),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::Failed,
+        "disabled AgentlessVmScanning with stale/missing patch scans must fail coverage"
+    );
+
+    // 2. VirtualMachines P1 without VA extension or Healthy VA assessments and missing patch scans
+    // must NOT pass scanning coverage.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            { "name": "VirtualMachines", "properties": { "pricingTier": "Standard", "subPlan": "P1" } },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } },
+            { "name": "CloudPosture", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::Failed,
+        "Defender for Servers P1 with zero VA assessments and zero patch scans must fail coverage"
+    );
+
+    // 3. Containers-only Standard plan with VMs and zero VM scans must NOT pass vulnerability SLA.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+            { "name": "Containers", "properties": { "pricingTier": "Standard" } },
+            { "name": "CloudPosture", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::InsufficientEvidence,
+        "Containers-only plan cannot prove VM vulnerability SLA compliance"
+    );
+
+    // 4. Only 1 of 2 VMs has an Update Manager record while Defender is Free -> SLA InsufficientEvidence.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } },
+            { "name": "CloudPosture", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph(
+        "patchassessmentresults'",
+        Ok(json!({
+            "data": [{
+                "id": format!("{VM_PUBLIC_ID}/patchAssessmentResults/latest"),
+                "type": "microsoft.compute/virtualmachines/patchassessmentresults",
+                "properties": { "lastModifiedDateTime": (now - Duration::hours(2)).to_rfc3339() }
+            }]
+        })),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::InsufficientEvidence,
+        "partial VM Update Manager coverage cannot pass SLA for unassessed VMs"
+    );
+}
+
+#[tokio::test]
+async fn p1_283_7_recovery_services_queries_vaultstorageconfig_and_declares_permission() {
+    let now = fixed_now();
+
+    assert!(
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE
+            .permissions
+            .contains(&"Microsoft.RecoveryServices/Vaults/backupstorageconfig/read"),
+        "BACKUP_VAULT_SECURITY_AND_RESILIENCE must declare backupstorageconfig/read"
+    );
+    assert!(
+        !essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE
+            .permissions
+            .contains(&"Microsoft.RecoveryServices/Vaults/backupconfig/read"),
+        "BACKUP_VAULT_SECURITY_AND_RESILIENCE must not declare legacy backupconfig/read"
+    );
+
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.RecoveryServices/vaults",
+        collect::RECOVERY_SERVICES_API,
+        json!([{
+            "id": RSV_ID,
+            "name": "nw-rsv",
+            "properties": {
+                "redundancySettings": { "standardTierStorageRedundancy": "GeoRedundant" },
+                "securitySettings": {
+                    "immutabilitySettings": { "state": "Locked" },
+                    "softDeleteSettings": {
+                        "softDeleteState": "AlwaysON",
+                        "softDeleteRetentionPeriodInDays": 14
+                    }
+                }
+            }
+        }]),
+    );
+    // Real ARM /backupconfig/vaultconfig returns enhanced-security / soft-delete config, NOT CRR.
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupconfig/vaultconfig?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "name": "vaultconfig",
+            "properties": {
+                "enhancedSecurityState": "Enabled",
+                "softDeleteFeatureState": "AlwaysON"
+            }
+        })),
+    );
+    // Real ARM /backupstorageconfig/vaultstorageconfig returns storageModelType and crossRegionRestoreFlag.
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupstorageconfig/vaultstorageconfig?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "name": "vaultstorageconfig",
+            "properties": {
+                "storageModelType": "GeoRedundant",
+                "storageTypeState": "Locked",
+                "crossRegionRestoreFlag": true
+            }
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE).outcome(),
+        Outcome::Passed,
+        "GeoRedundant RSV with crossRegionRestoreFlag=true on vaultstorageconfig must pass"
+    );
+
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupstorageconfig/vaultstorageconfig?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "name": "vaultstorageconfig",
+            "properties": {
+                "storageModelType": "GeoRedundant",
+                "storageTypeState": "Locked",
+                "crossRegionRestoreFlag": false
+            }
+        })),
+    );
+    let res = evaluate_all(&mock, &configured_params(), now).await;
+    assert_eq!(
+        find_rule(&res, essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE).outcome(),
+        Outcome::Failed,
+        "GeoRedundant RSV with crossRegionRestoreFlag=false on vaultstorageconfig must fail"
+    );
+}

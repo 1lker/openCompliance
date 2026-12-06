@@ -1400,3 +1400,399 @@ async fn replay_refuses_tampered_outcomes_impossible_counts_and_unnormalized_set
             .is_err()
     );
 }
+
+// ---------------------------------------------------------------------------
+// 9. PR #283 P1 & export-size regression tests (283-8..11, 283-1, 283-25)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn graph_403_licence_and_permission_codes_classify_as_refused() {
+    // 283-8: Real Microsoft Graph 403 licence/permission codes must classify as Refused, not Unavailable.
+    for code in [
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "AadPremiumLicenseRequired",
+        "ErrorAccessDenied",
+        "TenantNotEnabledForBackupRestore",
+    ] {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_response(StatusCode::FORBIDDEN, Some(&body)),
+            SourceError::Refused,
+            "HTTP 403 {code} must classify as SourceError::Refused"
+        );
+    }
+
+    // Token-expiry and rate-limit codes on 403 remain distinct from Refused.
+    assert_eq!(
+        classify_response(
+            StatusCode::FORBIDDEN,
+            Some(&json!({ "error": { "code": "InvalidAuthenticationToken" } }))
+        ),
+        SourceError::Unauthorized
+    );
+    assert_eq!(
+        classify_response(
+            StatusCode::FORBIDDEN,
+            Some(&json!({ "error": { "code": "TooManyRequests" } }))
+        ),
+        SourceError::RateLimited
+    );
+
+    // End-to-end: Admin MFA registration endpoint returning 403 NonPremiumTenant surfaces Refused + OutOfLicence.
+    let non_premium = classify_response(
+        StatusCode::FORBIDDEN,
+        Some(&json!({ "error": { "code": "Authentication_RequestFromNonPremiumTenantOrB2CTenant" } })),
+    );
+    let mut fetch = base_tenant_for_e8();
+    fetch.set(collect::registration_url(PRIYA), Err(non_premium));
+    let cfg = config(&[PRIYA]);
+    let snap = collect::snapshot(&fetch, &cfg).await;
+    let (admin_check, admin_ev) = rules::result(&snap, &cfg, fixed_time(), fixed_time());
+    assert_eq!(admin_ev.registration_details, ReadState::Refused);
+    assert!(
+        admin_check
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert!(
+        admin_check
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
+
+    // End-to-end: Essential Eight M365 Backup 403 ErrorAccessDenied surfaces MissingPermission + OutOfLicence.
+    let access_denied = classify_response(
+        StatusCode::FORBIDDEN,
+        Some(&json!({ "error": { "code": "ErrorAccessDenied" } })),
+    );
+    let mut backup_denied = base_tenant_for_e8();
+    backup_denied.set(collect::backup_protection_policies_url(), Err(access_denied));
+    let settings =
+        EssentialEightSettings::defaults().with_backup_policy_settings(&["exchange"], 180);
+    let res = run_e8(&backup_denied, &settings).await;
+    assert_eq!(res[2].outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        res[2]
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert!(
+        res[2]
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
+}
+
+#[tokio::test]
+async fn restore_session_unknown_future_value_missing_or_unrecognized_status_never_passes() {
+    // 283-9: A newer session with status unknownFutureValue, missing status, or unrecognized status
+    // alongside an older passing session within the interval must fail closed (never Pass).
+    let older_pass = (fixed_time() - Duration::days(10)).to_rfc3339();
+    let newer = (fixed_time() - Duration::days(2)).to_rfc3339();
+    let settings =
+        EssentialEightSettings::defaults().with_restore_session_settings(&["exchange"], 90);
+
+    for (label, status_val, counts) in [
+        ("unknownFutureValue null counts", json!("unknownFutureValue"), json!(null)),
+        (
+            "unknownFutureValue zero failed",
+            json!("unknownFutureValue"),
+            json!({ "total": 5, "completed": 0, "failed": 0 }),
+        ),
+        ("missing status", json!(null), json!(null)),
+        (
+            "unrecognized status",
+            json!("aborted"),
+            json!({ "total": 5, "completed": 0, "failed": 0 }),
+        ),
+    ] {
+        let mut fetch = base_tenant_for_e8();
+        fetch.set(
+            collect::backup_restore_sessions_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-older-ok",
+                    "status": "completed",
+                    "completedDateTime": older_pass,
+                    "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+                },
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-newer-unknown",
+                    "status": status_val,
+                    "completedDateTime": newer,
+                    "restoreSessionArtifactCount": counts
+                }
+            ] })),
+        );
+        let res = run_e8(&fetch, &settings).await;
+        assert_eq!(
+            res[3].outcome(),
+            Outcome::InsufficientEvidence,
+            "{label} must fail closed instead of passing"
+        );
+        assert_eq!(
+            replay_e8(&res[3]).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{label} replay must match"
+        );
+    }
+}
+
+#[tokio::test]
+async fn restore_session_with_in_progress_or_mismatched_artifact_counts_never_passes() {
+    // 283-10: A completed restore session must require total == completed > 0, failed == 0,
+    // and inProgress absent or 0.
+    let recent = (fixed_time() - Duration::days(5)).to_rfc3339();
+    let settings =
+        EssentialEightSettings::defaults().with_restore_session_settings(&["exchange"], 90);
+
+    for (label, counts) in [
+        (
+            "inProgress artifacts remaining",
+            json!({ "total": 10, "completed": 1, "inProgress": 9, "failed": 0 }),
+        ),
+        (
+            "total null with completed positive",
+            json!({ "total": null, "completed": 1, "failed": 0 }),
+        ),
+        (
+            "completed less than total without inProgress",
+            json!({ "total": 10, "completed": 9, "failed": 0 }),
+        ),
+        (
+            "completed plus inProgress exceeds total",
+            json!({ "total": 5, "completed": 5, "inProgress": 1, "failed": 0 }),
+        ),
+    ] {
+        let mut fetch = base_tenant_for_e8();
+        fetch.set(
+            collect::backup_restore_sessions_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-incomplete",
+                    "status": "completed",
+                    "completedDateTime": recent,
+                    "restoreSessionArtifactCount": counts
+                }
+            ] })),
+        );
+        let res = run_e8(&fetch, &settings).await;
+        assert_eq!(
+            res[3].outcome(),
+            Outcome::InsufficientEvidence,
+            "{label} must not pass"
+        );
+        assert_eq!(
+            replay_e8(&res[3]).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{label} replay must match"
+        );
+    }
+}
+
+#[tokio::test]
+async fn m365_backup_policies_surfaces_active_with_errors_as_failed_and_non_final_or_unknown_as_insufficient() {
+    // 283-11: activeWithErrors must fail even alongside an active policy; updating /
+    // unknownFutureValue / missing status / unrecognized @odata.type must yield InsufficientEvidence.
+    let settings =
+        EssentialEightSettings::defaults().with_backup_policy_settings(&["exchange"], 180);
+
+    // 1. active + activeWithErrors on Exchange -> Failed (never Passed).
+    let mut with_errors = base_tenant_for_e8();
+    with_errors.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-ok",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-err",
+                "status": "activeWithErrors",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            }
+        ] })),
+    );
+    let failed = run_e8(&with_errors, &settings).await;
+    assert_eq!(failed[2].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed[2]).unwrap().outcome, Outcome::Failed);
+
+    // 2. Only updating / unknownFutureValue / missing / unrecognized status -> InsufficientEvidence (not Failed).
+    for status_val in [
+        json!("updating"),
+        json!("unknownFutureValue"),
+        json!(null),
+        json!("suspended"),
+    ] {
+        let mut non_final = base_tenant_for_e8();
+        non_final.set(
+            collect::backup_protection_policies_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                    "id": "pol-nonfinal",
+                    "status": status_val.clone(),
+                    "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+                }
+            ] })),
+        );
+        let ie = run_e8(&non_final, &settings).await;
+        assert_eq!(
+            ie[2].outcome(),
+            Outcome::InsufficientEvidence,
+            "status={status_val} must yield InsufficientEvidence"
+        );
+        assert_eq!(
+            replay_e8(&ie[2]).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "status={status_val} replay must match"
+        );
+    }
+
+    // 3. Unrecognized @odata.type alongside a compliant Exchange policy -> InsufficientEvidence (not Passed).
+    let mut unknown_plus_ok = base_tenant_for_e8();
+    unknown_plus_ok.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-ok",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.customProtectionPolicy",
+                "id": "pol-unknown",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            }
+        ] })),
+    );
+    let ie_unknown_plus_ok = run_e8(&unknown_plus_ok, &settings).await;
+    assert_eq!(ie_unknown_plus_ok[2].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_unknown_plus_ok[2]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. Only unrecognized @odata.type -> InsufficientEvidence (not Failed).
+    let mut unknown_only = base_tenant_for_e8();
+    unknown_only.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.customProtectionPolicy",
+                "id": "pol-unknown",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            }
+        ] })),
+    );
+    let ie_unknown_only = run_e8(&unknown_only, &settings).await;
+    assert_eq!(ie_unknown_only[2].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_unknown_only[2]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn entra_large_device_and_holder_fleets_stay_within_portable_export_limit_and_replay() {
+    // 283-25: Large fleets of noncompliant devices and unauthorized holders must trim observations
+    // with portable::fits so the export stays <= MAX_BYTES (64 KiB) and passes verify_judged.
+    let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
+    let devices: Vec<Value> = (0_u32..500)
+        .map(|i| {
+            device_json(
+                &format!("d-{i:04}"),
+                &format!("eol-workstation-{i:04}"),
+                Some("Windows"),
+                Some("10.0.19045.5011"),
+                Some(true),
+                Some(&recent),
+            )
+        })
+        .collect();
+    let holders: Vec<Value> = (0_u32..500)
+        .map(|i| {
+            let id = format!("22222222-2222-4222-8222-{i:012x}");
+            assignment(&id, "user", &format!("Rogue Holder {i}"), M365_BACKUP_ADMIN)
+        })
+        .collect();
+
+    let mut fetch = base_tenant_for_e8();
+    fetch.set(collect::devices_url(), Ok(json!({ "value": devices })));
+    fetch.set(collect::active_url(), Ok(json!({ "value": holders })));
+    fetch.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+
+    let settings = EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&[BACKUP_ADMIN_1])
+        .with_device_os_settings(30, &["windows:10.0.26300"]);
+    let results = run_e8(&fetch, &settings).await;
+
+    for (idx, label) in [(0, "backup-roles"), (1, "device-os")] {
+        let check = &results[idx];
+        assert_eq!(check.outcome(), Outcome::Failed, "{label}");
+        assert!(
+            portable::fits("northwind", check),
+            "{label} export must fit within portable::MAX_BYTES"
+        );
+        let bundle = portable::export("northwind", check).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        assert!(
+            bytes.len() <= open_compliance_google_workspace::portable::MAX_BYTES,
+            "{label} serialized export {} exceeds MAX_BYTES",
+            bytes.len()
+        );
+        let digest = open_compliance_google_workspace::portable::digest(&bytes);
+        let verified = portable::verify_judged(
+            bytes.as_slice(),
+            &digest,
+            rules::ESSENTIAL_EIGHT_RULES,
+            &JUDGES,
+        )
+        .expect("large Entra export must pass portable::verify_judged");
+        assert_eq!(verified.outcome, Outcome::Failed, "{label}");
+    }
+}
+
+#[tokio::test]
+async fn entra_duplicate_device_ids_produce_unique_observation_keys() {
+    // 283-1: Duplicate device IDs returned by Graph pagination must never emit duplicate observation keys.
+    let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
+    let mut fetch = base_tenant_for_e8();
+    fetch.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-dup", "laptop-a", Some("Windows"), Some("10.0.19045.5011"), Some(true), Some(&recent)),
+            device_json("d-dup", "laptop-b", Some("Windows"), Some("10.0.19045.5011"), Some(true), Some(&recent))
+        ] })),
+    );
+    let settings = EssentialEightSettings::defaults()
+        .with_device_os_settings(30, &["windows:10.0.26300"]);
+    let results = run_e8(&fetch, &settings).await;
+    let keys: std::collections::BTreeSet<&str> = results[1]
+        .observations()
+        .iter()
+        .map(|o| o.key.as_str())
+        .collect();
+    assert_eq!(
+        keys.len(),
+        results[1].observations().len(),
+        "observation keys must be unique within check"
+    );
+}

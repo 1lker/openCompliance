@@ -453,3 +453,103 @@ async fn collects_paginated_chromeos_and_mobile_devices_and_classifies_errors() 
     assert_eq!(partial.devices.chromeos.unwrap().len(), 2);
     assert_eq!(partial.devices.mobile, Err(SourceError::ScopeDenied));
 }
+
+#[test]
+fn rejects_out_of_range_platform_and_minor_version_tokens_matching_replay_bounds() {
+    // Platform-style ChromeOS build numbers (> 9999) and out-of-range minor components must be
+    // treated as unparseable telemetry so live evaluation never records a version that
+    // `DeviceOsInputs::consistent()` rejects during offline replay.
+    assert_eq!(parse_chromeos_version("15329.59.0"), None);
+    assert_eq!(parse_chromeos_version("132.10000.0"), None);
+    assert_eq!(
+        parse_mobile_os_version(Some("Android 15.10000"), None, None),
+        None
+    );
+    assert_eq!(
+        parse_mobile_os_version(Some("iOS 10000.1"), None, None),
+        None
+    );
+    // Upper bound 9999.9999 matches replay bounds and remains accepted.
+    assert_eq!(
+        parse_chromeos_version("9999.9999.0"),
+        Some(OsVersion {
+            platform: OsPlatform::ChromeOs,
+            major: 9999,
+            minor: Some(9999),
+        })
+    );
+
+    let future = future_aue_millis();
+    let chrome = vec![chromeos(
+        "cb-platform-ver",
+        "ACTIVE",
+        "15329.59.0",
+        Some(&future),
+        "2026-12-05T10:00:00Z",
+    )];
+    let eval = evaluate(
+        Some(&chrome),
+        Some(&[]),
+        &params(&["chromeos:132"], 14),
+        now(),
+    );
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert!(eval.failing.is_empty());
+    assert_eq!(eval.incomplete.len(), 1);
+    assert!(
+        eval.incomplete[0]
+            .reasons
+            .contains(&DeviceGapReason::MissingOsVersion)
+    );
+}
+
+#[test]
+fn keys_mobile_device_findings_and_gaps_by_unique_resource_id() {
+    let make_mobile = |resource_id: &str, shared_device_id: &str, os: &str| MobileDevice {
+        resource_id: resource_id.to_owned(),
+        device_id: Some(shared_device_id.to_owned()),
+        status: Some("APPROVED".to_owned()),
+        last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
+        os: Some(os.to_owned()),
+        release_version: None,
+        build_number: None,
+        security_patch_level: None,
+        device_type: Some("ANDROID".to_owned()),
+    };
+
+    let failing_mob = vec![
+        make_mobile("res-fail-1", "shared-hw-id", "Android 12"),
+        make_mobile("res-fail-2", "shared-hw-id", "Android 12"),
+    ];
+    let fail_eval = evaluate(
+        Some(&[]),
+        Some(&failing_mob),
+        &params(&["android:15"], 14),
+        now(),
+    );
+    assert_eq!(fail_eval.outcome, Outcome::Failed);
+    let fail_ids: Vec<&str> = fail_eval
+        .failing
+        .iter()
+        .map(|device| device.device_id.as_str())
+        .collect();
+    assert_eq!(fail_ids, vec!["res-fail-1", "res-fail-2"]);
+
+    let gap_mob = vec![
+        make_mobile("res-gap-1", "shared-gap-id", ""),
+        make_mobile("res-gap-2", "shared-gap-id", ""),
+    ];
+    let gap_eval = evaluate(
+        Some(&[]),
+        Some(&gap_mob),
+        &params(&["android:15"], 14),
+        now(),
+    );
+    assert_eq!(gap_eval.outcome, Outcome::InsufficientEvidence);
+    let gap_ids: Vec<&str> = gap_eval
+        .incomplete
+        .iter()
+        .map(|device| device.device_id.as_str())
+        .collect();
+    assert_eq!(gap_ids, vec!["res-gap-1", "res-gap-2"]);
+}

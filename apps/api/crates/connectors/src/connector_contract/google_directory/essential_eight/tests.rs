@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
@@ -12,6 +12,7 @@ use open_compliance_google_workspace::{
         SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL, SCHEMA_SITE_PER_PROCESS,
     },
     devices::{ChromeOsDevice, DeviceReading, MobileDevice},
+    portable::digest,
 };
 use serde_json::json;
 
@@ -511,4 +512,243 @@ fn large_failing_device_fleet_stays_within_export_limit_and_still_replays() {
             .any(|o| o.key == "items-not-listed")
     );
     assert_eq!(replay(&device_result), Outcome::Failed);
+}
+
+fn assert_unique_observation_keys(result: &CheckResult) {
+    let mut seen = BTreeSet::new();
+    for obs in result.observations() {
+        assert!(
+            seen.insert(obs.key.as_str()),
+            "duplicate observation key '{}' in rule {}",
+            obs.key,
+            result.collection().rule.id
+        );
+    }
+}
+
+fn verify_export_judged(result: &CheckResult) -> Outcome {
+    let bundle = portable::export("northwind", result).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    assert!(
+        portable::fits("northwind", result),
+        "{} export exceeded portable::MAX_BYTES ({} bytes)",
+        result.collection().rule.id,
+        bytes.len()
+    );
+    portable::verify_judged(bytes.as_slice(), &digest(&bytes), RULES, &JUDGES)
+        .unwrap()
+        .outcome
+}
+
+fn synthetic_extension_id(index: usize) -> String {
+    let mut id = String::with_capacity(32);
+    id.push_str("cccccccccccccccccccccccc");
+    for shift in (0..8).rev() {
+        let nibble = ((index >> (shift * 4)) & 0x0f) as u8;
+        id.push((b'a' + nibble) as char);
+    }
+    id
+}
+
+#[test]
+fn flagged_app_multiple_install_rows_emit_unique_observation_keys() {
+    let granted = all_scopes();
+    let mut reading = passing_reading();
+    reading
+        .chrome_reports
+        .as_mut()
+        .unwrap()
+        .installed_apps
+        .extend([
+            InstalledAppReport {
+                app_id: BAD_EXT_ID.to_owned(),
+                app_type: Some("EXTENSION".to_owned()),
+                app_install_type: Some("ADMIN".to_owned()),
+                app_source: Some("CHROME_WEBSTORE".to_owned()),
+                display_name: Some("Unsupported Extension".to_owned()),
+                browser_device_count: 5,
+                os_user_count: 0,
+            },
+            InstalledAppReport {
+                app_id: BAD_EXT_ID.to_owned(),
+                app_type: Some("EXTENSION".to_owned()),
+                app_install_type: Some("NORMAL".to_owned()),
+                app_source: Some("CHROME_WEBSTORE".to_owned()),
+                display_name: Some("Unsupported Extension".to_owned()),
+                browser_device_count: 3,
+                os_user_count: 0,
+            },
+        ]);
+
+    let [_, _, reports] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(reports.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&reports);
+    let expected_key = format!("app-flagged-{BAD_EXT_ID}");
+    let flagged: Vec<_> = reports
+        .observations()
+        .iter()
+        .filter(|obs| obs.key == expected_key)
+        .collect();
+    assert_eq!(flagged.len(), 1);
+    assert!(flagged[0].detail.contains("8 active installs"), "{}", flagged[0].detail);
+    assert_eq!(verify_export_judged(&reports), Outcome::Failed);
+}
+
+#[test]
+fn mobile_devices_sharing_device_id_emit_unique_observation_keys() {
+    let granted = all_scopes();
+    let mut reading = passing_reading();
+    reading.devices.mobile = Ok(vec![
+        MobileDevice {
+            resource_id: "res-fail-1".to_owned(),
+            device_id: Some("shared-hw-fail".to_owned()),
+            status: Some("APPROVED".to_owned()),
+            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
+            os: Some("Android 12".to_owned()),
+            release_version: Some("12".to_owned()),
+            build_number: None,
+            security_patch_level: None,
+            device_type: Some("ANDROID".to_owned()),
+        },
+        MobileDevice {
+            resource_id: "res-fail-2".to_owned(),
+            device_id: Some("shared-hw-fail".to_owned()),
+            status: Some("APPROVED".to_owned()),
+            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
+            os: Some("Android 13".to_owned()),
+            release_version: Some("13".to_owned()),
+            build_number: None,
+            security_patch_level: None,
+            device_type: Some("ANDROID".to_owned()),
+        },
+        MobileDevice {
+            resource_id: "res-gap-1".to_owned(),
+            device_id: Some("shared-hw-gap".to_owned()),
+            status: Some("APPROVED".to_owned()),
+            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
+            os: None,
+            release_version: None,
+            build_number: None,
+            security_patch_level: None,
+            device_type: Some("ANDROID".to_owned()),
+        },
+        MobileDevice {
+            resource_id: "res-gap-2".to_owned(),
+            device_id: Some("shared-hw-gap".to_owned()),
+            status: Some("APPROVED".to_owned()),
+            last_sync: None,
+            os: Some("Android 15".to_owned()),
+            release_version: Some("15".to_owned()),
+            build_number: None,
+            security_patch_level: None,
+            device_type: Some("ANDROID".to_owned()),
+        },
+    ]);
+
+    let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(device_result.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&device_result);
+    let keys: BTreeSet<&str> = device_result
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert!(keys.contains("device-fail-mobile-res-fail-1"), "{keys:?}");
+    assert!(keys.contains("device-fail-mobile-res-fail-2"), "{keys:?}");
+    assert!(keys.contains("device-gap-mobile-res-gap-1"), "{keys:?}");
+    assert!(keys.contains("device-gap-mobile-res-gap-2"), "{keys:?}");
+    assert_eq!(verify_export_judged(&device_result), Outcome::Failed);
+}
+
+#[test]
+fn out_of_range_chromeos_os_version_replays_offline_consistently() {
+    let granted = all_scopes();
+    for raw_version in ["15329.59.0", "132.10000.0"] {
+        let mut reading = passing_reading();
+        reading.devices.chromeos.as_mut().unwrap()[0].os_version = Some(raw_version.to_owned());
+        let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
+        assert_eq!(
+            device_result.outcome(),
+            Outcome::InsufficientEvidence,
+            "out-of-range version '{raw_version}' must degrade consistently as unparseable telemetry"
+        );
+        assert_unique_observation_keys(&device_result);
+        assert_eq!(
+            verify_export_judged(&device_result),
+            Outcome::InsufficientEvidence,
+            "out-of-range version '{raw_version}' must replay offline"
+        );
+    }
+}
+
+#[test]
+fn many_org_units_with_many_policies_fit_export_and_verify_judged() {
+    let granted = all_scopes();
+    let base_policies = passing_reading()
+        .chrome_policies
+        .unwrap()
+        .org_units
+        .into_iter()
+        .next()
+        .unwrap()
+        .policies;
+    let org_units: Vec<OuPolicies> = (0..25)
+        .map(|ou_idx| {
+            let ou_id = format!("03phou{ou_idx:02}");
+            let mut ou_policies: Vec<ResolvedPolicy> = base_policies
+                .iter()
+                .cloned()
+                .map(|mut p| {
+                    p.target_resource = format!("orgunits/{ou_id}");
+                    p.source_resource = Some(format!("orgunits/{ou_id}"));
+                    p
+                })
+                .collect();
+            for policy_idx in 0..65 {
+                ou_policies.push(policy(
+                    &ou_id,
+                    &format!("chrome.users.BaselineHardeningPolicy{policy_idx:02}"),
+                    json!({ "enabled": true }),
+                ));
+            }
+            OuPolicies {
+                org_unit: OrgUnit {
+                    org_unit_id: ou_id,
+                    org_unit_path: format!("/Department{ou_idx:02}"),
+                    name: Some(format!("Department {ou_idx:02}")),
+                },
+                policies: ou_policies,
+            }
+        })
+        .collect();
+    let mut reading = passing_reading();
+    reading.chrome_policies = Ok(ChromePolicySnapshot { org_units });
+
+    let [policies, _, _] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(policies.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&policies);
+    assert_eq!(verify_export_judged(&policies), Outcome::Passed);
+}
+
+#[test]
+fn large_chrome_extension_catalog_fits_export_and_verify_judged() {
+    let granted = all_scopes();
+    let installed_apps: Vec<InstalledAppReport> = (0..1900)
+        .map(|i| InstalledAppReport {
+            app_id: synthetic_extension_id(i),
+            app_type: Some("EXTENSION".to_owned()),
+            app_install_type: Some("NORMAL".to_owned()),
+            app_source: Some("CHROME_WEBSTORE".to_owned()),
+            display_name: Some(format!("Extension {i}")),
+            browser_device_count: 1,
+            os_user_count: 0,
+        })
+        .collect();
+    let mut reading = passing_reading();
+    reading.chrome_reports.as_mut().unwrap().installed_apps = installed_apps;
+
+    let [_, _, reports] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(reports.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&reports);
+    assert_eq!(verify_export_judged(&reports), Outcome::Passed);
 }
