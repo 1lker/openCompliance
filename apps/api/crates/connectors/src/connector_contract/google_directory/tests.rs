@@ -7,13 +7,15 @@ use open_compliance_google_workspace::{
 use serde_json::json;
 
 use super::{
-    ALL_USERS_2SV, ENFORCEMENT_POLICY, Run, SUPER_ADMIN_COUNT, all_users_result,
-    enforcement_result, super_admin_count_result,
+    ALL_USERS_2SV, ALL_USERS_2SV_V1, BREAK_GLASS_ACCOUNTS, ENFORCEMENT_POLICY,
+    ENFORCEMENT_POLICY_V1, EXCLUDED_ACCOUNTS, JUDGES, PARAMETERS, Run, SUPER_ADMIN_COUNT,
+    SUPER_ADMIN_COUNT_V1, SUPER_ADMIN_RANGE, UserTestSettings, user_list_results,
 };
 use crate::connector_contract::{
-    CheckResult, CoverageReason, CoverageState, Outcome,
-    portable::{Bundle, FORMAT},
+    CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
+    portable::{self, Bundle, FORMAT},
 };
+use crate::test_settings::{Settings, Value};
 
 fn at(text: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(text)
@@ -43,6 +45,7 @@ fn granted() -> Vec<String> {
 
 fn run(granted: &[String]) -> Run<'_> {
     Run {
+        workspace: "northwind",
         customer: "Cfixture",
         granted,
         started_at: at("2026-12-06T10:00:00Z"),
@@ -61,6 +64,81 @@ fn excluding(ids: &[&str]) -> Parameters {
     Parameters::new(ids.iter().map(ToString::to_string).collect()).unwrap()
 }
 
+/// The settings an operator saves for `parameters`: each list set, "none" when empty, and the
+/// range when it is not the published default.
+fn settings_of(parameters: &Parameters) -> UserTestSettings {
+    let names = |ids: &std::collections::BTreeSet<String>| Value::Names {
+        names: ids.iter().cloned().collect(),
+    };
+    let mut super_admins = Settings::defaults(PARAMETERS[1].parameters).with(
+        BREAK_GLASS_ACCOUNTS.key,
+        names(parameters.break_glass_accounts()),
+    );
+    let range = (parameters.min_super_admins(), parameters.max_super_admins());
+    if range != (Parameters::DEFAULT_MIN_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS) {
+        super_admins = super_admins.with(
+            SUPER_ADMIN_RANGE.key,
+            Value::Range {
+                min: range.0 as u16,
+                max: range.1 as u16,
+            },
+        );
+    }
+    UserTestSettings {
+        enrollment: Settings::defaults(PARAMETERS[0].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, names(parameters.excluded_accounts())),
+        super_admins,
+        enforcement: Settings::defaults(PARAMETERS[2].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, names(parameters.excluded_accounts())),
+    }
+}
+
+/// The enrollment result as a run records it, judged with `parameters` as the operator's
+/// settings, with the settings and the inputs replay judges again.
+fn all_users_result(run: &Run<'_>, reading: &Reading, parameters: &Parameters) -> CheckResult {
+    let [result, _, _] = user_list_results(run, reading, &settings_of(parameters));
+    result
+}
+
+/// The super admin count as a run records it.
+fn super_admin_count_result(
+    run: &Run<'_>,
+    reading: &Reading,
+    parameters: &Parameters,
+) -> CheckResult {
+    let [_, result, _] = user_list_results(run, reading, &settings_of(parameters));
+    result
+}
+
+/// The enforcement result as a run records it.
+fn enforcement_result(run: &Run<'_>, reading: &Reading, parameters: &Parameters) -> CheckResult {
+    let [_, _, result] = user_list_results(run, reading, &settings_of(parameters));
+    result
+}
+
+/// Every Google user list rule version, as the catalogue replays them.
+const RULES: [RuleIdentity; 6] = [
+    ALL_USERS_2SV,
+    ALL_USERS_2SV_V1,
+    SUPER_ADMIN_COUNT,
+    SUPER_ADMIN_COUNT_V1,
+    ENFORCEMENT_POLICY,
+    ENFORCEMENT_POLICY_V1,
+];
+
+/// The export of a record `document` of `rule`, addressed by the document's digest.
+fn exported(rule: RuleIdentity, mut document: serde_json::Value) -> Bundle {
+    use sha2::{Digest, Sha256};
+    document.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&document).unwrap());
+    Bundle {
+        format: FORMAT.to_owned(),
+        workspace_id: "northwind".to_owned(),
+        check_id: format!("{}-{digest:x}", rule.check_prefix),
+        record: document,
+    }
+}
+
 fn check(users: Vec<User>, parameters: &Parameters) -> CheckResult {
     let granted = granted();
     all_users_result(&run(&granted), &reading(users), parameters)
@@ -74,7 +152,7 @@ fn replayed(result: &CheckResult) -> Outcome {
         check_id: result.check_id().unwrap(),
         record: result.document().unwrap(),
     };
-    bundle.replay([ALL_USERS_2SV]).unwrap().outcome
+    bundle.replay_judged(RULES, &JUDGES).unwrap().outcome
 }
 
 #[test]
@@ -269,7 +347,7 @@ fn every_outcome_replays_offline_to_itself_and_an_edited_record_does_not() {
         check_id: passed.check_id().unwrap(),
         record,
     };
-    assert!(forged.replay([ALL_USERS_2SV]).is_err());
+    assert!(forged.replay_judged(RULES, &JUDGES).is_err());
     // A pass can only be claimed over a complete listing.
     let mut record = insufficient.document().unwrap();
     record["outcome"] = json!("passed");
@@ -279,7 +357,7 @@ fn every_outcome_replays_offline_to_itself_and_an_edited_record_does_not() {
         check_id: insufficient.check_id().unwrap(),
         record,
     };
-    assert!(claimed.replay([ALL_USERS_2SV]).is_err());
+    assert!(claimed.replay_judged(RULES, &JUDGES).is_err());
 }
 
 fn admin(id: &str, unit: &str, suspended: bool, last_login: Option<&str>) -> User {
@@ -340,14 +418,14 @@ fn super_admin_counts_below_inside_and_above_the_range_give_the_stated_outcomes(
     }
 }
 
-fn replayed_as(result: &CheckResult, rule: crate::connector_contract::RuleIdentity) -> Outcome {
+fn replayed_as(result: &CheckResult, rule: RuleIdentity) -> Outcome {
     let bundle = Bundle {
         format: FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
         check_id: result.check_id().unwrap(),
         record: result.document().unwrap(),
     };
-    bundle.replay([rule]).unwrap().outcome
+    bundle.replay_judged([rule], &JUDGES).unwrap().outcome
 }
 
 #[test]
@@ -881,4 +959,312 @@ fn a_gap_names_a_scope_only_when_google_refused_and_names_the_user_scope_it_refu
         outage.collection().coverage.reasons(),
         [CoverageReason::SourceUnavailable]
     );
+}
+
+/// The record of `result` with `edit` applied, addressed again so only the edit is judged.
+fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bundle {
+    let mut document = result.document().unwrap();
+    edit(&mut document);
+    exported(result.collection().rule, document)
+}
+
+/// The recorded setting `key` set to `state`.
+fn set_recorded(document: &mut serde_json::Value, key: &str, state: serde_json::Value) {
+    let settings = document["settings"].as_array_mut().unwrap();
+    let setting = settings
+        .iter_mut()
+        .find(|setting| setting["key"] == key)
+        .unwrap();
+    let mut replaced = json!({"key": key, "label": setting["label"].clone()});
+    for (name, value) in state.as_object().unwrap() {
+        replaced[name] = value.clone();
+    }
+    *setting = replaced;
+}
+
+#[test]
+fn a_first_version_record_without_settings_or_judged_inputs_still_replays_and_a_second_version_one_does_not()
+ {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![
+            user("1", "/Sales", true, false, false),
+            admin("1001", "/", false, None),
+        ]),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let first = [
+        (
+            super::all_users_result(&run(&granted), &reading, &excluding(&[])),
+            ALL_USERS_2SV_V1,
+        ),
+        (
+            super::super_admin_count_result(&run(&granted), &reading, &excluding(&[])),
+            SUPER_ADMIN_COUNT_V1,
+        ),
+        (
+            super::enforcement_result(&run(&granted), &reading, &excluding(&[])),
+            ENFORCEMENT_POLICY_V1,
+        ),
+    ];
+    for (result, version) in &first {
+        // As recorded before the settings moved to the test's page: no settings, no inputs.
+        let mut document = result.document().unwrap();
+        assert!(document.get("judged").is_none() && document["settings"] == json!([]));
+        document["rule"]["version"] = json!(version.version);
+        let verified = exported(*version, document)
+            .replay_judged(RULES, &JUDGES)
+            .unwrap();
+        assert_eq!(verified.outcome, result.outcome(), "{}", version.version);
+        // The same record under the second version has no inputs to judge again.
+        assert!(
+            exported(result.collection().rule, result.document().unwrap())
+                .replay_judged(RULES, &JUDGES)
+                .is_err(),
+            "{}",
+            version.version
+        );
+    }
+    // A first version record that claims judged inputs proves nothing and does not replay.
+    let (result, version) = &first[0];
+    let mut document = result.document().unwrap();
+    document["rule"]["version"] = json!(version.version);
+    document["judged"] = json!({"listed": 1, "enrolled": 1, "notEnrolled": []});
+    assert!(
+        exported(*version, document)
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
+}
+
+#[test]
+fn replay_applies_the_recorded_lists_to_what_the_rule_judged_before_leaving_them_out() {
+    // The service account 5005 is not enrolled and has no enforcement; the operator excludes it.
+    let users = vec![
+        user("1", "/Sales", true, false, false),
+        user("5005", "/Service accounts", false, false, false),
+    ];
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(users),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let enrollment = all_users_result(&run(&granted), &reading, &excluding(&["5005"]));
+    let enforcement = enforcement_result(&run(&granted), &reading, &excluding(&["5005"]));
+    for result in [&enrollment, &enforcement] {
+        assert_eq!(result.outcome(), Outcome::Passed);
+        assert_eq!(
+            replayed_as(result, result.collection().rule),
+            Outcome::Passed
+        );
+        // The same inputs judged with no account excluded fail, so the pass does not replay.
+        let none = edited(result, |document| {
+            set_recorded(document, EXCLUDED_ACCOUNTS.key, json!({"state": "none"}));
+        });
+        assert!(none.replay_judged(RULES, &JUDGES).is_err());
+    }
+
+    // Three active super admins, one of them the break-glass account, in a range of two to two.
+    let admins = Reading {
+        users: Ok(vec![
+            admin("1001", "/", false, None),
+            admin("1002", "/", false, None),
+            admin("1003", "/", false, None),
+        ]),
+        policies: Ok(Vec::new()),
+    };
+    let parameters = Parameters::default()
+        .with_break_glass_accounts(vec!["1003".to_owned()])
+        .unwrap()
+        .with_super_admin_limits(2, 2)
+        .unwrap();
+    let count = super_admin_count_result(&run(&granted), &admins, &parameters);
+    assert_eq!(count.outcome(), Outcome::Passed);
+    assert_eq!(replayed_as(&count, SUPER_ADMIN_COUNT), Outcome::Passed);
+    let counted_all = edited(&count, |document| {
+        set_recorded(document, BREAK_GLASS_ACCOUNTS.key, json!({"state": "none"}));
+    });
+    assert!(counted_all.replay_judged(RULES, &JUDGES).is_err());
+}
+
+#[test]
+fn replay_refuses_recorded_settings_that_leave_out_a_parameter_or_do_not_fit_it() {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![
+            user("1", "/Sales", true, false, false),
+            admin("1001", "/", false, None),
+            admin("1002", "/", false, None),
+        ]),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let results = user_list_results(&run(&granted), &reading, &settings_of(&excluding(&[])));
+    for result in &results {
+        assert_eq!(result.outcome(), Outcome::Passed);
+        assert_eq!(
+            replayed_as(result, result.collection().rule),
+            Outcome::Passed
+        );
+        let key = result.settings()[0].key.clone();
+        for edit in [
+            json!({"state": "operator", "value": {"kind": "days", "days": 3}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": ["user one"]}}),
+        ] {
+            let wrong = edited(result, |document| set_recorded(document, &key, edit));
+            assert!(wrong.replay_judged(RULES, &JUDGES).is_err(), "{key}");
+        }
+        let missing = edited(result, |document| {
+            document["settings"].as_array_mut().unwrap().remove(0);
+        });
+        assert!(missing.replay_judged(RULES, &JUDGES).is_err(), "{key}");
+    }
+    // The range has a published default, so a record never holds it unset.
+    let unset_range = edited(&results[1], |document| {
+        set_recorded(document, SUPER_ADMIN_RANGE.key, json!({"state": "unset"}));
+    });
+    assert!(unset_range.replay_judged(RULES, &JUDGES).is_err());
+}
+
+/// The three results of `reading` judged with nothing set.
+fn unset(reading: &Reading) -> [CheckResult; 3] {
+    let granted = granted();
+    user_list_results(&run(&granted), reading, &UserTestSettings::defaults())
+}
+
+#[test]
+fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
+    let in_force = || vec![policy("root", Some("2026-01-15T00:00:00Z"))];
+    // Everyone enrolled and enforced: no excluded account could change a pass.
+    let [enrollment, _, enforcement] = unset(&Reading {
+        users: Ok(vec![user("1", "/Sales", true, false, false)]),
+        policies: Ok(in_force()),
+    });
+    for result in [&enrollment, &enforcement] {
+        assert_eq!(result.outcome(), Outcome::Passed);
+        assert_eq!(
+            replayed_as(result, result.collection().rule),
+            Outcome::Passed
+        );
+    }
+    // An account not enrolled and without enforcement could be one the operator excludes.
+    let [enrollment, _, enforcement] = unset(&Reading {
+        users: Ok(vec![
+            user("1", "/Sales", true, false, false),
+            user("2", "/Sales", false, false, false),
+        ]),
+        policies: Ok(in_force()),
+    });
+    for result in [&enrollment, &enforcement] {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "setting-missing")
+        );
+        assert_eq!(
+            replayed_as(result, result.collection().rule),
+            Outcome::InsufficientEvidence
+        );
+    }
+    // A unit whose enforcement is off fails whatever the operator excludes.
+    let [_, _, enforcement] = unset(&Reading {
+        users: Ok(vec![user("2", "/Sales", false, false, false)]),
+        policies: Ok(vec![policy("root", None)]),
+    });
+    assert_eq!(enforcement.outcome(), Outcome::Failed);
+    assert_eq!(
+        replayed_as(&enforcement, ENFORCEMENT_POLICY),
+        Outcome::Failed
+    );
+
+    // The super admin count with the break-glass accounts unset and the range 2 to 8: one
+    // super admin is below it whatever is left out; three or nine could change with them.
+    for (admins, outcome) in [
+        (1, Outcome::Failed),
+        (3, Outcome::InsufficientEvidence),
+        (9, Outcome::InsufficientEvidence),
+    ] {
+        let users = (0..admins)
+            .map(|n| admin(&format!("{}", 1001 + n), "/", false, None))
+            .collect();
+        let [_, count, _] = unset(&Reading {
+            users: Ok(users),
+            policies: Ok(Vec::new()),
+        });
+        assert_eq!(count.outcome(), outcome, "{admins} super admins");
+        assert_eq!(
+            replayed_as(&count, SUPER_ADMIN_COUNT),
+            outcome,
+            "{admins} super admins"
+        );
+    }
+}
+
+#[test]
+fn the_largest_lists_an_operator_can_save_keep_each_record_within_one_export() {
+    // As many short user IDs as one change's body holds, none of them in the user list.
+    let mut ids: Vec<String> = Vec::new();
+    for n in 0.. {
+        let mut next = ids.clone();
+        next.push(format!("u{n:04}"));
+        let value = Value::Names {
+            names: next.clone(),
+        };
+        if !EXCLUDED_ACCOUNTS.accepts(&value) {
+            break;
+        }
+        ids = next;
+    }
+    let list = Value::Names { names: ids };
+    let settings = UserTestSettings {
+        enrollment: Settings::defaults(PARAMETERS[0].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, list.clone()),
+        super_admins: Settings::defaults(PARAMETERS[1].parameters)
+            .with(BREAK_GLASS_ACCOUNTS.key, list.clone()),
+        enforcement: Settings::defaults(PARAMETERS[2].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, list),
+    };
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![
+            user("1", "/Sales", true, false, false),
+            admin("1001", "/", false, None),
+            admin("1002", "/", false, None),
+        ]),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    for result in user_list_results(&run(&granted), &reading, &settings) {
+        assert!(
+            portable::fits("northwind", &result),
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(result.settings().len(), settings_count(&result));
+        assert_eq!(
+            replayed_as(&result, result.collection().rule),
+            result.outcome()
+        );
+    }
+    let [enrollment, count, _] = user_list_results(&run(&granted), &reading, &settings);
+    for result in [&enrollment, &count] {
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "accounts-not-listed"),
+            "{}",
+            result.collection().rule.id
+        );
+    }
+}
+
+/// How many settings the rule of `result` has.
+fn settings_count(result: &CheckResult) -> usize {
+    PARAMETERS
+        .iter()
+        .find(|rule| rule.rule_id == result.collection().rule.id)
+        .unwrap()
+        .parameters
+        .len()
 }

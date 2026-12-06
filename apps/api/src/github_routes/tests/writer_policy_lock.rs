@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 27] {
+fn writers() -> [Writer; 28] {
     [
         Writer {
             name: "capture one change",
@@ -237,6 +237,13 @@ fn writers() -> [Writer; 27] {
             path: "/api/controls/1/review-interval",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalMonths": 12}),
             event: None,
+        },
+        Writer {
+            name: "change a test setting",
+            method: Method::PUT,
+            path: "/api/test-catalog/google-workspace.all-users-2sv/settings/excluded_accounts",
+            body: |_, _| json!({"state": "none"}),
+            event: Some("test_setting_changed"),
         },
     ]
 }

@@ -475,7 +475,7 @@
         "aws-root-no-access-keys@1",
         "microsoft-entra-id-admin-mfa@1",
         "okta.admin-mfa@1",
-        "google-workspace.super-admin-count@1",
+        "google-workspace.super-admin-count@2",
         "aws-iam-admin-users-mfa@1",
         "aws-iam-no-full-admin-custom-policies@1"
       ],
@@ -511,7 +511,7 @@
         "aws-root-mfa@1",
         "microsoft-entra-id-admin-mfa@1",
         "okta.admin-mfa@1",
-        "google-workspace.2sv-enforced-policy@1",
+        "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
         "aws-iam-admin-users-mfa@1"
       ],
@@ -555,8 +555,8 @@
         "github.outside-collaborators-without-2fa@1",
         "aws-root-no-access-keys@1",
         "aws-iam-password-policy@1",
-        "google-workspace.all-users-2sv@1",
-        "google-workspace.2sv-enforced-policy@1",
+        "google-workspace.all-users-2sv@2",
+        "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
         "github.secret-alerts-resolved@1"
       ],

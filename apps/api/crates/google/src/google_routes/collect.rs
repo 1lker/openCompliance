@@ -224,6 +224,7 @@ pub(crate) async fn record_tests(
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
     let run = google_directory::Run {
+        workspace,
         customer,
         granted,
         started_at,

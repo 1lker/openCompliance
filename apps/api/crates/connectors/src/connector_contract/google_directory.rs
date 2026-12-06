@@ -21,13 +21,16 @@ use super::{
     Target,
     catalog::{CatalogRule, RuleVersion},
     google::reason,
-    portable::{Judge, Judged},
+    portable::{self, Judge, Judged},
 };
 use crate::test_settings::{Fixed, Kind, Parameter, RuleParameters, Settings, Sourced, State};
 
+/// The current version of the enrollment rule: the excluded accounts are a test setting the
+/// record carries, an unset list leaves a verdict that depends on it undecided, and the record
+/// carries what the rule judged before the excluded accounts are left out.
 pub const ALL_USERS_2SV: RuleIdentity = RuleIdentity {
     id: "google-workspace.all-users-2sv",
-    version: "google-workspace.all-users-2sv@1",
+    version: "google-workspace.all-users-2sv@2",
     provider: Provider::GoogleWorkspace,
     permissions: &[READ_SCOPE],
     check_prefix: "google-all-users-2sv",
@@ -36,22 +39,42 @@ pub const ALL_USERS_2SV: RuleIdentity = RuleIdentity {
     statement: "Every active Google Workspace user, other than the accounts the operator excluded, must be enrolled in 2-Step Verification. Suspended and archived users are counted separately.",
 };
 
+/// The first version of the enrollment rule, whose records carry neither settings nor judged
+/// inputs. Its records still replay and export as they were recorded.
+pub const ALL_USERS_2SV_V1: RuleIdentity = RuleIdentity {
+    version: "google-workspace.all-users-2sv@1",
+    ..ALL_USERS_2SV
+};
+
 pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
     rule: ALL_USERS_2SV,
     resource_scope: "Every user of the connected Google Workspace tenant, read from the Directory user list, except the accounts the operator excluded.",
-    how_to_fix: "Ask each listed user to enroll in 2-Step Verification, and enforce it for every organizational unit in the Google Admin console under Security, Authentication, 2-Step Verification. Exclude only service accounts, by their user ID, in the connector's excluded accounts setting. When evidence is insufficient, reconnect Google Workspace with every requested read-only scope and run the check again.",
-    versions: &[RuleVersion {
-        version: ALL_USERS_2SV.version,
-        checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows how many active users are enrolled in each organizational unit and lists every user that is not enrolled and every excluded account.",
-        passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
-        fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
-        insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge.",
-    }],
+    how_to_fix: "Ask each listed user to enroll in 2-Step Verification, and enforce it for every organizational unit in the Google Admin console under Security, Authentication, 2-Step Verification. Exclude only service accounts, by their user ID, under Excluded accounts in this test's Settings section, or confirm that no account is excluded. When evidence is insufficient, reconnect Google Workspace with every requested read-only scope and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: ALL_USERS_2SV.version,
+            checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows how many active users are enrolled in each organizational unit, lists every user that is not enrolled and every excluded account, and carries the excluded accounts the run judged with.",
+            passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
+            fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge; or an active user is not enrolled while the excluded accounts are not set, because that user could be one the operator excludes.",
+        },
+        RuleVersion {
+            version: ALL_USERS_2SV_V1.version,
+            checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows how many active users are enrolled in each organizational unit and lists every user that is not enrolled and every excluded account.",
+            passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
+            fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge.",
+        },
+    ],
 };
 
+/// The current version of the super admin count: the break-glass accounts and the range are
+/// test settings the record carries, an unset list leaves a verdict that depends on it
+/// undecided, and the record carries every active super admin before the break-glass accounts
+/// are left out.
 pub const SUPER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     id: "google-workspace.super-admin-count",
-    version: "google-workspace.super-admin-count@1",
+    version: "google-workspace.super-admin-count@2",
     provider: Provider::GoogleWorkspace,
     permissions: &[READ_SCOPE],
     check_prefix: "google-super-admin-count",
@@ -60,22 +83,41 @@ pub const SUPER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     statement: "The number of active Google Workspace super admin accounts, not counting the break-glass accounts the operator named, must be at least the minimum and at most the maximum the operator set.",
 };
 
+/// The first version of the super admin count, whose records carry neither settings nor judged
+/// inputs. Its records still replay and export as they were recorded.
+pub const SUPER_ADMIN_COUNT_V1: RuleIdentity = RuleIdentity {
+    version: "google-workspace.super-admin-count@1",
+    ..SUPER_ADMIN_COUNT
+};
+
 pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
     rule: SUPER_ADMIN_COUNT,
     resource_scope: "Every super admin account of the connected Google Workspace tenant, read from the Directory user list, except the break-glass accounts the operator named.",
-    how_to_fix: "Keep at least the minimum number of active super admin accounts, so that one lock-out does not cut the tenant off, and remove the super admin role from every account that does not need it, giving it a narrower administrator role. Name the emergency accounts, by user ID, in the connector's break-glass accounts setting. When evidence is insufficient, reconnect Google Workspace with every requested read-only scope and run the check again.",
-    versions: &[RuleVersion {
-        version: SUPER_ADMIN_COUNT.version,
-        checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account.",
-        passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum the operator set, which are 2 and 8 until the operator changes them.",
-        fails_when: "The number of counted super admins is below the minimum or above the maximum.",
-        insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty.",
-    }],
+    how_to_fix: "Keep at least the minimum number of active super admin accounts, so that one lock-out does not cut the tenant off, and remove the super admin role from every account that does not need it, giving it a narrower administrator role. Name the emergency accounts, by user ID, under Break-glass accounts in this test's Settings section, or confirm that there are none. When evidence is insufficient, reconnect Google Workspace with every requested read-only scope and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: SUPER_ADMIN_COUNT.version,
+            checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account, and carries the break-glass accounts and the range the run judged with.",
+            passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum of the range, which is 2 to 8 by the CISA SCuBA baseline until the operator sets another.",
+            fails_when: "The number of counted super admins is below the minimum or above the maximum.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty; or the break-glass accounts are not set and leaving some of the counted accounts out could change the verdict.",
+        },
+        RuleVersion {
+            version: SUPER_ADMIN_COUNT_V1.version,
+            checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account.",
+            passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum the operator set, which are 2 and 8 until the operator changes them.",
+            fails_when: "The number of counted super admins is below the minimum or above the maximum.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty.",
+        },
+    ],
 };
 
+/// The current version of the enforcement rule: the excluded accounts are a test setting the
+/// record carries, an unset list leaves a verdict that depends on it undecided, and the record
+/// carries what the rule judged before the excluded accounts are left out.
 pub const ENFORCEMENT_POLICY: RuleIdentity = RuleIdentity {
     id: "google-workspace.2sv-enforced-policy",
-    version: "google-workspace.2sv-enforced-policy@1",
+    version: "google-workspace.2sv-enforced-policy@2",
     provider: Provider::GoogleWorkspace,
     permissions: &[READ_SCOPE, POLICY_SCOPE],
     check_prefix: "google-2sv-policy",
@@ -84,20 +126,37 @@ pub const ENFORCEMENT_POLICY: RuleIdentity = RuleIdentity {
     statement: "2-Step Verification enforcement must be in force for every organizational unit and group that has an enforcement policy of its own, and for every active account outside the excluded accounts.",
 };
 
+/// The first version of the enforcement rule, whose records carry neither settings nor judged
+/// inputs. Its records still replay and export as they were recorded.
+pub const ENFORCEMENT_POLICY_V1: RuleIdentity = RuleIdentity {
+    version: "google-workspace.2sv-enforced-policy@1",
+    ..ENFORCEMENT_POLICY
+};
+
 pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
     rule: ENFORCEMENT_POLICY,
     resource_scope: "The 2-Step Verification enforcement policies of every organizational unit and group of the connected Google Workspace tenant, and the accounts under them.",
-    how_to_fix: "Turn on enforcement under Security, Authentication, 2-Step Verification in the Google Admin console for every organizational unit and group, with a start time that has passed. When evidence is insufficient, reconnect Google Workspace as a super administrator, approve every requested read-only scope including the policy scope, and run the check again.",
-    versions: &[RuleVersion {
-        version: ENFORCEMENT_POLICY.version,
-        checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all.",
-        passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
-        fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
-        insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other.",
-    }],
+    how_to_fix: "Turn on enforcement under Security, Authentication, 2-Step Verification in the Google Admin console for every organizational unit and group, with a start time that has passed. Name the accounts this test does not judge, such as service accounts, by user ID under Excluded accounts in this test's Settings section, or confirm that no account is excluded. When evidence is insufficient, reconnect Google Workspace as a super administrator, approve every requested read-only scope including the policy scope, and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: ENFORCEMENT_POLICY.version,
+            checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all. The record carries the excluded accounts the run judged with.",
+            passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
+            fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
+            insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other; or the excluded accounts are not set and leaving out the active users without enforcement could change the verdict.",
+        },
+        RuleVersion {
+            version: ENFORCEMENT_POLICY_V1.version,
+            checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all.",
+            passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
+            fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
+            insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other.",
+        },
+    ],
 };
 
-/// Whether `id` can be a Google Directory user ID.
+/// Whether `id` can be a Google Directory user ID: the Google Workspace crate's ID check, which
+/// admits letters, digits, `-` and `_` up to its `MAX_ID_LENGTH` of 128 bytes.
 fn directory_user_id(id: &str) -> bool {
     Parameters::new(vec![id.to_owned()]).is_ok()
 }
@@ -164,8 +223,9 @@ pub const PARAMETERS: [RuleParameters; 3] = [
     },
 ];
 
-/// The rules whose records replay judges again with their recorded settings.
-pub const JUDGES: [Judge; 2] = [
+/// The rule versions whose records replay judges again with their recorded settings. The first
+/// versions have no judge: their records carry no settings and no judged inputs.
+pub const JUDGES: [Judge; 3] = [
     Judge {
         rule_id: ALL_USERS_2SV.id,
         rule_version: ALL_USERS_2SV.version,
@@ -175,6 +235,11 @@ pub const JUDGES: [Judge; 2] = [
         rule_id: SUPER_ADMIN_COUNT.id,
         rule_version: SUPER_ADMIN_COUNT.version,
         judge: judge_super_admins,
+    },
+    Judge {
+        rule_id: ENFORCEMENT_POLICY.id,
+        rule_version: ENFORCEMENT_POLICY.version,
+        judge: judge_enforcement,
     },
 ];
 
@@ -194,13 +259,6 @@ impl UserTestSettings {
             enforcement: Settings::defaults(PARAMETERS[2].parameters),
         }
     }
-}
-
-/// Whether a list setting is unset, so a verdict that depends on it cannot be given.
-fn unset(settings: &Settings, key: &str) -> bool {
-    settings
-        .get(key)
-        .is_some_and(|setting| setting.state == State::Unset)
 }
 
 /// The parameters the user list rules read, from one rule's settings. A list that is unset is
@@ -224,42 +282,99 @@ fn parameters(settings: &Settings) -> Parameters {
         .unwrap_or(parameters)
 }
 
+/// What the enrollment rule judged, before the excluded accounts are left out, so replay leaves
+/// out the recorded ones.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EnrollmentInputs {
     listed: usize,
-    evaluated: usize,
-    not_enrolled: usize,
+    /// Active users enrolled in 2-Step Verification outside the excluded accounts.
+    enrolled: usize,
+    /// Every active user not enrolled, excluded or not, by user ID.
+    not_enrolled: Vec<String>,
 }
 
+/// What the super admin count judged: every active super admin, break-glass accounts included,
+/// so replay leaves out the recorded break-glass accounts.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SuperAdminInputs {
     listed: usize,
-    counted: usize,
+    super_admins: Vec<String>,
 }
 
-/// The enrollment verdict over its counts and settings. With the excluded accounts unset, an
+/// What the enforcement rule judged, as of the run's finish: the policies when their list was
+/// read, and the accounts when theirs was, before the excluded accounts are left out.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnforcementInputs {
+    policies: Option<PolicyInputs>,
+    accounts: Option<AccountInputs>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PolicyInputs {
+    /// Organizational units and groups with a policy of their own.
+    targets: usize,
+    /// Whether an organizational unit has a policy of its own.
+    unit_policy: bool,
+    /// Targets whose enforcement is off or not in force yet.
+    not_in_force: usize,
+    /// Targets whose start time cannot be read or whose policies disagree.
+    unreadable: usize,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AccountInputs {
+    /// Active accounts with enforcement on outside the excluded accounts.
+    enforced: usize,
+    /// Every active account without enforcement, excluded or not, by user ID.
+    not_enforced: Vec<String>,
+}
+
+/// The names of a recorded list setting: `None` while it is unset.
+fn listed(settings: &Settings, key: &str) -> Option<Vec<String>> {
+    match settings.get(key).map(|setting| &setting.state) {
+        Some(State::Unset) | None => None,
+        Some(_) => settings.names(key),
+    }
+}
+
+/// The accounts of `ids` that `excluded` does not name.
+fn outside<'a>(ids: &'a [String], excluded: &[String]) -> impl Iterator<Item = &'a String> {
+    ids.iter().filter(move |id| !excluded.contains(id))
+}
+
+/// The enrollment verdict over its inputs and settings. With the excluded accounts unset, an
 /// account that is not enrolled could be one the operator means to exclude, so the verdict waits
 /// for the setting.
 fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome {
-    let waits = inputs.not_enrolled > 0 && unset(settings, EXCLUDED_ACCOUNTS.key);
-    if inputs.listed == 0 || waits {
+    let excluded = listed(settings, EXCLUDED_ACCOUNTS.key);
+    let failing = outside(&inputs.not_enrolled, excluded.as_deref().unwrap_or_default()).count();
+    if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
         Outcome::InsufficientEvidence
-    } else if inputs.not_enrolled > 0 {
+    } else if failing > 0 {
         Outcome::Failed
-    } else if inputs.evaluated == 0 {
+    } else if inputs.enrolled == 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     }
 }
 
-/// The super admin verdict over its count and settings. With the break-glass accounts unset, any
-/// of the counted accounts could be one, so the verdict waits for the setting whenever leaving
-/// some of them out could change it.
+/// The super admin verdict over its inputs and settings. With the break-glass accounts unset,
+/// any of the counted accounts could be one, so the verdict waits for the setting whenever
+/// leaving some of them out could change it.
 fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option<Outcome> {
     let (min, max) = settings.range(SUPER_ADMIN_RANGE.key)?;
+    let break_glass = listed(settings, BREAK_GLASS_ACCOUNTS.key);
+    let counted = outside(
+        &inputs.super_admins,
+        break_glass.as_deref().unwrap_or_default(),
+    )
+    .count();
     let judge = |count: usize| {
         if count < usize::from(min) || count > usize::from(max) {
             Outcome::Failed
@@ -267,9 +382,8 @@ fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option
             Outcome::Passed
         }
     };
-    let outcome = judge(inputs.counted);
-    let waits = unset(settings, BREAK_GLASS_ACCOUNTS.key)
-        && (0..inputs.counted).any(|count| judge(count) != outcome);
+    let outcome = judge(counted);
+    let waits = break_glass.is_none() && (0..counted).any(|count| judge(count) != outcome);
     Some(if inputs.listed == 0 || waits {
         Outcome::InsufficientEvidence
     } else {
@@ -277,14 +391,84 @@ fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option
     })
 }
 
+/// The enforcement verdict over its inputs with `excluded` left out, as
+/// `policy::evaluate_enforcement` gives it.
+fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcome {
+    let failing = inputs
+        .accounts
+        .as_ref()
+        .map_or(0, |accounts| outside(&accounts.not_enforced, excluded).count());
+    let judged = inputs
+        .accounts
+        .as_ref()
+        .map(|accounts| accounts.enforced + failing);
+    let Some(policies) = &inputs.policies else {
+        return if failing > 0 {
+            Outcome::Failed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+    };
+    if policies.not_in_force > 0 || failing > 0 {
+        Outcome::Failed
+    } else if policies.targets == 0 {
+        if judged.is_none() {
+            Outcome::Failed
+        } else {
+            Outcome::InsufficientEvidence
+        }
+    } else if !policies.unit_policy {
+        Outcome::Failed
+    } else if judged.is_none_or(|judged| judged == 0) || policies.unreadable > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+/// The enforcement verdict over its inputs and settings. With the excluded accounts unset, the
+/// most they could leave out is every active account without enforcement; a verdict that changes
+/// then waits for the setting.
+fn enforcement_outcome(inputs: &EnforcementInputs, settings: &Settings) -> Outcome {
+    match listed(settings, EXCLUDED_ACCOUNTS.key) {
+        Some(excluded) => enforcement_judged(inputs, &excluded),
+        None => {
+            let none = enforcement_judged(inputs, &[]);
+            let widest = inputs
+                .accounts
+                .as_ref()
+                .map(|accounts| enforcement_judged(inputs, &accounts.not_enforced));
+            if widest.is_some_and(|widest| widest != none) {
+                Outcome::InsufficientEvidence
+            } else {
+                none
+            }
+        }
+    }
+}
+
 fn judge_enrollment(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[0].parameters) {
+        return None;
+    }
     let inputs: EnrollmentInputs = serde_json::from_value(judged.judged.clone()).ok()?;
     Some(enrollment_outcome(&inputs, &judged.settings))
 }
 
 fn judge_super_admins(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[1].parameters) {
+        return None;
+    }
     let inputs: SuperAdminInputs = serde_json::from_value(judged.judged.clone()).ok()?;
     super_admin_outcome(&inputs, &judged.settings)
+}
+
+fn judge_enforcement(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[2].parameters) {
+        return None;
+    }
+    let inputs: EnforcementInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    Some(enforcement_outcome(&inputs, &judged.settings))
 }
 
 /// The observation that names an unset setting the verdict waits for, and what it would decide.
@@ -297,7 +481,65 @@ fn waiting_for(run: &Run<'_>, label: &str, items: String) -> Observation {
     )
 }
 
-/// The three results of one reading, each judged with its own settings, which it records.
+/// The keys of the observations that each name one account a list setting or the count adds:
+/// a record leaves the last of them out, and counts them in one observation, when it would not
+/// fit in one export otherwise.
+const NAMED_ACCOUNTS: [&str; 3] = ["excluded-", "break-glass-", "super-admin-"];
+
+/// `result` within the size one export of it holds. The accounts it names under
+/// [`NAMED_ACCOUNTS`] are left out from the last, and one observation counts them, as the GitHub
+/// two-factor tests do; every other observation, the settings and the judged inputs stay.
+fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
+    if portable::fits(run.workspace, &result) {
+        return result;
+    }
+    let named: Vec<usize> = result
+        .observations
+        .iter()
+        .enumerate()
+        .filter(|(_, fact)| NAMED_ACCOUNTS.iter().any(|prefix| fact.key.starts_with(prefix)))
+        .map(|(index, _)| index)
+        .collect();
+    let keeping = |kept: usize| {
+        let mut trimmed = result.clone();
+        trimmed.observations = result
+            .observations
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !named[kept..].contains(index))
+            .map(|(_, fact)| fact.clone())
+            .collect();
+        if kept < named.len() {
+            trimmed.observations.push(run.observation(
+                "accounts-not-listed".to_owned(),
+                "Not listed",
+                format!(
+                    "{} more accounts that this result counts are not listed here, so that the record fits in one export.",
+                    named.len() - kept
+                ),
+                "Open Compliance Google Workspace connection".to_owned(),
+            ));
+            trimmed
+                .observations
+                .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
+        }
+        trimmed
+    };
+    // The most named accounts whose result still fits.
+    let (mut fitting, mut over) = (0, named.len());
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(run.workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    keeping(fitting)
+}
+
+/// The three results of one reading, each judged with its own settings, which it records with
+/// what it judged.
 pub fn user_list_results(
     run: &Run<'_>,
     reading: &Reading,
@@ -309,15 +551,19 @@ pub fn user_list_results(
         // An unread list records no account, so replay judges it as insufficient again.
         let mut inputs = EnrollmentInputs {
             listed: 0,
-            evaluated: 0,
-            not_enrolled: 0,
+            enrolled: 0,
+            not_enrolled: Vec::new(),
         };
         if let Ok(users) = &reading.users {
             let evaluation = users::evaluate_enrollment(users, &parameters);
             inputs = EnrollmentInputs {
                 listed: users.len(),
-                evaluated: evaluation.evaluated,
-                not_enrolled: evaluation.not_enrolled.len(),
+                enrolled: evaluation.enrolled,
+                not_enrolled: users
+                    .iter()
+                    .filter(|user| user.active() && !user.enrolled)
+                    .map(|user| user.user_id.clone())
+                    .collect(),
             };
             if enrollment_outcome(&inputs, &settings.enrollment) != evaluated(evaluation.outcome) {
                 result = result.undecided(vec![waiting_for(
@@ -325,7 +571,7 @@ pub fn user_list_results(
                     EXCLUDED_ACCOUNTS.label,
                     format!(
                         "{} active users are not enrolled, and any of them could be an account the operator excludes.",
-                        inputs.not_enrolled
+                        evaluation.not_enrolled.len()
                     ),
                 )]);
             }
@@ -339,13 +585,17 @@ pub fn user_list_results(
         let mut result = super_admin_count_result(run, reading, &parameters);
         let mut inputs = SuperAdminInputs {
             listed: 0,
-            counted: 0,
+            super_admins: Vec::new(),
         };
         if let Ok(users) = &reading.users {
             let evaluation = users::evaluate_super_admins(users, &parameters);
             inputs = SuperAdminInputs {
                 listed: users.len(),
-                counted: evaluation.counted.len(),
+                super_admins: users
+                    .iter()
+                    .filter(|user| user.super_admin && user.active())
+                    .map(|user| user.user_id.clone())
+                    .collect(),
             };
             if super_admin_outcome(&inputs, &settings.super_admins)
                 != Some(evaluated(evaluation.outcome))
@@ -355,7 +605,7 @@ pub fn user_list_results(
                     BREAK_GLASS_ACCOUNTS.label,
                     format!(
                         "{} active super admins are counted, and leaving out break-glass accounts among them could change the verdict.",
-                        inputs.counted
+                        evaluation.counted.len()
                     ),
                 )]);
             }
@@ -367,40 +617,58 @@ pub fn user_list_results(
     let enforcement = {
         let parameters = parameters(&settings.enforcement);
         let mut result = enforcement_result(run, reading, &parameters);
-        if unset(&settings.enforcement, EXCLUDED_ACCOUNTS.key)
-            && let Ok(users) = &reading.users
-        {
-            // The most the excluded accounts could leave out: every active account without
-            // enforcement. A verdict that changes then depends on the setting.
-            let without: Vec<String> = users
+        let evaluation = policy::evaluate_enforcement(
+            reading.policies.as_deref().ok(),
+            reading.users.as_deref().ok(),
+            &parameters,
+            run.finished_at,
+        );
+        let targets = |enforcement: fn(&Enforcement) -> bool| {
+            evaluation
+                .targets
                 .iter()
-                .filter(|user| user.active() && !user.enforced)
-                .map(|user| user.user_id.clone())
-                .collect();
-            let widest = Parameters::new(without.clone()).unwrap_or_default();
-            let judged = |parameters: &Parameters| {
-                policy::evaluate_enforcement(
-                    reading.policies.as_deref().ok(),
-                    Some(users),
-                    parameters,
-                    run.finished_at,
-                )
-                .outcome
-            };
-            if judged(&parameters) != judged(&widest) {
-                result = result.undecided(vec![waiting_for(
-                    run,
-                    EXCLUDED_ACCOUNTS.label,
-                    format!(
-                        "{} active users do not have enforcement on, and any of them could be an account the operator excludes.",
-                        without.len()
-                    ),
-                )]);
-            }
+                .filter(|target| enforcement(&target.enforcement))
+                .count()
+        };
+        let inputs = EnforcementInputs {
+            policies: reading.policies.is_ok().then(|| PolicyInputs {
+                targets: evaluation.targets.len(),
+                unit_policy: evaluation
+                    .targets
+                    .iter()
+                    .any(|target| target.kind == TargetKind::OrgUnit),
+                not_in_force: targets(|enforcement| {
+                    matches!(enforcement, Enforcement::Scheduled(_) | Enforcement::Unset)
+                }),
+                unreadable: targets(|enforcement| *enforcement == Enforcement::Unreadable),
+            }),
+            accounts: reading.users.as_ref().ok().map(|users| AccountInputs {
+                enforced: evaluation.users_evaluated - evaluation.users_not_enforced.len(),
+                not_enforced: users
+                    .iter()
+                    .filter(|user| user.active() && !user.enforced)
+                    .map(|user| user.user_id.clone())
+                    .collect(),
+            }),
+        };
+        if enforcement_outcome(&inputs, &settings.enforcement) != evaluated(evaluation.outcome) {
+            result = result.undecided(vec![waiting_for(
+                run,
+                EXCLUDED_ACCOUNTS.label,
+                format!(
+                    "{} active users do not have enforcement on, and any of them could be an account the operator excludes.",
+                    inputs
+                        .accounts
+                        .as_ref()
+                        .map_or(0, |accounts| accounts.not_enforced.len())
+                ),
+            )]);
         }
-        result.with_settings(settings.enforcement.clone())
+        result
+            .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
+            .with_settings(settings.enforcement.clone())
     };
-    [enrollment, super_admins, enforcement]
+    [enrollment, super_admins, enforcement].map(|result| within_export(run, result))
 }
 
 const COLLECTOR_VERSION: &str = "google-directory-users-collector@1";
@@ -418,6 +686,8 @@ fn evaluated(outcome: directory::Outcome) -> Outcome {
 
 /// The run behind every result of one reading.
 pub struct Run<'a> {
+    /// The workspace the results are recorded in, whose export each must fit.
+    pub workspace: &'a str,
     pub customer: &'a str,
     /// The scopes Google granted this connection.
     pub granted: &'a [String],
@@ -437,7 +707,7 @@ impl Run<'_> {
                 requested_scope: vec![self.customer.to_owned()],
                 window_from: None,
                 as_of: self.finished_at,
-                collector_version: if rule == ENFORCEMENT_POLICY {
+                collector_version: if rule.id == ENFORCEMENT_POLICY.id {
                     POLICY_COLLECTOR_VERSION
                 } else {
                     COLLECTOR_VERSION

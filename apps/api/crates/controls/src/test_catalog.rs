@@ -283,8 +283,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google::RULE,
         google::ADMIN_RULE,
         google_directory::ALL_USERS_2SV,
+        google_directory::ALL_USERS_2SV_V1,
         google_directory::SUPER_ADMIN_COUNT,
+        google_directory::SUPER_ADMIN_COUNT_V1,
         google_directory::ENFORCEMENT_POLICY,
+        google_directory::ENFORCEMENT_POLICY_V1,
     ]
     .into_iter()
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
