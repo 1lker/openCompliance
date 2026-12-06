@@ -13,27 +13,27 @@
     },
     {
       "identifier": "5",
-      "title": "Leadership"
+      "title": "Management commitment and roles"
     },
     {
       "identifier": "6",
-      "title": "Planning"
+      "title": "Risks, opportunities and objectives"
     },
     {
       "identifier": "7",
-      "title": "Support"
+      "title": "Resources, skills and documentation"
     },
     {
       "identifier": "8",
-      "title": "Operation"
+      "title": "Carrying out plans and risk treatment"
     },
     {
       "identifier": "9",
-      "title": "Performance evaluation"
+      "title": "Monitoring, audit and management review"
     },
     {
       "identifier": "10",
-      "title": "Improvement"
+      "title": "Fixing problems and improving over time"
     },
     {
       "identifier": "A",
@@ -41,22 +41,22 @@
     },
     {
       "identifier": "A.5",
-      "title": "Organizational controls",
+      "title": "Governance and process controls",
       "parent": "A"
     },
     {
       "identifier": "A.6",
-      "title": "People controls",
+      "title": "Controls for staff and contractors",
       "parent": "A"
     },
     {
       "identifier": "A.7",
-      "title": "Physical controls",
+      "title": "Premises and equipment controls",
       "parent": "A"
     },
     {
       "identifier": "A.8",
-      "title": "Technological controls",
+      "title": "Systems, networks and software controls",
       "parent": "A"
     },
     {
@@ -81,7 +81,7 @@
     },
     {
       "identifier": "A.5.5",
-      "title": "Contact with authorities",
+      "title": "Links with regulators and emergency services",
       "parent": "A.5"
     },
     {
@@ -91,7 +91,7 @@
     },
     {
       "identifier": "A.5.7",
-      "title": "Threat intelligence",
+      "title": "Tracking emerging threats",
       "parent": "A.5"
     },
     {
@@ -111,7 +111,7 @@
     },
     {
       "identifier": "A.5.11",
-      "title": "Return of assets",
+      "title": "Handing back assets on leaving",
       "parent": "A.5"
     },
     {
@@ -126,7 +126,7 @@
     },
     {
       "identifier": "A.5.14",
-      "title": "Information transfer",
+      "title": "Rules for sending and sharing information",
       "parent": "A.5"
     },
     {
@@ -136,7 +136,7 @@
     },
     {
       "identifier": "A.5.16",
-      "title": "Identity management",
+      "title": "Managing user identities through their life",
       "parent": "A.5"
     },
     {
@@ -146,7 +146,7 @@
     },
     {
       "identifier": "A.5.18",
-      "title": "Access rights",
+      "title": "Granting, reviewing and removing access",
       "parent": "A.5"
     },
     {
@@ -241,7 +241,7 @@
     },
     {
       "identifier": "A.5.37",
-      "title": "Documented operating procedures",
+      "title": "Written instructions for running systems",
       "parent": "A.5"
     },
     {
@@ -261,7 +261,7 @@
     },
     {
       "identifier": "A.6.4",
-      "title": "Disciplinary process",
+      "title": "Action when staff break security rules",
       "parent": "A.6"
     },
     {
@@ -276,7 +276,7 @@
     },
     {
       "identifier": "A.6.7",
-      "title": "Remote working",
+      "title": "Security when working away from the office",
       "parent": "A.6"
     },
     {
@@ -291,7 +291,7 @@
     },
     {
       "identifier": "A.7.2",
-      "title": "Physical entry",
+      "title": "Controlling entry to premises",
       "parent": "A.7"
     },
     {
@@ -311,7 +311,7 @@
     },
     {
       "identifier": "A.7.6",
-      "title": "Working in secure areas",
+      "title": "Rules for people inside secure areas",
       "parent": "A.7"
     },
     {
@@ -331,27 +331,27 @@
     },
     {
       "identifier": "A.7.10",
-      "title": "Storage media",
+      "title": "Looking after drives, discs and tapes",
       "parent": "A.7"
     },
     {
       "identifier": "A.7.11",
-      "title": "Supporting utilities",
+      "title": "Power, cooling and other site services",
       "parent": "A.7"
     },
     {
       "identifier": "A.7.12",
-      "title": "Cabling security",
+      "title": "Protecting power and network cables",
       "parent": "A.7"
     },
     {
       "identifier": "A.7.13",
-      "title": "Equipment maintenance",
+      "title": "Servicing and repairing equipment",
       "parent": "A.7"
     },
     {
       "identifier": "A.7.14",
-      "title": "Secure disposal or reuse of equipment",
+      "title": "Wiping data from retired or reassigned equipment",
       "parent": "A.7"
     },
     {
@@ -376,12 +376,12 @@
     },
     {
       "identifier": "A.8.5",
-      "title": "Secure authentication",
+      "title": "Verifying users at sign-in",
       "parent": "A.8"
     },
     {
       "identifier": "A.8.6",
-      "title": "Capacity management",
+      "title": "Keeping resources in line with demand",
       "parent": "A.8"
     },
     {
@@ -396,22 +396,22 @@
     },
     {
       "identifier": "A.8.9",
-      "title": "Configuration management",
+      "title": "Setting, recording and reviewing configurations",
       "parent": "A.8"
     },
     {
       "identifier": "A.8.10",
-      "title": "Information deletion",
+      "title": "Deleting data once it is no longer needed",
       "parent": "A.8"
     },
     {
       "identifier": "A.8.11",
-      "title": "Data masking",
+      "title": "Hiding sensitive values in data",
       "parent": "A.8"
     },
     {
       "identifier": "A.8.12",
-      "title": "Data leakage prevention",
+      "title": "Stopping sensitive data leaving unchecked",
       "parent": "A.8"
     },
     {
@@ -426,7 +426,7 @@
     },
     {
       "identifier": "A.8.15",
-      "title": "Logging",
+      "title": "Recording and protecting event logs",
       "parent": "A.8"
     },
     {
@@ -436,7 +436,7 @@
     },
     {
       "identifier": "A.8.17",
-      "title": "Clock synchronisation",
+      "title": "Keeping system clocks in step",
       "parent": "A.8"
     },
     {
@@ -451,7 +451,7 @@
     },
     {
       "identifier": "A.8.20",
-      "title": "Network security",
+      "title": "Protecting networks and the devices on them",
       "parent": "A.8"
     },
     {
@@ -466,7 +466,7 @@
     },
     {
       "identifier": "A.8.23",
-      "title": "Web filtering",
+      "title": "Blocking risky websites",
       "parent": "A.8"
     },
     {
@@ -476,12 +476,12 @@
     },
     {
       "identifier": "A.8.25",
-      "title": "Secure development lifecycle",
+      "title": "Building security into software development",
       "parent": "A.8"
     },
     {
       "identifier": "A.8.26",
-      "title": "Application security requirements",
+      "title": "Defining security needs for applications",
       "parent": "A.8"
     },
     {
@@ -491,7 +491,7 @@
     },
     {
       "identifier": "A.8.28",
-      "title": "Secure coding",
+      "title": "Writing software with security in mind",
       "parent": "A.8"
     },
     {
@@ -501,7 +501,7 @@
     },
     {
       "identifier": "A.8.30",
-      "title": "Outsourced development",
+      "title": "Supervising development done by others",
       "parent": "A.8"
     },
     {
@@ -511,7 +511,7 @@
     },
     {
       "identifier": "A.8.32",
-      "title": "Change management",
+      "title": "Controlling changes to systems and processes",
       "parent": "A.8"
     },
     {

@@ -9,7 +9,7 @@
   "requirements": [
     {
       "identifier": "CC1",
-      "title": "Control environment"
+      "title": "Governance, ethics and accountability"
     },
     {
       "identifier": "CC1.1",
@@ -57,7 +57,7 @@
     },
     {
       "identifier": "CC3",
-      "title": "Risk assessment"
+      "title": "Spotting and weighing risks to objectives"
     },
     {
       "identifier": "CC3.1",
@@ -81,7 +81,7 @@
     },
     {
       "identifier": "CC4",
-      "title": "Monitoring activities"
+      "title": "Checking controls keep working and reporting gaps"
     },
     {
       "identifier": "CC4.1",
@@ -95,7 +95,7 @@
     },
     {
       "identifier": "CC5",
-      "title": "Control activities"
+      "title": "Putting controls and policies in place"
     },
     {
       "identifier": "CC5.1",
@@ -158,7 +158,7 @@
     },
     {
       "identifier": "CC7",
-      "title": "System operations"
+      "title": "Monitoring systems and handling incidents"
     },
     {
       "identifier": "CC7.1",
@@ -187,7 +187,7 @@
     },
     {
       "identifier": "CC8",
-      "title": "Change management"
+      "title": "Changes to infrastructure, software and procedures"
     },
     {
       "identifier": "CC8.1",
@@ -196,7 +196,7 @@
     },
     {
       "identifier": "CC9",
-      "title": "Risk mitigation"
+      "title": "Limiting disruption and third-party risk"
     },
     {
       "identifier": "CC9.1",

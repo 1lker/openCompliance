@@ -403,8 +403,9 @@ mod tests {
         }
     }
 
-    /// The shipped packs read exactly as they did before format version 2: the same content
-    /// digest, which workspaces recorded on activation, and the same requirement count.
+    /// Each shipped pack reads to the content digest and requirement count pinned here. The digest
+    /// is what a workspace records when it activates the pack, so an edit to a pack's content, or
+    /// to how a pack is read, changes it and is pinned again with the edit.
     #[test]
     fn shipped_packs_keep_their_digests_and_requirement_counts() {
         let read: Vec<(&str, &str, &str, i64)> = all()
@@ -424,13 +425,13 @@ mod tests {
                 (
                     "aicpa-soc2-security",
                     "2017",
-                    "bb6dcae493a0b76e7e3c79037ac38bafd32455458607b944632f334b7447f68c",
+                    "a7a45d8803dfc71391b515f3f663070c8058c50af34b5af86885fd8e59621ff9",
                     33
                 ),
                 (
                     "iso-iec-27001",
                     "2022",
-                    "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
+                    "6c1d0e45bcba97aa2481583dfbbba87871dfcd7a32010091d6b9ed957745026f",
                     100
                 ),
                 (
@@ -459,6 +460,117 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// Headings of the ISO/IEC 27001 and SOC 2 packs that were once the publishers' own, with the
+    /// framework and identifier each belonged to. The packs title these requirements in their
+    /// own words; none of the old titles may come back.
+    const RETIRED_TITLES: [(&str, &str, &str); 48] = [
+        ("iso-iec-27001", "5", "Leadership"),
+        ("iso-iec-27001", "6", "Planning"),
+        ("iso-iec-27001", "7", "Support"),
+        ("iso-iec-27001", "8", "Operation"),
+        ("iso-iec-27001", "9", "Performance evaluation"),
+        ("iso-iec-27001", "10", "Improvement"),
+        ("iso-iec-27001", "A.5", "Organizational controls"),
+        ("iso-iec-27001", "A.6", "People controls"),
+        ("iso-iec-27001", "A.7", "Physical controls"),
+        ("iso-iec-27001", "A.8", "Technological controls"),
+        ("iso-iec-27001", "A.5.5", "Contact with authorities"),
+        ("iso-iec-27001", "A.5.7", "Threat intelligence"),
+        ("iso-iec-27001", "A.5.11", "Return of assets"),
+        ("iso-iec-27001", "A.5.14", "Information transfer"),
+        ("iso-iec-27001", "A.5.16", "Identity management"),
+        ("iso-iec-27001", "A.5.18", "Access rights"),
+        ("iso-iec-27001", "A.5.37", "Documented operating procedures"),
+        ("iso-iec-27001", "A.6.4", "Disciplinary process"),
+        ("iso-iec-27001", "A.6.7", "Remote working"),
+        ("iso-iec-27001", "A.7.2", "Physical entry"),
+        ("iso-iec-27001", "A.7.6", "Working in secure areas"),
+        ("iso-iec-27001", "A.7.10", "Storage media"),
+        ("iso-iec-27001", "A.7.11", "Supporting utilities"),
+        ("iso-iec-27001", "A.7.12", "Cabling security"),
+        ("iso-iec-27001", "A.7.13", "Equipment maintenance"),
+        (
+            "iso-iec-27001",
+            "A.7.14",
+            "Secure disposal or reuse of equipment",
+        ),
+        ("iso-iec-27001", "A.8.5", "Secure authentication"),
+        ("iso-iec-27001", "A.8.6", "Capacity management"),
+        ("iso-iec-27001", "A.8.9", "Configuration management"),
+        ("iso-iec-27001", "A.8.10", "Information deletion"),
+        ("iso-iec-27001", "A.8.11", "Data masking"),
+        ("iso-iec-27001", "A.8.12", "Data leakage prevention"),
+        ("iso-iec-27001", "A.8.15", "Logging"),
+        ("iso-iec-27001", "A.8.17", "Clock synchronisation"),
+        ("iso-iec-27001", "A.8.20", "Network security"),
+        ("iso-iec-27001", "A.8.23", "Web filtering"),
+        ("iso-iec-27001", "A.8.25", "Secure development lifecycle"),
+        (
+            "iso-iec-27001",
+            "A.8.26",
+            "Application security requirements",
+        ),
+        ("iso-iec-27001", "A.8.28", "Secure coding"),
+        ("iso-iec-27001", "A.8.30", "Outsourced development"),
+        ("iso-iec-27001", "A.8.32", "Change management"),
+        ("aicpa-soc2-security", "CC1", "Control environment"),
+        ("aicpa-soc2-security", "CC3", "Risk assessment"),
+        ("aicpa-soc2-security", "CC4", "Monitoring activities"),
+        ("aicpa-soc2-security", "CC5", "Control activities"),
+        ("aicpa-soc2-security", "CC7", "System operations"),
+        ("aicpa-soc2-security", "CC8", "Change management"),
+        ("aicpa-soc2-security", "CC9", "Risk mitigation"),
+    ];
+
+    /// A heading in the form in which case, hyphens and spaces, spelling variants (`s` or `z`)
+    /// and plurals make no difference.
+    fn heading_key(title: &str) -> String {
+        title
+            .to_lowercase()
+            .split(|character: char| !character.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(|word| {
+                let word = word.replace('z', "s");
+                match word.strip_suffix('s') {
+                    Some(stem) if stem.len() > 2 => stem.to_owned(),
+                    _ => word,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_heading_differing_in_case_hyphens_spelling_or_plural_is_the_same_heading() {
+        assert_eq!(
+            heading_key("Re-use of Networks"),
+            heading_key("reuse of network")
+        );
+        assert_eq!(heading_key("Life cycle"), heading_key("lifecycle"));
+        assert_eq!(
+            heading_key("Clock synchronisation"),
+            heading_key("clock synchronization")
+        );
+        assert_ne!(heading_key("Backups"), heading_key("Offline backups"));
+    }
+
+    #[test]
+    fn the_iso_and_soc2_packs_title_none_of_their_requirements_with_the_old_headings() {
+        for (framework, identifier, retired) in RETIRED_TITLES {
+            let requirement = pack_of(framework)
+                .file
+                .requirements
+                .iter()
+                .find(|requirement| requirement.identifier == identifier)
+                .unwrap_or_else(|| panic!("{framework} holds no {identifier}"));
+            assert_ne!(
+                heading_key(&requirement.title),
+                heading_key(retired),
+                "{framework} {identifier} is titled {:?}, the heading it once had",
+                requirement.title
+            );
+        }
     }
 
     fn pack_of(framework: &str) -> &'static ValidPack {
