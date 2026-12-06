@@ -2135,7 +2135,13 @@ async fn owner_acceptance_replay_returns_accepted_revision_snapshot_after_reasse
     let risk_id = created["risk"]["id"].as_str().unwrap().to_owned();
     let risk_num = risk_id.parse::<i64>().unwrap();
     assert_eq!(
-        call(&app, &format!("{RISKS}/{risk_id}/revisions"), Some(&alice), None).await,
+        call(
+            &app,
+            &format!("{RISKS}/{risk_id}/revisions"),
+            Some(&alice),
+            None
+        )
+        .await,
         wrong_role
     );
 

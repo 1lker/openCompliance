@@ -747,16 +747,18 @@ pub async fn accept_by_owner(
             }
             (StatusCode::OK, saved_revision, accepted_at)
         } else {
-            let (current, owner, strategy) =
-                sqlx::query_as::<_, (i32, String, Option<super::RiskTreatmentStrategy>)>(
-                    "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
+            let (current, owner, strategy) = sqlx::query_as::<
+                _,
+                (i32, String, Option<super::RiskTreatmentStrategy>),
+            >(
+                "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
                      WHERE workspace_id=$1 AND risk_id=$2 ORDER BY revision DESC LIMIT 1",
-                )
-                .bind(&member.workspace_id)
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(access::unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
             if owner != member.member_id {
                 return Err(api_error(StatusCode::FORBIDDEN, "not_risk_owner"));
             }
