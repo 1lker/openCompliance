@@ -55,7 +55,6 @@ const moduleCss = {
   "src/auditor-review/auditor-review.css": ["src/auditor-review/AuditorReview.tsx"],
   "src/check-drafts/check-drafts.css": ["src/check-drafts/FollowUpDraft.tsx"],
   "src/check-exceptions/check-exceptions.css": ["src/check-exceptions/ExceptionGovernance.tsx"],
-  "src/controls/prowler-evidence.css": ["src/controls/ControlProwlerEvidence.tsx"],
   "src/external-findings/external-findings.css": ["src/ExternalFindings.tsx"],
   "src/framework-packs/framework-packs.css": [
     "src/framework-packs/FrameworkPacks.tsx",

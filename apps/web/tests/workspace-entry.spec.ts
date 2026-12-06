@@ -119,7 +119,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await (await navigation()).getByRole("link", { name: "Overview", exact: true }).click();
   await expect(heading("Overview")).toBeVisible();
 
-  await (await navigation()).getByRole("button", { name: "Sign out", exact: true }).click();
+  await (await navigation()).getByRole("button", { name: /Operator/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(signIn).toBeVisible();
   await expect(sidebar).toHaveCount(0);
   await expect(navigationToggle).toHaveCount(0);

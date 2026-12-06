@@ -1,22 +1,23 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
-import { DateText } from "../ui/DateText";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
+import { DateText } from "../ui/DateText";
 import { Person, personName } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { DueText } from "../ui/status/DueText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
-import { evidenceTypeLabel } from "./evidenceType";
+import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
-import { useControlSectionLevel } from "./outline";
 
 /** Placeholder rows while the first page loads: the latest period and the two before it. */
 const PENDING_ROWS = ["current", "previous", "earlier"] as const;
@@ -81,9 +82,9 @@ function PeriodDates({ period }: { period: EvidencePeriod }) {
 type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };
 
 const WIDE_COLUMNS: TableColumn<PeriodRow>[] = [
-  { key: "period", header: "Period", width: proportional(1, { minWidth: 150 }), renderCell: (period) => <PeriodDates period={period} /> },
+  { key: "period", header: "Period", width: proportional(1), renderCell: (period) => <PeriodDates period={period} /> },
   { key: "coverage", header: "Evidence", width: proportional(1), renderCell: (period) => <Coverage period={period} revision={period.currentRevision} /> },
-  { key: "request", header: "Requested from", width: proportional(1, { minWidth: 180 }), renderCell: (period) => <PeriodRequest period={period} /> },
+  { key: "request", header: "Requested from", width: proportional(1), renderCell: (period) => <PeriodRequest period={period} /> },
 ];
 
 /** Below 40rem each period is one stacked cell: dates, coverage, then the request. */
@@ -111,11 +112,16 @@ export default function ControlEvidencePeriods({
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const { state, paging, loadOlder, retry } = useControlEvidencePeriods(access, control.id, onAccessError);
   const narrow = useNarrowViewport();
   return (
-    <VStack as="section" id="control-evidence-periods" aria-labelledby="control-evidence-periods-heading" gap={3}>
-      <Heading level={sectionLevel} id="control-evidence-periods-heading">Evidence periods</Heading>
+    <Region
+      title="Evidence periods"
+      level={sectionLevel}
+      headingId="control-evidence-periods-heading"
+      meta={evidenceLabel(control)}
+    >
       {state.kind === "loading" && (
         <VStack gap={2}>
           <VisuallyHidden role="status">Loading evidence periods</VisuallyHidden>
@@ -125,12 +131,15 @@ export default function ControlEvidencePeriods({
         </VStack>
       )}
       {state.kind === "error" && (
-        <Banner status="error" title="Evidence periods could not be loaded." endContent={<Button label="Retry" variant="secondary" size="sm" onClick={retry} />} />
+        <Banner status="error" role="alert" title="Evidence periods could not be loaded." endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
-        <Text as="p" color="secondary">
-          This control has no evidence schedule. Edit the control and choose {evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.
-        </Text>
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No evidence schedule"
+          description={`Edit the control and choose ${evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.`}
+        />
       )}
       {state.kind === "ready" && state.periods.length > 0 && (
         <Table
@@ -138,6 +147,9 @@ export default function ControlEvidencePeriods({
           data={state.periods.map((period) => ({ ...period, id: period.start, currentRevision: state.revision }))}
           idKey="id"
           density="compact"
+          dividers="rows"
+          hasHover
+          verticalAlign="middle"
           emptyState={false}
           columns={narrow ? STACKED_COLUMNS : WIDE_COLUMNS}
         />
@@ -145,9 +157,9 @@ export default function ControlEvidencePeriods({
       {state.kind === "ready" && state.nextBefore !== null && (
         <VStack hAlign="start" gap={1}>
           {paging === "error" && <Banner status="error" role="alert" title="Older periods could not be loaded. Try again." />}
-          <Button label="Load older periods" variant="secondary" size="sm" isLoading={paging === "loading"} onClick={() => void loadOlder()} />
+          <Button label="Load older periods" variant="secondary" isLoading={paging === "loading"} onClick={() => void loadOlder()} />
         </VStack>
       )}
-    </VStack>
+    </Region>
   );
 }

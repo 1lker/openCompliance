@@ -8,7 +8,7 @@ import {
 import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
@@ -26,7 +26,7 @@ const accents = {
 type Mode = keyof typeof modeLabels;
 type Accent = keyof typeof accents;
 
-type Appearance = { mode: Mode; accent: Accent };
+export type Appearance = { mode: Mode; accent: Accent };
 
 const defaultAppearance: Appearance = { mode: "light", accent: "monochrome" };
 
@@ -163,33 +163,63 @@ const themes = new Map(
   ] as const),
 );
 
-export function useAppearance() {
-  const [appearance, setAppearance] = useState(readAppearance);
+let appearanceSnapshot: Appearance | null = null;
+const appearanceListeners = new Set<() => void>();
+let storageSubscribed = false;
 
-  useEffect(() => {
-    syncDocumentMode(appearance.mode);
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(appearance));
-    } catch {
-      // Browser storage can be unavailable. The current session still remembers its choice.
-    }
-  }, [appearance]);
+function getAppearanceSnapshot(): Appearance {
+  if (appearanceSnapshot === null) {
+    appearanceSnapshot = readAppearance();
+  }
+  return appearanceSnapshot;
+}
 
-  useEffect(() => {
-    function onStorage(event: StorageEvent) {
+function persistAppearance(next: Appearance) {
+  syncDocumentMode(next.mode);
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {
+    // Browser storage can be unavailable. The current session still remembers its choice.
+  }
+}
+
+function setSharedAppearance(update: Appearance | ((current: Appearance) => Appearance)) {
+  const current = getAppearanceSnapshot();
+  const next = typeof update === "function" ? update(current) : update;
+  if (current.mode === next.mode && current.accent === next.accent) return;
+  appearanceSnapshot = next;
+  persistAppearance(next);
+  for (const listener of appearanceListeners) listener();
+}
+
+function subscribeAppearance(listener: () => void) {
+  appearanceListeners.add(listener);
+  if (!storageSubscribed && typeof window !== "undefined") {
+    storageSubscribed = true;
+    window.addEventListener("storage", (event: StorageEvent) => {
       if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
       const next = readAppearance();
-      setAppearance((current) =>
-        current.mode === next.mode && current.accent === next.accent ? current : next,
-      );
-    }
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+      const current = getAppearanceSnapshot();
+      if (current.mode === next.mode && current.accent === next.accent) return;
+      appearanceSnapshot = next;
+      for (const subscriber of appearanceListeners) subscriber();
+    });
+  }
+  return () => {
+    appearanceListeners.delete(listener);
+  };
+}
+
+export function useAppearance() {
+  const appearance = useSyncExternalStore(subscribeAppearance, getAppearanceSnapshot);
+
+  useEffect(() => {
+    persistAppearance(appearance);
+  }, [appearance]);
 
   return {
     appearance,
-    setAppearance,
+    setAppearance: setSharedAppearance,
     theme: themes.get(appearance.accent) ?? monochromeTheme,
   };
 }
@@ -266,76 +296,15 @@ function ensureMenuItemVisible(menu: HTMLElement, item: HTMLElement) {
   }
 }
 
-export function AppearanceMenu({
+export function AppearanceMenuItems({
   appearance,
   onChange,
-  alignment = "end",
-  placement,
-  className,
-  showIcon = false,
-  isIconOnly = false,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
-  alignment?: "start" | "center" | "end";
-  placement?: "above" | "below" | "start" | "end";
-  className?: string;
-  showIcon?: boolean;
-  isIconOnly?: boolean;
 }) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const [menuMaxHeight, setMenuMaxHeight] = useState(defaultMenuMaxHeight);
-
-  const updateMaxHeight = useCallback(() => {
-    setMenuMaxHeight(measureMenuMaxHeight(triggerRef.current, placement, alignment));
-  }, [placement, alignment]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    updateMaxHeight();
-    window.addEventListener("resize", updateMaxHeight);
-    window.addEventListener("scroll", updateMaxHeight, true);
-    window.visualViewport?.addEventListener("resize", updateMaxHeight);
-    return () => {
-      window.removeEventListener("resize", updateMaxHeight);
-      window.removeEventListener("scroll", updateMaxHeight, true);
-      window.visualViewport?.removeEventListener("resize", updateMaxHeight);
-    };
-  }, [isOpen, updateMaxHeight]);
-
-  function handleMenuFocus(event: FocusEvent<HTMLDivElement>) {
-    const menu = event.currentTarget;
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || target === menu) return;
-    ensureMenuItemVisible(menu, target);
-    window.requestAnimationFrame(() => ensureMenuItemVisible(menu, target));
-  }
-
   return (
-    <DropdownMenu
-      button={{
-        ref: triggerRef,
-        label: "Appearance",
-        variant: "ghost",
-        size: "sm",
-        className,
-        isIconOnly,
-        icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
-        tooltip: isIconOnly ? "Appearance" : undefined,
-        onFocus: updateMaxHeight,
-        onPointerDown: updateMaxHeight,
-      }}
-      alignment={alignment}
-      placement={placement}
-      menuWidth={192}
-      menuMaxHeight={menuMaxHeight}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) updateMaxHeight();
-        setIsOpen(nextOpen);
-      }}
-      onFocus={handleMenuFocus}
-    >
+    <>
       <DropdownMenuGroup title="Theme">
         <DropdownMenuRadioGroup
           label="Theme"
@@ -377,6 +346,84 @@ export function AppearanceMenu({
           })}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
+    </>
+  );
+}
+
+export function AppearanceMenu({
+  appearance,
+  onChange,
+  alignment = "end",
+  placement,
+  className,
+  width,
+  showIcon = false,
+  isIconOnly = false,
+}: {
+  appearance: Appearance;
+  onChange: (appearance: Appearance) => void;
+  alignment?: "start" | "center" | "end";
+  placement?: "above" | "below" | "start" | "end";
+  className?: string;
+  width?: string;
+  showIcon?: boolean;
+  isIconOnly?: boolean;
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [menuMaxHeight, setMenuMaxHeight] = useState(defaultMenuMaxHeight);
+
+  const updateMaxHeight = useCallback(() => {
+    setMenuMaxHeight(measureMenuMaxHeight(triggerRef.current, placement, alignment));
+  }, [placement, alignment]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updateMaxHeight();
+    window.addEventListener("resize", updateMaxHeight);
+    window.addEventListener("scroll", updateMaxHeight, true);
+    window.visualViewport?.addEventListener("resize", updateMaxHeight);
+    return () => {
+      window.removeEventListener("resize", updateMaxHeight);
+      window.removeEventListener("scroll", updateMaxHeight, true);
+      window.visualViewport?.removeEventListener("resize", updateMaxHeight);
+    };
+  }, [isOpen, updateMaxHeight]);
+
+  function handleMenuFocus(event: FocusEvent<HTMLDivElement>) {
+    const menu = event.currentTarget;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target === menu) return;
+    ensureMenuItemVisible(menu, target);
+    window.requestAnimationFrame(() => ensureMenuItemVisible(menu, target));
+  }
+
+  return (
+    <DropdownMenu
+      button={{
+        ref: triggerRef,
+        label: "Appearance",
+        variant: "ghost",
+        size: "sm",
+        width,
+        className,
+        isIconOnly,
+        icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
+        tooltip: isIconOnly ? "Appearance" : undefined,
+        onFocus: updateMaxHeight,
+        onPointerDown: updateMaxHeight,
+      }}
+      alignment={alignment}
+      placement={placement}
+      menuWidth={192}
+      menuMaxHeight={menuMaxHeight}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) updateMaxHeight();
+        setIsOpen(nextOpen);
+      }}
+      onFocus={handleMenuFocus}
+    >
+      <AppearanceMenuItems appearance={appearance} onChange={onChange} />
     </DropdownMenu>
   );
 }
