@@ -3908,6 +3908,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/setup-checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSetupChecklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10975,6 +10991,60 @@ export interface components {
             /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
             ready: boolean;
         };
+        SetupChecklist: {
+            access: components["schemas"]["Member"];
+            /**
+             * Format: date-time
+             * @description When the server counted the records.
+             */
+            asOf: string;
+            /** @description Every step that is available is done. */
+            complete: boolean;
+            stages: components["schemas"]["SetupChecklistStage"][];
+        };
+        /** @description One count of a step: `done` out of `total`, for the workspace or for one active framework. */
+        SetupChecklistCount: {
+            /** Format: int64 */
+            done: number;
+            framework?: null | components["schemas"]["SetupChecklistFramework"];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description An active framework a count belongs to. */
+        SetupChecklistFramework: {
+            edition: string;
+            framework: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+        };
+        SetupChecklistStage: {
+            key: components["schemas"]["SetupChecklistStageKey"];
+            steps: components["schemas"]["SetupChecklistStep"][];
+        };
+        /**
+         * @description The stages of the checklist, in the order a first audit takes them.
+         * @enum {string}
+         */
+        SetupChecklistStageKey: "frameworks_and_scope" | "controls_and_owners" | "policies" | "evidence" | "people" | "systems" | "vendors" | "risks" | "audit";
+        SetupChecklistStep: {
+            /**
+             * @description One count for a step over the workspace, one per active framework for a step a framework
+             *     judges (none while no framework is active), and none for a step that is not available.
+             */
+            counts: components["schemas"]["SetupChecklistCount"][];
+            key: components["schemas"]["SetupChecklistStepKey"];
+            state: components["schemas"]["SetupChecklistStepState"];
+        };
+        /**
+         * @description One step of a stage.
+         * @enum {string}
+         */
+        SetupChecklistStepKey: "frameworks_active" | "scope_recorded" | "applicability_recorded" | "requirements_mapped" | "owners_assigned" | "policies_in_force" | "evidence_collected" | "policies_acknowledged" | "training_completed" | "connectors_working" | "vendors_tiered" | "risks_assessed" | "risks_approved" | "auditor_invited";
+        /**
+         * @description Where a step stands. It comes from the records, never from a tick.
+         * @enum {string}
+         */
+        SetupChecklistStepState: "done" | "to_do" | "not_available";
         /**
          * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
          *     task; it sets the default due date and is fixed with the task.
@@ -33057,6 +33127,62 @@ export interface operations {
                 };
             };
             /** @description The session could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readSetupChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupChecklist"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The checklist could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

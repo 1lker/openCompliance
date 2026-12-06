@@ -10,7 +10,7 @@ type Count = components["schemas"]["SetupChecklistCount"];
 
 const operator: WorkspaceAccess = { workspaceId: "approval-example", memberId: "example-operator", role: "operator" };
 const CHECKLIST = "**/api/workspace/setup-checklist";
-const SHIPPED_PACKS = 12;
+const SHIPPED_PACKS = 3;
 
 const soc2 = { origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security" } as const;
 
@@ -61,7 +61,7 @@ const adopted = checklist({
   applicability_recorded: step("applicability_recorded", [count(0, 62)]),
   requirements_mapped: step("requirements_mapped", [count(33, 33, soc2)]),
   owners_assigned: step("owners_assigned", [count(62, 62)]),
-  policies_in_force: step("policies_in_force", [count(0, 12, soc2)]),
+  policies_in_force: step("policies_in_force", [count(0, 8, soc2)]),
   evidence_collected: step("evidence_collected", [count(0, 34, soc2)]),
 });
 
@@ -72,7 +72,7 @@ const complete = checklist({
   applicability_recorded: step("applicability_recorded", [count(62, 62)]),
   requirements_mapped: step("requirements_mapped", [count(33, 33, soc2)]),
   owners_assigned: step("owners_assigned", [count(62, 62)]),
-  policies_in_force: step("policies_in_force", [count(12, 12, soc2)]),
+  policies_in_force: step("policies_in_force", [count(8, 8, soc2)]),
   evidence_collected: step("evidence_collected", [count(34, 34, soc2)]),
   policies_acknowledged: step("policies_acknowledged", [count(8, 8)]),
   connectors_working: step("connectors_working", [count(1, 1)]),
@@ -186,7 +186,7 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
   await expect(frameworks.getByRole("link", { name: "Record program scope", exact: true })).toHaveAttribute("href", "/program-scope");
 
   const policies = stageRow(page, "Policies");
-  await expect(policies.getByText("0 of 12 required policies in force")).toBeVisible();
+  await expect(policies.getByText("0 of 8 required policies in force")).toBeVisible();
   await expect(policies.getByRole("link", { name: "Publish policies", exact: true })).toHaveAttribute("href", "/policies");
   const evidence = stageRow(page, "Evidence");
   await expect(evidence.getByText("0 of 34 required evidence documents collected")).toBeVisible();

@@ -18,6 +18,26 @@ export const operator = { workspaceId: "northwind", memberId: "priya-shah", role
 
 const emptyGroup = { total: 0, items: [], nextCursor: null };
 
+type SetupStep = components["schemas"]["SetupChecklistStep"];
+const toDo = (key: SetupStep["key"], total = 0): SetupStep => ({ key, state: "to_do", counts: [{ done: 0, total }] });
+const waiting = (key: SetupStep["key"]): SetupStep => ({ key, state: "to_do", counts: [] });
+const notAvailable = (key: SetupStep["key"]): SetupStep => ({ key, state: "not_available", counts: [] });
+
+/** The setup checklist of a workspace with nothing set up: every stage to do, none of the three shipped packs active. */
+const freshChecklist = {
+  access: operator, asOf: "2026-12-03T09:00:00Z", complete: false, stages: [
+    { key: "frameworks_and_scope", steps: [toDo("frameworks_active", 3), toDo("scope_recorded", 3), toDo("applicability_recorded")] },
+    { key: "controls_and_owners", steps: [waiting("requirements_mapped"), toDo("owners_assigned")] },
+    { key: "policies", steps: [waiting("policies_in_force")] },
+    { key: "evidence", steps: [waiting("evidence_collected")] },
+    { key: "people", steps: [toDo("policies_acknowledged"), notAvailable("training_completed")] },
+    { key: "systems", steps: [toDo("connectors_working")] },
+    { key: "vendors", steps: [toDo("vendors_tiered")] },
+    { key: "risks", steps: [toDo("risks_assessed"), notAvailable("risks_approved")] },
+    { key: "audit", steps: [toDo("auditor_invited")] },
+  ],
+} satisfies components["schemas"]["SetupChecklist"];
+
 const overview: Overview = {
   access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 0,
   latestCheckedAt: null, recentChecks: [],
@@ -273,6 +293,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
   } }));
   await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) => route.fulfill({ json: coverage() }));
+  await page.route(/\/api\/workspace\/setup-checklist(?:\?|$)/, (route) => route.fulfill({ json: freshChecklist }));
   // Home reads the operator's queue and the GitHub connection beside the overview.
   await page.route(/\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/, (route) => route.fulfill({ json: {
     access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
