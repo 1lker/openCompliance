@@ -31,13 +31,20 @@ export const GOOGLE_ADMIN_RULE_VERSION = "google-workspace.selected-super-admin-
 export const GOOGLE_DIRECTORY_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.user.readonly";
 export const GOOGLE_ROLE_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly";
 export const GOOGLE_GROUP_MEMBER_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.group.member.readonly";
+export const GOOGLE_POLICY_READ_SCOPE = "https://www.googleapis.com/auth/cloud-identity.policies.readonly";
 /** The read-only scopes consent asks for, in the order the server sends them. */
-export const GOOGLE_SCOPES = [GOOGLE_DIRECTORY_READ_SCOPE, GOOGLE_ROLE_READ_SCOPE, GOOGLE_GROUP_MEMBER_READ_SCOPE] as const;
+export const GOOGLE_SCOPES = [
+  GOOGLE_DIRECTORY_READ_SCOPE,
+  GOOGLE_ROLE_READ_SCOPE,
+  GOOGLE_GROUP_MEMBER_READ_SCOPE,
+  GOOGLE_POLICY_READ_SCOPE,
+] as const;
 /** What each read-only scope lets collection read, in words. */
 export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
   [GOOGLE_DIRECTORY_READ_SCOPE]: "Read users",
   [GOOGLE_ROLE_READ_SCOPE]: "Read administrator roles",
   [GOOGLE_GROUP_MEMBER_READ_SCOPE]: "Read group members",
+  [GOOGLE_POLICY_READ_SCOPE]: "Read 2-Step Verification policies",
 };
 export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";

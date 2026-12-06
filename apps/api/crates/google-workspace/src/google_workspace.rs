@@ -4,7 +4,9 @@
 
 pub mod admins;
 pub mod oauth;
+pub mod policy;
 pub mod portable;
+pub mod users;
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
@@ -22,10 +24,17 @@ pub const ROLE_SCOPE: &str =
 /// Members of groups that hold an administrator role.
 pub const GROUP_MEMBER_SCOPE: &str =
     "https://www.googleapis.com/auth/admin.directory.group.member.readonly";
+/// The 2-Step Verification enforcement policy of each organizational unit and group, read through
+/// the Cloud Identity Policy API. Only a super administrator can read policies.
+pub const POLICY_SCOPE: &str = "https://www.googleapis.com/auth/cloud-identity.policies.readonly";
+/// The scopes the administrator roster collection reads with. Receipts recorded under it name
+/// exactly these.
+pub const DIRECTORY_SCOPES: [&str; 3] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE];
 /// Every scope consent asks for; each is read-only.
-pub const SCOPES: [&str; 3] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE];
+pub const SCOPES: [&str; 4] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE, POLICY_SCOPE];
 
 const DIRECTORY_ORIGIN: &str = "https://admin.googleapis.com/";
+const POLICY_ORIGIN: &str = "https://cloudidentity.googleapis.com/";
 const FIELDS: &str = "id,customerId,isAdmin,suspended,archived,isEnrolledIn2Sv,isEnforcedIn2Sv,primaryEmail,name/fullName";
 const MAX_ACCOUNTS: usize = 25;
 const MAX_ID_LENGTH: usize = 128;
@@ -57,7 +66,7 @@ impl fmt::Display for SourceError {
         formatter.write_str(match self {
             Self::Configuration => "invalid Google Workspace collection scope",
             Self::Authentication => "Google Directory authentication failed",
-            Self::ScopeDenied => "Google Directory did not grant access to the selected account",
+            Self::ScopeDenied => "Google did not grant access to what the collection reads",
             Self::RateLimited => "Google Directory rate limited the collection",
             Self::Unavailable => "Google Directory collection is unavailable",
             Self::InvalidResponse => {
@@ -194,18 +203,43 @@ pub fn evaluate(scope: &Scope, observations: &[AccountObservation]) -> Evaluatio
     }
 }
 
+/// What one collection read from the full user list. A part that did not finish holds why.
+#[derive(Debug)]
+pub struct Reading {
+    pub users: Result<Vec<users::User>, SourceError>,
+    pub policies: Result<Vec<policy::Policy>, SourceError>,
+}
+
+impl Reading {
+    /// A reading whose every part failed for `error`, such as a collection that never obtained
+    /// an access token.
+    pub fn unread(error: SourceError) -> Self {
+        Self {
+            users: Err(error),
+            policies: Err(error),
+        }
+    }
+}
+
 pub struct Directory {
     client: Client,
     endpoint: Url,
+    policy_endpoint: Url,
     backoff_unit: std::time::Duration,
 }
 
 impl Directory {
     pub fn new() -> Result<Self, SourceError> {
-        Self::with_endpoint(Url::parse(DIRECTORY_ORIGIN).expect("valid Google Directory origin"))
+        let mut directory = Self::with_endpoint(
+            Url::parse(DIRECTORY_ORIGIN).expect("valid Google Directory origin"),
+        )?;
+        directory.policy_endpoint =
+            Url::parse(POLICY_ORIGIN).expect("valid Google Cloud Identity origin");
+        Ok(directory)
     }
 
-    /// A Directory served from `endpoint`, such as a synthetic one in tests.
+    /// A Directory and a Policy API both served from `endpoint`, such as a synthetic one in
+    /// tests.
     pub fn with_endpoint(endpoint: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
             .https_only(endpoint.scheme() == "https")
@@ -216,6 +250,7 @@ impl Directory {
             .map_err(|_| SourceError::Configuration)?;
         Ok(Self {
             client,
+            policy_endpoint: endpoint.clone(),
             endpoint,
             backoff_unit: BACKOFF_UNIT,
         })
@@ -250,6 +285,46 @@ impl Directory {
         .map_err(|_| SourceError::Unavailable)?
     }
 
+    /// Reads the lists the tests over every user judge. A list whose scope was not granted is not
+    /// read and reports [`SourceError::ScopeDenied`]. A customer ID that cannot be a permanent one
+    /// is refused before Google is asked.
+    pub async fn read(&self, customer_id: &str, granted: &[String], access_token: &str) -> Reading {
+        if !valid_customer(customer_id) {
+            return Reading::unread(SourceError::Configuration);
+        }
+        let authorization = match bearer(access_token) {
+            Ok(authorization) => authorization,
+            Err(error) => return Reading::unread(error),
+        };
+        let granted = |scope: &str| granted.iter().any(|item| item == scope);
+        let users = async {
+            if !granted(READ_SCOPE) {
+                return Err(SourceError::ScopeDenied);
+            }
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.list_users(customer_id, &authorization, deadline),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        };
+        let policies = async {
+            if !granted(POLICY_SCOPE) {
+                return Err(SourceError::ScopeDenied);
+            }
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.list_policies(customer_id, &authorization, deadline),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        };
+        let (users, policies) = tokio::join!(users, policies);
+        Reading { users, policies }
+    }
+
     /// One account's facts; `None` when the Directory has no such account.
     async fn read_account(
         &self,
@@ -278,9 +353,26 @@ impl Directory {
         Ok(Some(account))
     }
 
-    /// One Directory read under `admin/directory/v1/`. Quota errors are retried on Google's
-    /// backoff schedule, or after the wait the response names, while the wait ends before
-    /// `deadline`. `None` when the resource does not exist.
+    fn directory_url(&self, path: &[&str]) -> Url {
+        let mut url = self.endpoint.clone();
+        url.path_segments_mut()
+            .expect("Google Directory origin supports path segments")
+            .pop_if_empty()
+            .extend(["admin", "directory", "v1"])
+            .extend(path);
+        url
+    }
+
+    fn policy_url(&self) -> Url {
+        let mut url = self.policy_endpoint.clone();
+        url.path_segments_mut()
+            .expect("Google Cloud Identity origin supports path segments")
+            .pop_if_empty()
+            .extend(["v1", "policies"]);
+        url
+    }
+
+    /// One Directory read under `admin/directory/v1/`. See [`Self::fetch`].
     async fn get(
         &self,
         path: &[&str],
@@ -289,12 +381,27 @@ impl Directory {
         limit: usize,
         deadline: tokio::time::Instant,
     ) -> Result<Option<Vec<u8>>, SourceError> {
-        let mut url = self.endpoint.clone();
-        url.path_segments_mut()
-            .expect("Google Directory origin supports path segments")
-            .pop_if_empty()
-            .extend(["admin", "directory", "v1"])
-            .extend(path);
+        self.fetch(
+            self.directory_url(path),
+            query,
+            authorization,
+            limit,
+            deadline,
+        )
+        .await
+    }
+
+    /// One read of `url`. Quota errors are retried on Google's backoff schedule, or after the
+    /// wait the response names, while the wait ends before `deadline`. `None` when the resource
+    /// does not exist.
+    async fn fetch(
+        &self,
+        url: Url,
+        query: &[(&str, &str)],
+        authorization: &header::HeaderValue,
+        limit: usize,
+        deadline: tokio::time::Instant,
+    ) -> Result<Option<Vec<u8>>, SourceError> {
         let mut doublings = 0;
         loop {
             let response = self
@@ -329,8 +436,10 @@ impl Directory {
                 return Err(SourceError::RateLimited);
             }
             let wait = named_wait.unwrap_or(self.backoff_unit * 2u32.pow(doublings));
-            if tokio::time::Instant::now() + wait >= deadline {
-                return Err(SourceError::RateLimited);
+            // A named wait too long to add to the clock ends past any deadline.
+            match tokio::time::Instant::now().checked_add(wait) {
+                Some(resume) if resume < deadline => {}
+                _ => return Err(SourceError::RateLimited),
             }
             tokio::time::sleep(wait).await;
             doublings += 1;

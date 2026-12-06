@@ -13,7 +13,9 @@ use axum::{
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
 use open_compliance_core::route_guard::{Cause, Refusal};
-use open_compliance_google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
+use open_compliance_google_workspace::{
+    Directory, Scope, oauth::OAuth, users::Parameters, valid_customer,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -21,7 +23,7 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiFailure, AppState, access, api_error,
-    config::setting,
+    config::{Lookup, setting},
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -45,6 +47,8 @@ pub struct Config {
     oauth: OAuth,
     secret: ClientSecret,
     directory: Directory,
+    /// What the operator decided for the tests that read the full user list.
+    parameters: Parameters,
     /// Present when the server encryption secret is set up: consent then keeps a sealed refresh
     /// token and collection can run on a schedule.
     seal: Option<grant::TokenSeal>,
@@ -65,6 +69,10 @@ impl Config {
 
     pub(crate) fn directory(&self) -> &Directory {
         &self.directory
+    }
+
+    pub(crate) fn parameters(&self) -> &Parameters {
+        &self.parameters
     }
 
     pub(crate) fn seal(&self) -> Option<&grant::TokenSeal> {
@@ -107,8 +115,15 @@ impl Config {
             oauth,
             secret: ClientSecret::new("fixture-client-secret".into()),
             directory,
+            parameters: Parameters::default(),
             seal,
         }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_parameters(mut self, parameters: Parameters) -> Self {
+        self.parameters = parameters;
+        self
     }
 
     /// Where the client secret was read from; the value itself stays in memory only.
@@ -117,10 +132,24 @@ impl Config {
     }
 
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
+        Self::from_settings(policy, shared_oidc, &setting)
+    }
+
+    /// The connector read through `read`, which gives a setting by its full name. None when no
+    /// setting of the connector is set, an error when they are incomplete or malformed, so the
+    /// server does not start with a setting it would ignore.
+    fn from_settings(
+        policy: &access::AccessPolicy,
+        shared_oidc: bool,
+        read: Lookup<'_>,
+    ) -> io::Result<Option<Arc<Self>>> {
         let keys = ["WORKSPACE", "CUSTOMER", "CLIENT_ID", "CLIENT_SECRET_FILE"];
-        let values = keys.map(|key| setting(&format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
-        let legacy = setting("OPEN_COMPLIANCE_GOOGLE_USER_IDS");
-        if values.iter().all(Option::is_none) && legacy.is_none() {
+        let values = keys.map(|key| value(read, &format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
+        let legacy = value(read, "OPEN_COMPLIANCE_GOOGLE_USER_IDS");
+        let user_test_settings = USER_TEST_SETTINGS
+            .iter()
+            .any(|key| value(read, key).is_some());
+        if values.iter().all(Option::is_none) && legacy.is_none() && !user_test_settings {
             return Ok(None);
         }
         let invalid = || io::Error::other("Invalid Google Workspace connector configuration");
@@ -150,6 +179,7 @@ impl Config {
             &customer, &workspace, &client, &redirect,
         ))?)
         .to_vec();
+        let parameters = load_parameters(read)?;
         let secret = std::fs::read_to_string(&file).map_err(|_| invalid())?;
         if secret.trim().is_empty() {
             return Err(invalid());
@@ -164,9 +194,67 @@ impl Config {
             oauth: OAuth::new(&client, &redirect).map_err(|_| invalid())?,
             secret: ClientSecret::new(secret.trim().to_owned()),
             directory: Directory::new().map_err(|_| invalid())?,
+            parameters,
             seal,
         })))
     }
+}
+
+const EXCLUDED_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS";
+const BREAK_GLASS_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS";
+const MIN_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS";
+const MAX_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS";
+const USER_TEST_SETTINGS: [&str; 4] = [
+    EXCLUDED_ACCOUNTS,
+    BREAK_GLASS_ACCOUNTS,
+    MIN_SUPER_ADMINS,
+    MAX_SUPER_ADMINS,
+];
+
+/// One setting; an empty value, which is how the compose file passes an unset one, counts as
+/// unset.
+fn value(read: Lookup<'_>, key: &str) -> Option<String> {
+    read(key).filter(|value| !value.is_empty())
+}
+
+/// A list setting of Directory user IDs separated by commas. Unset means none.
+fn user_id_list(read: Lookup<'_>, key: &str) -> Vec<String> {
+    value(read, key)
+        .map(|ids| ids.split(',').map(|id| id.trim().to_owned()).collect())
+        .unwrap_or_default()
+}
+
+fn not_user_ids(key: &str) -> io::Error {
+    io::Error::other(format!(
+        "{key} must list Google Directory user IDs separated by commas"
+    ))
+}
+
+/// A count setting, or `default` when it is unset.
+fn count(read: Lookup<'_>, key: &str, default: usize) -> io::Result<usize> {
+    value(read, key).map_or(Ok(default), |value| {
+        value
+            .trim()
+            .parse()
+            .map_err(|_| io::Error::other(format!("{key} must be a whole number of accounts")))
+    })
+}
+
+/// The optional settings of the tests over the full user list. Each unset setting keeps the
+/// default the library documents, and each refusal names the setting.
+fn load_parameters(read: Lookup<'_>) -> io::Result<Parameters> {
+    let min = count(read, MIN_SUPER_ADMINS, Parameters::DEFAULT_MIN_SUPER_ADMINS)?;
+    let max = count(read, MAX_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS)?;
+    Parameters::new(user_id_list(read, EXCLUDED_ACCOUNTS))
+        .map_err(|_| not_user_ids(EXCLUDED_ACCOUNTS))?
+        .with_break_glass_accounts(user_id_list(read, BREAK_GLASS_ACCOUNTS))
+        .map_err(|_| not_user_ids(BREAK_GLASS_ACCOUNTS))?
+        .with_super_admin_limits(min, max)
+        .map_err(|_| {
+            io::Error::other(format!(
+                "{MIN_SUPER_ADMINS} must not be above {MAX_SUPER_ADMINS}"
+            ))
+        })
 }
 
 pub(crate) async fn lock_policy(
@@ -399,8 +487,8 @@ pub async fn complete(
         refresh,
         scopes,
     } = grant;
-    let collection = directory_grant
-        .collect_admins(&config.directory, &config.customer, &expected, &scopes)
+    let (collection, reading) = directory_grant
+        .collect_all(&config.directory, &config.customer, &expected, &scopes)
         .await;
 
     let (mut tx, current) = access::guard(&state, &headers).await?;
@@ -470,19 +558,34 @@ pub async fn complete(
         started_at,
     )
     .await
-    .map_err(|error| match error {
-        collect::RecordError::Database(error) => access::unavailable(error),
-        collect::RecordError::Check => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "google_check_unavailable",
-        ),
-    })?;
+    .map_err(record_failure)?;
+    collect::record_tests(
+        &mut tx,
+        &current.workspace_id,
+        &config.customer,
+        &reading,
+        &config.parameters,
+        &scopes,
+        started_at,
+    )
+    .await
+    .map_err(record_failure)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(GoogleRun {
         id: recorded.id.to_string(),
         receipt: recorded.receipt,
         check_id: recorded.check_id,
     }))
+}
+
+fn record_failure(error: collect::RecordError) -> ApiFailure {
+    match error {
+        collect::RecordError::Database(error) => access::unavailable(error),
+        collect::RecordError::Check => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "google_check_unavailable",
+        ),
+    }
 }
 
 pub async fn consume(
@@ -628,3 +731,6 @@ pub async fn export(
     )
         .into_response())
 }
+
+#[cfg(test)]
+mod tests;
