@@ -429,22 +429,28 @@ pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>
                 continue;
             }
             PolicyRead::Failed(call, error) => {
-                gaps.push(Gap::call(&format!("{call} for {noun} {name}"), error));
+                gaps.push(Gap::call_for(call, &format!("{noun} {name}"), error));
                 continue;
             }
             PolicyRead::Unreadable(call, what) => {
-                gaps.push(Gap::unreadable(format!(
-                    "{call} for {noun} {name} answered {what}, which this test cannot read."
-                )));
+                gaps.push(Gap::unreadable_for(
+                    call,
+                    format!(
+                        "{call} for {noun} {name} answered {what}, which this test cannot read."
+                    ),
+                ));
                 continue;
             }
             PolicyRead::Policy(document) => document,
         };
         let Some(read) = statements(&document) else {
-            gaps.push(Gap::unreadable(format!(
-                "{} returned a policy for {noun} {name} that cannot be read.",
-                test.kind.policy_call()
-            )));
+            gaps.push(Gap::unreadable_for(
+                test.kind.policy_call(),
+                format!(
+                    "{} returned a policy for {noun} {name} that cannot be read.",
+                    test.kind.policy_call()
+                ),
+            ));
             continue;
         };
         judged += 1;

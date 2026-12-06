@@ -9,8 +9,11 @@ use crate::{
         collect,
         source::{FunctionUrl, UrlAuth},
     },
-    connector_contract::portable,
+    connector_contract::{CheckResult, portable},
 };
+
+/// The workspace whose export a recorded result has to fit.
+const WORKSPACE: &str = "workspace-a";
 
 /// Every kind of resource whose policy a test reads.
 const KINDS: [PolicyResource; 5] = [
@@ -1269,7 +1272,6 @@ async fn the_lambda_tests_read_one_list_of_functions() {
 /// and its coverage are those of the whole.
 #[tokio::test]
 async fn a_result_too_large_to_export_keeps_its_failures_and_counts_the_rest() {
-    const WORKSPACE: &str = "workspace-a";
     let rule = rules::QUEUE_POLICY;
     let regions = vec![EU.to_owned(), US.to_owned()];
     let now = chrono::Utc::now();
@@ -1343,4 +1345,243 @@ async fn a_result_too_large_to_export_keeps_its_failures_and_counts_the_rest() {
             .iter()
             .all(|observation| !observation.detail.contains("not listed"))
     );
+}
+
+/// A recorded result of the queue policy test whose whole result does not fit an export.
+struct Crowd {
+    evaluation: collect::Evaluation,
+    whole: CheckResult,
+    recorded: CheckResult,
+    /// The number the fixture was asked for.
+    many: usize,
+}
+
+/// The queue policy test run on the account `build` fills for `many` queues: its evaluation
+/// and its whole result.
+async fn run_queue_policy_test(
+    build: &impl Fn(&mut Fake, usize),
+    many: usize,
+) -> (collect::Evaluation, CheckResult) {
+    let rule = rules::QUEUE_POLICY;
+    let regions = vec![EU.to_owned(), US.to_owned()];
+    let now = chrono::Utc::now();
+    let mut fake = healthy();
+    build(&mut fake, many);
+    let evaluation = evaluated(&fake, rule).await;
+    let whole = collect::result(ACCOUNT, &regions, rule, evaluation.clone(), now, now);
+    (evaluation, whole)
+}
+
+/// Runs the queue policy test on the account `build` fills for `many` queues, and records it.
+/// `many` is the first of 1, 2, 4... that outgrows an export, doubled once more, so that the
+/// whole result is far larger than the export and a recorded result keeps well under half of
+/// it.
+async fn too_large(build: impl Fn(&mut Fake, usize)) -> Crowd {
+    let mut many = 1;
+    for _ in 0..20 {
+        let (_, whole) = run_queue_policy_test(&build, many).await;
+        many *= 2;
+        if !portable::fits(WORKSPACE, &whole) {
+            let (evaluation, whole) = run_queue_policy_test(&build, many).await;
+            let regions = vec![EU.to_owned(), US.to_owned()];
+            let now = chrono::Utc::now();
+            let recorded = collect::recorded(
+                WORKSPACE,
+                ACCOUNT,
+                &regions,
+                rules::QUEUE_POLICY,
+                evaluation.clone(),
+                now,
+                now,
+            );
+            return Crowd {
+                evaluation,
+                whole,
+                recorded,
+                many,
+            };
+        }
+    }
+    panic!("the fixture never outgrew an export");
+}
+
+/// What a queue's policy read gives, from the queue's URL.
+type Reading = fn(&str) -> PolicyRead;
+
+/// Lists `count` queues of `region` named `<prefix>-<number>`, each read as `reading` of its
+/// URL gives it, and returns their URLs.
+fn crowd_queues(
+    fake: &mut Fake,
+    region: &str,
+    prefix: &str,
+    count: usize,
+    reading: Reading,
+) -> Vec<String> {
+    let urls: Vec<String> = (0..count)
+        .map(|number| queue(region, &format!("{prefix}-{number:05}")))
+        .collect();
+    for url in &urls {
+        read(fake, PolicyResource::Queue, region, url, reading(url));
+    }
+    urls
+}
+
+fn denied_read(_: &str) -> PolicyRead {
+    PolicyRead::Failed("SQS GetQueueAttributes", CallError::Denied)
+}
+
+fn throttled_read(_: &str) -> PolicyRead {
+    PolicyRead::Failed("SQS GetQueueAttributes", CallError::Throttled)
+}
+
+fn unparsable_policy(_: &str) -> PolicyRead {
+    PolicyRead::Policy("{\"Statement\":".to_owned())
+}
+
+fn open_policy(_: &str) -> PolicyRead {
+    PolicyRead::Policy(open_to_everyone("Anyone", ""))
+}
+
+fn unjudged_policy(_: &str) -> PolicyRead {
+    PolicyRead::Policy(open_to_everyone(
+        "Anyone",
+        r#","Condition":{"Bool":{"aws:SecureTransport":"true"}}"#,
+    ))
+}
+
+/// What a recorded result says about one Region.
+fn recorded_fact<'a>(recorded: &'a CheckResult, region: &str) -> &'a str {
+    recorded
+        .observations()
+        .iter()
+        .find(|observation| observation.key == format!("region-{region}"))
+        .map(|observation| observation.detail.as_str())
+        .unwrap()
+}
+
+/// How many of the `count` queues named `<prefix>-<number>` a Region's detail names.
+fn named_queues(detail: &str, prefix: &str, count: usize) -> usize {
+    (0..count)
+        .filter(|number| detail.contains(&format!("queue {prefix}-{number:05} ")))
+        .count()
+}
+
+/// A recorded result fits an export and keeps the outcome and the coverage of the whole.
+fn assert_recorded_as_the_whole(crowd: &Crowd) {
+    assert!(portable::fits(WORKSPACE, &crowd.recorded));
+    assert_eq!(crowd.recorded.outcome(), crowd.whole.outcome());
+    assert_eq!(
+        crowd.recorded.collection().coverage,
+        crowd.whole.collection().coverage
+    );
+    assert_eq!(
+        crowd.recorded.observations().len(),
+        crowd.whole.observations().len()
+    );
+}
+
+/// A Region's detail that lists `shown` of its `total` sentences ends with the count of the
+/// rest, exactly, and a Region that left none out says nothing of the kind.
+fn assert_counts_the_rest(detail: &str, shown: usize, total: usize) {
+    assert!(shown <= total);
+    if shown == total {
+        assert!(!detail.ends_with(&collect::left_out(0)), "{detail}");
+    } else {
+        assert!(
+            detail.ends_with(&collect::left_out(total - shown)),
+            "{detail}"
+        );
+    }
+}
+
+/// A result too large to export names every call it could not read and why, whatever fills
+/// it: a refusal, a limit and an answer that cannot be read stay named next to thousands of
+/// queues that fail, cannot be judged or were refused too.
+#[tokio::test]
+async fn a_result_too_large_to_export_names_each_call_it_could_not_read() {
+    let fillings: [(Reading, Outcome, bool); 3] = [
+        (unjudged_policy, Outcome::InsufficientEvidence, false),
+        (open_policy, Outcome::Failed, false),
+        (denied_read, Outcome::InsufficientEvidence, true),
+    ];
+    for (filling, outcome, refused) in fillings {
+        let crowd = too_large(|fake, many| {
+            let mut urls = crowd_queues(fake, US, "filling", many, filling);
+            let tails: [(&str, Reading); 3] = [
+                ("tail-denied", denied_read),
+                ("tail-throttled", throttled_read),
+                ("tail-unreadable", unparsable_policy),
+            ];
+            for (name, reading) in tails {
+                let url = queue(US, name);
+                read(fake, PolicyResource::Queue, US, &url, reading(&url));
+                urls.push(url);
+            }
+            listed(fake, PolicyResource::Queue, US, &urls);
+        })
+        .await;
+        assert_recorded_as_the_whole(&crowd);
+        assert_eq!(crowd.recorded.outcome(), outcome);
+        assert_eq!(crowd.evaluation.unread, vec![US.to_owned()]);
+        let us = recorded_fact(&crowd.recorded, US);
+        assert!(us.contains("SQS GetQueueAttributes"), "{us}");
+        assert!(us.contains("queue tail-throttled "), "{us}");
+        assert!(us.contains("queue tail-unreadable "), "{us}");
+        // A refusal among thousands of the same is named by the first of them.
+        assert!(refused || us.contains("queue tail-denied "), "{us}");
+        assert!(us.contains("more not listed"), "{us}");
+    }
+}
+
+/// A Region that lists many resources leaves no other Region without its own: the Region with
+/// few keeps all of them, and the crowded one lists what fits and counts exactly the rest.
+#[tokio::test]
+async fn a_crowded_region_leaves_no_other_region_without_its_own_findings() {
+    let regions: [(Reading, usize); 3] =
+        [(denied_read, 20), (open_policy, 5), (unjudged_policy, 5)];
+    for (reading, few) in regions {
+        let crowd = too_large(|fake, many| {
+            let urls = crowd_queues(fake, EU, "eu", many, reading);
+            listed(fake, PolicyResource::Queue, EU, &urls);
+            let urls = crowd_queues(fake, US, "us", few, reading);
+            listed(fake, PolicyResource::Queue, US, &urls);
+        })
+        .await;
+        assert_recorded_as_the_whole(&crowd);
+        let us = recorded_fact(&crowd.recorded, US);
+        assert_eq!(us, region_fact(&crowd.evaluation, US));
+        assert_eq!(named_queues(us, "us", few), few);
+        let eu = recorded_fact(&crowd.recorded, EU);
+        let shown = named_queues(eu, "eu", crowd.many);
+        assert!(0 < shown && shown < crowd.many, "{shown} of {}", crowd.many);
+        assert_counts_the_rest(eu, shown, crowd.many);
+    }
+}
+
+/// A Region whose own findings weigh less than a crowded Region's keeps its most important
+/// sentence of each kind: a resource the test could not judge, and a call that was refused.
+#[tokio::test]
+async fn a_region_keeps_its_own_most_important_sentences_next_to_heavier_ones() {
+    const UNJUDGED: usize = 3;
+    const REFUSED: usize = 2;
+    let crowd = too_large(|fake, many| {
+        let urls = crowd_queues(fake, EU, "eu", many, open_policy);
+        listed(fake, PolicyResource::Queue, EU, &urls);
+        let mut urls = crowd_queues(fake, US, "unjudged", UNJUDGED, unjudged_policy);
+        urls.extend(crowd_queues(fake, US, "refused", REFUSED, denied_read));
+        listed(fake, PolicyResource::Queue, US, &urls);
+    })
+    .await;
+    assert_recorded_as_the_whole(&crowd);
+    assert_eq!(crowd.recorded.outcome(), Outcome::Failed);
+    let us = recorded_fact(&crowd.recorded, US);
+    assert!(us.contains("queue unjudged-00000 "), "{us}");
+    assert!(us.contains("SQS GetQueueAttributes"), "{us}");
+    assert!(us.contains("queue refused-00000 "), "{us}");
+    let shown = named_queues(us, "unjudged", UNJUDGED) + named_queues(us, "refused", REFUSED);
+    assert_counts_the_rest(us, shown, UNJUDGED + REFUSED);
+    let eu = recorded_fact(&crowd.recorded, EU);
+    let shown = named_queues(eu, "eu", crowd.many);
+    assert!(0 < shown && shown < crowd.many, "{shown} of {}", crowd.many);
+    assert_counts_the_rest(eu, shown, crowd.many);
 }

@@ -51,6 +51,16 @@ pub(crate) enum Weight {
     Gap,
 }
 
+/// One sentence of a fact that lists what a Region held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Sentence {
+    weight: Weight,
+    /// For a read that left a gap, the call that could not be read and why: a call refused, one
+    /// limited and one whose answer could not be read are three calls that failed.
+    call: Option<(String, CoverageReason)>,
+    text: String,
+}
+
 /// One recorded fact before it gets its observation time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Fact {
@@ -60,7 +70,7 @@ pub(crate) struct Fact {
     pub(crate) source: String,
     /// For a fact that lists what a Region held, one sentence for each resource or read, which
     /// `detail` joins; empty for any other fact.
-    pub(crate) sentences: Vec<(Weight, String)>,
+    pub(crate) sentences: Vec<Sentence>,
 }
 
 fn fact(
@@ -118,6 +128,8 @@ impl Evaluation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Gap {
     reason: CoverageReason,
+    /// The call that could not be read, the same for every resource it was read for.
+    call: String,
     detail: String,
 }
 
@@ -126,7 +138,17 @@ impl Gap {
     pub(crate) fn call(call: &str, error: CallError) -> Self {
         Self {
             reason: error.reason(),
+            call: call.to_owned(),
             detail: format!("{call} {}.", error.describe()),
+        }
+    }
+
+    /// A call for one resource of many that returned no usable answer.
+    pub(crate) fn call_for(call: &str, subject: &str, error: CallError) -> Self {
+        Self {
+            reason: error.reason(),
+            call: call.to_owned(),
+            detail: format!("{call} for {subject} {}.", error.describe()),
         }
     }
 
@@ -134,6 +156,17 @@ impl Gap {
     pub(crate) fn unreadable(detail: String) -> Self {
         Self {
             reason: CallError::Unavailable.reason(),
+            call: detail.clone(),
+            detail,
+        }
+    }
+
+    /// A call for one resource of many that answered with a value the test cannot read;
+    /// `detail` names the call.
+    pub(crate) fn unreadable_for(call: &str, detail: String) -> Self {
+        Self {
+            reason: CallError::Unavailable.reason(),
+            call: call.to_owned(),
             detail,
         }
     }
@@ -172,7 +205,7 @@ struct Listed {
     /// The coverage reason of each read that left a gap.
     gaps: Vec<CoverageReason>,
     /// One sentence for each finding, failures first.
-    sentences: Vec<(Weight, String)>,
+    sentences: Vec<Sentence>,
 }
 
 impl Listed {
@@ -183,13 +216,21 @@ impl Listed {
             gaps: gaps.iter().map(|gap| gap.reason).collect(),
             sentences: failures
                 .into_iter()
-                .map(|sentence| (Weight::Failure, sentence))
-                .chain(
-                    unproven
-                        .into_iter()
-                        .map(|sentence| (Weight::Unproven, sentence)),
-                )
-                .chain(gaps.into_iter().map(|gap| (Weight::Gap, gap.detail)))
+                .map(|text| Sentence {
+                    weight: Weight::Failure,
+                    call: None,
+                    text,
+                })
+                .chain(unproven.into_iter().map(|text| Sentence {
+                    weight: Weight::Unproven,
+                    call: None,
+                    text,
+                }))
+                .chain(gaps.into_iter().map(|gap| Sentence {
+                    weight: Weight::Gap,
+                    call: Some((gap.call, gap.reason)),
+                    text: gap.detail,
+                }))
                 .collect(),
         }
     }
@@ -255,7 +296,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 let detail = listed
                     .sentences
                     .iter()
-                    .map(|(_, sentence)| sentence.as_str())
+                    .map(|sentence| sentence.text.as_str())
                     .collect::<Vec<_>>()
                     .join(" ");
                 (detail, listed.sentences)
@@ -1039,8 +1080,10 @@ pub(crate) fn result(
 
 /// The result of one test as a run records it. A result that lists what each Region held keeps
 /// as many of its sentences as the export of its check for `workspace` allows within the size
-/// `portable::verify` reads, failures first, and counts the rest, so that every recorded check
-/// can be exported and replayed offline. Its outcome and coverage are those of the whole.
+/// `portable::verify` reads, and counts the rest, so that every recorded check can be exported
+/// and replayed offline. Each Region keeps its most important sentences and every call that
+/// left a gap stays named (see [`kept_sentences`]). Its outcome and coverage are those of the
+/// whole.
 pub(crate) fn recorded(
     workspace: &str,
     account: &str,
@@ -1084,37 +1127,59 @@ pub(crate) fn recorded(
 }
 
 /// What a result says in place of the sentences it left out.
-fn left_out(count: usize) -> String {
+pub(crate) fn left_out(count: usize) -> String {
     format!(
         "{count} more not listed here, so that this result can be exported and replayed offline."
     )
 }
 
+/// The positions `(fact, sentence)` of the `kept` sentences a result keeps. Each Region that
+/// lists sentences first keeps its most important one of each weight and one for each call
+/// that left a gap, so that a Region is never reduced to a count and a result always names
+/// the calls it could not read. The rest follow failures first, then what the test could not
+/// judge, then the reads that left gaps, with the Regions taking turns within a weight, so that
+/// one Region with many sentences leaves no other without any.
+fn kept_sentences(facts: &[Fact], kept: usize) -> HashSet<(usize, usize)> {
+    // (not first of its kind, weight, turn of its Region within the weight, fact, sentence)
+    let mut order: Vec<(bool, Weight, usize, usize, usize)> = Vec::new();
+    for (fact, listed) in facts.iter().enumerate() {
+        let mut turns: BTreeMap<Weight, usize> = BTreeMap::new();
+        let mut calls: Vec<&(String, CoverageReason)> = Vec::new();
+        for (sentence, one) in listed.sentences.iter().enumerate() {
+            let turn = turns.entry(one.weight).or_default();
+            let first_of_call = one.call.as_ref().is_some_and(|call| {
+                let first = !calls.contains(&call);
+                if first {
+                    calls.push(call);
+                }
+                first
+            });
+            order.push((
+                *turn != 0 && !first_of_call,
+                one.weight,
+                *turn,
+                fact,
+                sentence,
+            ));
+            *turn += 1;
+        }
+    }
+    order.sort();
+    order
+        .into_iter()
+        .take(kept)
+        .map(|(_, _, _, fact, sentence)| (fact, sentence))
+        .collect()
+}
+
 /// The facts of an evaluation as observations, with the `kept` sentences that matter most
-/// across all of them: failures, then what the test could not judge, then the reads that left
-/// gaps. A fact that loses sentences ends with the count of those left out.
+/// across all of them. A fact that loses sentences ends with the count of those left out.
 fn observations(
     evaluation: &Evaluation,
     kept: usize,
     observed_at: DateTime<Utc>,
 ) -> Vec<Observation> {
-    let mut order: Vec<(Weight, usize, usize)> = evaluation
-        .facts
-        .iter()
-        .enumerate()
-        .flat_map(|(fact, one)| {
-            one.sentences
-                .iter()
-                .enumerate()
-                .map(move |(sentence, (weight, _))| (*weight, fact, sentence))
-        })
-        .collect();
-    order.sort();
-    let kept: HashSet<(usize, usize)> = order
-        .into_iter()
-        .take(kept)
-        .map(|(_, fact, sentence)| (fact, sentence))
-        .collect();
+    let kept = kept_sentences(&evaluation.facts, kept);
     evaluation
         .facts
         .iter()
@@ -1125,7 +1190,7 @@ fn observations(
                 .iter()
                 .enumerate()
                 .filter(|(sentence, _)| kept.contains(&(index, *sentence)))
-                .map(|(_, (_, text))| text.as_str())
+                .map(|(_, one)| one.text.as_str())
                 .collect();
             let detail = if shown.len() == fact.sentences.len() {
                 fact.detail.clone()

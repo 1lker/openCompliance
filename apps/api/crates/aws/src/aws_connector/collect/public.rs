@@ -223,8 +223,9 @@ pub(crate) async fn function_urls<S: Source>(source: &S, listings: &Listings) ->
                 let mut read = 0;
                 for function in functions {
                     match all_pages(|token| source.function_urls(region, function, token)).await {
-                        Err(error) => gaps.push(Gap::call(
-                            &format!("{FUNCTION_URLS_CALL} for function {function}"),
+                        Err(error) => gaps.push(Gap::call_for(
+                            FUNCTION_URLS_CALL,
+                            &format!("function {function}"),
                             error,
                         )),
                         Ok(urls) => {
@@ -235,10 +236,13 @@ pub(crate) async fn function_urls<S: Source>(source: &S, listings: &Listings) ->
                                         "Auth type NONE, open to anyone with the URL: function {}.",
                                         url.name
                                     )),
-                                    UrlAuth::Unknown(auth) => gaps.push(Gap::unreadable(format!(
-                                        "{FUNCTION_URLS_CALL} gave the URL of function {} the auth type {auth}, which this test does not know.",
-                                        url.name
-                                    ))),
+                                    UrlAuth::Unknown(auth) => gaps.push(Gap::unreadable_for(
+                                        FUNCTION_URLS_CALL,
+                                        format!(
+                                            "{FUNCTION_URLS_CALL} gave the URL of function {} the auth type {auth}, which this test does not know.",
+                                            url.name
+                                        ),
+                                    )),
                                 }
                             }
                         }
@@ -316,8 +320,9 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
                 for document in documents {
                     match all_pages(|token| source.document_shares(region, &document, token)).await
                     {
-                        Err(error) => gaps.push(Gap::call(
-                            &format!("{DOCUMENT_SHARES_CALL} for document {document}"),
+                        Err(error) => gaps.push(Gap::call_for(
+                            DOCUMENT_SHARES_CALL,
+                            &format!("document {document}"),
                             error,
                         )),
                         Ok(accounts) => {
