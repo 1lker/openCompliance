@@ -3061,7 +3061,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                     Members(MANAGE_PROGRAM),
                     processing_activities::routes::create,
                 )
-                .layer(DefaultBodyLimit::max(processing_activities::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(
+                    processing_activities::ACTIVITY_BODY_LIMIT,
+                )),
         )
         .route(
             "/processing-activities/export",
@@ -3080,7 +3082,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::create_export,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/processing-activities/exports/{exportId}/download",
@@ -3106,7 +3108,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::revise,
             )
-            .layer(DefaultBodyLimit::max(processing_activities::BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(
+                processing_activities::ACTIVITY_BODY_LIMIT,
+            )),
         )
         .route(
             "/processing-activities/{id}/reviews",
@@ -3114,7 +3118,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::record_review,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/processing-activities/{id}/owner",
@@ -3122,7 +3126,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::change_owner,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/processing-activities/{id}/review-interval",
@@ -3130,7 +3134,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::change_review_interval,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/processing-activities/{id}/status",
@@ -3138,7 +3142,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::change_status,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/processing-activities/{id}/dpia/screenings",
@@ -3150,7 +3154,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::record_dpia_screening,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/processing-activities/{id}/dpia/records",
@@ -3162,7 +3166,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::record_dpia,
             )
-            .layer(DefaultBodyLimit::max(processing_activities::BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(
+                processing_activities::DPIA_BODY_LIMIT,
+            )),
         )
         .route(
             "/audit-engagements/{id}/processing-activity-exports",
@@ -3174,7 +3180,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 processing_activities::routes::select_engagement_export,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/audit-engagements/{id}/processing-activity-exports/{exportId}",

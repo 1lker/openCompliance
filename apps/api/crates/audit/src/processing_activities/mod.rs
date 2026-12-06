@@ -10,8 +10,13 @@ use crate::{
     ApiFailure,
     access::Member,
     api_error,
-    control_register::{invalid, not_found, positive_id, text},
-    valid_id,
+    audit_engagement::MAX_SELECTIONS,
+    control_register::{
+        self, TEXT_MAX, TITLE_MAX, invalid, not_found,
+        policies::CONTENT_MAX,
+        positive_id, text,
+    },
+    test_settings, valid_id,
 };
 
 pub mod export;
@@ -19,30 +24,15 @@ pub mod routes;
 pub mod store;
 pub mod types;
 
-/// Default page size for register, revision, DPIA, and export listings (shared with controls/risks).
-pub const DEFAULT_PAGE_SIZE: usize = crate::control_register::PAGE_SIZE;
-/// Maximum page size allowed on list endpoints.
-pub const MAX_PAGE_SIZE: usize = 100;
-/// Maximum JSON request body size for processing activity and DPIA writes.
-pub const BODY_LIMIT: usize = 64 * 1024;
-/// Maximum number of linked records (vendors, controls, scope entries, risks) per request.
-pub const MAX_LINKS: usize = 50;
-/// Maximum number of category/recipient tag entries per list field.
-pub const MAX_LIST_ITEMS: usize = 50;
-/// Maximum character length for activity names and list tag items.
-pub const NAME_MAX: usize = 160;
-/// Maximum character length for retention period text.
-pub const RETENTION_MAX: usize = 500;
-/// Maximum character length for general multiline descriptions and notes.
-pub const TEXT_MAX: usize = 2000;
-/// Maximum character length for DPIA narrative fields.
-pub const DPIA_TEXT_MAX: usize = 4000;
 /// Minimum review interval in days.
 pub const REVIEW_INTERVAL_MIN: i32 = 1;
-/// Maximum review interval in days (10 years).
-pub const REVIEW_INTERVAL_MAX: i32 = 3650;
-/// Upper bound on serialized export attachment bytes (8 MiB).
-pub const MAX_EXPORT_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum JSON request body size for creating or revising a processing activity (fits worst-case
+/// 4-byte UTF-8 text fields and tag lists plus JSON framing).
+pub const ACTIVITY_BODY_LIMIT: usize =
+    4 * (TITLE_MAX + 6 * TEXT_MAX + 3 * MAX_SELECTIONS * TITLE_MAX) + control_register::BODY_LIMIT;
+/// Maximum JSON request body size for recording a DPIA assessment (fits worst-case 4-byte UTF-8
+/// narrative fields plus JSON framing).
+pub const DPIA_BODY_LIMIT: usize = 4 * (4 * CONTENT_MAX) + control_register::BODY_LIMIT;
 
 /// Verifies the request's workspace/member session binding and idempotency request ID.
 pub(crate) fn validate_binding(
@@ -104,12 +94,12 @@ pub(crate) fn optional_text(
 /// Normalizes a list of short text labels (data subjects, personal data categories, recipients):
 /// trims each entry, rejects blank/control/overlong entries, deduplicates, and sorts canonically.
 pub(crate) fn normalize_string_list(items: &[String]) -> Result<Vec<String>, ApiFailure> {
-    if items.len() > MAX_LIST_ITEMS {
+    if items.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut out = Vec::with_capacity(items.len());
     for item in items {
-        out.push(required_name(item, NAME_MAX)?);
+        out.push(required_name(item, TITLE_MAX)?);
     }
     out.sort();
     out.dedup();
@@ -117,9 +107,9 @@ pub(crate) fn normalize_string_list(items: &[String]) -> Result<Vec<String>, Api
 }
 
 /// Normalizes a list of positive canonical bigint IDs: rejects invalid IDs or lists over
-/// [`MAX_LINKS`], deduplicates, and sorts ascending.
+/// [`MAX_SELECTIONS`], deduplicates, and sorts ascending.
 pub(crate) fn normalize_ids(ids: &[String]) -> Result<Vec<i64>, ApiFailure> {
-    if ids.len() > MAX_LINKS {
+    if ids.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut out = ids
@@ -131,9 +121,9 @@ pub(crate) fn normalize_ids(ids: &[String]) -> Result<Vec<i64>, ApiFailure> {
     Ok(out)
 }
 
-/// Validates a review interval in days against [`REVIEW_INTERVAL_MIN`]..=[`REVIEW_INTERVAL_MAX`].
+/// Validates a review interval in days against [`REVIEW_INTERVAL_MIN`]..=[`test_settings::MAX_DAYS`].
 pub(crate) fn validate_review_interval(days: i32) -> Result<i32, ApiFailure> {
-    if (REVIEW_INTERVAL_MIN..=REVIEW_INTERVAL_MAX).contains(&days) {
+    if (REVIEW_INTERVAL_MIN..=i32::from(test_settings::MAX_DAYS)).contains(&days) {
         Ok(days)
     } else {
         Err(invalid())
@@ -144,13 +134,4 @@ pub(crate) fn validate_review_interval(days: i32) -> Result<i32, ApiFailure> {
 pub(crate) fn payload_digest<T: Serialize>(value: &T) -> Result<[u8; 32], ApiFailure> {
     let bytes = serde_json::to_vec(value).map_err(|_| invalid())?;
     Ok(Sha256::digest(bytes).into())
-}
-
-/// Parses an optional query `limit` in `1..=MAX_PAGE_SIZE`, defaulting to [`DEFAULT_PAGE_SIZE`].
-pub(crate) fn parse_limit(limit: Option<u16>) -> Result<usize, ApiFailure> {
-    match limit {
-        Some(value) if (1..=MAX_PAGE_SIZE as u16).contains(&value) => Ok(usize::from(value)),
-        Some(_) => Err(invalid()),
-        None => Ok(DEFAULT_PAGE_SIZE),
-    }
 }

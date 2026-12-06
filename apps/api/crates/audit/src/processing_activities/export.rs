@@ -9,14 +9,11 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::{
-    MAX_EXPORT_BYTES,
-    types::{
-        DpiaStatus, LinkedControlRef, LinkedScopeRef, LinkedVendorRef, ProcessingActivityRole,
-        ProcessingExportFormat, ProcessingLegalBasis,
-    },
+use super::types::{
+    DpiaStatus, LinkedControlRef, LinkedScopeRef, LinkedVendorRef, ProcessingActivityRole,
+    ProcessingExportFormat, ProcessingLegalBasis,
 };
-use crate::{ApiFailure, api_error, control_register::invalid};
+use crate::{ApiFailure, api_error, control_register::invalid, evidence_store::MAX_OBJECT_BYTES};
 
 /// Parsed point-in-time cutoff for an Article 30 export.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,7 +31,7 @@ impl AsOfCutoff {
     /// Parses either a UTC calendar date (`YYYY-MM-DD`) or an RFC 3339 timestamp.
     pub fn parse(raw: &str) -> Result<Self, ApiFailure> {
         let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.len() > 64 || trimmed.chars().any(char::is_control) {
+        if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
             return Err(invalid());
         }
         if trimmed.len() == 10
@@ -259,7 +256,7 @@ pub fn render_export(
         }
     };
 
-    if bytes.len() > MAX_EXPORT_BYTES {
+    if bytes.len() > MAX_OBJECT_BYTES {
         return Err(api_error(
             StatusCode::UNPROCESSABLE_ENTITY,
             "export_too_large",

@@ -457,8 +457,6 @@ impl NamesPeople for EngagementProcessingExport {
 pub struct ListActivitiesQuery {
     /// Use nextBefore from the preceding page.
     pub before: Option<String>,
-    /// Page size from 1 to 100. Defaults to 30.
-    pub limit: Option<u16>,
     /// Case-insensitive search across name, purpose, and controller details.
     pub q: Option<String>,
     /// Filter by controller or processor role.
@@ -474,9 +472,9 @@ pub struct ListActivitiesQuery {
     /// Filter by derived DPIA status.
     #[param(inline)]
     pub dpia_status: Option<DpiaStatus>,
-    /// When true, return only activities with no recorded legal basis.
+    /// When true, return only controller activities with no recorded legal basis.
     pub missing_legal_basis: Option<bool>,
-    /// When true, return only activities with no recorded retention period.
+    /// When true, return only controller activities with no recorded retention period.
     pub missing_retention: Option<bool>,
 }
 
@@ -486,8 +484,6 @@ pub struct ListActivitiesQuery {
 pub struct PagedQuery {
     /// Use nextBefore from the preceding page.
     pub before: Option<String>,
-    /// Page size from 1 to 100. Defaults to 30.
-    pub limit: Option<u16>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -551,7 +547,7 @@ pub struct CreateProcessingActivity {
     #[serde(default)]
     pub system_scope_entry_ids: Vec<String>,
     pub owner_member_id: String,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1, maximum = 65535)]
     pub review_interval_days: i32,
     #[serde(default)]
     pub last_reviewed_on: Option<NaiveDate>,
@@ -603,7 +599,7 @@ pub struct ReviseProcessingActivity {
     #[serde(default)]
     pub system_scope_entry_ids: Vec<String>,
     pub owner_member_id: String,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1, maximum = 65535)]
     pub review_interval_days: i32,
 }
 
@@ -643,7 +639,7 @@ pub struct ChangeActivityReviewInterval {
     pub request_id: String,
     #[schema(minimum = 1)]
     pub expected_revision: i32,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1, maximum = 65535)]
     pub review_interval_days: i32,
 }
 
@@ -682,15 +678,16 @@ pub struct RecordDpia {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
-    #[schema(min_length = 1, max_length = 4000)]
+    #[schema(min_length = 1, max_length = 16000)]
     pub description: String,
-    #[schema(min_length = 1, max_length = 4000)]
+    #[schema(min_length = 1, max_length = 16000)]
     pub necessity_and_proportionality: String,
     #[serde(default)]
     pub risk_ids: Vec<String>,
-    #[schema(min_length = 1, max_length = 4000)]
+    #[schema(min_length = 1, max_length = 16000)]
     pub measures: String,
     #[serde(default)]
+    #[schema(max_length = 16000)]
     pub dpo_advice: Option<String>,
     pub decision: DpiaDecision,
     pub approver_member_id: String,

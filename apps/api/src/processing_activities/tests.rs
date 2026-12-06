@@ -519,6 +519,15 @@ async fn acceptance_2_editing_retention_creates_rev_2_and_earlier_as_of_shows_re
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn acceptance_3_special_category_large_scale_requires_reason_and_approver_for_no_dpia() {
     let f = fixture(None).await;
+    let _daniel = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'daniel', 'Daniel Okafor') ON CONFLICT DO NOTHING",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let other_ws = access::random_token().unwrap();
     let _other_op = sign_in(&f.pool, &f.app, &other_ws, "other-op", Role::Operator).await;
 
@@ -576,7 +585,7 @@ async fn acceptance_3_special_category_large_scale_requires_reason_and_approver_
             "answers": { "sensitiveOrSpecialCategoryData": true, "largeScaleProcessing": true },
             "outcome": "not_required",
             "reason": "   ",
-            "approverMemberId": "priya"
+            "approverMemberId": "daniel"
         })),
     )
     .await;
@@ -601,7 +610,7 @@ async fn acceptance_3_special_category_large_scale_requires_reason_and_approver_
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
 
-    // Both valid reason and workspace operator approver -> 201 Created.
+    // Both valid reason and independent workspace operator approver -> 201 Created.
     let (status, ok) = call(
         &f.app,
         &format!("{ACTIVITIES}/{id}/dpia/screenings"),
@@ -613,7 +622,7 @@ async fn acceptance_3_special_category_large_scale_requires_reason_and_approver_
             "answers": { "sensitiveOrSpecialCategoryData": true, "largeScaleProcessing": true },
             "outcome": "not_required",
             "reason": "Substantially identical to approved DPIA-2026-01 under Art. 35(1).",
-            "approverMemberId": "priya"
+            "approverMemberId": "daniel"
         })),
     )
     .await;
@@ -839,6 +848,15 @@ async fn acceptance_5_export_bytes_are_stable_for_same_register_state() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_selection() {
     let f = fixture(None).await;
+    let _omar = sign_in(&f.pool, &f.app, &f.workspace, "omar", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'omar', 'Omar Farooq') ON CONFLICT DO NOTHING",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let vendor_id = f.create_vendor("fv-1", "Nordic Hosting").await;
     let control_id = f.create_control("fc-1", "Access control policy").await;
     let scope_id = f.create_scope("fs-1", "Identity Platform").await;
@@ -889,7 +907,7 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
             "necessityAndProportionality": "Test",
             "measures": "Test",
             "decision": "approved",
-            "approverMemberId": "priya"
+            "approverMemberId": "omar"
         })),
     )
     .await;
@@ -931,7 +949,7 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
             "measures": "Pseudonymization, strict RBAC, automated deletion.",
             "dpoAdvice": "Approved subject to quarterly re-identification audit.",
             "decision": "approved_with_measures",
-            "approverMemberId": "priya"
+            "approverMemberId": "omar"
         })),
     )
     .await;
@@ -1306,6 +1324,18 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     assert_eq!(st, StatusCode::CREATED, "{created}");
     let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
 
+    let high_risk_answers = json!({
+        "systematicEvaluationOrProfiling": false,
+        "automatedDecisionMaking": false,
+        "systematicMonitoring": false,
+        "sensitiveOrSpecialCategoryData": true,
+        "largeScaleProcessing": true,
+        "matchingOrCombiningDatasets": false,
+        "vulnerableDataSubjects": false,
+        "innovativeTechnology": false,
+        "preventsExercisingRightOrService": false
+    });
+
     // 1. Self-approving a "not_required" override must be refused with 403 independent_approver_required.
     let (st, err) = call(
         &f.app,
@@ -1315,7 +1345,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "self-scr-1",
-            "answers": { "specialCategories": true, "largeScale": true },
+            "answers": high_risk_answers,
             "outcome": "not_required",
             "reason": "Covered by existing national health registry assessment",
             "approverMemberId": "priya"
@@ -1334,7 +1364,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "self-scr-2",
-            "answers": { "specialCategories": true, "largeScale": true },
+            "answers": high_risk_answers,
             "outcome": "required",
             "reason": "Requires full DPIA",
             "approverMemberId": "priya"
@@ -1353,7 +1383,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "self-scr-3",
-            "answers": { "specialCategories": true, "largeScale": true },
+            "answers": high_risk_answers,
             "outcome": "not_required",
             "reason": "Covered by existing national health registry assessment",
             "approverMemberId": "daniel"
@@ -1373,7 +1403,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "self-scr-4",
-            "answers": { "specialCategories": true, "largeScale": true },
+            "answers": high_risk_answers,
             "outcome": "required",
             "reason": "Scope expanded to biometric entry"
         })),
@@ -1583,4 +1613,275 @@ async fn direct_export_records_processing_register_exported_access_event() {
     .await
     .unwrap();
     assert_eq!(after, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn limits_follow_main_constants_and_utf8_body_limits() {
+    let f = fixture(None).await;
+    let _daniel = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'daniel', 'Daniel Okafor') ON CONFLICT DO NOTHING",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Worst-case 4-byte UTF-8 activity: 50-item tag lists, max-length text fields, and a 1,500-char
+    // retention period (> old 500 cap), exceeding the old 64 KiB body limit without returning 413.
+    let tag_pad = "🌍".repeat(157);
+    let make_tags = |prefix: &str| -> Vec<String> {
+        (0..50)
+            .map(|i| format!("{prefix}{i:02}{tag_pad}"))
+            .collect()
+    };
+    let long_text = "🌍".repeat(2000);
+    let retention_1500 = "🌍".repeat(1500);
+
+    let mut body = f.activity_body("utf8-act-1", &"🌍".repeat(160), "controller");
+    body["purpose"] = json!(long_text);
+    body["legalBasisNotes"] = json!(long_text);
+    body["controllerDetails"] = json!(long_text);
+    body["thirdCountryTransfers"] = json!(long_text);
+    body["transferSafeguard"] = json!(long_text);
+    body["retentionPeriod"] = json!(retention_1500);
+    body["categoriesOfDataSubjects"] = json!(make_tags("s"));
+    body["categoriesOfPersonalData"] = json!(make_tags("d"));
+    body["recipients"] = json!(make_tags("r"));
+
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+    let saved_retention = created["activity"]["retentionPeriod"].as_str().unwrap();
+    let saved_subjects = created["activity"]["categoriesOfDataSubjects"]
+        .as_array()
+        .unwrap();
+    assert_eq!(saved_retention.chars().count(), 1500);
+    assert_eq!(saved_subjects.len(), 50);
+
+    // Caller `limit` query parameter is no longer accepted (fixed PAGE_SIZE).
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}?limit=10"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+
+    // Screen as required, then submit a DPIA with 4 multi-byte UTF-8 narratives at 16,000 chars
+    // (matching policies::CONTENT_MAX) without hitting 413 or the old 4,000-char cap.
+    let (st, scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "utf8-scr-1",
+            "answers": {},
+            "outcome": "required"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{scr}");
+
+    let dpia_text = "🌍".repeat(16_000);
+    let (st, dpia) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "utf8-dpia-1",
+            "description": dpia_text,
+            "necessityAndProportionality": dpia_text,
+            "riskIds": [],
+            "measures": dpia_text,
+            "dpoAdvice": dpia_text,
+            "decision": "approved",
+            "approverMemberId": "daniel"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dpia}");
+    let saved_desc = dpia["record"]["description"].as_str().unwrap();
+    let saved_advice = dpia["record"]["dpoAdvice"].as_str().unwrap();
+    assert_eq!(saved_desc.chars().count(), 16_000);
+    assert_eq!(saved_advice.chars().count(), 16_000);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rescreening_as_required_clears_latest_dpia_while_preserving_history() {
+    let f = fixture(None).await;
+    let _daniel = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'daniel', 'Daniel Okafor') ON CONFLICT DO NOTHING",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let body = f.activity_body("rescr-act-1", "Telemetry analytics", "controller");
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+
+    // Screening #1 (required) + DPIA v1.
+    let (st, scr1) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "rescr-1",
+            "answers": { "systematicEvaluationOrProfiling": true },
+            "outcome": "required"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{scr1}");
+    let scr1_id = scr1["screening"]["id"].as_str().unwrap().to_owned();
+
+    let (st, dpia1) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "rescr-dpia-1",
+            "description": "Initial analytics DPIA",
+            "necessityAndProportionality": "Aggregated telemetry only",
+            "riskIds": [],
+            "measures": "Short retention and pseudonymization",
+            "decision": "approved",
+            "approverMemberId": "daniel"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dpia1}");
+    let dpia1_id = dpia1["record"]["id"].as_str().unwrap().to_owned();
+
+    // Re-screen as required -> latestDpia on detail must be null, while history retains DPIA v1.
+    let (st, scr2) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "rescr-2",
+            "answers": {
+                "systematicEvaluationOrProfiling": true,
+                "automatedDecisionMaking": true
+            },
+            "outcome": "required",
+            "reason": "Added automated scoring"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{scr2}");
+    let scr2_id = scr2["screening"]["id"].as_str().unwrap().to_owned();
+    assert_ne!(scr1_id, scr2_id);
+
+    let (st, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail}");
+    assert_eq!(detail["activity"]["dpiaStatus"], "required");
+    assert_eq!(detail["latestScreening"]["id"], scr2_id);
+    assert!(detail["latestDpia"].is_null(), "{detail}");
+
+    let (st, records_page) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{records_page}");
+    let records = records_page["records"].as_array().unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["id"], dpia1_id);
+    assert_eq!(records[0]["screeningId"], scr1_id);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn record_review_idempotency_digest_hashes_caller_reviewed_on_not_server_today() {
+    let f = fixture(None).await;
+    let body = f.activity_body("revdig-act-1", "Support tickets", "controller");
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+
+    // First review with reviewedOn: null succeeds and stamps server UTC today.
+    let (st, first) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/reviews"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "rev-null",
+            "expectedRevision": 1,
+            "reviewedOn": null,
+            "note": "Annual review completed"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{first}");
+    let today = first["activity"]["lastReviewedOn"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Identical retry with reviewedOn: null returns 200 OK.
+    let (st, replay) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/reviews"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "rev-null",
+            "expectedRevision": 1,
+            "reviewedOn": null,
+            "note": "Annual review completed"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{replay}");
+    assert_eq!(replay["activity"]["revision"], 2);
+    assert_eq!(replay["activity"]["lastReviewedOn"], today);
+
+    // Reusing the same requestId with reviewedOn: Some(today) must return 409 request_id_reused.
+    let (st, conflict) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/reviews"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "rev-null",
+            "expectedRevision": 1,
+            "reviewedOn": today,
+            "note": "Annual review completed"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "request_id_reused");
 }

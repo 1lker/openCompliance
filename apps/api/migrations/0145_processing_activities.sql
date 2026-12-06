@@ -59,9 +59,9 @@ CREATE TABLE processing_activity_revisions (
     recipients text[] NOT NULL DEFAULT '{}',
     third_country_transfers text CHECK (length(third_country_transfers) BETWEEN 1 AND 2000),
     transfer_safeguard text CHECK (length(transfer_safeguard) BETWEEN 1 AND 2000),
-    retention_period text CHECK (length(retention_period) BETWEEN 1 AND 500),
+    retention_period text CHECK (length(retention_period) BETWEEN 1 AND 2000),
     owner_member_id text NOT NULL,
-    review_interval_days integer NOT NULL CHECK (review_interval_days BETWEEN 1 AND 3650),
+    review_interval_days integer NOT NULL CHECK (review_interval_days BETWEEN 1 AND 65535),
     last_reviewed_on date CHECK (last_reviewed_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     last_reviewed_at timestamptz,
     review_note text CHECK (length(review_note) BETWEEN 1 AND 2000),
@@ -133,7 +133,8 @@ CREATE TABLE processing_activity_dpia_screenings (
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, activity_id, screened_by_member_id, request_id),
     FOREIGN KEY (workspace_id, activity_id, activity_revision)
-        REFERENCES processing_activity_revisions (workspace_id, activity_id, revision)
+        REFERENCES processing_activity_revisions (workspace_id, activity_id, revision),
+    CHECK (approver_member_id IS NULL OR approver_member_id <> screened_by_member_id)
 );
 
 CREATE INDEX processing_activity_dpia_screenings_latest
@@ -145,10 +146,10 @@ CREATE TABLE processing_activity_dpias (
     activity_id bigint NOT NULL,
     version integer NOT NULL CHECK (version > 0),
     screening_id bigint NOT NULL,
-    description text NOT NULL CHECK (length(description) BETWEEN 1 AND 4000),
-    necessity_and_proportionality text NOT NULL CHECK (length(necessity_and_proportionality) BETWEEN 1 AND 4000),
-    measures text NOT NULL CHECK (length(measures) BETWEEN 1 AND 4000),
-    dpo_advice text CHECK (length(dpo_advice) BETWEEN 1 AND 4000),
+    description text NOT NULL CHECK (length(description) BETWEEN 1 AND 16000),
+    necessity_and_proportionality text NOT NULL CHECK (length(necessity_and_proportionality) BETWEEN 1 AND 16000),
+    measures text NOT NULL CHECK (length(measures) BETWEEN 1 AND 16000),
+    dpo_advice text CHECK (length(dpo_advice) BETWEEN 1 AND 16000),
     decision dpia_decision NOT NULL,
     approver_member_id text NOT NULL,
     decided_at timestamptz NOT NULL DEFAULT statement_timestamp(),
@@ -161,7 +162,8 @@ CREATE TABLE processing_activity_dpias (
     UNIQUE (workspace_id, activity_id, recorded_by_member_id, request_id),
     FOREIGN KEY (workspace_id, activity_id) REFERENCES processing_activities (workspace_id, id),
     FOREIGN KEY (workspace_id, screening_id)
-        REFERENCES processing_activity_dpia_screenings (workspace_id, id)
+        REFERENCES processing_activity_dpia_screenings (workspace_id, id),
+    CHECK (approver_member_id <> recorded_by_member_id)
 );
 
 CREATE INDEX processing_activity_dpias_latest
@@ -181,7 +183,7 @@ CREATE TABLE processing_activity_exports (
     id bigint GENERATED ALWAYS AS IDENTITY,
     role processing_activity_role NOT NULL,
     format processing_export_format NOT NULL,
-    as_of text CHECK (length(as_of) BETWEEN 1 AND 64),
+    as_of text CHECK (length(as_of) > 0),
     state_revised_at timestamptz,
     activity_count integer NOT NULL CHECK (activity_count >= 0),
     content_digest text NOT NULL CHECK (content_digest ~ '^sha256:[0-9a-f]{64}$'),

@@ -7,7 +7,6 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 
 use super::{
-    DPIA_TEXT_MAX, NAME_MAX, RETENTION_MAX, TEXT_MAX,
     export::{AsOfCutoff, ExportActivityRow, RenderedExport, render_export},
     normalize_ids, normalize_string_list, optional_text, payload_digest, required_name,
     types::{
@@ -27,7 +26,11 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     audit_engagement::team_open,
-    control_register::{TODAY_UTC, invalid, not_found, positive_id, text},
+    control_register::{
+        PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found,
+        policies::CONTENT_MAX,
+        positive_id, text,
+    },
     people::{self, PersonRef, person_json},
     route_guard, valid_id,
 };
@@ -715,7 +718,6 @@ pub async fn list_activities(
     workspace_id: &str,
     query: &ListActivitiesQuery,
     before: Option<i64>,
-    limit: usize,
     due_soon_days: Option<i32>,
 ) -> Result<
     (
@@ -731,7 +733,7 @@ pub async fn list_activities(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    if search.is_some_and(|value| value.chars().count() > NAME_MAX || value.contains('\0')) {
+    if search.is_some_and(|value| value.chars().count() > TITLE_MAX || value.contains('\0')) {
         return Err(invalid());
     }
     let status_filter = query.status.unwrap_or_default();
@@ -754,8 +756,8 @@ pub async fn list_activities(
            AND ($5::processing_activity_status IS NULL OR r.status = $5)
            AND ($6::text IS NULL OR ({review_state}) = $6)
            AND ($7::text IS NULL OR ({DPIA_STATUS_SQL}) = $7)
-           AND ($8::boolean IS NOT TRUE OR r.legal_basis IS NULL)
-           AND ($9::boolean IS NOT TRUE OR r.retention_period IS NULL)
+           AND ($8::boolean IS NOT TRUE OR (r.role = 'controller' AND r.legal_basis IS NULL))
+           AND ($9::boolean IS NOT TRUE OR (r.role = 'controller' AND r.retention_period IS NULL))
            AND ($10::text IS NULL
                 OR strpos(lower(r.name), lower($10)) > 0
                 OR strpos(lower(r.purpose), lower($10)) > 0
@@ -772,12 +774,12 @@ pub async fn list_activities(
     .bind(query.missing_legal_basis)
     .bind(query.missing_retention)
     .bind(search)
-    .bind((limit + 1) as i64)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if rows.len() > limit {
-        rows.truncate(limit);
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
     } else {
         None
@@ -795,7 +797,7 @@ pub async fn create_activity(
     if !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
-    let name = required_name(&input.name, NAME_MAX)?;
+    let name = required_name(&input.name, TITLE_MAX)?;
     let purpose = text(&input.purpose, TEXT_MAX)?;
     let legal_basis_notes = optional_text(input.legal_basis_notes.as_deref(), TEXT_MAX)?;
     let controller_details = optional_text(input.controller_details.as_deref(), TEXT_MAX)?;
@@ -811,7 +813,7 @@ pub async fn create_activity(
             "transfer_safeguard_requires_transfers",
         ));
     }
-    let retention_period = optional_text(input.retention_period.as_deref(), RETENTION_MAX)?;
+    let retention_period = optional_text(input.retention_period.as_deref(), TEXT_MAX)?;
     let vendor_ids = normalize_ids(&input.processor_vendor_ids)?;
     let control_ids = normalize_ids(&input.security_control_ids)?;
     let scope_ids = normalize_ids(&input.system_scope_entry_ids)?;
@@ -976,7 +978,6 @@ pub async fn list_revisions(
     workspace_id: &str,
     activity_id: i64,
     before: Option<i32>,
-    limit: usize,
     due_soon_days: Option<i32>,
 ) -> Result<(Vec<ProcessingActivity>, Option<String>), ApiFailure> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
@@ -995,12 +996,12 @@ pub async fn list_revisions(
     .bind(activity_id)
     .bind(before)
     .bind(due_soon_days)
-    .bind((limit + 1) as i64)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if rows.len() > limit {
-        rows.truncate(limit);
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.revision.to_string())
     } else {
         None
@@ -1114,7 +1115,7 @@ pub async fn revise_activity(
     if input.expected_revision < 1 || !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
-    let name = required_name(&input.name, NAME_MAX)?;
+    let name = required_name(&input.name, TITLE_MAX)?;
     let purpose = text(&input.purpose, TEXT_MAX)?;
     let legal_basis_notes = optional_text(input.legal_basis_notes.as_deref(), TEXT_MAX)?;
     let controller_details = optional_text(input.controller_details.as_deref(), TEXT_MAX)?;
@@ -1130,7 +1131,7 @@ pub async fn revise_activity(
             "transfer_safeguard_requires_transfers",
         ));
     }
-    let retention_period = optional_text(input.retention_period.as_deref(), RETENTION_MAX)?;
+    let retention_period = optional_text(input.retention_period.as_deref(), TEXT_MAX)?;
     let vendor_ids = normalize_ids(&input.processor_vendor_ids)?;
     let control_ids = normalize_ids(&input.security_control_ids)?;
     let scope_ids = normalize_ids(&input.system_scope_entry_ids)?;
@@ -1272,18 +1273,8 @@ pub async fn record_review(
         return Err(invalid());
     }
     let note = optional_text(input.note.as_deref(), TEXT_MAX)?;
-    let today = today_utc(&mut *connection).await?;
-    let reviewed_on = match input.reviewed_on {
-        Some(day) => {
-            let day = valid_calendar_day(day)?;
-            if day > today {
-                return Err(api_error(StatusCode::BAD_REQUEST, "reviewed_on_in_future"));
-            }
-            day
-        }
-        None => today,
-    };
-    let digest = payload_digest(&("review", input.expected_revision, reviewed_on, &note))?;
+    let requested_day = input.reviewed_on.map(valid_calendar_day).transpose()?;
+    let digest = payload_digest(&("review", input.expected_revision, requested_day, &note))?;
 
     lock_activity(&mut *connection, &member.workspace_id, activity_id, true).await?;
     if let Some(saved) = replayed_revision(
@@ -1299,6 +1290,17 @@ pub async fn record_review(
     {
         return Ok((StatusCode::OK, saved));
     }
+
+    let today = today_utc(&mut *connection).await?;
+    let reviewed_on = match requested_day {
+        Some(day) => {
+            if day > today {
+                return Err(api_error(StatusCode::BAD_REQUEST, "reviewed_on_in_future"));
+            }
+            day
+        }
+        None => today,
+    };
 
     let (head, vendor_ids, control_ids, scope_ids) =
         load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
@@ -1621,20 +1623,22 @@ pub async fn latest_screening(
     .map_err(access::unavailable)
 }
 
-pub async fn latest_dpia(
+pub async fn latest_dpia_for_screening(
     connection: &mut PgConnection,
     workspace_id: &str,
     activity_id: i64,
+    screening_id: i64,
 ) -> Result<Option<DpiaRecord>, ApiFailure> {
     let fields = dpia_select_fields();
     sqlx::query_as::<_, DpiaRecord>(&format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
-         WHERE d.workspace_id = $1 AND d.activity_id = $2
+         WHERE d.workspace_id = $1 AND d.activity_id = $2 AND d.screening_id = $3
          ORDER BY d.version DESC LIMIT 1"
     ))
     .bind(workspace_id)
     .bind(activity_id)
+    .bind(screening_id)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
@@ -1645,7 +1649,6 @@ pub async fn list_dpia_screenings(
     workspace_id: &str,
     activity_id: i64,
     before: Option<i64>,
-    limit: usize,
 ) -> Result<(Vec<DpiaScreening>, Option<String>), ApiFailure> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = screening_select_fields();
@@ -1659,12 +1662,12 @@ pub async fn list_dpia_screenings(
     .bind(workspace_id)
     .bind(activity_id)
     .bind(before)
-    .bind((limit + 1) as i64)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if rows.len() > limit {
-        rows.truncate(limit);
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
     } else {
         None
@@ -1773,6 +1776,13 @@ pub async fn record_dpia_screening(
         ));
     }
 
+    if approver.as_deref() == Some(member.member_id.as_str()) {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "independent_approver_required",
+        ));
+    }
+
     if let Some(approver_id) = approver.as_deref() {
         access::require_workspace_role(
             &mut *connection,
@@ -1841,7 +1851,6 @@ pub async fn list_dpia_records(
     workspace_id: &str,
     activity_id: i64,
     before: Option<i32>,
-    limit: usize,
 ) -> Result<(Vec<DpiaRecord>, Option<String>), ApiFailure> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = dpia_select_fields();
@@ -1855,12 +1864,12 @@ pub async fn list_dpia_records(
     .bind(workspace_id)
     .bind(activity_id)
     .bind(before)
-    .bind((limit + 1) as i64)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if rows.len() > limit {
-        rows.truncate(limit);
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.version.to_string())
     } else {
         None
@@ -1879,10 +1888,10 @@ pub async fn record_dpia(
     if !valid_id(&input.approver_member_id) {
         return Err(invalid());
     }
-    let description = text(&input.description, DPIA_TEXT_MAX)?;
-    let necessity = text(&input.necessity_and_proportionality, DPIA_TEXT_MAX)?;
-    let measures = text(&input.measures, DPIA_TEXT_MAX)?;
-    let dpo_advice = optional_text(input.dpo_advice.as_deref(), DPIA_TEXT_MAX)?;
+    let description = text(&input.description, CONTENT_MAX)?;
+    let necessity = text(&input.necessity_and_proportionality, CONTENT_MAX)?;
+    let measures = text(&input.measures, CONTENT_MAX)?;
+    let dpo_advice = optional_text(input.dpo_advice.as_deref(), CONTENT_MAX)?;
     let risk_ids = normalize_ids(&input.risk_ids)?;
 
     let digest = payload_digest(&(
@@ -1949,6 +1958,13 @@ pub async fn record_dpia(
     let Some((screening_id, DpiaScreeningOutcome::Required)) = screening else {
         return Err(api_error(StatusCode::CONFLICT, "dpia_not_required"));
     };
+
+    if input.approver_member_id == member.member_id {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "independent_approver_required",
+        ));
+    }
 
     access::require_workspace_role(
         &mut *connection,
@@ -2193,6 +2209,22 @@ pub async fn build_export(
     )
 }
 
+/// Records an activity event when an operator downloads a direct Article 30 export.
+pub async fn record_direct_export_event(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<(), ApiFailure> {
+    record_event(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        "processing_register_exported",
+        None,
+        None,
+    )
+    .await
+}
+
 /// Persists a deterministic export snapshot for download and audit-engagement selection.
 pub async fn create_saved_export(
     connection: &mut PgConnection,
@@ -2318,7 +2350,6 @@ pub async fn list_saved_exports(
     connection: &mut PgConnection,
     workspace_id: &str,
     before: Option<i64>,
-    limit: usize,
 ) -> Result<(Vec<ProcessingActivityExportSummary>, Option<String>), ApiFailure> {
     let fields = export_summary_fields();
     let mut rows = sqlx::query_as::<_, ProcessingActivityExportSummary>(&format!(
@@ -2328,12 +2359,12 @@ pub async fn list_saved_exports(
     ))
     .bind(workspace_id)
     .bind(before)
-    .bind((limit + 1) as i64)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if rows.len() > limit {
-        rows.truncate(limit);
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
     } else {
         None
@@ -2407,7 +2438,6 @@ pub async fn list_engagement_exports(
     member: &Member,
     engagement_id: &str,
     before: Option<i64>,
-    limit: usize,
 ) -> Result<(Vec<EngagementProcessingExport>, Option<String>), ApiFailure> {
     require_engagement_in_scope(&mut *connection, member, engagement_id, false).await?;
     let mut rows: Vec<EngagementProcessingExport> = sqlx::query_as::<_, EngagementExportRow>(
@@ -2431,7 +2461,7 @@ pub async fn list_engagement_exports(
     .bind(&member.workspace_id)
     .bind(engagement_id)
     .bind(before)
-    .bind((limit + 1) as i64)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
     .map_err(access::unavailable)?
@@ -2439,8 +2469,8 @@ pub async fn list_engagement_exports(
     .map(EngagementProcessingExport::from)
     .collect();
 
-    let next_before = if rows.len() > limit {
-        rows.truncate(limit);
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.export.id.clone())
     } else {
         None

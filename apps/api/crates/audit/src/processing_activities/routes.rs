@@ -12,7 +12,7 @@ use axum::{
 
 use super::{
     export::AsOfCutoff,
-    parse_limit, store,
+    store,
     types::{
         ChangeActivityOwner, ChangeActivityReviewInterval, ChangeActivityStatus,
         CreateProcessingActivity, CreateProcessingActivityExport, DirectExportQuery,
@@ -63,7 +63,7 @@ fn attachment_response(
     params(ListActivitiesQuery),
     responses(
         (status = 200, description = "Paged processing activities (newest first) and workspace summary counts for active records", body = ProcessingActivityPage),
-        (status = 400, description = "Invalid filter, search, limit, or page cursor", body = ApiError),
+        (status = 400, description = "Invalid filter, search, or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 500, description = "Processing activities could not be read", body = ApiError)
@@ -78,13 +78,11 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let limit = parse_limit(query.limit)?;
     let (summary, activities, next_before) = store::list_activities(
         &mut tx,
         &member.workspace_id,
         &query,
         before,
-        limit,
         due_soon_days(window),
     )
     .await?;
@@ -170,7 +168,12 @@ pub async fn detail(
     )
     .await?;
     let latest_screening = store::latest_screening(&mut tx, &member.workspace_id, id).await?;
-    let latest_dpia = store::latest_dpia(&mut tx, &member.workspace_id, id).await?;
+    let latest_dpia = if let Some(screening) = latest_screening.as_ref() {
+        let screening_id = positive_id(&screening.id)?;
+        store::latest_dpia_for_screening(&mut tx, &member.workspace_id, id, screening_id).await?
+    } else {
+        None
+    };
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ProcessingActivityDetail {
         access: member,
@@ -190,7 +193,7 @@ pub async fn detail(
     ),
     responses(
         (status = 200, description = "Append-only immutable revisions of the processing activity, newest first", body = ProcessingActivityRevisionPage),
-        (status = 400, description = "Invalid activity ID, limit, or revision cursor", body = ApiError),
+        (status = 400, description = "Invalid activity ID or revision cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 404, description = "Processing activity unavailable in this scope", body = ApiError),
@@ -212,13 +215,11 @@ pub async fn list_revisions(
         .as_deref()
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
-    let limit = parse_limit(query.limit)?;
     let (revisions, next_before) = store::list_revisions(
         &mut tx,
         &member.workspace_id,
         id,
         before,
-        limit,
         due_soon_days(window),
     )
     .await?;
@@ -465,7 +466,7 @@ pub async fn change_status(
     ),
     responses(
         (status = 200, description = "Recorded DPIA screenings for the processing activity, newest first", body = DpiaScreeningPage),
-        (status = 400, description = "Invalid activity ID, limit, or cursor", body = ApiError),
+        (status = 400, description = "Invalid activity ID or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 404, description = "Processing activity unavailable in this scope", body = ApiError),
@@ -482,9 +483,8 @@ pub async fn list_dpia_screenings(
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let limit = parse_limit(query.limit)?;
     let (screenings, next_before) =
-        store::list_dpia_screenings(&mut tx, &member.workspace_id, id, before, limit).await?;
+        store::list_dpia_screenings(&mut tx, &member.workspace_id, id, before).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(DpiaScreeningPage {
         access: member,
@@ -504,7 +504,7 @@ pub async fn list_dpia_screenings(
         (status = 200, description = "Original screening for an identical retry", body = DpiaScreeningResponse),
         (status = 400, description = "Invalid screening fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin, capability, or session binding refused", body = ApiError),
+        (status = 403, description = "Origin, capability, session binding, or self-approval refused", body = ApiError),
         (status = 404, description = "Activity or approver unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID reused with different content", body = ApiError),
         (status = 422, description = "Special-category large-scale activity cannot be marked not_required without both reason and approver", body = ApiError),
@@ -550,7 +550,7 @@ pub async fn record_dpia_screening(
     ),
     responses(
         (status = 200, description = "Recorded DPIA assessment versions for the activity, newest first", body = DpiaRecordPage),
-        (status = 400, description = "Invalid activity ID, limit, or cursor", body = ApiError),
+        (status = 400, description = "Invalid activity ID or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 404, description = "Processing activity unavailable in this scope", body = ApiError),
@@ -571,9 +571,8 @@ pub async fn list_dpia_records(
         .as_deref()
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
-    let limit = parse_limit(query.limit)?;
     let (records, next_before) =
-        store::list_dpia_records(&mut tx, &member.workspace_id, id, before, limit).await?;
+        store::list_dpia_records(&mut tx, &member.workspace_id, id, before).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(DpiaRecordPage {
         access: member,
@@ -593,7 +592,7 @@ pub async fn list_dpia_records(
         (status = 200, description = "Original DPIA record for an identical retry", body = DpiaRecordResponse),
         (status = 400, description = "Invalid DPIA fields or IDs", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin, capability, or session binding refused", body = ApiError),
+        (status = 403, description = "Origin, capability, session binding, or self-approval refused", body = ApiError),
         (status = 404, description = "Activity, linked risk, or approver unavailable in this scope", body = ApiError),
         (status = 409, description = "Latest screening did not require a DPIA (dpia_not_required) or request ID reused", body = ApiError),
         (status = 500, description = "DPIA record could not be stored", body = ApiError)
@@ -664,6 +663,7 @@ pub async fn direct_export(
         cutoff.as_ref(),
     )
     .await?;
+    store::record_direct_export_event(&mut tx, &member).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let suffix = cutoff
         .as_ref()
@@ -689,7 +689,7 @@ pub async fn direct_export(
     params(PagedQuery),
     responses(
         (status = 200, description = "Saved deterministic register export snapshots, newest first", body = ProcessingActivityExportPage),
-        (status = 400, description = "Invalid limit or cursor", body = ApiError),
+        (status = 400, description = "Invalid cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 500, description = "Exports could not be read", body = ApiError)
@@ -703,9 +703,8 @@ pub async fn list_exports(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let limit = parse_limit(query.limit)?;
     let (exports, next_before) =
-        store::list_saved_exports(&mut tx, &member.workspace_id, before, limit).await?;
+        store::list_saved_exports(&mut tx, &member.workspace_id, before).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ProcessingActivityExportPage {
         access: member,
@@ -801,7 +800,7 @@ pub async fn download_export(
     ),
     responses(
         (status = 200, description = "Saved Article 30 exports selected for the engagement, newest export ID first", body = EngagementProcessingExportPage),
-        (status = 400, description = "Invalid limit or cursor", body = ApiError),
+        (status = 400, description = "Invalid cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
@@ -817,9 +816,8 @@ pub async fn list_engagement_exports(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let limit = parse_limit(query.limit)?;
     let (exports, next_before) =
-        store::list_engagement_exports(&mut tx, &member, &id, before, limit).await?;
+        store::list_engagement_exports(&mut tx, &member, &id, before).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(EngagementProcessingExportPage {
         access: member,
