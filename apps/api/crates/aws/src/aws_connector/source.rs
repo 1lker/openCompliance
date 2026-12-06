@@ -180,6 +180,45 @@ pub(crate) enum BlockPublicAccess {
     Unknown(String),
 }
 
+/// What RDS reports about one resource's encryption at rest, as it gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AtRest {
+    /// `StorageEncryptionType`: `none`, `sse-kms`, `sse-rds`, or a value RDS adds later.
+    pub(crate) encryption_type: Option<String>,
+    /// `StorageEncrypted`, or `Encrypted` for a DB snapshot.
+    pub(crate) encrypted: Option<bool>,
+}
+
+/// A DB instance as RDS DescribeDBInstances lists it, of any engine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DbInstance {
+    pub(crate) id: String,
+    pub(crate) engine: Option<String>,
+    /// The DB cluster the instance is a member of (`DBClusterIdentifier`), none for an instance
+    /// that belongs to no cluster or when RDS did not say.
+    pub(crate) cluster: Option<String>,
+    /// None when RDS did not say.
+    pub(crate) publicly_accessible: Option<bool>,
+    pub(crate) at_rest: AtRest,
+}
+
+/// A DB cluster, or a DB snapshot or DB cluster snapshot, as the RDS API lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DbResource {
+    pub(crate) id: String,
+    pub(crate) engine: Option<String>,
+    pub(crate) at_rest: AtRest,
+}
+
+/// Which snapshots an RDS snapshot listing asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Snapshots {
+    /// No SnapshotType: the account's automated and manual snapshots.
+    AutomatedAndManual,
+    /// SnapshotType manual: the snapshots the account took, the only ones it can share.
+    Manual,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -369,6 +408,48 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
     ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
+    /// One page of RDS DescribeDBInstances, every engine included.
+    fn db_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbInstance>, CallError>> + Send;
+    /// One page of RDS DescribeDBClusters; `engine` narrows it with RDS's engine filter.
+    fn db_clusters(
+        &self,
+        region: &str,
+        engine: Option<&'static str>,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbResource>, CallError>> + Send;
+    /// One page of the account's own DB snapshots (RDS DescribeDBSnapshots).
+    fn db_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbResource>, CallError>> + Send;
+    /// One page of the account's own DB cluster snapshots (RDS DescribeDBClusterSnapshots),
+    /// of every engine.
+    fn db_cluster_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbResource>, CallError>> + Send;
+    /// The values of a manual DB snapshot's restore attribute (RDS
+    /// DescribeDBSnapshotAttributes); None when the answer has no restore attribute.
+    fn db_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> impl Future<Output = Result<Option<Vec<String>>, CallError>> + Send;
+    /// The values of a manual DB cluster snapshot's restore attribute (RDS
+    /// DescribeDBClusterSnapshotAttributes); None when the answer has no restore attribute.
+    fn db_cluster_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> impl Future<Output = Result<Option<Vec<String>>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

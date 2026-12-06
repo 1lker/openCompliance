@@ -29,7 +29,7 @@ const exception: CheckException = {
 };
 const covering: CoveringException = {
   exceptionId: exception.id, checkId: excepted.id, owner, reason: exception.reason, expiresAt: exception.expiresAt,
-  state: "approved", recordedAt: later.checkedAt,
+  state: "approved", recordedAt: later.checkedAt, decidedAs: "reviewer", singleOperator: false,
 };
 const coveredRuns: CoveredRun[] = [
   { checkId: later.id, checkedAt: later.checkedAt, ruleVersion: "2026-10", evidenceRevisionDigest: `sha256:${"d".repeat(64)}`,
@@ -103,12 +103,23 @@ test("a later failed run covered by an exception names it, its owner, expiry and
   await expect(covered.getByText(exception.reason)).toBeVisible();
   await expect(covered.getByRole("link", { name: "Open the exception" }))
     .toHaveAttribute("href", `/evidence?check=${excepted.id}`);
+  await expect(covered.getByText("No independent approver")).toHaveCount(0);
   await expect(governance(page).getByText("No exception proposal recorded.")).toHaveCount(0);
   // The covering exception is listed once, and nothing is proposed while it is in force.
   await expect(governance(page).getByRole("region", { name: "Earlier exceptions" })).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
   await accessible(page);
   await contained(page);
+});
+
+test("a run covered by an exception approved without an independent approver carries the mark", async ({ page }) => {
+  await workspace(page, later, {
+    exception: null, earlier: [exception], coveredBy: { ...covering, decidedAs: "operator", singleOperator: true },
+  });
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  const covered = governance(page).getByRole("region", { name: "Covered by an exception", exact: true });
+  await expect(covered.getByText(owner.displayName, { exact: true })).toBeVisible();
+  await expect(covered.getByText("No independent approver", { exact: true })).toBeVisible();
 });
 
 test("a covered run offers to renew the exception once it has expired", { tag: "@matrix" }, async ({ page }) => {

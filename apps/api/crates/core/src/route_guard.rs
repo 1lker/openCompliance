@@ -159,7 +159,7 @@ pub const ADMINISTER: Admits =
     Admits::holding(Capability::WorkspaceAdministration, Reach::Workspace);
 /// Program management: frameworks, scope, controls, risks, policies, vendors and engagements.
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
-/// Approval: publishing policies and approving vendors.
+/// Approval: publishing policies, approving vendors and deciding check exceptions.
 pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
 /// Contribution that reads every control and changes the member's own.
 pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach::OwnControls);

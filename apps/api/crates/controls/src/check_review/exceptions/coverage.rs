@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     AppState,
-    access::Member,
+    access::{Member, Role},
     control_register::{PAGE_SIZE, positive_id},
     people::{self, NamesPeople, PersonRef, person_json},
 };
@@ -23,7 +23,7 @@ use crate::{
 /// The approved exception that covered a failed run when the run arrived.
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CoveringException {
+pub struct CoveringException {
     /// Exception ID.
     exception_id: String,
     /// The check the exception was decided on.
@@ -36,12 +36,62 @@ pub(crate) struct CoveringException {
     state: ExceptionState,
     /// When this run arrived and was recorded as covered.
     recorded_at: DateTime<Utc>,
+    /// The role the approver held when approving it: `operator` for an internal approver,
+    /// `reviewer` for an approval an external reviewer recorded before exceptions were approved
+    /// internally.
+    decided_as: Role,
+    /// The proposer or an owner approved it without an independent approver.
+    single_operator: bool,
+}
+
+impl CoveringException {
+    /// The exception as an audit handoff carries it: its owner without whether they still belong
+    /// to the workspace, which only operators see.
+    pub fn for_handoff(mut self) -> Self {
+        self.owner.active = None;
+        self
+    }
 }
 
 impl NamesPeople for CoveringException {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         vec![&mut self.owner]
     }
+}
+
+/// SQL: the covering exception of the run `$2` in workspace `$1`, for a reviewer `$3` who may
+/// open the check it was decided on, or anyone when `$3` is NULL.
+fn covering_sql() -> String {
+    format!(
+        "SELECT p.id::text AS exception_id, p.check_id, {owner} AS owner, p.reason, p.expires_at,
+                {EXCEPTION_STATE} AS state, coverage.recorded_at, d.decided_as, d.single_operator
+         FROM check_exception_coverage coverage
+         JOIN check_exception_proposals p
+           ON (p.workspace_id, p.check_id, p.id) = (coverage.workspace_id, coverage.check_id, coverage.exception_id)
+         JOIN check_exception_decisions d
+           ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
+         WHERE coverage.workspace_id = $1 AND coverage.covered_check_id = $2
+           AND ($3::text IS NULL OR EXISTS (
+               SELECT 1 FROM review_grants grant_row
+               WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = ($1, $3, p.check_id)
+           ))",
+        owner = person_json("$1", "p.owner_member_id"),
+    )
+}
+
+/// The exception that covered the selected run `check_id` of workspace `workspace`, as an audit
+/// engagement that selects the run shows it to its whole audit team.
+pub async fn covering_selected(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+) -> Result<Option<CoveringException>, sqlx::Error> {
+    sqlx::query_as(&covering_sql())
+        .bind(workspace)
+        .bind(check_id)
+        .bind(None::<&str>)
+        .fetch_optional(connection)
+        .await
 }
 
 /// One failed run an exception covered.
@@ -107,31 +157,17 @@ pub(crate) async fn covering(
             None => return Ok(None),
         }
     };
-    sqlx::query_as(&format!(
-        "SELECT p.id::text AS exception_id, p.check_id, {owner} AS owner, p.reason, p.expires_at,
-                {EXCEPTION_STATE} AS state, coverage.recorded_at
-         FROM check_exception_coverage coverage
-         JOIN check_exception_proposals p
-           ON (p.workspace_id, p.check_id, p.id) = (coverage.workspace_id, coverage.check_id, coverage.exception_id)
-         LEFT JOIN check_exception_decisions d
-           ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
-         WHERE coverage.workspace_id = $1 AND coverage.covered_check_id = $2
-           AND ($3::text IS NULL OR EXISTS (
-               SELECT 1 FROM review_grants grant_row
-               WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = ($1, $3, p.check_id)
-           ))",
-        owner = person_json("$1", "p.owner_member_id"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(check_id)
-    .bind(reviewer)
-    .fetch_optional(connection)
-    .await
-    .map(|mut covering| {
-        people::as_seen_by(member.role, &mut covering);
-        covering
-    })
-    .map_err(database_error)
+    sqlx::query_as(&covering_sql())
+        .bind(&member.workspace_id)
+        .bind(check_id)
+        .bind(reviewer)
+        .fetch_optional(connection)
+        .await
+        .map(|mut covering| {
+            people::as_seen_by(member.role, &mut covering);
+            covering
+        })
+        .map_err(database_error)
 }
 
 #[utoipa::path(
