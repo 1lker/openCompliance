@@ -4,7 +4,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { releasedTeam } from "./support/auditTeam";
-import { chooseAuditType } from "./support/engagementAssurance";
+import { changePolicy, chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
@@ -129,6 +129,8 @@ test("the reviewer downloads only the selected version and sees a withdrawn one 
   await expect(gone.getByRole("link")).toHaveCount(0);
   await expect(gone.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
   await expect(section.getByRole("button", { name: "More document actions" })).toHaveCount(0);
+  // Only the operator adds evidence.
+  await expect(page.getByRole("button", { name: "Add evidence" })).toHaveCount(0);
 });
 
 test("the operator withdraws the reviewer's access to a selected version after confirming", async ({ page }) => {
@@ -320,4 +322,56 @@ test("the create form reaches controls and pinned documents beyond the first pag
   await expect(picker.getByLabel("Selected documents")).toContainText(olderPin.documentTitle);
   expect(controlReads).toEqual(["", "12"]);
   expect(pinReads).toEqual(["", "47"]);
+});
+
+test("the operator adds a policy and a document to a released engagement, and both read as pinned", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  await routeAssuranceChoices(page, operator);
+  await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" } });
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
+    json: { access: operator, pins: [pin], nextBefore: null },
+  }));
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
+  let added = false;
+  const policy = { policyId: changePolicy.id, revision: 2, title: changePolicy.title, effectiveFrom: "2026-03-01" };
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: added
+      ? { access: operator, engagement, selections: [], documentVersions: [selected], policies: [policy] }
+      : { access: operator, engagement, selections: [] },
+  }));
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
+    route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
+  const writes: components["schemas"]["AddEngagementEvidence"][] = [];
+  await page.route("**/api/audit-engagements/audit-1/evidence", (route) => {
+    writes.push(route.request().postDataJSON());
+    added = true;
+    return route.fulfill({ status: 201, json: engagement });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  const submit = drawer.getByRole("button", { name: "Add evidence", exact: true });
+  await submit.click();
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("combobox", { name: /^Policies/ }).click();
+  await page.getByRole("option", { name: changePolicy.title }).click();
+  await page.keyboard.press("Escape");
+  const picker = drawer.getByRole("region", { name: "Documents", exact: true });
+  await picker.getByRole("button", { name: "Browse documents" }).click();
+  await picker.getByRole("combobox", { name: "Control" }).click();
+  await page.getByRole("option", { name: control.title }).click();
+  await picker.locator(".engagements-picker-row").filter({ hasText: pin.documentTitle }).getByRole("button", { name: "Select" }).click();
+  await submit.click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, policyIds: [changePolicy.id],
+    documentVersionSelections: [{ controlId: control.id, pinId: pin.id }],
+  }]);
+  await expect(page.getByRole("list", { name: "Pinned policy versions" })).toContainText(changePolicy.title);
+  await expect(page.getByRole("region", { name: "Documents", exact: true }).getByRole("listitem").filter({ hasText: pin.documentTitle })
+    .getByRole("link", { name: "Download version 1" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

@@ -32,11 +32,13 @@ import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
+import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import EngagementContinuity from "./EngagementContinuity";
-import { assuranceLabel, isPointInTime, type EngagementScopeEntry } from "./assurance";
+import { assuranceLabel, isAuditTypeStated, isPointInTime, NO_AUDIT_TYPE, type EngagementScopeEntry } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
+import SetAuditTypeDialog from "./SetAuditTypeDialog";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
@@ -141,6 +143,9 @@ export function EngagementDetailSheet({
   const toast = useActionToast();
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
+  const [addingEvidence, setAddingEvidence] = useState(false);
+  const [settingType, setSettingType] = useState(false);
+  const addEvidenceButton = useRef<HTMLButtonElement>(null);
   const [exporting, setExporting] = useState(false);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
@@ -270,6 +275,16 @@ export function EngagementDetailSheet({
             )}
             {operator && !locked && (
               <Button
+                ref={addEvidenceButton}
+                label="Add evidence"
+                variant="secondary"
+                size="sm"
+                className="engagements-touch-action"
+                onClick={() => setAddingEvidence(true)}
+              />
+            )}
+            {operator && !locked && (
+              <Button
                 ref={inviteButton}
                 label="Invite reviewer"
                 variant="secondary"
@@ -342,7 +357,14 @@ export function EngagementDetailSheet({
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Audit type">
-            <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+            {isAuditTypeStated(engagement.assuranceType) ? <Text>{assuranceLabel(engagement.assuranceType)}</Text> : (
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <Text color="secondary">{NO_AUDIT_TYPE}</Text>
+                {operator && !locked && (
+                  <Button label="Set audit type" variant="secondary" size="sm" onClick={() => setSettingType(true)} />
+                )}
+              </HStack>
+            )}
           </MetadataListItem>
           {engagement.asOfOn ? (
             <MetadataListItem label="As of (UTC)">
@@ -603,6 +625,42 @@ export function EngagementDetailSheet({
         }}
         onAuthFailure={onAuthFailure}
       />
+
+      {operator && !locked && settingType && (
+        <SetAuditTypeDialog
+          access={access}
+          engagement={engagement}
+          onSaved={() => {
+            setSettingType(false);
+            refreshDetail();
+            toast.done("Audit type set");
+          }}
+          onCancel={() => setSettingType(false)}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+
+      {operator && !locked && addingEvidence && (
+        <AddEvidenceDrawer
+          access={access}
+          engagement={engagement}
+          heldPolicyIds={(detail.policies ?? []).map((policy) => policy.policyId)}
+          heldCount={selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length
+            + (detail.policies?.length ?? 0) + (engagement.scopeEntries?.length ?? 0) + (detail.vendorIds?.length ?? 0)
+            + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
+          onAdded={() => {
+            setAddingEvidence(false);
+            refreshDetail();
+            toast.done("Evidence added to the engagement");
+            window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+          }}
+          onClose={() => {
+            setAddingEvidence(false);
+            window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+          }}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
 
       {operator && (
         <InviteReviewerDrawer

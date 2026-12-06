@@ -456,3 +456,41 @@ test("the engagement names an entry that never held a day once, with its newest 
   await expect(scope.nth(0)).toHaveText(/^Twice added\s*Never in scope \(retired 10 Feb 2026\)$/);
   await expect(scope.nth(1)).toHaveText(/^Added again later\s*Never in scope \(retired 1 Mar 2026\)$/);
 });
+
+test("an engagement without an audit type offers the operator to set one, from the types that fit its dates", async ({ page }) => {
+  const world = northwindWorld();
+  const engagement = world.engagements[0]!;
+  Object.assign(engagement, {
+    assuranceType: "unspecified", state: "released", releasedAt: "2026-12-02T09:00:00Z", auditorFirm: "Halden & Partners LLP",
+    frameworkPack: { origin: socPack.origin, framework: socPack.framework, edition: socPack.edition, name: socPack.name },
+    scopeEntries: [{ id: "12", kind: "system", name: "Payments API" }],
+  });
+  await mockOperatorWorld(page, world);
+  await page.route("**/api/audit-engagements/*/assurance", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    world.writes.push({ path: "assurance", body });
+    Object.assign(engagement, { assuranceType: body.assuranceType });
+    return route.fulfill({ json: engagement });
+  });
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const detail = page.locator(".engagements-detail-sheet");
+  await detail.getByRole("button", { name: "Set audit type", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Set audit type" });
+  await dialog.getByRole("combobox", { name: /^Audit type/ }).click();
+  // The engagement has a period, so a point-in-time type is not offered.
+  await expect(page.getByRole("option", { name: /^SOC 2 Type 1/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /^SOC 2 Type 2/ }).click();
+  const submit = dialog.getByRole("button", { name: "Set audit type", exact: true });
+  await submit.click();
+  // Released to its audit team, the change needs a reason.
+  expect(world.writes.filter(({ path }) => path === "assurance")).toHaveLength(0);
+  await dialog.getByLabel("Reason").fill("The engagement letter names a Type 2.");
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  expect(world.writes.find(({ path }) => path === "assurance")!.body).toMatchObject({
+    assuranceType: "soc2_type2", frameworkPack: { origin: socPack.origin, framework: socPack.framework, edition: socPack.edition },
+    scopeEntryIds: ["12"], auditorFirm: "Halden & Partners LLP", reason: "The engagement letter names a Type 2.",
+  });
+  await expect(detail.getByText("SOC 2 Type 2", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Set audit type" })).toHaveCount(0);
+});

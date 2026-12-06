@@ -74,3 +74,34 @@ export async function removeReviewer(
   }
   return payload;
 }
+
+/** Adds published policies and pinned document versions to the engagement; it answers the engagement as it now stands. */
+export async function addEngagementEvidence(
+  access: WorkspaceAccess,
+  engagementId: string,
+  input: { policyIds: string[]; documentVersionSelections: { controlId: string; pinId: string }[] },
+  signal: AbortSignal,
+): Promise<AuditEngagement> {
+  return decodeEngagement(await post(access, engagementPath(engagementId, "evidence"), input, signal), access, engagementId);
+}
+
+/**
+ * States the audit type of an engagement that has none and keeps its framework pack, scope and auditor firm: the
+ * server replaces every assurance attribute. After release the change is logged with `reason`.
+ */
+export async function setAuditType(
+  access: WorkspaceAccess,
+  engagement: AuditEngagement,
+  input: { assuranceType: string; reason?: string },
+  signal: AbortSignal,
+): Promise<AuditEngagement> {
+  const pack = engagement.frameworkPack;
+  const body = {
+    assuranceType: input.assuranceType,
+    ...(pack ? { frameworkPack: { origin: pack.origin, framework: pack.framework, edition: pack.edition } } : {}),
+    scopeEntryIds: (engagement.scopeEntries ?? []).map((entry) => entry.id),
+    ...(engagement.auditorFirm ? { auditorFirm: engagement.auditorFirm } : {}),
+    ...(input.reason ? { reason: input.reason } : {}),
+  };
+  return decodeEngagement(await post(access, engagementPath(engagement.id, "assurance"), body, signal), access, engagement.id);
+}

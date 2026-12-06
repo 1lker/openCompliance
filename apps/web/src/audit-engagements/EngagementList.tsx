@@ -8,7 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
 import { formatDate, isOpenEnded, NO_END_DATE } from "../ui/format";
-import { assuranceLabel } from "./assurance";
+import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
 
@@ -94,7 +94,7 @@ export function EngagementList({
                           {engagement.title}
                         </Text>{" "}
                         <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                          {engagement.assuranceType && <>{assuranceLabel(engagement.assuranceType)} · </>}
+                          {isAuditTypeStated(engagement.assuranceType) && <>{assuranceLabel(engagement.assuranceType)} · </>}
                           {engagement.asOfOn
                             ? <>as of <CalendarDate value={engagement.asOfOn} /></>
                             : <><CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} /></>}
@@ -155,5 +155,5 @@ function datesText(engagement: AuditEngagement) {
   const dates = engagement.asOfOn
     ? `as of ${formatDate(engagement.asOfOn)}`
     : `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`;
-  return engagement.assuranceType ? `${assuranceLabel(engagement.assuranceType)}, ${dates}` : dates;
+  return isAuditTypeStated(engagement.assuranceType) ? `${assuranceLabel(engagement.assuranceType)}, ${dates}` : dates;
 }
