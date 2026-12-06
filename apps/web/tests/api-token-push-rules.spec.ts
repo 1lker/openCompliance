@@ -148,3 +148,31 @@ test("a failed read of the next custom rules keeps those shown and a Retry loads
   await expect(ruleBox(drawer, backups)).toBeChecked();
   expect(reads).toEqual([null, backups.id, backups.id]);
 });
+
+test("a token the server cannot take for its size is refused in the form, which keeps its input", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, [backups, rotation], 413);
+  await mockRules(page, () => ({ rules: [backups, rotation], nextAfter: null }));
+  const drawer = await openPushForm(page, "Backup script");
+  await ruleBox(drawer, backups).check();
+  await ruleBox(drawer, rotation).check();
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+
+  const refusal = banner(drawer);
+  await expect(refusal).toBeVisible();
+  // It names what to do, and shows neither the status nor what the server said.
+  await expect(refusal).toContainText(/fewer/i);
+  await expect(refusal).toContainText(/another token/i);
+  await expect(refusal).not.toContainText(/413|HTTP|length limit/i);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Backup script");
+  await expect(ruleBox(drawer, backups)).toBeChecked();
+  await expect(ruleBox(drawer, rotation)).toBeChecked();
+  await expect(page.getByRole("alertdialog", { name: "New API token" })).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+
+  // Choosing fewer rules clears the refusal, and the form can be sent again.
+  await ruleBox(drawer, rotation).uncheck();
+  await expect(refusal).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+});
