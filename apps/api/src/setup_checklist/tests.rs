@@ -565,7 +565,7 @@ impl Fixture {
         body["confirmation"] = json!("Deletion confirmed.");
         let (status, ended) = call(
             &self.app,
-            &format!("{VENDORS}/{}/offboard", vendor["id"].as_str().unwrap()),
+            &format!("{VENDORS}/{}/offboarding", vendor["id"].as_str().unwrap()),
             Some(&self.operator),
             Some(body),
         )
@@ -678,7 +678,7 @@ impl Fixture {
             Some(body),
         )
         .await;
-        assert_eq!(status, StatusCode::CREATED, "{invited}");
+        assert_eq!(status, StatusCode::OK, "{invited}");
     }
 
     async fn remove_reviewer(&self, engagement: &str, member: &str) {
@@ -721,13 +721,8 @@ impl Fixture {
         self.import_custom_pack().await;
         self.create_scope_entry("scope-sys", "system", "Payments API", today)
             .await;
-        self.create_scope_entry(
-            "scope-ent",
-            "organizational_entity",
-            "Northwind Ltd",
-            today,
-        )
-        .await;
+        self.create_scope_entry("scope-ent", "entity", "Northwind Ltd", today)
+            .await;
         self.create_scope_entry("scope-env", "environment", "Production", today)
             .await;
         let control = self.create_control("complete-ctrl", "applicable").await;
@@ -746,7 +741,7 @@ impl Fixture {
                 "complete-item",
                 "Quarterly access review",
                 "required",
-                "recurring",
+                "periodic",
                 Some("yearly"),
             )
             .await;
@@ -1175,7 +1170,7 @@ async fn scope_recorded_requires_all_three_kinds_active_today_and_excludes_retir
 
     // A scope entry retired on the day it came into scope holds no day, so it never counts.
     let (same_day_id, same_day_period) = f
-        .create_scope_entry("ent-same-day", "organizational_entity", "Temp Co", today)
+        .create_scope_entry("ent-same-day", "entity", "Temp Co", today)
         .await;
     f.retire_scope_entry(&same_day_id, &same_day_period, "retire-same-day", today)
         .await;
@@ -1199,7 +1194,7 @@ async fn scope_recorded_requires_all_three_kinds_active_today_and_excludes_retir
     .await;
     assert_eq!(workspace_count(&f.checklist().await, "scope_recorded"), (1, 3));
 
-    f.create_scope_entry("ent-live", "organizational_entity", "Northwind Ltd", today)
+    f.create_scope_entry("ent-live", "entity", "Northwind Ltd", today)
         .await;
     f.create_scope_entry("env-live", "environment", "Production", today)
         .await;
@@ -1287,7 +1282,7 @@ async fn evidence_collected_counts_required_active_items_with_current_documents(
             "ev-required-1",
             "Annual access review",
             "required",
-            "recurring",
+            "periodic",
             Some("yearly"),
         )
         .await;
@@ -1331,7 +1326,7 @@ async fn evidence_collected_counts_required_active_items_with_current_documents(
             "ev-required-2",
             "Backup restore test",
             "required",
-            "recurring",
+            "periodic",
             Some("yearly"),
         )
         .await;
@@ -1479,15 +1474,10 @@ async fn connectors_working_counts_healthy_set_up_connectors_and_excludes_discon
     assert_eq!(workspace_count(&both, "connectors_working"), (2, 2));
     assert_eq!(step(&both, "connectors_working")["state"], "done");
 
-    // Disconnecting Google Workspace removes it from both numerator and denominator.
-    let (status, disconnected) = call(
-        &f.app,
-        "/api/connectors/inventory/google_workspace/disconnect",
-        Some(&f.operator),
-        Some(json!({})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{disconnected}");
+    // Disconnecting Google Workspace removes it from both numerator and denominator even though
+    // its completed run stays stored.
+    f.set_connector_health(Provider::GoogleWorkspace, HealthState::NotConfigured)
+        .await;
     let one_left = f.checklist().await;
     assert_eq!(workspace_count(&one_left, "connectors_working"), (1, 1));
     assert_eq!(step(&one_left, "connectors_working")["state"], "done");
