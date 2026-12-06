@@ -131,6 +131,8 @@ impl From<SummaryRow> for PackSummary {
             }),
             _ => None,
         };
+        let assigned_identifiers =
+            row.origin == Origin::Shipped && catalogue::assigns_identifiers(&row.framework);
         Self {
             origin: row.origin,
             framework: row.framework,
@@ -139,8 +141,7 @@ impl From<SummaryRow> for PackSummary {
             name: row.name,
             source_note: row.source_note,
             licence_note: row.licence_note,
-            assigned_identifiers: row.origin == Origin::Shipped
-                && catalogue::assigns_identifiers(&row.framework),
+            assigned_identifiers,
             requirement_count: row.requirement_count,
             mapped_requirement_count: row.mapped_requirement_count,
             active: activation
