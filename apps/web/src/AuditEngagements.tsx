@@ -10,7 +10,7 @@ import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
 import { EngagementPeek } from "./audit-engagements/EngagementPeek";
-import { EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
+import { EngagementRecordPending, EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
 import { buildEngagementsSearch, isRecord, parseEngagementParams } from "./audit-engagements/helpers";
 import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
@@ -120,13 +120,13 @@ export default function AuditEngagements({
   }, [access.role, createRequested, onCreateRequestHandled]);
 
   // A reviewer with one engagement lands directly on its record page; with several (or on a later page), on the start list.
-  const autoOpenedReviewerId = access.role === "reviewer" && !requestedEngagementId && !loading
+  const autoOpenedReviewerId = access.role === "reviewer" && !requestedEngagementId && !verifyingNavigation && !loading
     && page === 1 && !hasMore && engagements.length === 1
     ? engagements[0]?.id
     : undefined;
   const recordEngagementId = requestedEngagementId ?? autoOpenedReviewerId;
 
-  useOwnPageHeader(Boolean(recordEngagementId) && !verifyingNavigation && !unavailableForRole && access.role !== "tester");
+  useOwnPageHeader(Boolean(recordEngagementId) && !unavailableForRole && access.role !== "tester");
 
   useEffect(() => {
     if (
@@ -151,10 +151,17 @@ export default function AuditEngagements({
       followUpId: requestedFollowUpId,
     });
     setSampleFocusSearch(focusEvidence ? target : undefined);
-    onNavigateSearch(target);
+    onNavigateSearch(target, { settled: true });
   }
 
   if (verifyingNavigation) {
+    if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
+      return (
+        <VStack gap={4} className="engagements-workspace">
+          <EngagementRecordPending label="Verifying engagement access" />
+        </VStack>
+      );
+    }
     return <EngagementsSkeleton label="Verifying workspace access" />;
   }
 
@@ -191,6 +198,7 @@ export default function AuditEngagements({
                 item: requestedItem === "invalid" ? undefined : requestedItem,
                 followUpId,
               }),
+              { settled: true },
             );
           }}
           onCloseFollowUp={() => {
@@ -199,7 +207,7 @@ export default function AuditEngagements({
                 engagementId: recordEngagementId,
                 item: requestedItem === "invalid" ? undefined : requestedItem,
               }),
-              { replace: true },
+              { replace: true, settled: true },
             );
           }}
           onRevoked={reloadEngagements}

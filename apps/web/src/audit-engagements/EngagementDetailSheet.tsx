@@ -503,6 +503,11 @@ export function EngagementDetailSheet({
                         <Link
                           href={engagementHref({ engagementId: engagement.id, item: selection, followUpId: requestedFollowUpId })}
                           aria-current={selected ? "true" : undefined}
+                          onClick={(event) => {
+                            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                            event.preventDefault();
+                            onSelectItem(selection);
+                          }}
                         >
                           {label}
                         </Link>

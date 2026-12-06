@@ -1,7 +1,9 @@
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
+import { workspaceHref } from "../routes/paths";
 
 function SkeletonBlock({
   width = "100%",
@@ -69,5 +71,24 @@ export function EngagementRecordSkeleton({ label = "Loading engagement details" 
         </VStack>
       </div>
     </div>
+  );
+}
+
+/** Record-shaped loading shell (breadcrumbs + record skeleton) while verifying or loading an engagement record. */
+export function EngagementRecordPending({
+  label = "Loading engagement details",
+  title = "Audit engagement",
+}: {
+  label?: string;
+  title?: string;
+}) {
+  return (
+    <VStack gap={4}>
+      <Breadcrumbs label="Audit engagement navigation">
+        <BreadcrumbItem href={workspaceHref("engagements")}>Audit engagements</BreadcrumbItem>
+        <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+      </Breadcrumbs>
+      <EngagementRecordSkeleton label={label} />
+    </VStack>
   );
 }

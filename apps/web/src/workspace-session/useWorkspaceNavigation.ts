@@ -25,6 +25,14 @@ function accessScope(search: string): string {
     : view;
 }
 
+/** Staying inside the same open engagement (switching pinned items or follow-up threads) keeps its session verified. */
+function sameOpenEngagement(currentSearch: string, nextSearch: string): boolean {
+  if (parseView(currentSearch) !== "engagements" || parseView(nextSearch) !== "engagements") return false;
+  const currentId = new URLSearchParams(currentSearch).get("engagement");
+  const nextId = new URLSearchParams(nextSearch).get("engagement");
+  return Boolean(currentId) && currentId === nextId;
+}
+
 export type NavigateSearchOptions = {
   replace?: boolean;
   /** The screen only drops a parameter it has consumed, such as an arrival link: its view stays as verified. */
@@ -88,8 +96,8 @@ export function useWorkspaceNavigation(
     }
     if (accessScope(nextSearch) !== accessScope(currentSearch)) {
       onCrossBoundaryRef.current();
-    } else if (settled) {
-      // The same view at the address its screen settled on: the session it verified still holds.
+    } else if (settled || sameOpenEngagement(currentSearch, nextSearch)) {
+      // The same view at a settled or same-engagement address: the session it verified still holds.
       return;
     }
     bumpNavRevision();
