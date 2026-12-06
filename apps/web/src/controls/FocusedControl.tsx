@@ -291,13 +291,14 @@ export default function FocusedControl({
 
   // A link that names a revision newer than the control's current one names no revision the control has.
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
-  // The page names the control in its own header while it loads and once it shows; a control that cannot be shown
-  // keeps the Controls header, so the page always has one title.
-  useOwnPageHeader(focus !== null && !ahead && (status === "loading" || status === "ready"));
+  // The page names the control in its own header while it shows the control; whenever it shows no control (while it
+  // loads, while a replayed save reads the current revision, and when the control cannot be shown) the Controls
+  // header stays, so the page always has one title and none of it is a revision the page no longer holds.
+  useOwnPageHeader(focus !== null && !ahead && status === "ready" && control !== undefined && !receiptRefresh);
   const crumbs = (
     <Breadcrumbs label="Control navigation">
       <BreadcrumbItem href={workspaceHref("controls")}>Controls</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{control?.title ?? "Control"}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{receiptRefresh ? "Control" : control?.title ?? "Control"}</BreadcrumbItem>
     </Breadcrumbs>
   );
   const back = <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>;

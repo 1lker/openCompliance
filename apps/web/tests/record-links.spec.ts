@@ -305,6 +305,77 @@ test("a replayed save on the control page shows the control's current revision, 
   await expect(page.getByRole("dialog", { name: "Edit control definition" }).getByLabel("Title")).toHaveValue(concurrent.title);
 });
 
+test("the control page has one level-1 heading while the control loads, then the control's title", async ({ page }) => {
+  await signedIn(page);
+  await routeControl(page, () => control);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/controls/12/revisions*", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await held;
+    return route.fallback();
+  });
+
+  await page.goto("/controls?control=12");
+  await expect(page.getByRole("navigation", { name: "Control navigation" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  release();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+});
+
+test("while a replayed save reads the current revision, and when that read fails, the control page keeps one level-1 heading and shows no control it no longer holds", async ({ page }) => {
+  await signedIn(page);
+  const receipt: Control = { ...control, title: "Approve production releases twice", revision: 3 };
+  let current = control;
+  let writes = 0;
+  await routeControl(page, () => current);
+  await page.route("**/api/controls/12/revisions", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    writes += 1;
+    if (writes === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    // The second request replays one the server already saved: it answers 200 with that save's receipt.
+    current = receipt;
+    return route.fulfill({ status: 200, json: { access: operator, control: receipt } });
+  });
+  let release = () => {};
+  let gate = Promise.resolve();
+  let failing = false;
+  await page.route("**/api/controls/12/revisions*", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await gate;
+    return failing ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fallback();
+  });
+
+  await page.goto("/controls?control=12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  const form = await editTitle(page, receipt.title);
+  const save = form.getByRole("button", { name: "Save revision" });
+  await save.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
+  gate = new Promise<void>((resolve) => { release = resolve; });
+  failing = true;
+  await save.click();
+
+  // The read is pending: the page holds no control, so it offers no edit and names none, yet it has its one title.
+  const edit = page.getByRole("button", { name: "Edit control", exact: true });
+  await expect(form).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Control navigation" })).not.toContainText(control.title);
+
+  // The read fails: the page offers to read again, with the same one title.
+  release();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(edit).toHaveCount(0);
+
+  failing = false;
+  await retry.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(receipt.title);
+  await expect(edit).toBeVisible();
+});
+
 test("on the control page a control owner edits only a control they own", async ({ page }) => {
   const controlOwner: WorkspaceAccess = {
     workspaceId: "northwind", memberId: "omar", role: "operator", presets: ["control_owner"],
