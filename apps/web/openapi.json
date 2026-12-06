@@ -29248,7 +29248,7 @@
           },
           {
             "type": "object",
-            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons; an optional header row is skipped.",
+            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons, each trimmed, so a code may hold a space; an optional header row is skipped.",
             "required": [
               "content",
               "format"

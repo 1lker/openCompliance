@@ -77,6 +77,7 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - `Check file` validates without storing and lists the problems by line. Nothing is imported while any problem remains.
 - Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; updates between editions are not supported yet.
 - Custom packs are labelled `Custom` in the list, the gap view and the API (`origin: custom`) and are never presented as an official edition.
+- A control list imported from Starter controls as CSV gives each control's requirement codes in its last column, separated by semicolons. Each code is trimmed, and a space inside it is part of the code, so `GOVERN 1.1; GOVERN 1.2` names two requirements.
 
 ## Activation and mappings
 
