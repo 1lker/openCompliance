@@ -38,7 +38,12 @@ const WINDOW_RULE = `Enter a whole number of hours from ${EMERGENCY_WINDOW_MIN_H
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
   const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  target?.focus();
+  if (!target) return;
+  if (target.matches("input, textarea, select, button, [tabindex]")) {
+    target.focus();
+  } else {
+    (target.querySelector<HTMLElement>("textarea, input, select, button") ?? target).focus();
+  }
 }
 
 function noteValidationError(value: string): string | null {
@@ -181,6 +186,7 @@ export function ApproveChangeDialog({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const requestIdRef = useRef(newChangeRequestId());
   const controllerRef = useRef<AbortController | null>(null);
@@ -194,10 +200,15 @@ export function ApproveChangeDialog({
     setNoteError(null);
     setBusy(false);
     setError("");
+    setFocusTick(0);
     requestIdRef.current = newChangeRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (focusTick > 0) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
 
   if (!isOpen || !record) return null;
 
@@ -213,7 +224,7 @@ export function ApproveChangeDialog({
     const validation = noteValidationError(note);
     if (validation) {
       setNoteError(validation);
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      setFocusTick((count) => count + 1);
       return;
     }
     setNoteError(null);
@@ -376,6 +387,7 @@ export function RejectChangeDialog({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const requestIdRef = useRef(newChangeRequestId());
   const controllerRef = useRef<AbortController | null>(null);
@@ -389,10 +401,15 @@ export function RejectChangeDialog({
     setReasonError(null);
     setBusy(false);
     setError("");
+    setFocusTick(0);
     requestIdRef.current = newChangeRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (focusTick > 0) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
 
   if (!isOpen || !record) return null;
 
@@ -415,7 +432,7 @@ export function RejectChangeDialog({
     const validation = validateReason(reason);
     if (validation) {
       setReasonError(validation);
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      setFocusTick((count) => count + 1);
       return;
     }
     setReasonError(null);
@@ -538,6 +555,7 @@ export function CloseChangeDialog({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const requestIdRef = useRef(newChangeRequestId());
   const controllerRef = useRef<AbortController | null>(null);
@@ -551,10 +569,15 @@ export function CloseChangeDialog({
     setNoteError(null);
     setBusy(false);
     setError("");
+    setFocusTick(0);
     requestIdRef.current = newChangeRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (focusTick > 0) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
 
   if (!isOpen || !record) return null;
 
@@ -569,7 +592,7 @@ export function CloseChangeDialog({
     const validation = noteValidationError(note);
     if (validation) {
       setNoteError(validation);
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      setFocusTick((count) => count + 1);
       return;
     }
     setNoteError(null);
@@ -708,6 +731,7 @@ export function EmergencyWindowSettingDialog({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -720,9 +744,14 @@ export function EmergencyWindowSettingDialog({
     setFieldError(null);
     setBusy(false);
     setError("");
+    setFocusTick(0);
   }, [isOpen, settings?.emergencyApprovalWindowHours]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (focusTick > 0) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
 
   if (!isOpen) return null;
 
@@ -747,7 +776,7 @@ export function EmergencyWindowSettingDialog({
     if (busy) return;
     if (parsedHours === null) {
       setFieldError(WINDOW_RULE);
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      setFocusTick((count) => count + 1);
       return;
     }
     setFieldError(null);

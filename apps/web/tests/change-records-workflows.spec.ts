@@ -13,7 +13,7 @@ import type { EvidenceDocument } from "../src/evidence-documents/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const workspaceId = "northwind-changes";
 const programManagement = { capability: "program_management", reach: "workspace" } as const;
@@ -664,6 +664,7 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await createDrawer.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(createDrawer).toBeHidden();
   await expect(notifications(page).getByText(/Rotate production TLS certificate/)).toBeVisible();
+  await dismissToasts(page);
 
   const createWrite = api.writes.find((entry) => entry.method === "POST" && entry.path === "/api/changes");
   expect(createWrite?.body).toMatchObject({
@@ -700,7 +701,7 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await expect(approveDialog).toBeVisible();
   await approveDialog.getByRole("textbox", { name: /^Approval note/ }).fill("Reviewed staging verification and rollback.");
   await approveDialog.getByRole("button", { name: "Approve change", exact: true }).click();
-  await expect(approveDialog.getByRole("alert")).toBeVisible();
+  await expect(approveDialog.getByRole("alert").filter({ hasText: /cannot approve their own change/i })).toBeVisible();
 
   // Second attempt succeeds as independent approver Alex Kim.
   await approveDialog.getByRole("button", { name: "Approve change", exact: true }).click();
@@ -712,7 +713,7 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   const implDrawer = page.getByRole("dialog", { name: "Record implementation" });
   await expect(implDrawer).toBeVisible();
   // Approved normal change must NOT show the unapproved-implementation warning banner.
-  await expect(implDrawer.getByRole("alert")).toHaveCount(0);
+  await expect(implDrawer.getByRole("alert").filter({ hasText: /Implemented without approval/i })).toHaveCount(0);
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-12");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("15:45");
   await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
@@ -768,7 +769,7 @@ test("normal change implemented before approval warns and lands in Implemented w
   const implDrawer = page.getByRole("dialog", { name: "Record implementation" });
   await expect(implDrawer).toBeVisible();
   // Acceptance 1 warning banner before recording implementation on an unapproved normal change.
-  await expect(implDrawer.getByRole("alert")).toContainText(/Implemented without approval/i);
+  await expect(implDrawer.getByRole("alert").filter({ hasText: /Implemented without approval/i })).toBeVisible();
 
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("11:00");

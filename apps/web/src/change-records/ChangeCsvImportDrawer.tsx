@@ -34,6 +34,7 @@ import type {
 
 type CsvField = "sourceName" | "csv";
 type InputMode = "upload" | "paste";
+type PreviewTableRow = { [K in keyof CsvImportPreviewRow]: CsvImportPreviewRow[K] } & { id: string };
 
 const SOURCE_NAME_MAX = 120;
 const MAX_CSV_BYTES = 2 * 1024 * 1024;
@@ -45,7 +46,12 @@ const TEMPLATE_CSV = [
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
   const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  target?.focus();
+  if (!target) return;
+  if (target.matches("input, textarea, select, button, [tabindex]")) {
+    target.focus();
+  } else {
+    (target.querySelector<HTMLElement>("input:checked, input, textarea, select, button") ?? target).focus();
+  }
 }
 
 function errorMessageForCode(error: ChangeApiError, stage: "preview" | "commit"): string {
@@ -144,12 +150,12 @@ export function ChangeCsvImportDrawer({
   const serverError = useServerError(errorText, problem);
   const isDirty = sourceName !== "" || csvText !== "" || file !== null || preview !== null;
 
-  const previewRows = useMemo(
+  const previewRows: PreviewTableRow[] = useMemo(
     () => (preview?.rows ?? []).map((row) => ({ ...row, id: String(row.rowNumber) })),
     [preview],
   );
 
-  const columns: TableColumn<CsvImportPreviewRow & { id: string }>[] = useMemo(() => [
+  const columns: TableColumn<PreviewTableRow>[] = useMemo(() => [
     {
       key: "rowNumber",
       header: "Row",
@@ -404,7 +410,6 @@ export function ChangeCsvImportDrawer({
             label="Source name"
             description="External ticketing or change system, such as Jira or ServiceNow."
             value={sourceName}
-            maxLength={SOURCE_NAME_MAX}
             hasAutoFocus
             isDisabled={busy}
             onChange={(next) => {

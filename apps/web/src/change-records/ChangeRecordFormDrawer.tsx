@@ -466,7 +466,6 @@ export function ChangeRecordFormDrawer({
         label="Title"
         description="Short plain-language summary of the change."
         value={values.title}
-        maxLength={TITLE_MAX}
         hasAutoFocus
         isDisabled={busy}
         onChange={(next) => {
@@ -495,7 +494,7 @@ export function ChangeRecordFormDrawer({
         label="System"
         description={systemDescription}
         placeholder={systemOptions.length === 0 ? "No Program scope systems available" : "Choose a system"}
-        value={values.systemScopeEntryId || undefined}
+        value={values.systemScopeEntryId || null}
         options={systemOptions}
         hasClear
         isOptional
@@ -507,7 +506,7 @@ export function ChangeRecordFormDrawer({
       <Selector
         label="Category"
         placeholder="Choose a category"
-        value={values.category || undefined}
+        value={values.category}
         options={CATEGORY_OPTIONS}
         width="100%"
         isDisabled={busy}
@@ -644,7 +643,6 @@ export function ChangeRecordFormDrawer({
         description="External ticket ID or URL reference, such as OPS-412."
         isOptional
         value={values.linkedTicketRef}
-        maxLength={TICKET_MAX}
         isDisabled={busy}
         onChange={(next) => {
           updateField("linkedTicketRef", next);
