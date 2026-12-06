@@ -8,18 +8,18 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     deadline::{
-        DEADLINE_RULE_SUMMARY, DEFAULT_DUE_SOON_DAYS, DEFAULT_RETENTION_DAYS,
-        compute_effective_due_on, compute_initial_due_on, compute_queue_state, is_answered_late,
-        pause_interval_days, retention_cutoff_date, sum_pause_days, validate_extension,
+        DEADLINE_RULE_SUMMARY, add_pause_days, compute_effective_due_on, compute_initial_due_on,
+        compute_queue_state, is_answered_late, pause_interval_days, retention_cutoff_date,
+        sum_pause_days, validate_extension,
     },
     types::{
         DataSubjectRequestDetail, DataSubjectRequestSummary, DsrAffectedSystem, DsrArt19Status,
-        DsrAuditEvent, DsrClockPause, DsrDueSoonSource, DsrExportRow, DsrIntakeChannel, DsrOutcome,
+        DsrAuditEvent, DsrClockPause, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrOutcome,
         DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
         DsrRequesterType, DsrRightType, DsrSettings, DsrSystemExecutionStatus,
         DsrSystemExecutionUpdate, DsrTimelinessSummary, DsrVerificationStatus, DsrWorkflowSteps,
-        ListDsrQuery, MAX_DETAIL_EVENTS, RequesterDetails, RequesterDetailsInput, deadline_error,
-        optional_text, validate_date,
+        ListDsrQuery, RequesterDetails, RequesterDetailsInput, deadline_error, optional_text,
+        validate_date,
     },
 };
 use crate::{
@@ -119,7 +119,8 @@ fn queue_state_sql(alias: &str, due_placeholder: &str) -> String {
             WHEN {alias}.closed_at IS NOT NULL THEN
                 CASE WHEN {alias}.answered_late THEN 'closed_late' ELSE 'closed_on_time' END
             WHEN {eff} < {TODAY_UTC} THEN 'overdue'
-            WHEN {eff} <= ({TODAY_UTC} + {due_placeholder}::integer) THEN 'due_soon'
+            WHEN {due_placeholder}::integer IS NOT NULL
+                 AND {eff} <= ({TODAY_UTC} + {due_placeholder}::integer) THEN 'due_soon'
             ELSE 'on_track'
         END"
     )
@@ -183,7 +184,7 @@ impl RawDsrRow {
     fn into_summary(
         self,
         today: NaiveDate,
-        due_soon_days: i32,
+        due_soon_days: Option<u16>,
     ) -> Result<DataSubjectRequestSummary, ApiFailure> {
         let intake_channel =
             DsrIntakeChannel::parse(&self.intake_channel).ok_or_else(internal_corrupt)?;
@@ -297,9 +298,13 @@ pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, ApiFa
 
 #[derive(FromRow)]
 struct SettingsRow {
-    due_soon_days: i32,
-    retention_days: i32,
+    retention_days: Option<i32>,
     updated_at: DateTime<Utc>,
+}
+
+fn decode_retention_days(raw: Option<i32>) -> Result<Option<u16>, ApiFailure> {
+    raw.map(|days| u16::try_from(days).map_err(|_| internal_corrupt()))
+        .transpose()
 }
 
 pub async fn read_settings(
@@ -308,7 +313,7 @@ pub async fn read_settings(
     server_due_soon: Option<DueSoonWindow>,
 ) -> Result<DsrSettings, ApiFailure> {
     let row = sqlx::query_as::<_, SettingsRow>(
-        "SELECT due_soon_days, retention_days, updated_at
+        "SELECT retention_days, updated_at
          FROM dsr_workspace_settings
          WHERE workspace_id = $1",
     )
@@ -316,48 +321,37 @@ pub async fn read_settings(
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?;
-    if let Some(row) = row {
-        return Ok(DsrSettings {
-            due_soon_days: row.due_soon_days,
-            retention_days: row.retention_days,
-            due_soon_source: DsrDueSoonSource::Workspace,
-            updated_at: Some(row.updated_at),
-        });
-    }
-    let (due_soon_days, due_soon_source) = match server_due_soon {
-        Some(window) => (
-            i32::from(window.days()).clamp(1, 30),
-            DsrDueSoonSource::ServerEnv,
+    let (retention_days, updated_at) = match row {
+        Some(row) => (
+            decode_retention_days(row.retention_days)?,
+            Some(row.updated_at),
         ),
-        None => (DEFAULT_DUE_SOON_DAYS, DsrDueSoonSource::Default),
+        None => (None, None),
     };
     Ok(DsrSettings {
-        due_soon_days,
-        retention_days: DEFAULT_RETENTION_DAYS,
-        due_soon_source,
-        updated_at: None,
+        due_soon_days: server_due_soon.map(DueSoonWindow::days),
+        retention_days,
+        updated_at,
     })
 }
 
 pub async fn upsert_settings(
     connection: &mut PgConnection,
     member: &Member,
-    due_soon_days: i32,
-    retention_days: i32,
+    retention_days: Option<u16>,
+    server_due_soon: Option<DueSoonWindow>,
 ) -> Result<DsrSettings, ApiFailure> {
     let row = sqlx::query_as::<_, SettingsRow>(
-        "INSERT INTO dsr_workspace_settings (workspace_id, due_soon_days, retention_days, updated_by_member_id)
-         VALUES ($1, $2, $3, $4)
+        "INSERT INTO dsr_workspace_settings (workspace_id, retention_days, updated_by_member_id)
+         VALUES ($1, $2, $3)
          ON CONFLICT (workspace_id) DO UPDATE
-         SET due_soon_days = EXCLUDED.due_soon_days,
-             retention_days = EXCLUDED.retention_days,
+         SET retention_days = EXCLUDED.retention_days,
              updated_by_member_id = EXCLUDED.updated_by_member_id,
              updated_at = statement_timestamp()
-         RETURNING due_soon_days, retention_days, updated_at",
+         RETURNING retention_days, updated_at",
     )
     .bind(&member.workspace_id)
-    .bind(due_soon_days)
-    .bind(retention_days)
+    .bind(retention_days.map(i32::from))
     .bind(&member.member_id)
     .fetch_one(&mut *connection)
     .await
@@ -371,9 +365,8 @@ pub async fn upsert_settings(
     )
     .await?;
     Ok(DsrSettings {
-        due_soon_days: row.due_soon_days,
-        retention_days: row.retention_days,
-        due_soon_source: DsrDueSoonSource::Workspace,
+        due_soon_days: server_due_soon.map(DueSoonWindow::days),
+        retention_days: decode_retention_days(row.retention_days)?,
         updated_at: Some(row.updated_at),
     })
 }
@@ -403,7 +396,7 @@ async fn record_dsr_event(
     connection: &mut PgConnection,
     workspace_id: &str,
     dsr_id: i64,
-    kind: &str,
+    kind: DsrEventKind,
     actor_member_id: &str,
     detail: Value,
 ) -> Result<(), ApiFailure> {
@@ -413,7 +406,7 @@ async fn record_dsr_event(
     )
     .bind(workspace_id)
     .bind(dsr_id)
-    .bind(kind)
+    .bind(kind.as_str())
     .bind(actor_member_id)
     .bind(sqlx::types::Json(detail))
     .execute(connection)
@@ -506,7 +499,8 @@ pub async fn list(
             COUNT(*) FILTER (WHERE {qstate} = 'closed_on_time')::bigint AS closed_on_time,
             COUNT(*) FILTER (WHERE {qstate} = 'closed_late')::bigint AS closed_late,
             COUNT(*) FILTER (
-                WHERE d.closed_at IS NOT NULL
+                WHERE $4::integer IS NOT NULL
+                  AND d.closed_at IS NOT NULL
                   AND d.anonymised_at IS NULL
                   AND (d.responded_on + $4::integer) <= {TODAY_UTC}
             )::bigint AS eligible_for_retention
@@ -516,8 +510,8 @@ pub async fn list(
     ))
     .bind(&member.workspace_id)
     .bind(reviewer)
-    .bind(settings.due_soon_days)
-    .bind(settings.retention_days)
+    .bind(settings.due_soon_days.map(i32::from))
+    .bind(settings.retention_days.map(i32::from))
     .fetch_one(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -561,7 +555,7 @@ pub async fn list(
     ))
     .bind(&member.workspace_id)
     .bind(reviewer)
-    .bind(settings.due_soon_days)
+    .bind(settings.due_soon_days.map(i32::from))
     .bind(queue_state_filter)
     .bind(request_type_filter)
     .bind(verification_filter)
@@ -582,7 +576,7 @@ pub async fn list(
     ))
     .bind(&member.workspace_id)
     .bind(reviewer)
-    .bind(settings.due_soon_days)
+    .bind(settings.due_soon_days.map(i32::from))
     .bind(queue_state_filter)
     .bind(request_type_filter)
     .bind(verification_filter)
@@ -651,6 +645,93 @@ struct RawRequesterRow {
     contact_details: Option<String>,
     identifying_notes: Option<String>,
     updated_at: DateTime<Utc>,
+}
+
+async fn load_event_page(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+    before: Option<i64>,
+) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), ApiFailure> {
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint
+         FROM dsr_events
+         WHERE workspace_id = $1 AND dsr_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+
+    let raw_events = sqlx::query_as::<_, RawEventRow>(&format!(
+        "SELECT e.id, e.kind, {actor} AS actor, e.occurred_at, e.detail
+         FROM dsr_events e
+         WHERE e.workspace_id = $1 AND e.dsr_id = $2
+           AND ($3::bigint IS NULL OR e.id < $3)
+         ORDER BY e.id DESC
+         LIMIT $4",
+        actor = person_json("e.workspace_id", "e.actor_member_id"),
+    ))
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+
+    let mut events = raw_events
+        .into_iter()
+        .map(|row| {
+            let kind = DsrEventKind::parse(&row.kind).ok_or_else(internal_corrupt)?;
+            Ok(DsrAuditEvent {
+                id: row.id.to_string(),
+                kind,
+                actor: row.actor,
+                occurred_at: row.occurred_at,
+                detail: row.detail,
+            })
+        })
+        .collect::<Result<Vec<_>, ApiFailure>>()?;
+    let next_before = if events.len() > PAGE_SIZE {
+        events.truncate(PAGE_SIZE);
+        events.last().map(|event| event.id.clone())
+    } else {
+        None
+    };
+    Ok((events, total, next_before))
+}
+
+pub async fn list_events(
+    connection: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    dsr_id: i64,
+    before: Option<i64>,
+) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), ApiFailure> {
+    let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
+    let visible: bool = sqlx::query_scalar(&format!(
+        "SELECT EXISTS (
+            SELECT 1 FROM data_subject_requests d
+            WHERE d.workspace_id = $1 AND d.id = $2
+              AND ($3::text IS NULL OR {selected})
+        )",
+        selected = selected_for("d", "$3"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .bind(reviewer)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    if !visible {
+        return Err(not_found());
+    }
+    let (mut events, total, next_before) =
+        load_event_page(connection, &member.workspace_id, dsr_id, before).await?;
+    people::as_seen_by(member.role, &mut events);
+    Ok((events, total, next_before))
 }
 
 pub async fn read_requester_details_only(
@@ -740,8 +821,12 @@ pub async fn load_detail(
     let anonymised_by = raw.anonymised_by.clone();
     let created_by = raw.created_by.clone();
     let updated_by = raw.updated_by.clone();
+    let completed_pause_days_for_notice = raw.completed_pause_days;
 
     let base = raw.into_summary(today, settings.due_soon_days)?;
+    let extension_notice_due_on =
+        add_pause_days(base.initial_due_on, completed_pause_days_for_notice)
+            .map_err(deadline_error)?;
 
     let raw_pauses = sqlx::query_as::<_, RawPauseRow>(&format!(
         "SELECT p.id, p.note, p.paused_on, p.resumed_on, p.paused_days,
@@ -824,31 +909,8 @@ pub async fn load_detail(
         Vec::new()
     };
 
-    let raw_events = sqlx::query_as::<_, RawEventRow>(&format!(
-        "SELECT e.id, e.kind, {actor} AS actor, e.occurred_at, e.detail
-         FROM dsr_events e
-         WHERE e.workspace_id = $1 AND e.dsr_id = $2
-         ORDER BY e.id DESC
-         LIMIT $3",
-        actor = person_json("e.workspace_id", "e.actor_member_id"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(dsr_id)
-    .bind(MAX_DETAIL_EVENTS)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(access::unavailable)?;
-
-    let events = raw_events
-        .into_iter()
-        .map(|row| DsrAuditEvent {
-            id: row.id.to_string(),
-            kind: row.kind,
-            actor: row.actor,
-            occurred_at: row.occurred_at,
-            detail: row.detail,
-        })
-        .collect();
+    let (events, events_total, events_next_before) =
+        load_event_page(connection, &member.workspace_id, dsr_id, None).await?;
 
     // CRITICAL PRIVACY BOUNDARY: Only query the restricted requester table when the caller holds
     // `privacy:workspace`. Non-privacy operators and external reviewers never touch it.
@@ -881,6 +943,7 @@ pub async fn load_detail(
         extension_reason,
         extension_notified_on,
         extended_due_on,
+        extension_notice_due_on,
         deadline_rule_summary: DEADLINE_RULE_SUMMARY.to_owned(),
         pauses,
         active_pause,
@@ -899,6 +962,8 @@ pub async fn load_detail(
         affected_systems,
         selected_engagement_ids,
         events,
+        events_total,
+        events_next_before,
         requester_details,
     };
     people::as_seen_by(member.role, [&mut detail]);
@@ -996,7 +1061,7 @@ pub async fn create(
         .map(|right| right.as_str().to_owned())
         .collect();
 
-    let insert_result = sqlx::query_scalar::<_, i64>(
+    let inserted_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO data_subject_requests (
             workspace_id, requester_ref, received_on, intake_channel, processing_role,
             requester_type, request_types, summary, owner_member_id,
@@ -1012,6 +1077,7 @@ pub async fn create(
             $15, $16,
             $17, $17, $18, $19
          )
+         ON CONFLICT DO NOTHING
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -1033,24 +1099,33 @@ pub async fn create(
     .bind(&member.member_id)
     .bind(&params.request_id)
     .bind(params.request_digest.as_slice())
-    .fetch_one(&mut *connection)
-    .await;
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
 
-    let dsr_id = match insert_result {
-        Ok(id) => id,
-        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
-            if db_err
-                .constraint()
-                .is_some_and(|name| name.contains("requester_ref"))
-            {
-                return Err(api_error(
-                    StatusCode::CONFLICT,
-                    "requester_ref_already_exists",
-                ));
-            }
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    let dsr_id = if let Some(id) = inserted_id {
+        id
+    } else if let Some((existing_id, existing_digest)) = sqlx::query_as::<_, (i64, Vec<u8>)>(
+        "SELECT id, request_digest
+         FROM data_subject_requests
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&params.request_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?
+    {
+        if existing_digest.as_slice() == params.request_digest.as_slice() {
+            return Ok((StatusCode::OK, existing_id));
         }
-        Err(err) => return Err(access::unavailable(err)),
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    } else {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "requester_ref_already_exists",
+        ));
     };
 
     if let Some(details) = params.requester_details {
@@ -1069,7 +1144,7 @@ pub async fn create(
         connection,
         &member.workspace_id,
         dsr_id,
-        "created",
+        DsrEventKind::Created,
         &member.member_id,
         json!({
             "requesterRef": requester_ref,
@@ -1291,6 +1366,8 @@ pub async fn update(
              owner_member_id = $8,
              art19_applicable = $9,
              art19_notice_status = $10,
+             art19_recipients_note = CASE WHEN $9 THEN art19_recipients_note ELSE NULL END,
+             art19_notified_on = CASE WHEN $9 THEN art19_notified_on ELSE NULL END,
              updated_by_member_id = $11,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
@@ -1325,7 +1402,7 @@ pub async fn update(
         connection,
         &member.workspace_id,
         dsr_id,
-        "edited",
+        DsrEventKind::Edited,
         &member.member_id,
         json!({ "requestTypes": right_strings }),
     )
@@ -1375,7 +1452,7 @@ pub async fn change_owner(
         connection,
         &member.workspace_id,
         dsr_id,
-        "owner_changed",
+        DsrEventKind::OwnerChanged,
         &member.member_id,
         json!({ "ownerMemberId": owner_member_id }),
     )
@@ -1396,7 +1473,7 @@ pub async fn update_identity(
     member: &Member,
     dsr_id: i64,
     status: DsrVerificationStatus,
-    method: Option<String>,
+    method: Option<Option<String>>,
     verified_on: Option<NaiveDate>,
 ) -> Result<(), ApiFailure> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
@@ -1426,6 +1503,16 @@ pub async fn update_identity(
         let resume_day = verified_date.unwrap_or_else(|| today.max(paused_on));
         let days = pause_interval_days(paused_on, resume_day)
             .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_resume_date"))?;
+        let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
+        let total_completed = sum_pause_days([completed, days]).map_err(deadline_error)?;
+        compute_effective_due_on(
+            locked.initial_due_on,
+            locked.extended_due_on,
+            total_completed,
+            None,
+            today,
+        )
+        .map_err(deadline_error)?;
         sqlx::query(
             "UPDATE dsr_clock_pauses
              SET resumed_on = $4, resumed_by_member_id = $5
@@ -1443,27 +1530,32 @@ pub async fn update_identity(
             connection,
             &member.workspace_id,
             dsr_id,
-            "clock_resumed",
+            DsrEventKind::ClockResumed,
             &member.member_id,
             json!({ "resumedOn": resume_day, "pausedDays": days }),
         )
         .await?;
     }
 
+    let (method_set, method_value) = match method {
+        Some(value) => (true, value),
+        None => (false, None),
+    };
     sqlx::query(
         "UPDATE data_subject_requests
          SET identity_verification_status = $3,
-             identity_verification_method = COALESCE($4, identity_verification_method),
-             identity_verified_on = $5,
-             step_verification_done = $6,
-             updated_by_member_id = $7,
+             identity_verification_method = CASE WHEN $4 THEN $5 ELSE identity_verification_method END,
+             identity_verified_on = $6,
+             step_verification_done = $7,
+             updated_by_member_id = $8,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .bind(status.as_str())
-    .bind(method.as_deref())
+    .bind(method_set)
+    .bind(method_value.as_deref())
     .bind(verified_date)
     .bind(status.satisfies_verification_step())
     .bind(&member.member_id)
@@ -1475,7 +1567,7 @@ pub async fn update_identity(
         connection,
         &member.workspace_id,
         dsr_id,
-        "identity_updated",
+        DsrEventKind::IdentityUpdated,
         &member.member_id,
         json!({ "status": status.as_str(), "verifiedOn": verified_date }),
     )
@@ -1538,6 +1630,15 @@ pub async fn pause_clock(
     if locked.closed_at.is_some() {
         return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
     }
+    if matches!(
+        locked.identity_verification_status.as_str(),
+        "verified" | "not_needed"
+    ) {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "identity_already_verified",
+        ));
+    }
     if paused_on < locked.received_on {
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_pause_date"));
     }
@@ -1547,6 +1648,29 @@ pub async fn pause_clock(
     {
         return Err(api_error(StatusCode::CONFLICT, "clock_already_paused"));
     }
+    let last_resumed_on: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT MAX(resumed_on)
+         FROM dsr_clock_pauses
+         WHERE workspace_id = $1 AND dsr_id = $2 AND resumed_on IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    if last_resumed_on.is_some_and(|last| paused_on < last) {
+        return Err(api_error(StatusCode::CONFLICT, "pause_interval_overlaps"));
+    }
+    let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
+    let today = today_utc(connection).await?;
+    compute_effective_due_on(
+        locked.initial_due_on,
+        locked.extended_due_on,
+        completed,
+        Some(paused_on),
+        today,
+    )
+    .map_err(deadline_error)?;
 
     sqlx::query(
         "INSERT INTO dsr_clock_pauses (
@@ -1583,7 +1707,7 @@ pub async fn pause_clock(
         connection,
         &member.workspace_id,
         dsr_id,
-        "clock_paused",
+        DsrEventKind::ClockPaused,
         &member.member_id,
         json!({ "reason": reason.as_str(), "pausedOn": paused_on }),
     )
@@ -1616,6 +1740,17 @@ pub async fn resume_clock(
     };
     let days = pause_interval_days(paused_on, resumed_on)
         .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_resume_date"))?;
+    let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
+    let total_completed = sum_pause_days([completed, days]).map_err(deadline_error)?;
+    let today = today_utc(connection).await?;
+    compute_effective_due_on(
+        locked.initial_due_on,
+        locked.extended_due_on,
+        total_completed,
+        None,
+        today,
+    )
+    .map_err(deadline_error)?;
 
     sqlx::query(
         "UPDATE dsr_clock_pauses
@@ -1647,7 +1782,7 @@ pub async fn resume_clock(
         connection,
         &member.workspace_id,
         dsr_id,
-        "clock_resumed",
+        DsrEventKind::ClockResumed,
         &member.member_id,
         json!({ "resumedOn": resumed_on, "pausedDays": days }),
     )
@@ -1694,6 +1829,18 @@ pub async fn extend_deadline(
             "extension_notification_date_required",
         )
     })?;
+    let active_paused_on = active_pause(connection, &member.workspace_id, dsr_id)
+        .await?
+        .map(|(_, paused_on)| paused_on);
+    let today = today_utc(connection).await?;
+    compute_effective_due_on(
+        locked.initial_due_on,
+        Some(extended_due_on),
+        paused,
+        active_paused_on,
+        today,
+    )
+    .map_err(deadline_error)?;
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -1720,7 +1867,7 @@ pub async fn extend_deadline(
         connection,
         &member.workspace_id,
         dsr_id,
-        "deadline_extended",
+        DsrEventKind::DeadlineExtended,
         &member.member_id,
         json!({
             "additionalMonths": additional_months,
@@ -1748,8 +1895,8 @@ pub struct WorkflowParams {
     pub execution_done: Option<bool>,
     pub delivery_done: Option<bool>,
     pub art19_notice_status: Option<DsrArt19Status>,
-    pub art19_recipients_note: Option<String>,
-    pub art19_notified_on: Option<NaiveDate>,
+    pub art19_recipients_note: Option<Option<String>>,
+    pub art19_notified_on: Option<Option<NaiveDate>>,
     pub third_party_rights_redacted: Option<bool>,
     pub system_updates: Vec<DsrSystemExecutionUpdate>,
 }
@@ -1770,9 +1917,29 @@ pub async fn update_workflow(
     {
         return Err(invalid());
     }
-    if let Some(notified_on) = params.art19_notified_on {
-        validate_date(notified_on)?;
+    if let Some(Some(_)) = params.art19_recipients_note
+        && !locked.art19_applicable
+    {
+        return Err(invalid());
     }
+    if let Some(Some(notified_on)) = params.art19_notified_on {
+        if !locked.art19_applicable {
+            return Err(invalid());
+        }
+        validate_date(notified_on)?;
+        if notified_on < locked.received_on {
+            return Err(invalid());
+        }
+    }
+
+    let (art19_note_set, art19_note_val) = match params.art19_recipients_note {
+        Some(value) => (true, value),
+        None => (false, None),
+    };
+    let (art19_date_set, art19_date_val) = match params.art19_notified_on {
+        Some(value) => (true, value),
+        None => (false, None),
+    };
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -1782,10 +1949,10 @@ pub async fn update_workflow(
              step_execution_done = COALESCE($6, step_execution_done),
              step_delivery_done = COALESCE($7, step_delivery_done),
              art19_notice_status = COALESCE($8, art19_notice_status),
-             art19_recipients_note = COALESCE($9, art19_recipients_note),
-             art19_notified_on = COALESCE($10, art19_notified_on),
-             third_party_rights_redacted = COALESCE($11, third_party_rights_redacted),
-             updated_by_member_id = $12,
+             art19_recipients_note = CASE WHEN $9 THEN $10 ELSE art19_recipients_note END,
+             art19_notified_on = CASE WHEN $11 THEN $12 ELSE art19_notified_on END,
+             third_party_rights_redacted = COALESCE($13, third_party_rights_redacted),
+             updated_by_member_id = $14,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
@@ -1797,8 +1964,10 @@ pub async fn update_workflow(
     .bind(params.execution_done)
     .bind(params.delivery_done)
     .bind(params.art19_notice_status.map(DsrArt19Status::as_str))
-    .bind(params.art19_recipients_note.as_deref())
-    .bind(params.art19_notified_on)
+    .bind(art19_note_set)
+    .bind(art19_note_val.as_deref())
+    .bind(art19_date_set)
+    .bind(art19_date_val)
     .bind(params.third_party_rights_redacted)
     .bind(&member.member_id)
     .execute(&mut *connection)
@@ -1809,6 +1978,9 @@ pub async fn update_workflow(
         let scope_id = positive_id(&item.scope_entry_id)?;
         if let Some(day) = item.completed_on {
             validate_date(day)?;
+            if day < locked.received_on {
+                return Err(invalid());
+            }
         }
         let note = optional_text(item.note.as_deref(), super::types::NOTE_MAX)?;
         let updated = sqlx::query(
@@ -1837,7 +2009,7 @@ pub async fn update_workflow(
         connection,
         &member.workspace_id,
         dsr_id,
-        "workflow_updated",
+        DsrEventKind::WorkflowUpdated,
         &member.member_id,
         json!({
             "art19NoticeStatus": params.art19_notice_status.map(DsrArt19Status::as_str),
@@ -1862,8 +2034,8 @@ pub struct ResponseParams {
     pub refusal_legal_basis: Option<String>,
     pub response_evidence_ref: Option<String>,
     pub art19_notice_status: Option<DsrArt19Status>,
-    pub art19_recipients_note: Option<String>,
-    pub art19_notified_on: Option<NaiveDate>,
+    pub art19_recipients_note: Option<Option<String>>,
+    pub art19_notified_on: Option<Option<NaiveDate>>,
     pub third_party_rights_redacted: Option<bool>,
 }
 
@@ -1898,6 +2070,20 @@ pub async fn record_response(
     {
         return Err(invalid());
     }
+    if let Some(Some(_)) = params.art19_recipients_note
+        && !locked.art19_applicable
+    {
+        return Err(invalid());
+    }
+    if let Some(Some(notified_on)) = params.art19_notified_on {
+        if !locked.art19_applicable {
+            return Err(invalid());
+        }
+        validate_date(notified_on)?;
+        if notified_on < locked.received_on {
+            return Err(invalid());
+        }
+    }
     let paused = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
     let today = today_utc(connection).await?;
     let (effective_due_on, _) = compute_effective_due_on(
@@ -1910,6 +2096,15 @@ pub async fn record_response(
     .map_err(deadline_error)?;
     let late = is_answered_late(params.responded_on, effective_due_on);
 
+    let (art19_note_set, art19_note_val) = match params.art19_recipients_note {
+        Some(value) => (true, value),
+        None => (false, None),
+    };
+    let (art19_date_set, art19_date_val) = match params.art19_notified_on {
+        Some(value) => (true, value),
+        None => (false, None),
+    };
+
     sqlx::query(
         "UPDATE data_subject_requests
          SET outcome = $3,
@@ -1918,15 +2113,15 @@ pub async fn record_response(
              refusal_legal_basis = $6,
              response_evidence_ref = $7,
              art19_notice_status = COALESCE($8, art19_notice_status),
-             art19_recipients_note = COALESCE($9, art19_recipients_note),
-             art19_notified_on = COALESCE($10, art19_notified_on),
-             third_party_rights_redacted = COALESCE($11, third_party_rights_redacted),
-             effective_due_on_at_close = $12,
-             answered_late = $13,
+             art19_recipients_note = CASE WHEN $9 THEN $10 ELSE art19_recipients_note END,
+             art19_notified_on = CASE WHEN $11 THEN $12 ELSE art19_notified_on END,
+             third_party_rights_redacted = COALESCE($13, third_party_rights_redacted),
+             effective_due_on_at_close = $14,
+             answered_late = $15,
              step_delivery_done = true,
              closed_at = statement_timestamp(),
-             closed_by_member_id = $14,
-             updated_by_member_id = $14,
+             closed_by_member_id = $16,
+             updated_by_member_id = $16,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
@@ -1938,8 +2133,10 @@ pub async fn record_response(
     .bind(params.refusal_legal_basis.as_deref())
     .bind(params.response_evidence_ref.as_deref())
     .bind(params.art19_notice_status.map(DsrArt19Status::as_str))
-    .bind(params.art19_recipients_note.as_deref())
-    .bind(params.art19_notified_on)
+    .bind(art19_note_set)
+    .bind(art19_note_val.as_deref())
+    .bind(art19_date_set)
+    .bind(art19_date_val)
     .bind(params.third_party_rights_redacted)
     .bind(effective_due_on)
     .bind(late)
@@ -1952,7 +2149,7 @@ pub async fn record_response(
         connection,
         &member.workspace_id,
         dsr_id,
-        "closed",
+        DsrEventKind::Closed,
         &member.member_id,
         json!({
             "outcome": params.outcome.as_str(),
@@ -2015,7 +2212,7 @@ pub async fn anonymise_one(
         connection,
         &member.workspace_id,
         dsr_id,
-        "anonymised",
+        DsrEventKind::Anonymised,
         &member.member_id,
         json!({ "reason": "manual_anonymisation" }),
     )
@@ -2035,9 +2232,12 @@ pub async fn run_retention(
     connection: &mut PgConnection,
     member: &Member,
     settings: &DsrSettings,
-) -> Result<(NaiveDate, Vec<String>), ApiFailure> {
+) -> Result<(Option<NaiveDate>, Vec<String>), ApiFailure> {
+    let Some(retention_days) = settings.retention_days else {
+        return Ok((None, Vec::new()));
+    };
     let today = today_utc(connection).await?;
-    let cutoff = retention_cutoff_date(today, settings.retention_days).map_err(deadline_error)?;
+    let cutoff = retention_cutoff_date(today, retention_days).map_err(deadline_error)?;
 
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id
@@ -2086,11 +2286,11 @@ pub async fn run_retention(
                 connection,
                 &member.workspace_id,
                 *id,
-                "anonymised",
+                DsrEventKind::Anonymised,
                 &member.member_id,
                 json!({
                     "reason": "retention_policy",
-                    "retentionDays": settings.retention_days,
+                    "retentionDays": retention_days,
                     "cutoffDate": cutoff,
                 }),
             )
@@ -2107,7 +2307,10 @@ pub async fn run_retention(
     )
     .await?;
 
-    Ok((cutoff, ids.into_iter().map(|id| id.to_string()).collect()))
+    Ok((
+        Some(cutoff),
+        ids.into_iter().map(|id| id.to_string()).collect(),
+    ))
 }
 
 pub async fn select_for_engagement(
@@ -2120,7 +2323,7 @@ pub async fn select_for_engagement(
     let engagement_exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM audit_engagements
-            WHERE workspace_id = $1 AND id = $2
+            WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL
         )",
     )
     .bind(&member.workspace_id)
@@ -2132,7 +2335,7 @@ pub async fn select_for_engagement(
         return Err(not_found());
     }
 
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO audit_engagement_data_subject_requests (
             workspace_id, engagement_id, dsr_id, selected_by_member_id
          ) VALUES ($1, $2, $3, $4)
@@ -2144,17 +2347,20 @@ pub async fn select_for_engagement(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(access::unavailable)?
+    .rows_affected();
 
-    record_dsr_event(
-        connection,
-        &member.workspace_id,
-        dsr_id,
-        "engagement_selected",
-        &member.member_id,
-        json!({ "engagementId": engagement_id }),
-    )
-    .await?;
+    if inserted == 1 {
+        record_dsr_event(
+            connection,
+            &member.workspace_id,
+            dsr_id,
+            DsrEventKind::EngagementSelected,
+            &member.member_id,
+            json!({ "engagementId": engagement_id }),
+        )
+        .await?;
+    }
     Ok(())
 }
 
@@ -2183,7 +2389,7 @@ pub async fn remove_from_engagement(
         connection,
         &member.workspace_id,
         dsr_id,
-        "engagement_removed",
+        DsrEventKind::EngagementRemoved,
         &member.member_id,
         json!({ "engagementId": engagement_id }),
     )
@@ -2207,7 +2413,7 @@ pub async fn build_period_export(
          FROM data_subject_requests d
          {pause_join}
          WHERE d.workspace_id = $1
-           AND d.received_on >= $2 AND d.received_on < $3
+           AND d.received_on >= $2 AND d.received_on <= $3
            AND ($4::text IS NULL OR {selected})
          ORDER BY d.received_on ASC, d.id ASC",
         cols = dsr_select_columns(),

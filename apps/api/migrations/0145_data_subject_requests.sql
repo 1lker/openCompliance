@@ -1,7 +1,7 @@
 -- Data subject requests register (IAN-97):
 -- - privacy-minimized request log with separate restricted identifying requester table
 -- - statutory GDPR Art. 12(3) / Art. 12(4) deadline clock, extension, ID-verification pauses, permanent late mark
--- - affected Program scope systems, append-only non-PII audit trail, workspace retention/due-soon settings
+-- - affected Program scope systems, append-only non-PII audit trail, workspace retention settings
 -- - audit engagement selection table for read-only pseudonymised external reviewer access
 
 CREATE TABLE data_subject_requests (
@@ -45,7 +45,7 @@ CREATE TABLE data_subject_requests (
     ),
     identity_verification_method text CHECK (
         identity_verification_method IS NULL
-        OR length(identity_verification_method) BETWEEN 1 AND 500
+        OR length(identity_verification_method) BETWEEN 1 AND 2000
     ),
     identity_verified_on date CHECK (
         identity_verified_on IS NULL
@@ -86,7 +86,10 @@ CREATE TABLE data_subject_requests (
     ),
     art19_notified_on date CHECK (
         art19_notified_on IS NULL
-        OR art19_notified_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+        OR (
+            art19_notified_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+            AND art19_notified_on >= received_on
+        )
     ),
     third_party_rights_redacted boolean NOT NULL DEFAULT false,
     outcome text CHECK (
@@ -96,7 +99,7 @@ CREATE TABLE data_subject_requests (
         refusal_reason IS NULL OR length(refusal_reason) BETWEEN 1 AND 2000
     ),
     refusal_legal_basis text CHECK (
-        refusal_legal_basis IS NULL OR length(refusal_legal_basis) BETWEEN 1 AND 500
+        refusal_legal_basis IS NULL OR length(refusal_legal_basis) BETWEEN 1 AND 2000
     ),
     responded_on date CHECK (
         responded_on IS NULL
@@ -106,7 +109,7 @@ CREATE TABLE data_subject_requests (
         )
     ),
     response_evidence_ref text CHECK (
-        response_evidence_ref IS NULL OR length(response_evidence_ref) BETWEEN 1 AND 500
+        response_evidence_ref IS NULL OR length(response_evidence_ref) BETWEEN 1 AND 2000
     ),
     effective_due_on_at_close date CHECK (
         effective_due_on_at_close IS NULL
@@ -192,8 +195,8 @@ CREATE TABLE data_subject_request_requesters (
     dsr_id bigint NOT NULL,
     full_name text CHECK (full_name IS NULL OR length(full_name) BETWEEN 1 AND 160),
     contact_email text CHECK (contact_email IS NULL OR length(contact_email) BETWEEN 1 AND 254),
-    contact_details text CHECK (contact_details IS NULL OR length(contact_details) BETWEEN 1 AND 500),
-    identifying_notes text CHECK (identifying_notes IS NULL OR length(identifying_notes) BETWEEN 1 AND 1000),
+    contact_details text CHECK (contact_details IS NULL OR length(contact_details) BETWEEN 1 AND 2000),
+    identifying_notes text CHECK (identifying_notes IS NULL OR length(identifying_notes) BETWEEN 1 AND 2000),
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     updated_by_member_id text NOT NULL,
     PRIMARY KEY (workspace_id, dsr_id),
@@ -213,7 +216,7 @@ CREATE TABLE dsr_clock_pauses (
     dsr_id bigint NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,
     reason text NOT NULL CHECK (reason IN ('identity_verification_wait')),
-    note text CHECK (note IS NULL OR length(note) BETWEEN 1 AND 500),
+    note text CHECK (note IS NULL OR length(note) BETWEEN 1 AND 2000),
     paused_on date NOT NULL CHECK (paused_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     resumed_on date CHECK (
         resumed_on IS NULL
@@ -238,6 +241,40 @@ CREATE UNIQUE INDEX dsr_clock_pauses_one_active
     ON dsr_clock_pauses (workspace_id, dsr_id)
     WHERE resumed_on IS NULL;
 
+-- Pause intervals are chronological and non-overlapping so paused days can never be double-counted.
+CREATE FUNCTION dsr_clock_pauses_no_overlap() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.paused_on IS DISTINCT FROM OLD.paused_on THEN
+        RAISE EXCEPTION 'clock pause start date is immutable';
+    END IF;
+    IF TG_OP = 'INSERT' AND EXISTS (
+        SELECT 1 FROM dsr_clock_pauses p
+        WHERE p.workspace_id = NEW.workspace_id
+          AND p.dsr_id = NEW.dsr_id
+          AND p.id IS DISTINCT FROM NEW.id
+          AND p.resumed_on IS NOT NULL
+          AND NEW.paused_on < p.resumed_on
+    ) THEN
+        RAISE EXCEPTION 'clock pause cannot overlap or be backdated into a finished pause';
+    END IF;
+    IF NEW.resumed_on IS NOT NULL AND EXISTS (
+        SELECT 1 FROM dsr_clock_pauses p
+        WHERE p.workspace_id = NEW.workspace_id
+          AND p.dsr_id = NEW.dsr_id
+          AND p.id IS DISTINCT FROM NEW.id
+          AND p.resumed_on IS NOT NULL
+          AND NEW.paused_on < p.resumed_on
+          AND p.paused_on < NEW.resumed_on
+    ) THEN
+        RAISE EXCEPTION 'clock pause intervals cannot overlap';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER dsr_clock_pauses_no_overlap
+    BEFORE INSERT OR UPDATE ON dsr_clock_pauses
+    FOR EACH ROW EXECUTE FUNCTION dsr_clock_pauses_no_overlap();
+
 -- Affected systems from Program scope, read-only FK without modifying scope tables.
 CREATE TABLE dsr_affected_systems (
     workspace_id text NOT NULL,
@@ -250,7 +287,7 @@ CREATE TABLE dsr_affected_systems (
         completed_on IS NULL
         OR completed_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
     ),
-    note text CHECK (note IS NULL OR length(note) BETWEEN 1 AND 500),
+    note text CHECK (note IS NULL OR length(note) BETWEEN 1 AND 2000),
     PRIMARY KEY (workspace_id, dsr_id, scope_entry_id),
     FOREIGN KEY (workspace_id, dsr_id)
         REFERENCES data_subject_requests (workspace_id, id) ON DELETE CASCADE,
@@ -290,11 +327,11 @@ CREATE TABLE dsr_events (
 CREATE INDEX dsr_events_recent
     ON dsr_events (workspace_id, dsr_id, id DESC);
 
--- Workspace-configurable due-soon window and closed-request retention rule.
+-- Workspace-configurable closed-request retention rule (nullable, no default; due-soon window comes
+-- from OPEN_COMPLIANCE_DUE_SOON_DAYS).
 CREATE TABLE dsr_workspace_settings (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id),
-    due_soon_days integer NOT NULL DEFAULT 7 CHECK (due_soon_days BETWEEN 1 AND 30),
-    retention_days integer NOT NULL DEFAULT 365 CHECK (retention_days BETWEEN 1 AND 3650),
+    retention_days integer CHECK (retention_days IS NULL OR retention_days BETWEEN 1 AND 65535),
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     updated_by_member_id text NOT NULL
 );

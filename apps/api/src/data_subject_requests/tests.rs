@@ -1159,7 +1159,7 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         .await
         .unwrap();
 
-    // Configure workspace retention to 30 days and dueSoon to 5 days
+    // Configure workspace retention to 30 days
     let (set_st, settings_resp) = send_json(
         &app,
         Method::PUT,
@@ -1168,14 +1168,13 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         Some(json!({
             "workspaceId": workspace,
             "memberId": "priya",
-            "dueSoonDays": 5,
             "retentionDays": 30
         })),
     )
     .await;
     assert_eq!(set_st, StatusCode::OK, "{settings_resp}");
     assert_eq!(settings_resp["settings"]["retentionDays"], 30);
-    assert_eq!(settings_resp["settings"]["dueSoonDays"], 5);
+    assert!(settings_resp["settings"]["dueSoonDays"].is_null());
 
     // Request A: closed 45 days ago -> eligible for retention anonymisation
     let old_received = today.checked_sub_days(Days::new(60)).unwrap();
@@ -1466,7 +1465,7 @@ async fn period_export_includes_final_day_and_supports_same_day_range() {
     )
     .await;
     assert_eq!(q4_st, StatusCode::OK, "{q4_export}");
-    assert_eq!(q4_export["timelinessSummary"]["totalRequests"], 1);
+    assert_eq!(q4_export["timelinessSummary"]["totalReceived"], 1);
     let q4_rows = q4_export["rows"].as_array().unwrap();
     assert_eq!(q4_rows.len(), 1);
     assert_eq!(q4_rows[0]["id"], dsr_id);
@@ -1486,7 +1485,7 @@ async fn period_export_includes_final_day_and_supports_same_day_range() {
     )
     .await;
     assert_eq!(day_st, StatusCode::OK, "{day_export}");
-    assert_eq!(day_export["timelinessSummary"]["totalRequests"], 1);
+    assert_eq!(day_export["timelinessSummary"]["totalReceived"], 1);
     assert_eq!(day_export["rows"].as_array().unwrap().len(), 1);
     assert_eq!(day_export["rows"][0]["id"], dsr_id);
 }
@@ -1774,8 +1773,8 @@ async fn due_soon_window_comes_solely_from_server_config_without_default_or_cap(
             "workspaceId": workspace,
             "memberId": "priya",
             "additionalMonths": 1,
-            "reason": "Complex cross-system retrieval requiring Art. 12(3) extension",
-            "notifiedOn": today.to_string()
+            "extensionReason": "Complex cross-system retrieval requiring Art. 12(3) extension",
+            "extensionNotifiedOn": today.to_string()
         })),
     )
     .await;
@@ -2132,7 +2131,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     // 2. Reject art19NotifiedOn and system completedOn before receivedOn (2026-03-10).
     let (bad_art19, _) = send_json(
         &app,
-        Method::PUT,
+        Method::POST,
         &format!("{BASE}/{dsr_id}/workflow"),
         Some(&cookie),
         Some(json!({
@@ -2146,7 +2145,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
             "art19NoticeStatus": "sent",
             "art19NotifiedOn": "2026-03-01",
             "thirdPartyRightsRedacted": false,
-            "affectedSystems": []
+            "systemUpdates": []
         })),
     )
     .await;
@@ -2154,7 +2153,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
 
     let (bad_sys, _) = send_json(
         &app,
-        Method::PUT,
+        Method::POST,
         &format!("{BASE}/{dsr_id}/workflow"),
         Some(&cookie),
         Some(json!({
@@ -2167,7 +2166,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
             "deliveryDone": false,
             "art19NoticeStatus": "pending",
             "thirdPartyRightsRedacted": false,
-            "affectedSystems": [{
+            "systemUpdates": [{
                 "scopeEntryId": scope_id,
                 "executionStatus": "completed",
                 "completedOn": "2026-03-01"
@@ -2177,10 +2176,10 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     .await;
     assert_eq!(bad_sys, StatusCode::BAD_REQUEST);
 
-    // 3. Set and then clear art19RecipientsNote & art19NotifiedOn via PUT /workflow.
+    // 3. Set and then clear art19RecipientsNote & art19NotifiedOn via POST /workflow.
     let (st, wf_set) = send_json(
         &app,
-        Method::PUT,
+        Method::POST,
         &format!("{BASE}/{dsr_id}/workflow"),
         Some(&cookie),
         Some(json!({
@@ -2195,7 +2194,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
             "art19RecipientsNote": "Notified Stripe and Mailgun",
             "art19NotifiedOn": "2026-03-15",
             "thirdPartyRightsRedacted": false,
-            "affectedSystems": []
+            "systemUpdates": []
         })),
     )
     .await;
@@ -2205,7 +2204,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
 
     let (st, wf_cleared) = send_json(
         &app,
-        Method::PUT,
+        Method::POST,
         &format!("{BASE}/{dsr_id}/workflow"),
         Some(&cookie),
         Some(json!({
@@ -2220,7 +2219,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
             "art19RecipientsNote": null,
             "art19NotifiedOn": null,
             "thirdPartyRightsRedacted": false,
-            "affectedSystems": []
+            "systemUpdates": []
         })),
     )
     .await;
@@ -2231,7 +2230,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     // 4. Re-set Art. 19 fields, then flip requestTypes to ["access"] -> stale Art. 19 fields cleared.
     let (st, _) = send_json(
         &app,
-        Method::PUT,
+        Method::POST,
         &format!("{BASE}/{dsr_id}/workflow"),
         Some(&cookie),
         Some(json!({
@@ -2246,7 +2245,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
             "art19RecipientsNote": "Stale note",
             "art19NotifiedOn": "2026-03-15",
             "thirdPartyRightsRedacted": false,
-            "affectedSystems": []
+            "systemUpdates": []
         })),
     )
     .await;

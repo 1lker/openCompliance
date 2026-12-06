@@ -24,17 +24,18 @@ pub mod store;
 pub mod types;
 
 pub use types::{
-    BODY_LIMIT, ChangeDsrOwner, CreateDataSubjectRequest, DataSubjectRequestDetail,
-    DataSubjectRequestDetailResponse, DataSubjectRequestPage, DataSubjectRequestSummary,
-    DsrActorBinding, DsrAffectedSystem, DsrArt19Status, DsrAuditEvent, DsrClockPause,
-    DsrDueSoonSource, DsrExportRow, DsrIntakeChannel, DsrOutcome, DsrPauseReason, DsrPeriodExport,
-    DsrProcessingRole, DsrQueueCounts, DsrQueueState, DsrRequesterType, DsrRetentionRunResult,
-    DsrRightType, DsrSettings, DsrSettingsResponse, DsrSystemExecutionStatus,
-    DsrSystemExecutionUpdate, DsrTimelinessSummary, DsrVerificationStatus, DsrWorkflowSteps,
-    ExportDsrRequest, ExtendDsrDeadline, ListDsrQuery, PauseDsrClock, RecordDsrResponse,
+    BODY_LIMIT, CREATE_UPDATE_BODY_LIMIT, ChangeDsrOwner, CreateDataSubjectRequest,
+    DataSubjectRequestDetail, DataSubjectRequestDetailResponse, DataSubjectRequestPage,
+    DataSubjectRequestSummary, DsrActorBinding, DsrAffectedSystem, DsrArt19Status, DsrAuditEvent,
+    DsrClockPause, DsrEventKind, DsrEventPage, DsrExportRow, DsrIntakeChannel, DsrOutcome,
+    DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
+    DsrRequesterType, DsrRetentionRunResult, DsrRightType, DsrSettings, DsrSettingsResponse,
+    DsrSystemExecutionStatus, DsrSystemExecutionUpdate, DsrTimelinessSummary,
+    DsrVerificationStatus, DsrWorkflowSteps, ExportDsrRequest, ExtendDsrDeadline,
+    ListDsrEventsQuery, ListDsrQuery, PauseDsrClock, RESPONSE_BODY_LIMIT, RecordDsrResponse,
     RequesterDetails, RequesterDetailsInput, RequesterDetailsResponse, ResumeDsrClock,
     SelectDsrEngagement, UpdateDataSubjectRequest, UpdateDsrIdentity, UpdateDsrSettings,
-    UpdateDsrWorkflow,
+    UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
 };
 
 fn due_soon_extension(window: Option<Extension<DueSoonWindow>>) -> Option<DueSoonWindow> {
@@ -226,6 +227,45 @@ pub async fn detail(
 
 #[utoipa::path(
     get,
+    path = "/api/data-subject-requests/{id}/events",
+    operation_id = "listDataSubjectRequestEvents",
+    params(
+        ("id" = String, Path, description = "Data subject request ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 append-only audit trail events for a data subject request, newest first", body = DsrEventPage),
+        (status = 400, description = "Invalid ID or cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot read data subject requests", body = ApiError),
+        (status = 404, description = "Data subject request not found in this scope", body = ApiError),
+        (status = 500, description = "Audit trail events could not be read", body = ApiError)
+    )
+)]
+pub async fn list_events(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ListDsrEventsQuery>, QueryRejection>,
+) -> Result<Json<DsrEventPage>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let reader = store::reader_for(&member)?;
+    let dsr_id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (events, total, next_before) =
+        store::list_events(&mut tx, &member, reader, dsr_id, before).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(DsrEventPage {
+        access: member,
+        events,
+        total,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/data-subject-requests/{id}/requester",
     operation_id = "getDataSubjectRequestRequester",
     params(("id" = String, Path, description = "Data subject request ID")),
@@ -292,8 +332,9 @@ pub async fn update(
     let summary = types::require_summary(&input.summary)?;
     let affected_system_ids = types::normalize_system_ids(&input.affected_system_ids)?;
     let update_requester_details = match input.requester_details {
-        Some(details) => Some(details.normalize()?),
         None => None,
+        Some(None) => Some(None),
+        Some(Some(details)) => Some(details.normalize()?),
     };
 
     store::update(
@@ -399,7 +440,7 @@ pub async fn update_identity(
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    let method = types::optional_text(input.method.as_deref(), types::NOTE_MAX)?;
+    let method = types::normalize_optional_text_patch(input.method, types::NOTE_MAX)?;
 
     store::update_identity(
         &mut tx,
@@ -605,7 +646,7 @@ pub async fn update_workflow(
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
     let art19_recipients_note =
-        types::optional_text(input.art19_recipients_note.as_deref(), TEXT_MAX)?;
+        types::normalize_optional_text_patch(input.art19_recipients_note, TEXT_MAX)?;
 
     store::update_workflow(
         &mut tx,
@@ -669,7 +710,7 @@ pub async fn record_response(
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
     types::validate_date(input.responded_on)?;
-    if let Some(day) = input.art19_notified_on {
+    if let Some(Some(day)) = input.art19_notified_on {
         types::validate_date(day)?;
     }
     let refusal_reason = types::optional_text(input.refusal_reason.as_deref(), TEXT_MAX)?;
@@ -678,7 +719,7 @@ pub async fn record_response(
     let response_evidence_ref =
         types::optional_text(input.response_evidence_ref.as_deref(), types::NOTE_MAX)?;
     let art19_recipients_note =
-        types::optional_text(input.art19_recipients_note.as_deref(), TEXT_MAX)?;
+        types::normalize_optional_text_patch(input.art19_recipients_note, TEXT_MAX)?;
 
     store::record_response(
         &mut tx,
@@ -800,7 +841,7 @@ pub async fn run_retention(
     operation_id = "updateDataSubjectRequestSettings",
     request_body = UpdateDsrSettings,
     responses(
-        (status = 200, description = "Workspace due-soon warning window and retention period updated", body = DsrSettingsResponse),
+        (status = 200, description = "Workspace closed-request retention period updated", body = DsrSettingsResponse),
         (status = 400, description = "Invalid settings values", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
@@ -809,16 +850,18 @@ pub async fn run_retention(
 )]
 pub async fn update_settings(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<UpdateDsrSettings>, JsonRejection>,
 ) -> Result<Json<DsrSettingsResponse>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    types::validate_settings_input(input.due_soon_days, input.retention_days)?;
+    let retention_days = types::validate_retention_days(input.retention_days)?;
 
     let settings =
-        store::upsert_settings(&mut tx, &member, input.due_soon_days, input.retention_days).await?;
+        store::upsert_settings(&mut tx, &member, retention_days, due_soon_extension(window))
+            .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(DsrSettingsResponse {
         access: member,
@@ -853,7 +896,7 @@ pub async fn export(
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
     types::validate_date(input.period_from)?;
     types::validate_date(input.period_until)?;
-    if input.period_from >= input.period_until {
+    if input.period_from > input.period_until {
         return Err(invalid());
     }
 

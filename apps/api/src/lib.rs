@@ -756,6 +756,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         data_subject_requests::list,
         data_subject_requests::create,
         data_subject_requests::detail,
+        data_subject_requests::list_events,
         data_subject_requests::requester,
         data_subject_requests::update,
         data_subject_requests::change_owner,
@@ -3058,7 +3059,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 data_subject_requests::list,
             )
             .post(Members(PRIVACY), data_subject_requests::create)
-            .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(
+                data_subject_requests::CREATE_UPDATE_BODY_LIMIT,
+            )),
         )
         .route(
             "/data-subject-requests/settings",
@@ -3085,7 +3088,16 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 data_subject_requests::detail,
             )
             .put(Members(PRIVACY), data_subject_requests::update)
-            .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(
+                data_subject_requests::CREATE_UPDATE_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/data-subject-requests/{id}/events",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::list_events,
+            ),
         )
         .route(
             "/data-subject-requests/{id}/requester",
@@ -3099,12 +3111,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/{id}/identity",
             route_guard::post(Members(PRIVACY), data_subject_requests::update_identity)
-                .layer(DefaultBodyLimit::max(4 * 1024)),
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
         )
         .route(
             "/data-subject-requests/{id}/pause",
             route_guard::post(Members(PRIVACY), data_subject_requests::pause_clock)
-                .layer(DefaultBodyLimit::max(4 * 1024)),
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
         )
         .route(
             "/data-subject-requests/{id}/resume",
@@ -3114,17 +3126,21 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/{id}/extension",
             route_guard::post(Members(PRIVACY), data_subject_requests::extend_deadline)
-                .layer(DefaultBodyLimit::max(8 * 1024)),
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
         )
         .route(
             "/data-subject-requests/{id}/workflow",
             route_guard::post(Members(PRIVACY), data_subject_requests::update_workflow)
-                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::WORKFLOW_BODY_LIMIT,
+                )),
         )
         .route(
             "/data-subject-requests/{id}/response",
             route_guard::post(Members(PRIVACY), data_subject_requests::record_response)
-                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::RESPONSE_BODY_LIMIT,
+                )),
         )
         .route(
             "/data-subject-requests/{id}/anonymise",

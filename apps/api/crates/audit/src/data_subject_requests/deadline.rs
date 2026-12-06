@@ -22,24 +22,14 @@
 use chrono::{Datelike, Days, NaiveDate};
 
 use super::types::DsrQueueState;
+use crate::config::DueSoonWindow;
 
-/// Default operational due-soon buffer in days when neither workspace settings nor
-/// `OPEN_COMPLIANCE_DUE_SOON_DAYS` is configured. GDPR Art. 12(3) fixes the 1-month statutory
-/// deadline and leaves internal warning thresholds to the operator.
-pub const DEFAULT_DUE_SOON_DAYS: i32 = 7;
+/// Minimum configurable retention days (positive day count, matching `DueSoonWindow`).
+pub const MIN_RETENTION_DAYS: u16 = 1;
 
-/// Minimum and maximum configurable due-soon threshold in days.
-pub const MIN_DUE_SOON_DAYS: i32 = 1;
-pub const MAX_DUE_SOON_DAYS: i32 = 30;
-
-/// Default retention period (in days after closure) before identifying requester details become
-/// eligible for anonymisation while preserving the deadline compliance audit trail.
-/// Aligns with GDPR Art. 5(1)(e) storage limitation and UK ICO accountability guidance; operator-configurable.
-pub const DEFAULT_RETENTION_DAYS: i32 = 365;
-
-/// Minimum and maximum configurable retention days.
-pub const MIN_RETENTION_DAYS: i32 = 1;
-pub const MAX_RETENTION_DAYS: i32 = 3650;
+/// Maximum configurable retention days, importing the `u16` day bound of `DueSoonWindow(pub u16)`
+/// (`core::config`) and `TestParameterValue::Days { days: u16 }` (`connectors::test_settings`).
+pub const MAX_RETENTION_DAYS: u16 = DueSoonWindow(u16::MAX).days();
 
 /// Maximum statutory extension in calendar months under GDPR Art. 12(3).
 pub const MAX_EXTENSION_MONTHS: i32 = 2;
@@ -227,13 +217,14 @@ pub fn is_answered_late(responded_on: NaiveDate, effective_due_on: NaiveDate) ->
     responded_on > effective_due_on
 }
 
-/// Computes the queue state for a DSR on `today` (UTC) given the workspace `due_soon_days` window.
+/// Computes the queue state for a DSR on `today` (UTC) given the optional server `due_soon_days`
+/// window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`). When unset, open requests are either overdue or on track.
 pub fn compute_queue_state(
     closed: bool,
     answered_late: bool,
     effective_due_on: NaiveDate,
     today: NaiveDate,
-    due_soon_days: i32,
+    due_soon_days: Option<u16>,
 ) -> Result<DsrQueueState, DeadlineError> {
     if closed {
         return Ok(if answered_late {
@@ -245,28 +236,27 @@ pub fn compute_queue_state(
     if effective_due_on < today {
         return Ok(DsrQueueState::Overdue);
     }
-    let window = u64::try_from(due_soon_days.max(0)).map_err(|_| DeadlineError::PauseOverflow)?;
-    let due_soon_cutoff = today
-        .checked_add_days(Days::new(window))
-        .ok_or(DeadlineError::DateOutOfRange)?;
-    if effective_due_on <= due_soon_cutoff {
-        Ok(DsrQueueState::DueSoon)
-    } else {
-        Ok(DsrQueueState::OnTrack)
+    if let Some(days) = due_soon_days {
+        let due_soon_cutoff = today
+            .checked_add_days(Days::new(u64::from(days)))
+            .ok_or(DeadlineError::DateOutOfRange)?;
+        if effective_due_on <= due_soon_cutoff {
+            return Ok(DsrQueueState::DueSoon);
+        }
     }
+    Ok(DsrQueueState::OnTrack)
 }
 
 /// Computes the retention cutoff date (`today - retention_days`) using checked arithmetic.
 pub fn retention_cutoff_date(
     today: NaiveDate,
-    retention_days: i32,
+    retention_days: u16,
 ) -> Result<NaiveDate, DeadlineError> {
-    if !valid_calendar_date(today) || retention_days < 0 {
+    if !valid_calendar_date(today) || retention_days < MIN_RETENTION_DAYS {
         return Err(DeadlineError::DateOutOfRange);
     }
-    let days = u64::try_from(retention_days).map_err(|_| DeadlineError::DateOutOfRange)?;
     let cutoff = today
-        .checked_sub_days(Days::new(days))
+        .checked_sub_days(Days::new(u64::from(retention_days)))
         .ok_or(DeadlineError::DateOutOfRange)?;
     if !valid_calendar_date(cutoff) {
         return Err(DeadlineError::DateOutOfRange);
@@ -498,31 +488,49 @@ mod tests {
         assert!(!is_answered_late(d(2026, 3, 10), due));
         assert!(is_answered_late(d(2026, 3, 11), due));
 
-        // Open states with 7-day due-soon threshold
+        // Open states with unset due-soon window show overdue and on-track only (no 7-day default)
         assert_eq!(
-            compute_queue_state(false, false, due, d(2026, 3, 2), 7),
+            compute_queue_state(false, false, due, d(2026, 3, 9), None),
             Ok(DsrQueueState::OnTrack)
         );
         assert_eq!(
-            compute_queue_state(false, false, due, d(2026, 3, 3), 7),
-            Ok(DsrQueueState::DueSoon)
+            compute_queue_state(false, false, due, d(2026, 3, 10), None),
+            Ok(DsrQueueState::OnTrack)
         );
         assert_eq!(
-            compute_queue_state(false, false, due, d(2026, 3, 10), 7),
-            Ok(DsrQueueState::DueSoon)
-        );
-        assert_eq!(
-            compute_queue_state(false, false, due, d(2026, 3, 11), 7),
+            compute_queue_state(false, false, due, d(2026, 3, 11), None),
             Ok(DsrQueueState::Overdue)
+        );
+
+        // Open states with configured 7-day and 45-day due-soon windows
+        assert_eq!(
+            compute_queue_state(false, false, due, d(2026, 3, 2), Some(7)),
+            Ok(DsrQueueState::OnTrack)
+        );
+        assert_eq!(
+            compute_queue_state(false, false, due, d(2026, 3, 3), Some(7)),
+            Ok(DsrQueueState::DueSoon)
+        );
+        assert_eq!(
+            compute_queue_state(false, false, due, d(2026, 3, 10), Some(7)),
+            Ok(DsrQueueState::DueSoon)
+        );
+        assert_eq!(
+            compute_queue_state(false, false, due, d(2026, 3, 11), Some(7)),
+            Ok(DsrQueueState::Overdue)
+        );
+        assert_eq!(
+            compute_queue_state(false, false, due, d(2026, 1, 25), Some(45)),
+            Ok(DsrQueueState::DueSoon)
         );
 
         // Closed states preserve late flag permanently
         assert_eq!(
-            compute_queue_state(true, false, due, d(2026, 6, 1), 7),
+            compute_queue_state(true, false, due, d(2026, 6, 1), Some(7)),
             Ok(DsrQueueState::ClosedOnTime)
         );
         assert_eq!(
-            compute_queue_state(true, true, due, d(2026, 6, 1), 7),
+            compute_queue_state(true, true, due, d(2026, 6, 1), None),
             Ok(DsrQueueState::ClosedLate)
         );
     }

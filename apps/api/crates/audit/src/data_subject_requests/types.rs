@@ -9,26 +9,50 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::deadline::{
-    DeadlineError, MAX_DUE_SOON_DAYS, MAX_RETENTION_DAYS, MIN_DUE_SOON_DAYS, MIN_RETENTION_DAYS,
-    valid_calendar_date,
+    DeadlineError, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, valid_calendar_date,
 };
 use crate::{
     ApiFailure,
     access::Member,
     api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
+    audit_engagement::MAX_SELECTIONS,
+    control_register::{
+        BODY_LIMIT as CONTROL_BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX, invalid,
+        not_found, positive_id, text,
+    },
+    evidence_store::MAX_OBJECT_BYTES,
     people::{NamesPeople, PersonRef},
     valid_id,
 };
 
-pub const BODY_LIMIT: usize = 32 * 1024;
-pub const NOTE_MAX: usize = 500;
+pub const BODY_LIMIT: usize = CONTROL_BODY_LIMIT;
+pub const NOTE_MAX: usize = TEXT_MAX;
+/// RFC 5321 maximum email address length (`members::types::CONTACT_EMAIL_MAX_CHARS`).
 pub const EMAIL_MAX: usize = 254;
-pub const IDENTIFYING_NOTES_MAX: usize = 1000;
-pub const REQUESTER_REF_MAX: usize = 64;
-pub const MAX_AFFECTED_SYSTEMS: usize = 50;
-pub const MAX_DETAIL_EVENTS: i64 = 50;
-pub const MAX_EXPORT_BYTES: usize = 8 * 1024 * 1024;
+pub const IDENTIFYING_NOTES_MAX: usize = TEXT_MAX;
+pub const REQUESTER_REF_MAX: usize = EXTERNAL_CODE_MAX;
+pub const MAX_AFFECTED_SYSTEMS: usize = MAX_SELECTIONS;
+pub const MAX_EXPORT_BYTES: usize = MAX_OBJECT_BYTES;
+/// Derived body limit for create/update payloads so every valid combination of UTF-8 fields fits
+/// (`summary`, `identityVerificationMethod`, `requesterDetails`, and `affectedSystemIds`).
+pub const CREATE_UPDATE_BODY_LIMIT: usize = BODY_LIMIT
+    + (TITLE_MAX + EMAIL_MAX + NOTE_MAX + IDENTIFYING_NOTES_MAX + TEXT_MAX + NOTE_MAX) * 4
+    + MAX_AFFECTED_SYSTEMS * 32;
+/// Derived body limit for `/workflow` payloads (`art19RecipientsNote` plus up to
+/// `MAX_AFFECTED_SYSTEMS` per-system notes of `NOTE_MAX` UTF-8 characters).
+pub const WORKFLOW_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * (NOTE_MAX * 4 + 256);
+/// Derived body limit for `/response` payloads (four `TEXT_MAX` UTF-8 fields plus metadata).
+pub const RESPONSE_BODY_LIMIT: usize = BODY_LIMIT + 4 * TEXT_MAX * 4;
+
+/// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
+/// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
+fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
 
 /// The 7 GDPR Articles 15-22 data subject right types (from the DSR research playbook).
 #[derive(
@@ -329,20 +353,15 @@ impl DsrPauseReason {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum DsrDueSoonSource {
-    Workspace,
-    ServerEnv,
-    Default,
-}
-
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DsrSettings {
-    pub due_soon_days: i32,
-    pub retention_days: i32,
-    pub due_soon_source: DsrDueSoonSource,
+    /// Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+    #[schema(required = true)]
+    pub due_soon_days: Option<u16>,
+    /// Workspace-configured retention period in days after closure, or `null` when not set.
+    #[schema(required = true)]
+    pub retention_days: Option<u16>,
     #[schema(required = true)]
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -462,11 +481,65 @@ pub struct DsrAffectedSystem {
     pub note: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DsrEventKind {
+    Created,
+    Edited,
+    OwnerChanged,
+    IdentityUpdated,
+    ClockPaused,
+    ClockResumed,
+    DeadlineExtended,
+    WorkflowUpdated,
+    Closed,
+    Anonymised,
+    EngagementSelected,
+    EngagementRemoved,
+}
+
+impl DsrEventKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Edited => "edited",
+            Self::OwnerChanged => "owner_changed",
+            Self::IdentityUpdated => "identity_updated",
+            Self::ClockPaused => "clock_paused",
+            Self::ClockResumed => "clock_resumed",
+            Self::DeadlineExtended => "deadline_extended",
+            Self::WorkflowUpdated => "workflow_updated",
+            Self::Closed => "closed",
+            Self::Anonymised => "anonymised",
+            Self::EngagementSelected => "engagement_selected",
+            Self::EngagementRemoved => "engagement_removed",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "created" => Some(Self::Created),
+            "edited" => Some(Self::Edited),
+            "owner_changed" => Some(Self::OwnerChanged),
+            "identity_updated" => Some(Self::IdentityUpdated),
+            "clock_paused" => Some(Self::ClockPaused),
+            "clock_resumed" => Some(Self::ClockResumed),
+            "deadline_extended" => Some(Self::DeadlineExtended),
+            "workflow_updated" => Some(Self::WorkflowUpdated),
+            "closed" => Some(Self::Closed),
+            "anonymised" => Some(Self::Anonymised),
+            "engagement_selected" => Some(Self::EngagementSelected),
+            "engagement_removed" => Some(Self::EngagementRemoved),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DsrAuditEvent {
     pub id: String,
-    pub kind: String,
+    pub kind: DsrEventKind,
     pub actor: PersonRef,
     pub occurred_at: DateTime<Utc>,
     #[schema(value_type = Object)]
@@ -539,6 +612,9 @@ pub struct DataSubjectRequestDetail {
     pub extension_notified_on: Option<NaiveDate>,
     #[schema(required = true)]
     pub extended_due_on: Option<NaiveDate>,
+    /// Pause-adjusted end of the initial one-month window during which an Art. 12(3) extension
+    /// notification may be sent (`initialDueOn + completedPauseDays`).
+    pub extension_notice_due_on: NaiveDate,
     pub deadline_rule_summary: String,
     pub pauses: Vec<DsrClockPause>,
     #[schema(required = true)]
@@ -566,6 +642,9 @@ pub struct DataSubjectRequestDetail {
     pub affected_systems: Vec<DsrAffectedSystem>,
     pub selected_engagement_ids: Vec<String>,
     pub events: Vec<DsrAuditEvent>,
+    pub events_total: i64,
+    #[schema(required = true)]
+    pub events_next_before: Option<String>,
     /// Restricted identifying details: omitted unless the caller holds `privacy:workspace` and the
     /// record has not been anonymised.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -638,10 +717,22 @@ pub struct DsrSettingsResponse {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct DsrEventPage {
+    pub access: Member,
+    pub events: Vec<DsrAuditEvent>,
+    pub total: i64,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct DsrRetentionRunResult {
     pub access: Member,
-    pub retention_days: i32,
-    pub cutoff_date: NaiveDate,
+    #[schema(required = true)]
+    pub retention_days: Option<u16>,
+    #[schema(required = true)]
+    pub cutoff_date: Option<NaiveDate>,
     pub anonymised_count: i64,
     pub anonymised_ids: Vec<String>,
 }
@@ -724,6 +815,12 @@ pub struct ListDsrQuery {
     pub search: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListDsrEventsQuery {
+    pub before: Option<String>,
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateDataSubjectRequest {
@@ -763,8 +860,9 @@ pub struct UpdateDataSubjectRequest {
     pub owner_member_id: String,
     #[serde(default)]
     pub affected_system_ids: Vec<String>,
-    #[serde(default)]
-    pub requester_details: Option<RequesterDetailsInput>,
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<RequesterDetailsInput>)]
+    pub requester_details: Option<Option<RequesterDetailsInput>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -781,8 +879,9 @@ pub struct UpdateDsrIdentity {
     pub workspace_id: String,
     pub member_id: String,
     pub status: DsrVerificationStatus,
-    #[serde(default)]
-    pub method: Option<String>,
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<String>)]
+    pub method: Option<Option<String>>,
     #[serde(default)]
     pub verified_on: Option<NaiveDate>,
 }
@@ -846,10 +945,12 @@ pub struct UpdateDsrWorkflow {
     pub delivery_done: Option<bool>,
     #[serde(default)]
     pub art19_notice_status: Option<DsrArt19Status>,
-    #[serde(default)]
-    pub art19_recipients_note: Option<String>,
-    #[serde(default)]
-    pub art19_notified_on: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<String>)]
+    pub art19_recipients_note: Option<Option<String>>,
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<NaiveDate>)]
+    pub art19_notified_on: Option<Option<NaiveDate>>,
     #[serde(default)]
     pub third_party_rights_redacted: Option<bool>,
     #[serde(default)]
@@ -871,10 +972,12 @@ pub struct RecordDsrResponse {
     pub response_evidence_ref: Option<String>,
     #[serde(default)]
     pub art19_notice_status: Option<DsrArt19Status>,
-    #[serde(default)]
-    pub art19_recipients_note: Option<String>,
-    #[serde(default)]
-    pub art19_notified_on: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<String>)]
+    pub art19_recipients_note: Option<Option<String>>,
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<NaiveDate>)]
+    pub art19_notified_on: Option<Option<NaiveDate>>,
     #[serde(default)]
     pub third_party_rights_redacted: Option<bool>,
 }
@@ -891,8 +994,8 @@ pub struct DsrActorBinding {
 pub struct UpdateDsrSettings {
     pub workspace_id: String,
     pub member_id: String,
-    pub due_soon_days: i32,
-    pub retention_days: i32,
+    #[serde(default)]
+    pub retention_days: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -972,13 +1075,27 @@ pub fn validate_date(date: NaiveDate) -> Result<NaiveDate, ApiFailure> {
     }
 }
 
-pub fn validate_settings_input(due_soon_days: i32, retention_days: i32) -> Result<(), ApiFailure> {
-    if !(MIN_DUE_SOON_DAYS..=MAX_DUE_SOON_DAYS).contains(&due_soon_days)
-        || !(MIN_RETENTION_DAYS..=MAX_RETENTION_DAYS).contains(&retention_days)
-    {
-        return Err(invalid());
+pub fn validate_retention_days(retention_days: Option<i32>) -> Result<Option<u16>, ApiFailure> {
+    match retention_days {
+        None => Ok(None),
+        Some(days) => {
+            if !(i32::from(MIN_RETENTION_DAYS)..=i32::from(MAX_RETENTION_DAYS)).contains(&days) {
+                return Err(invalid());
+            }
+            u16::try_from(days).map(Some).map_err(|_| invalid())
+        }
     }
-    Ok(())
+}
+
+pub fn normalize_optional_text_patch(
+    patch: Option<Option<String>>,
+    maximum: usize,
+) -> Result<Option<Option<String>>, ApiFailure> {
+    match patch {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(value)) => Ok(Some(optional_text(Some(&value), maximum)?)),
+    }
 }
 
 pub fn validate_member_id(value: &str) -> Result<(), ApiFailure> {
