@@ -98,3 +98,10 @@
     align-self: start;
   }
 }
+
+/* A control's schedule periods in the evidence-by-period list: one line each, no list marks. */
+.framework-schedule-periods {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
