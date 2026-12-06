@@ -19,6 +19,7 @@ import { starterKeys } from "../starter-controls/queries";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
 import { FrameworkCoverage } from "./FrameworkCoverage";
 import GapView from "./GapView";
+import { parseMissingPart, readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
@@ -46,7 +47,7 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   const selected = parsePackKey(params.get("pack"));
   if (selected) {
     return (
-      <GapView access={access} pack={selected} requirement={params.get("requirement")}
+      <GapView access={access} pack={selected} requirement={params.get("requirement")} missing={parseMissingPart(params.get("missing"))}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
     );
   }
@@ -61,8 +62,14 @@ function resultCount(shown: number, total: number) {
 /** What the page says about the frameworks as they stand, so it never tells someone to activate one they already did. */
 export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
   const active = all.filter((pack) => pack.active).length;
-  if (active === 0) return "No framework is active. Activate one to see which requirements have no control.";
-  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active. Open one to see which requirements have no control.`;
+  if (active === 0) return "No framework is active. Activate one to see how ready you are and which requirements have no control.";
+  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active. Open one to see what is left before it is ready.`;
+}
+
+/** An active framework's readiness as the list and Home show it: the percentage, always with its count. */
+export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "readiness"> }) {
+  if (!pack.active || !pack.readiness) return null;
+  return <Text hasTabularNumbers>{readinessWords(pack.readiness, "short")}</Text>;
 }
 
 function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAccessChange">) {
@@ -148,6 +155,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       <OriginLabel pack={pack} />
       {narrow && <Text type="supporting">{pack.edition} edition · {pack.requirementCount} requirements</Text>}
       {narrow && <PackStatus pack={pack} />}
+      {narrow && pack.active && pack.readiness && <Text type="supporting" hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text>}
       {narrow && <FrameworkCoverage pack={pack} />}
     </VStack>
   );
@@ -174,6 +182,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
           </VStack>
         ),
       },
+      { key: "readiness", header: "Readiness", renderCell: (pack: PackSummary) => <ReadinessCell pack={pack} /> },
       { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> },
       { key: "action", header: "Action", renderCell: actionCell },
     ];

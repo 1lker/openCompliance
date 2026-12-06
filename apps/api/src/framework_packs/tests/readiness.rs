@@ -75,7 +75,7 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
             Some(&operator),
             Some(control_body(
                 &workspace,
-                &format!("create-{requirement}"),
+                &format!("create-{}", requirement.to_lowercase()),
                 title,
             )),
         )
@@ -87,7 +87,7 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
             &format!("{PACK}/mappings"),
             Some(&operator),
             Some(json!({
-                "workspaceId":workspace,"memberId":"operator","requestId":format!("map-{requirement}"),
+                "workspaceId":workspace,"memberId":"operator","requestId":format!("map-{}", requirement.to_lowercase()),
                 "requirementIdentifier":requirement,"controlId":id
             })),
         )

@@ -143,6 +143,7 @@ const soc2: Pack = {
   recorded: null,
   licenceNote: "",
   sourceNote: "",
+  readiness: { met: 12, applicable: 60, percent: 20, needsAttention: 3, notMet: 45, notApplicable: 1 },
 };
 
 async function routeWorkspace(page: Page, access: WorkspaceAccess) {
@@ -309,10 +310,11 @@ test("shows every count with its total, each link named for what it counts", asy
   const soc2Row = frameworks.getByRole("listitem");
   await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", "monogram");
   await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2 Security");
-  const link = frameworks.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true });
-  await expect(link).toHaveText("12 of 61");
+  const link = frameworks.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true });
+  await expect(link).toHaveText("20% · 12 of 60");
   await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
-  await expect(coverage.getByText("%")).toHaveCount(0);
+  // A percentage appears only as a framework's readiness, and always beside its count.
+  await expect(coverage.getByText("%")).toHaveCount(1);
 });
 
 test("shows the page's one failure banner when framework counts cannot be read, and reads them again on Retry", async ({ page }) => {
@@ -331,7 +333,7 @@ test("shows the page's one failure banner when framework counts cannot be read, 
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
-  await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
+  await expect(coverage.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true })).toBeVisible();
 });
 
 test("asks the demo workspace for no framework counts", async ({ page }) => {
@@ -583,7 +585,7 @@ test("keeps the framework counts under a refresh warning with their load time wh
     : route.fulfill({ json: { access: operator, packs: [soc2] } })));
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  const link = coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true });
+  const link = coverage.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true });
   await expect(link).toBeVisible();
 
   fail = true;
@@ -817,7 +819,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /queue|framework counts/ })).toHaveCount(0);
-  await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
+  await expect(coverage.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
   // Each part that failed is read once more, and no other.
   expect({ queue: reads.queue - before.queue, counts: reads.counts - before.counts, overdue: reads.overdue - before.overdue })

@@ -9,6 +9,9 @@ export type RequirementState = components["schemas"]["RequirementState"];
 export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type ImportPack = components["schemas"]["ImportPack"];
+export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
+export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
+export type MappedControl = components["schemas"]["MappedControl"];
 type ImportSource =
   | { format: "json"; content: string }
   | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
@@ -67,6 +70,16 @@ export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: A
   if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
     || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
   return payload as unknown as GapView;
+}
+
+/** An active framework's readiness: the figure, its parts and what each part is missing. */
+export async function readReadiness(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal): Promise<FrameworkReadiness> {
+  const { payload, status } = await requestControlResponse(packPath(pack, "readiness"), access, { signal });
+  const readiness = payload.readiness;
+  if (status !== 200 || !isRecord(readiness) || !isRecord(readiness.figure) || !Array.isArray(readiness.requirements)) {
+    throw new ControlScopeError();
+  }
+  return readiness as unknown as FrameworkReadiness;
 }
 
 export async function mapControl(

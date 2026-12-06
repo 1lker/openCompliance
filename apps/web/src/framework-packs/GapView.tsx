@@ -11,15 +11,23 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { OriginLabel, packSearch } from "./pack-display";
-import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
-import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
+import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import { packKeys, readinessQuery } from "./queries";
+import { MissingList, ReadinessSummary, type MissingPart } from "./Readiness";
+import { ReadinessText } from "../ui/status/ReadinessText";
+import { FreshnessText } from "../ui/status/FreshnessText";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { StatusMark } from "../ui/status/StatusMark";
+import { Person } from "../ui/Person";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import "./framework-packs.css";
@@ -70,8 +78,10 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       id: requirement.identifier,
       label: <Text><Code>{requirement.identifier}</Code> {requirement.title}</Text>,
       endContent: requirement.state === "no_control" ? <CoverageText coverage="no_control" />
-        : requirement.state === "mapped" ? <Text type="supporting" className="framework-count">{requirement.controls.length} mapped</Text>
-          : undefined,
+        : requirement.state === "mapped" && requirement.readiness
+          ? <ReadinessText state={requirement.readiness} detail={<span className="framework-count">{requirement.controls.length} mapped</span>} />
+          : requirement.state === "mapped" ? <Text type="supporting" className="framework-count">{requirement.controls.length} mapped</Text>
+            : undefined,
       isSelected: requirement.identifier === selected,
       isExpanded: true,
       onClick: () => open(requirement.identifier),
@@ -79,6 +89,27 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     };
   };
   return (children.get(null) ?? []).map(node);
+}
+
+/**
+ * A mapped control's evidence today: its freshness, then its pinned checks, the worst outcome first. An excluded
+ * control is not judged, so it shows none.
+ */
+function ControlEvidenceText({ control }: { control: MappedControl }) {
+  const { evidence } = control;
+  if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">Not counted</Text>;
+  const { passed, failed, insufficientEvidence } = evidence.checks;
+  const pinned = passed + failed + insufficientEvidence;
+  const checks = pinned === 0 ? null
+    : failed > 0 ? <HStack as="span" gap={1.5} vAlign="center"><CheckResultBadge result="failed" /><Text type="supporting" color="secondary" hasTabularNumbers>{`${failed} of ${pinned} checks`}</Text></HStack>
+      : insufficientEvidence > 0 ? <HStack as="span" gap={1.5} vAlign="center"><CheckResultBadge result="insufficient_evidence" /><Text type="supporting" color="secondary" hasTabularNumbers>{`${insufficientEvidence} of ${pinned} checks`}</Text></HStack>
+        : <StatusMark form="done" label="Checks passed" detail={<span className="framework-count">{`${passed} of ${pinned}`}</span>} />;
+  return (
+    <VStack gap={1}>
+      <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />
+      {checks}
+    </VStack>
+  );
 }
 
 function MappedControls({ requirement, narrow, onMap }: { requirement: Requirement; narrow: boolean; onMap: () => void }) {
@@ -104,13 +135,23 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
               <VStack gap={1}>
                 <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
                 <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
+                {control.owner !== undefined && <Person person={control.owner} inline secondary="Owner" />}
+                <ControlEvidenceText control={control} />
               </VStack>
             ),
           },
         ] : [
-          { key: "title", header: "Control", renderCell: (control) => <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link> },
-          { key: "applicability", header: "Applicability", renderCell: (control) => <Text>{applicability(control.applicability)}</Text> },
-          { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} /></Text> },
+          {
+            key: "title", header: "Control",
+            renderCell: (control) => (
+              <VStack gap={1}>
+                <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
+                <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
+              </VStack>
+            ),
+          },
+          { key: "owner", header: "Owner", renderCell: (control) => <Person person={control.owner ?? null} inline /> },
+          { key: "evidence", header: "Evidence", renderCell: (control) => <ControlEvidenceText control={control} /> },
         ]}
       />
     </VStack>
@@ -140,10 +181,12 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   );
 }
 
-export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
+export default function GapView({ access, pack, requirement, missing, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
+  /** The readiness part whose missing items are listed in place of the requirements. */
+  missing?: MissingPart;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow with this framework chosen. */
@@ -153,6 +196,22 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
 }) {
   const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition, additions]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
+  const queryClient = useQueryClient();
+  const readiness = useQuery(readinessQuery(access, pack));
+  const readinessKey = packKeys.readiness(access, pack);
+  const refusedReadiness = readiness.error instanceof ApiError && (readiness.error.status === 401 || readiness.error.status === 403)
+    ? readiness.error
+    : undefined;
+  useEffect(() => {
+    if (refusedReadiness) onAccessChange(refusedReadiness);
+  }, [refusedReadiness, onAccessChange]);
+  // Controls the starter flow added change the figure, as a mapping does.
+  const seenAdditions = useRef(additions);
+  useEffect(() => {
+    if (additions === seenAdditions.current) return;
+    seenAdditions.current = additions;
+    void queryClient.invalidateQueries({ queryKey: readinessKey, exact: true });
+  }, [additions, readinessKey, queryClient]);
   const toast = useActionToast();
   const narrow = useIsNarrow();
   const [filter, setFilter] = useState<Filter>("all");
@@ -207,8 +266,13 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   const total = view.counts.noControl + view.counts.mapped;
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
 
+  const readinessFailed = readiness.isError && !isScopeFailure(readiness.error);
+  const missingList = missing && readiness.data
+    ? <MissingList pack={pack} part={missing} readiness={readiness.data} narrow={narrow} onClose={() => open(null)} />
+    : undefined;
+
   return (
-    <VStack gap={4} className="framework-packs" data-has-detail={selected ? "true" : undefined}>
+    <VStack gap={4} className="framework-packs" data-has-detail={selected && !missingList ? "true" : undefined}>
       <HStack as="header" gap={3} wrap="wrap" hAlign="between" vAlign="center" className="framework-strip">
         <VStack gap={2}>
           <HStack gap={3} wrap="wrap" vAlign="center">
@@ -239,6 +303,8 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
           description={<>Showing results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void gaps.load()} />} />
       )}
+      <ReadinessSummary pack={pack} readiness={readiness.data} failed={readinessFailed} onRetry={() => void readiness.refetch()} />
+      {missingList ?? (<>
       <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
         <TextInput label="Search requirements" value={query} onChange={setQuery} />
         <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
@@ -269,6 +335,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
                   <Text type="supporting" className="framework-mono">{parent.identifier}</Text> {parent.title}
                 </Text>
               )}
+              {selected.readiness && <ReadinessText state={selected.readiness} />}
               {selected.description && <Text as="p">{selected.description}</Text>}
             </VStack>
             {selected.state === "section"
@@ -316,6 +383,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
           />
         </VStack>
       )}
+      </>)}
       <MapControlDrawer access={access} pack={pack} requirements={requirements} start={mapStart} isOpen={mapOpen}
         onClose={() => setMapOpen(false)}
         onMapped={(identifier, title) => {
@@ -323,6 +391,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
           toast.done(`${title} mapped to ${identifier}.`);
           open(identifier);
           void gaps.load();
+          void queryClient.invalidateQueries({ queryKey: readinessKey, exact: true });
         }}
         onScopeFailure={gaps.rejectScope} />
     </VStack>
