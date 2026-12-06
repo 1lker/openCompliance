@@ -46,21 +46,22 @@ export default function StatementControlList({ entries, total, showCount = true 
       key: "control",
       header: "Control",
       width: proportional(1),
-      renderCell: (entry) => (
-        <VStack gap={1}>
-          <Text weight="semibold">{entry.controlTitle}</Text>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>Revision {entry.controlRevision}</Fact>
-            <Fact>{applicabilityLabels[entry.applicability]}</Fact>
-            <Fact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</Fact>
-          </Text>
-          <WrittenText type="supporting" color="secondary">{entry.controlScope}</WrittenText>
-          {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
-          {entry.controlApplicabilityRationale && (
-            <WrittenText type="supporting" color="secondary">{entry.controlApplicabilityRationale}</WrittenText>
-          )}
-        </VStack>
-      ),
+      renderCell: (entry) => {
+        const rationaleText = [entry.rationale, entry.controlApplicabilityRationale].filter(Boolean).join(" — ");
+        return (
+          <VStack gap={1}>
+            <Text weight="semibold">{entry.controlTitle}</Text>
+            <Text type="supporting" color="secondary" className="oc-facts-line">
+              <Fact>Revision {entry.controlRevision}</Fact>
+              <Fact>{applicabilityLabels[entry.applicability]}</Fact>
+              <Fact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</Fact>
+            </Text>
+            {rationaleText
+              ? <WrittenText>{rationaleText}</WrittenText>
+              : <WrittenText color="secondary">{entry.controlScope}</WrittenText>}
+          </VStack>
+        );
+      },
     }]
     : [
       {

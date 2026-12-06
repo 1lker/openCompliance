@@ -131,7 +131,7 @@ export default function StatementPeek({
               <PeekSkeleton />
             ) : entries && (
               <>
-                <List aria-label="Pinned controls preview" hasDividers>
+                <List aria-label="Pinned controls preview" hasDividers edge="flush">
                   {entries.map((entry) => (
                     <ListItem
                       key={entry.controlId}
