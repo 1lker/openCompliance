@@ -645,7 +645,8 @@ async fn record(
     let mut complete = reading.failure.is_none();
     for (rule, evaluation) in reading.evaluations {
         let unread = evaluation.unread.clone();
-        let result = collect::result(
+        let result = collect::recorded(
+            &config.workspace,
             &config.account_id,
             &reading.regions,
             rule,
