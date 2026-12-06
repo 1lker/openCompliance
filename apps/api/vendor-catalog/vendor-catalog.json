@@ -704,16 +704,16 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "CAIQ listing on the CSA registry (link on the page)",
-          "periodOrExpiry": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "CAIQ Self-assessment v4.0.3 listing on the CSA STAR Registry",
+          "periodOrExpiry": "Listed since 2019-09-25; renewed 2026-10-14",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.aha.io/legal/security",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/aha/services/aha",
+          "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "airtable",
@@ -1320,8 +1320,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "AWS (global)",
+          "type": "PCI DSS",
+          "scope": "AWS (global); level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -1946,8 +1946,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level not stated)",
-          "scope": "Badge only on the trust center",
+          "type": "FedRAMP",
+          "scope": "Badge only on the trust center; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -2032,8 +2032,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Statuspage",
+          "type": "PCI DSS",
+          "scope": "Statuspage; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -2106,8 +2106,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Auth0 offers PCI-compliant deployment models; AOC and/or SAQ-D on request",
+          "type": "PCI DSS",
+          "scope": "Auth0 offers PCI-compliant deployment models; AOC and/or SAQ-D on request; level not stated",
           "periodOrExpiry": null,
           "access": "on-request",
           "basis": "stated_by_vendor",
@@ -2115,13 +2115,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "Auth0: docs say the CAIQ is in the CSA STAR Registry; a registry search for auth0 returns no listing (a listing under Okta Inc. is possible)",
+          "type": "CSA STAR",
+          "scope": "Auth0 docs state CSA STAR without a level and link a 404 registry URL; parent Okta Inc. holds active STAR Level 2 Certification (v4.0) and a deprecated Level 1 CAIQ naming Auth0 in its company overview",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
           "sourceUrl": "https://auth0.com/docs/secure/data-privacy-and-compliance",
-          "dateRead": "2026-12-04"
+          "dateRead": "2026-12-06"
         },
         {
           "type": "HIPAA BAA offered",
@@ -2133,7 +2133,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "avalara",
@@ -2487,8 +2487,8 @@
       "securityContact": "https://37signals.com/policies/security/response (HackerOne bug bounty at hackerone.com/basecamp; security@37signals.com for urgent or sensitive reports)",
       "certifications": [
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "PCI DSS certificate of compliance for 2026 issued by SecurityMetrics on an SAQ A self-assessment, renewed annually",
+          "type": "PCI DSS",
+          "scope": "PCI DSS certificate of compliance for 2026 issued by SecurityMetrics on an SAQ A self-assessment, renewed annually; level not stated",
           "periodOrExpiry": "2026; certificate dated 2026-06-18 (trust center)",
           "access": "public",
           "basis": "stated_by_vendor",
@@ -2999,13 +2999,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "CAIQ listing",
-          "periodOrExpiry": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "Box (CAIQ Self-assessment v4.1.0; CSA Trusted Cloud Provider)",
+          "periodOrExpiry": "Listed since 2018-01-26; renewed 2026-06-04",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.box.com/trust",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/box/services/box",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "C5",
@@ -3026,8 +3026,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Box",
+          "type": "PCI DSS",
+          "scope": "Box; level not stated",
           "periodOrExpiry": null,
           "access": "gated",
           "basis": "stated_by_vendor",
@@ -3053,7 +3053,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "braintree",
@@ -3289,7 +3289,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
+          "type": "PCI DSS",
           "scope": "Bugcrowd (assessed by a QSA per the security page; level not stated)",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -3438,8 +3438,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Badge reads PCI compliant",
+          "type": "PCI DSS",
+          "scope": "Badge reads PCI compliant; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -3505,8 +3505,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Named on the trust center; a PCI DSS report is listed in the Reports group; scope not stated",
+          "type": "PCI DSS",
+          "scope": "Named on the trust center; a PCI DSS report is listed in the Reports group; level and scope not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -4247,8 +4247,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Credit card data handling, 'ongoing'",
+          "type": "PCI DSS",
+          "scope": "Credit card data handling, 'ongoing'; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -4499,8 +4499,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "AOC available; customer must encrypt card data at message level",
+          "type": "PCI DSS",
+          "scope": "AOC available; customer must encrypt card data at message level; level not stated",
           "periodOrExpiry": null,
           "access": "on-request",
           "basis": "stated_by_vendor",
@@ -4649,7 +4649,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (v4.0.1, level not stated)",
+          "type": "PCI DSS",
           "scope": "CrowdStrike (PCI DSS v4.0.1; level and scope not stated)",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -4944,8 +4944,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Databricks",
+          "type": "PCI DSS",
+          "scope": "Databricks; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -4962,8 +4962,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level not stated)",
-          "scope": "Databricks",
+          "type": "FedRAMP",
+          "scope": "Databricks; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -5081,7 +5081,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
+          "type": "PCI DSS",
           "scope": "Datadog (level and scope not stated)",
           "periodOrExpiry": null,
           "access": "gated",
@@ -5920,8 +5920,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Dropbox",
+          "type": "PCI DSS",
+          "scope": "Dropbox; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -6189,8 +6189,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Elastic Cloud",
+          "type": "PCI DSS",
+          "scope": "Elastic Cloud; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -7993,8 +7993,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "corporate environment only, not Grafana Cloud",
+          "type": "PCI DSS",
+          "scope": "corporate environment only, not Grafana Cloud; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -8161,7 +8161,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
+          "type": "PCI DSS",
           "scope": "HackerOne (level and scope not stated)",
           "periodOrExpiry": null,
           "access": null,
@@ -9500,8 +9500,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "IBM Cloud",
+          "type": "PCI DSS",
+          "scope": "IBM Cloud; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -9518,8 +9518,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level not stated)",
-          "scope": "IBM Cloud",
+          "type": "FedRAMP",
+          "scope": "IBM Cloud; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -9527,13 +9527,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "IBM Cloud",
-          "periodOrExpiry": null,
-          "access": null,
+          "type": "CSA STAR (Level 1 and Level 2)",
+          "scope": "IBM Cloud Infrastructure holds active STAR Level 1 CAIQ v4.0.2; IBM Corporation holds active STAR Level 1 CAIQ v4.1.0 and STAR Level 2 Certification v4.1 (IBM Cloud Platform CAIQ marked deprecated)",
+          "periodOrExpiry": "IBM Cloud Infrastructure renewed 2026-08-11; IBM Corporation Level 1 renewed 2026-06-12, Level 2 renewed 2026-11-12",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.ibm.com/cloud/compliance",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/ibm-cloud",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "C5",
@@ -9581,7 +9581,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "incident-io",
@@ -10045,7 +10045,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "StateRAMP (status not stated)",
+          "type": "StateRAMP",
           "scope": "Named on the Jamf Trust Center landing page; not listed on the compliance page; authorization level and status not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -11288,8 +11288,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Merchant certification",
+          "type": "PCI DSS",
+          "scope": "Merchant certification; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -11549,159 +11549,186 @@
       "certifications": [
         {
           "type": "SOC 1 Type II",
-          "scope": "Office 365 (commercial, GCC, GCC High, DoD) core services and microservices",
-          "periodOrExpiry": "Annual examination; period 1 Oct to 30 Sep (as stated)",
-          "access": "gated",
+          "scope": "Microsoft 365 / Office 365 (Commercial, GCC, GCC High, DoD) core services and microservices; SSAE 18 (AT-C 320) and ISAE 3402",
+          "periodOrExpiry": "Annual Type 2 examination (1 Oct to 30 Sep); quarterly bridge letters",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-1",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "SOC 2 Type II",
-          "scope": "Office 365 core services and microservices; addresses Security, Availability, Processing Integrity, Confidentiality, Privacy",
-          "periodOrExpiry": "Annual examination; period 1 Oct to 30 Sep (as stated); quarterly bridge letters",
-          "access": "gated",
+          "scope": "Office 365 (Commercial, GCC, GCC High, DoD) core services and microservices; Security, Availability, Processing Integrity, Confidentiality and Privacy",
+          "periodOrExpiry": "Annual Type 2 examination (1 Oct to 30 Sep); quarterly bridge letters",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-04"
+          "dateRead": "2026-12-06"
         },
         {
           "type": "SOC 3",
-          "scope": "Office 365, issued with the SOC 2 examination",
-          "periodOrExpiry": "Annual, same time as SOC 2",
+          "scope": "Office 365 (Commercial, GCC, GCC High, DoD) general-use summary of the SOC 2 Type 2 examination",
+          "periodOrExpiry": "Annual, issued alongside the SOC 2 Type 2 examination (1 Oct to 30 Sep)",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-3",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27001",
-          "scope": "Office 365 (Global and Germany); certificate named 'Microsoft 365 - ISO 27001:2022 Certificate (2024-2027)'",
-          "periodOrExpiry": "2024-2027 (as named on page)",
+          "scope": "Office 365 (Commercial, GCC, GCC High, DoD and Germany) and Windows 365; certificate titled 'Microsoft 365 - ISO 27001:2022 Certificate (2024-2027)'",
+          "periodOrExpiry": "Audited at least annually; certificate 2024-2027",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
-          "dateRead": "2026-12-04"
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27017",
-          "scope": "Office 365 (statement of applicability titled for ISO 27001, 27017, 27018 and 27701, 2024)",
-          "periodOrExpiry": null,
+          "scope": "Office 365 (Commercial, GCC, GCC High, DoD and Germany) and Windows 365; ISO/IEC 27017:2015 cloud security controls audited as part of ISO/IEC 27001",
+          "periodOrExpiry": "Annual audit as part of ISO/IEC 27001 certification",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27018",
-          "scope": "Office 365 (same statement of applicability)",
-          "periodOrExpiry": null,
+          "scope": "Office 365 (Commercial, GCC, GCC High, DoD and Germany) and Windows 365; ISO/IEC 27018 cloud PII-protection controls audited as part of ISO/IEC 27001",
+          "periodOrExpiry": "Annual audit as part of ISO/IEC 27001 certification",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27701",
-          "scope": "Office 365, Office 365 U.S. Government (in-scope list on the ISO 27701 page)",
-          "periodOrExpiry": "Annual audit (as stated); page ms.date 2023-12-07",
+          "scope": "Office 365 (Commercial, GCC, GCC High, DoD) and Windows 365; ISO/IEC 27701:2019 Privacy Information Management extension of ISO/IEC 27001",
+          "periodOrExpiry": "Annual audit as part of ISO/IEC 27001 certification",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "CSA STAR (attestation)",
-          "scope": "Office 365 SOC 2 Type 2 examination incorporates the CSA CCM controls",
-          "periodOrExpiry": null,
-          "access": "trust-portal",
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-04"
+          "dateRead": "2026-12-06"
         },
         {
           "type": "C5",
-          "scope": "Office 365 SOC 2 Type 2 report addresses the C5:2020 criteria",
-          "periodOrExpiry": null,
+          "scope": "Microsoft 365 (offering page lists Microsoft 365 Germany and links 'Microsoft 365 - C5 Worldwide - C5 Type 2 Report' on Service Trust Portal; Office 365 SOC 2 Type 2 addresses BSI C5:2020)",
+          "periodOrExpiry": "Audited at least annually",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-c5-germany",
+          "dateRead": "2026-12-06"
         },
         {
-          "type": "ISO/IEC 42001",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
-          "periodOrExpiry": null,
-          "access": null,
+          "type": "FedRAMP (High)",
+          "scope": "Microsoft 365 U.S. Government clouds only (GCC and GCC High hold FedRAMP High / Class D certifications; DoD holds DISA PA; Commercial Microsoft 365 is not in FedRAMP scope)",
+          "periodOrExpiry": "Annual recertification with continuous monitoring",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "FedRAMP (level not stated)",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
-          "periodOrExpiry": null,
-          "access": null,
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-fedramp",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "HDS",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Microsoft 365 Core Online Services provisioned in France and EU geographies; French Health Data Hosting (HDS) v2.0 across all six Article R1111-9 activities (excludes preview services; mandatory French Public Health Code terms required)",
+          "periodOrExpiry": "HDS v2.0 certificate issued October 2025",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hds-france",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "IRAP",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
+          "scope": "Office 365 Commercial (Exchange Online, SharePoint Online, OneDrive for Business, Teams, Office Online and listed services) assessed to Australian Government ISM PROTECTED level",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-irap-australia",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ENS",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Microsoft 365 and Microsoft 365 for Education Commercial services certified at Spain ENS High level under Royal Decree 311/2022",
+          "periodOrExpiry": "Valid for 2 years with an annual surveillance audit",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ens-spain",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "TISAX",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
+          "scope": "Physical datacenter infrastructure scope only: 63 Microsoft datacenter regions supporting Microsoft 365, Azure and Dynamics 365 verified to TISAX Assessment Level 3 (ENX Assessment ID AP1N89-1; scope ID S4TFZ9)",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "gated",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-tisax",
+          "dateRead": "2026-12-06"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
-          "periodOrExpiry": null,
-          "access": null,
+          "type": "PCI DSS (Level 1 service provider, v4.0.1)",
+          "scope": "Narrow Commercial scope only: uploaded files and documents in OneDrive for Business and SharePoint Online, plus Azure Communication Service (ACS); excludes Exchange Online, Teams, Office Online, Copilot and U.S. Government clouds",
+          "periodOrExpiry": "Annual QSA assessment; valid for 1 year from AoC signature date",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-pci-dss",
+          "dateRead": "2026-12-06"
         },
         {
-          "type": "Cyber Essentials Plus",
-          "scope": "Named on Microsoft's compliance offerings hub, which covers Azure, Dynamics 365 and Microsoft 365 together; Microsoft 365 scope not verified",
+          "type": "HIPAA BAA offered",
+          "scope": "Office 365 Commercial and U.S. Government (GCC) in-scope services; HIPAA Business Associate Agreement offered by default through the Microsoft Online Services DPA",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hipaa-hitech",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "CSA STAR (Level 1)",
+          "scope": "Microsoft 365 direct CSA STAR Registry listing: current STAR Level 1 CAIQ Self-assessment v4.0.3 (and STAR for AI Level 2)",
+          "periodOrExpiry": "Listed since 2020-06-15; STAR Level 1 CAIQ v4.0.3 renewed 2026-10-05",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-office-365",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "ISO 22301",
+          "scope": "Office 365 Commercial, Government and Education Business Continuity Management System certification",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-22301",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "HITRUST CSF",
+          "scope": "Office 365 Commercial (14 core services including Exchange Online, SharePoint Online, OneDrive for Business and Teams)",
+          "periodOrExpiry": "Valid for 2 years",
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hitrust",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "ISMAP",
+          "scope": "Office 365 services registered on Japan's public ISMAP cloud services list",
+          "periodOrExpiry": null,
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ismap",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "MTCS (Level 3)",
+          "scope": "Singapore MTCS SS 584 Level 3 SaaS certification for Office 365 Commercial (Exchange Online, SharePoint Online, Teams, Office Online and listed core services)",
+          "periodOrExpiry": "Valid for 3 years with yearly surveillance audit",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-mtcs-singapore",
+          "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "microsoft-azure",
@@ -11741,168 +11768,231 @@
       "certifications": [
         {
           "type": "SOC 1 Type II",
-          "scope": "Azure (type not stated on hub)",
+          "scope": "Azure and Azure Government (SSAE 18 AT-C 320 and ISAE 3402; Azure DevOps covered separately)",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-1",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "SOC 2 Type II",
-          "scope": "Azure (type not stated on hub)",
+          "scope": "Azure and Azure Government (SSAE 18 AT-C 105 and 205; Security, Availability, Processing Integrity and Confidentiality; Azure DevOps covered separately)",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "SOC 3",
-          "scope": "Azure",
+          "scope": "Azure and Azure Government general-use public summary of the SOC 2 Type 2 attestation report",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-3",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27001",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Azure, Azure Government and Azure Germany (companion Azure page also lists Azure China; Azure DevOps holds a standalone certificate)",
+          "periodOrExpiry": "Audited once a year",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27017",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Azure, Azure Government and Azure Germany; ISO/IEC 27017:2015 cloud security controls audited as part of ISO/IEC 27001",
+          "periodOrExpiry": "Annual audit as part of ISO/IEC 27001 certification",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27018",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Azure, Azure Government and Azure Germany; ISO/IEC 27018 PII-protection controls audited alongside ISO/IEC 27001",
+          "periodOrExpiry": "Audited at least once a year alongside ISO/IEC 27001",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27701",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Azure and Azure Government; ISO/IEC 27701:2019 Privacy Information Management System extension of ISO/IEC 27001",
+          "periodOrExpiry": "Annual audit as part of ISO/IEC 27001 certification",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO 9001",
-          "scope": "Azure",
+          "scope": "Azure and Azure Government; ISO 9001:2015 Quality Management System certification",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-9001",
+          "dateRead": "2026-12-06"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "type": "PCI DSS (Level 1 service provider, v4.0.1)",
+          "scope": "Azure and Azure Government; PCI DSS v4.0.1 Service Provider Level 1 (separate AoCs on Service Trust Portal; customers remain responsible for cardholder data environments)",
+          "periodOrExpiry": "Annual QSA assessment; valid for 1 year from AoC signature date",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-pci-dss",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "HIPAA BAA offered",
-          "scope": "Azure (HIPAA offering page listed; BAA terms not read)",
+          "scope": "Azure and Azure Government (plus Azure DevOps Services); HIPAA Business Associate Agreement offered by default through the Microsoft Online Services DPA",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hipaa-hitech",
+          "dateRead": "2026-12-06"
         },
         {
-          "type": "FedRAMP (level not stated)",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "type": "FedRAMP (High)",
+          "scope": "Azure Commercial U.S. public regions (package F1209051525) and Azure Government regions (package F1603087869), Rev5 Class D / High",
+          "periodOrExpiry": "Annual recertification with continuous monitoring",
+          "access": "gated",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-fedramp",
+          "dateRead": "2026-12-06"
         },
         {
-          "type": "CSA STAR (Attestation and Certification)",
-          "scope": "Azure (hub lists CSA STAR Attestation, Certification and self-assessment); registry: Microsoft listed with STAR Level 1 and 2 and STAR for AI Levels 1 and 2 (services: Microsoft 365 plus 2 more)",
-          "periodOrExpiry": "registry listing 04/05/2016 (MM/DD/YYYY); 5 current, 1 deprecated",
+          "type": "CSA STAR (Level 1 and Level 2)",
+          "scope": "Microsoft Azure direct CSA STAR Registry listing: current STAR Level 1 (CAIQ Self-assessment v4.1.0) and STAR Level 2 (STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2016-04-05; Level 1 CAIQ renewed 2026-11-16; Level 2 Certification renewed 2026-11-10",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=microsoft",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "C5",
-          "scope": "Azure",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Azure and Azure Government; BSI C5:2020 criteria audited alongside the Azure SOC 2 Type 2 report",
+          "periodOrExpiry": "Annual (included in Azure SOC 2 Type 2 report, transitioning to a standalone annual C5 report in July 2026)",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-germany-c5",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "TISAX",
-          "scope": "Azure",
+          "scope": "Physical datacenter infrastructure across 63 Microsoft datacenter regions supporting Azure, Dynamics 365 and Microsoft 365 verified to TISAX Assessment Level 3 (ENX Assessment ID AP1N89-1; scope ID S4TFZ9)",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "gated",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-tisax",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "HDS",
-          "scope": "Azure (ASIP HDS France)",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "ISO/IEC 27001 in-scope Azure services provisioned in 14 EEA regions certified under French HDS v2.0 across all six Article R1111-9 activities (excludes preview services; French Public Health Code terms required)",
+          "periodOrExpiry": "HDS v2.0 certificate issued October 2025",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hds-france",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "IRAP",
-          "scope": "Azure",
+          "scope": "In-scope Azure services across the four Australian Azure regions assessed against Australian Government ISM controls up to PROTECTED level",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-australia-irap",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ENS",
-          "scope": "Azure (Spain ENS High)",
-          "periodOrExpiry": null,
-          "access": null,
+          "scope": "Microsoft Azure Commercial services certified at Spain ENS High level under Royal Decree 311/2022",
+          "periodOrExpiry": "Valid for 2 years with an annual surveillance audit",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ens-spain",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "Cyber Essentials Plus",
-          "scope": "Azure",
+          "scope": "Microsoft Azure production systems (Service Trust Portal certificate covers Azure and Dynamics 365)",
           "periodOrExpiry": null,
-          "access": null,
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-uk-cyber-essentials-plus",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "ISO 22301",
+          "scope": "Azure and Azure Government (regulatory page also lists Azure Germany); ISO 22301:2019 Business Continuity Management System certification",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-22301",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "StateRAMP (High)",
+          "scope": "Azure and Azure Government; StateRAMP Authorized Security Status at High Impact Level via FedRAMP High reciprocity",
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-stateramp",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "HITRUST CSF",
+          "scope": "Azure and Azure Government; HITRUST CSF Validated Certified status",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-hitrust",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "ISMAP",
+          "scope": "Azure Japan East, Japan West and 40+ global regions available under contract (excludes Azure Government and Azure China) on Japan's public ISMAP list",
+          "periodOrExpiry": null,
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ismap",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "EU Cloud CoC (Level 2)",
+          "scope": "Microsoft Azure adherence to EU Cloud Code of Conduct Level 2 (Verification ID 2021LVL02SCOPE116, aligned to GDPR Article 28)",
+          "periodOrExpiry": "Public register lists latest assessment 2026-05-14 and due date 2027-05-18",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-eu-cloud-coc",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "MTCS (Level 3)",
+          "scope": "Singapore MTCS SS 584 Level 3 IaaS/PaaS certification for Microsoft Azure",
+          "periodOrExpiry": "Valid for 3 years with yearly surveillance audit",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-singapore-mtcs",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "type": "ISO/IEC 20000-1",
+          "scope": "Azure, Azure Government and Azure China; ISO/IEC 20000-1:2018 IT service management certification",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-20000-1",
+          "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "microsoft-defender-for-endpoint",
@@ -12043,10 +12133,10 @@
           "type": "SOC 2 Type II",
           "scope": "Microsoft Entra ID explicitly listed in scope",
           "periodOrExpiry": null,
-          "access": "gated",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-05"
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27001",
@@ -12085,7 +12175,7 @@
           "dateRead": "2026-12-05"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "microsoft-intune",
@@ -12126,10 +12216,10 @@
           "type": "SOC 2 Type II",
           "scope": "Microsoft Intune explicitly listed in scope",
           "periodOrExpiry": null,
-          "access": "gated",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
-          "dateRead": "2026-12-05"
+          "dateRead": "2026-12-06"
         },
         {
           "type": "ISO/IEC 27001",
@@ -12168,7 +12258,7 @@
           "dateRead": "2026-12-05"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "miro",
@@ -12563,13 +12653,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "monday.com",
-          "periodOrExpiry": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "monday.com (CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2020-01-30; renewed 2026-06-01",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://monday.com/trustcenter",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/monday-com/services/monday-com",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "HIPAA BAA offered",
@@ -12590,7 +12680,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "mongodb-atlas",
@@ -12679,8 +12769,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "MongoDB Atlas",
+          "type": "PCI DSS",
+          "scope": "MongoDB Atlas; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -12882,8 +12972,8 @@
           "dateRead": "2026-12-05"
         },
         {
-          "type": "PCI DSS (v4.0.0, level not stated)",
-          "scope": null,
+          "type": "PCI DSS",
+          "scope": "PCI DSS v4.0.0; level not stated",
           "periodOrExpiry": null,
           "access": "on-request",
           "basis": "stated_by_vendor",
@@ -12991,7 +13081,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level not stated)",
+          "type": "FedRAMP",
           "scope": "New Relic (level not stated)",
           "periodOrExpiry": null,
           "access": null,
@@ -13000,8 +13090,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "New Relic",
+          "type": "PCI DSS",
+          "scope": "New Relic; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -13009,13 +13099,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "New Relic (level not stated); registry not searched",
-          "periodOrExpiry": null,
-          "access": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "New Relic APM (CAIQ Self-assessment v3.1; marked deprecated on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed and last updated 2020-06-16 (deprecated)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://trust.newrelic.com/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/new-relic/services/apm",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "C5",
@@ -13027,7 +13117,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "notion",
@@ -13229,8 +13319,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Okta (PCI DSS v4.0.0 listed)",
+          "type": "PCI DSS",
+          "scope": "Okta (PCI DSS v4.0.0 listed); level not stated",
           "periodOrExpiry": null,
           "access": "gated",
           "basis": "stated_by_vendor",
@@ -13425,8 +13515,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "ChatGPT components that support delegated payment processing for supported merchant transactions (PCI DSS v4.0.1)",
+          "type": "PCI DSS",
+          "scope": "ChatGPT components that support delegated payment processing for supported merchant transactions (PCI DSS v4.0.1); level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -13805,7 +13895,7 @@
       "trustPageUrl": null,
       "securityPageUrl": "https://www.ovhcloud.com/en/compliance/",
       "privacyPolicyUrl": "https://www.ovhcloud.com/en/terms-and-conditions/privacy-policy/",
-      "dpaUrl": "https://us.ovhcloud.com/legal/data-processing-agreement/",
+      "dpaUrl": null,
       "subprocessorsUrl": null,
       "statusPageUrl": null,
       "securityContact": "mailto:csirt@ovhcloud.com",
@@ -13847,7 +13937,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "oyster",
@@ -14868,8 +14958,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Postman",
+          "type": "PCI DSS",
+          "scope": "Postman; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -15111,7 +15201,7 @@
       "trustPageUrl": "https://www.intuit.com/compliance/",
       "securityPageUrl": "https://security.intuit.com/security-practices",
       "privacyPolicyUrl": "https://www.intuit.com/privacy/statement/",
-      "dpaUrl": "https://www.intuit.com/legal/terms/en-us/quickbooks/qbo-data-processing/",
+      "dpaUrl": null,
       "subprocessorsUrl": null,
       "statusPageUrl": "https://status.quickbooks.intuit.com",
       "securityContact": null,
@@ -15126,7 +15216,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "railway",
@@ -15481,7 +15571,7 @@
       "trustPageUrl": "https://trust.recurly.com",
       "securityPageUrl": "https://recurly.com/legal/security/",
       "privacyPolicyUrl": "https://recurly.com/legal/privacy/",
-      "dpaUrl": "https://go.recurly.com/rs/439-LSC-903/images/Recurly-EU-Personal-Data-Processing-Agreement.pdf",
+      "dpaUrl": null,
       "subprocessorsUrl": "https://recurly.com/legal/privacy/subprocessors/",
       "statusPageUrl": "https://status.recurly.com",
       "securityContact": null,
@@ -15523,7 +15613,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "redis-cloud",
@@ -15637,7 +15727,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
+          "type": "PCI DSS",
           "scope": "Redis (scope and level not stated)",
           "periodOrExpiry": null,
           "access": "gated",
@@ -15709,7 +15799,7 @@
       "trustPageUrl": "https://trust.remote.com/",
       "securityPageUrl": "https://remote.com/why-remote/security-compliance",
       "privacyPolicyUrl": "https://remote.com/policy/privacy-policy",
-      "dpaUrl": "https://remote.com/en-ie/policy/data-protection",
+      "dpaUrl": null,
       "subprocessorsUrl": null,
       "statusPageUrl": "https://remote.com/status",
       "securityContact": "https://remote.com/why-remote/security-compliance",
@@ -15742,7 +15832,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "render",
@@ -16663,13 +16753,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level not stated)",
-          "scope": "Slack",
-          "periodOrExpiry": null,
+          "type": "CSA STAR (Level 1)",
+          "scope": "Slack under Salesforce.com, Inc. (CAIQ Self-assessment v4.1.0; CSA Trusted Cloud Provider)",
+          "periodOrExpiry": "Listed since 2018-03-22; renewed 2026-08-24",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://slack.com/intl/en-gb/trust/compliance",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/salesforce-com-inc/services/slack",
+          "dateRead": "2026-12-06"
         },
         {
           "type": "FedRAMP (Moderate)",
@@ -16735,7 +16825,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "smartrecruiters",
@@ -16889,8 +16979,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level not stated)",
-          "scope": "Smartsheet Gov (compliance page linked)",
+          "type": "FedRAMP",
+          "scope": "Smartsheet Gov (compliance page linked); level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -16999,8 +17089,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Business Critical and VPS editions",
+          "type": "PCI DSS",
+          "scope": "Business Critical and VPS editions; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -17107,7 +17197,7 @@
       "securityContact": "mailto:security@snyk.io",
       "certifications": [
         {
-          "type": "FedRAMP (level not stated)",
+          "type": "FedRAMP",
           "scope": "Snyk; Trust Center lists \"FedRAMP Rev. 5\" without a level; not verified on the FedRAMP marketplace",
           "periodOrExpiry": null,
           "access": null,
@@ -17460,8 +17550,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "Sumo Logic",
+          "type": "PCI DSS",
+          "scope": "Sumo Logic; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -17469,8 +17559,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level not stated)",
-          "scope": "Sumo Logic",
+          "type": "FedRAMP",
+          "scope": "Sumo Logic; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -17937,7 +18027,7 @@
       "securityContact": "https://vercel.com/.well-known/security.txt",
       "certifications": [
         {
-          "type": "PCI DSS (level not stated)",
+          "type": "PCI DSS",
           "scope": "Vercel; the trust page names PCI DSS without form or version",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -18150,8 +18240,8 @@
           "dateRead": "2026-12-05"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": null,
+          "type": "PCI DSS",
+          "scope": "Level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -18494,8 +18584,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "PCI-DSS 4.0.1 named on page",
+          "type": "PCI DSS",
+          "scope": "PCI-DSS 4.0.1 named on page; level not stated",
           "periodOrExpiry": null,
           "access": "on-request",
           "basis": "stated_by_vendor",
@@ -18554,7 +18644,7 @@
       "trustPageUrl": "https://compliance.workday.com/",
       "securityPageUrl": "https://security.workday.com/",
       "privacyPolicyUrl": "https://www.workday.com/en-us/privacy.html",
-      "dpaUrl": "https://www.workday.com/content/dam/web/en-us/documents/legal/umsa-universal-data-processing-exhibit-us-aus.pdf",
+      "dpaUrl": null,
       "subprocessorsUrl": "https://www.workday.com/en-us/legal/subprocessors.html",
       "statusPageUrl": null,
       "securityContact": "https://security.workday.com/",
@@ -18695,7 +18785,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-06"
     },
     {
       "id": "workos",
@@ -19285,8 +19375,8 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level not stated)",
-          "scope": "PCI-compliant solution for Zoom Phone and Contact Center via a PCIpal integration",
+          "type": "PCI DSS",
+          "scope": "PCI-compliant solution for Zoom Phone and Contact Center via a PCIpal integration; level not stated",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
