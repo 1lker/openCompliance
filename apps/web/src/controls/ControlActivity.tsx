@@ -9,8 +9,9 @@ import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -26,9 +27,16 @@ const eventLabels = new Map([
   ...policyEventLabels,
 ]);
 
+type LoadedActivity = {
+  page: number;
+  events: ActivityEvent[];
+  nextBefore: string | null;
+  loadedAt: string;
+};
+
 type ActivityState =
   | { kind: "loading" | "error" | "denied" }
-  | { kind: "ready"; events: ActivityEvent[]; nextBefore: string | null };
+  | { kind: "ready"; loaded: LoadedActivity; turning: boolean; pageError: boolean };
 
 type PageState = { page: number; stack: Array<string | null> };
 
@@ -106,6 +114,8 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
   const [paging, setPaging] = useState<PageState>({ page: 1, stack: [null] });
   const [attempt, setAttempt] = useState(0);
   const before = paging.stack[paging.page - 1] ?? null;
+  const targetKey = `${sessionScopeKey(access).join("\0")}\0${controlId}`;
+  const loadedTarget = useRef<string>(undefined);
 
   const handleFailure = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && failure.status === 401) {
@@ -121,27 +131,40 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    setState({ kind: "loading" });
+    const sameTarget = loadedTarget.current === targetKey;
+    loadedTarget.current = targetKey;
+    const requestedPage = paging.page;
+    setState((current) => (sameTarget && current.kind === "ready"
+      ? { ...current, turning: true, pageError: false }
+      : { kind: "loading" }));
     void listActivity(access, before, controller.signal).then(
       ({ events, nextBefore }) => {
         if (controller.signal.aborted) return;
         const matching = events.filter((event) => event.controlId === controlId);
         if (nextBefore !== null) {
           setPaging((current) => {
-            if (current.stack[current.page] === nextBefore) return current;
-            const stack = current.stack.slice(0, current.page);
+            if (current.stack[requestedPage] === nextBefore) return current;
+            const stack = current.stack.slice(0, requestedPage);
             stack.push(nextBefore);
             return { ...current, stack };
           });
         }
-        setState({ kind: "ready", events: matching, nextBefore });
+        setState({
+          kind: "ready",
+          loaded: { page: requestedPage, events: matching, nextBefore, loadedAt: new Date().toISOString() },
+          turning: false,
+          pageError: false,
+        });
       },
       (failure: unknown) => {
-        if (!controller.signal.aborted && !handleFailure(failure)) setState({ kind: "error" });
+        if (controller.signal.aborted || handleFailure(failure)) return;
+        setState((current) => (sameTarget && current.kind === "ready"
+          ? { ...current, turning: false, pageError: true }
+          : { kind: "error" }));
       },
     );
     return () => controller.abort();
-  }, [access, controlId, before, attempt, handleFailure]);
+  }, [access, controlId, targetKey, before, paging.page, attempt, handleFailure]);
 
   function goTo(nextPage: number) {
     setPaging((current) => {
@@ -184,10 +207,27 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
       )}
       {state.kind === "ready" && (
         <>
-          {state.events.length > 0 ? (
+          {state.pageError && (
+            <Banner
+              status="error"
+              role="alert"
+              title={paging.page > 1 ? "Could not load older activity." : "Could not load activity."}
+              description={<>Showing activity loaded at <DateText value={state.loaded.loadedAt} withTime />.</>}
+              endContent={
+                <Button
+                  label="Retry"
+                  variant="secondary"
+                  isLoading={state.turning}
+                  onClick={() => setAttempt((count) => count + 1)}
+                />
+              }
+            />
+          )}
+          {state.loaded.events.length > 0 ? (
             <Table
               aria-labelledby="control-activity-heading"
-              data={state.events}
+              aria-busy={state.turning}
+              data={state.loaded.events}
               idKey="id"
               density="compact"
               dividers="rows"
@@ -200,18 +240,23 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
             <EmptyState
               isCompact
               headingLevel={subsectionLevel}
-              title={paging.page > 1 ? "No activity for this control on this page" : "No activity recorded yet"}
-              description={paging.page > 1
+              title={state.loaded.page > 1 || state.loaded.nextBefore !== null
+                ? "No activity for this control on this page"
+                : "No activity recorded yet"}
+              description={state.loaded.nextBefore !== null
                 ? "Older workspace activity pages may contain earlier changes for this control."
-                : "Changes to this control, its evidence and its requests will appear here."}
+                : state.loaded.page > 1
+                  ? "Check other workspace activity pages for changes to this control."
+                  : "Changes to this control, its evidence and its requests will appear here."}
             />
           )}
-          {(paging.page > 1 || state.nextBefore !== null) && (
+          {(paging.page > 1 || state.loaded.nextBefore !== null) && (
             <Pagination
               variant="none"
               label="Control activity pages"
               page={paging.page}
-              hasMore={state.nextBefore !== null}
+              hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
+              isDisabled={state.turning}
               onChange={goTo}
             />
           )}

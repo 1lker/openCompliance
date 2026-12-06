@@ -24,14 +24,17 @@ export default function ControlsScreen() {
           key={`${sessionKey}:${additions}`}
           access={access}
           search={search}
+          verifyingNavigation={verifyingNavigation}
           createRequest={controlCreateRequest}
           onAddStarter={starter.open}
           onNavigateSearch={onNavigateSearch}
           onAccessChange={onAccessChange}
         />
-        <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
-          onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        {(!verifyingNavigation || starter.openOn !== undefined) && (
+          <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
+            onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
+            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        )}
       </>
     );
   }

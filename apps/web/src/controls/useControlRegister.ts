@@ -21,6 +21,8 @@ import {
 type ReadyState = {
   kind: "ready";
   controls: Control[];
+  /** Latest known revisions written or read in this view, so an open peek stays current even when off-page. */
+  remembered: ReadonlyMap<string, Control>;
   nextBefore: string | null;
   hasMore: boolean;
   owners: PersonRecord[];
@@ -28,7 +30,8 @@ type ReadyState = {
   listed: ReadonlySet<string>;
   /**
    * The revisions kept since the server last listed the register, as `listedKey`: written or read here,
-   * and not yet known to match the filters. A read of the list that succeeds settles every one of them.
+   * and not yet known to match the filters. Kept visible while relisting or on a failed refresh, and cleared
+   * once a server read of the list succeeds.
    */
   awaiting: ReadonlySet<string>;
 };
@@ -46,11 +49,11 @@ function listedKeys(controls: readonly Control[]) {
   return new Set(controls.map(listedKey));
 }
 
-function mergeOwners(pageOwners: PersonRecord[], controls: Control[]): PersonRecord[] {
-  if (pageOwners.length > 0) return pageOwners;
+function mergeOwners(baseOwners: readonly PersonRecord[], controls: readonly Control[]): PersonRecord[] {
   const byId = new Map<string, PersonRecord>();
+  for (const person of baseOwners) byId.set(person.id, person);
   for (const control of controls) {
-    if (control.owner && !byId.has(control.owner.id)) byId.set(control.owner.id, control.owner);
+    if (control.owner) byId.set(control.owner.id, control.owner);
   }
   return [...byId.values()].sort((left, right) => left.displayName.localeCompare(right.displayName) || left.id.localeCompare(right.id));
 }
@@ -60,9 +63,10 @@ type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 export function useControlRegister(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
-  filters: ControlListFilters,
+  filters: ControlListFilters | null,
 ) {
-  const { q, owner, review, applicability, evidenceCadence, sort, page } = filters;
+  const { q, owner, review, applicability, evidenceCadence, sort, page } = filters ?? {};
+  const enabled = filters !== null;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   /** Whether a read of the list after a write or a retry is in flight. */
@@ -82,7 +86,7 @@ export function useControlRegister(
   /** The latest read of the list after a write; a newer one ends it, and only the newest sets what the list shows. */
   const pendingRelist = useRef<AbortController | null>(null);
 
-  const activeFilters = useMemo<ControlListFilters>(() => ({
+  const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
     ...(q ? { q } : {}),
     ...(owner ? { owner } : {}),
     ...(review ? { review } : {}),
@@ -90,7 +94,7 @@ export function useControlRegister(
     ...(evidenceCadence ? { evidenceCadence } : {}),
     ...(sort ? { sort } : {}),
     ...(page && page > 1 ? { page } : {}),
-  }), [q, owner, review, applicability, evidenceCadence, sort, page]);
+  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
 
   // Only filters the server must evaluate (review time state, text search, sort order, later pages) need a server relist after writes.
   const needsServerRelist = Boolean(review || q || (sort && sort !== "newest") || (page && page > 1));
@@ -115,6 +119,18 @@ export function useControlRegister(
   }, [onAccessChange]);
 
   useEffect(() => {
+    if (!activeFilters) {
+      lifetime.current = null;
+      pendingReceipt.current = false;
+      pendingRelist.current?.abort();
+      pendingRelist.current = null;
+      setRelisting(false);
+      setFiltering(false);
+      setReceiptRefresh(undefined);
+      setStaleSince(undefined);
+      setState({ kind: "loading" });
+      return;
+    }
     const controller = new AbortController();
     lifetime.current = controller;
     pendingReceipt.current = false;
@@ -141,6 +157,7 @@ export function useControlRegister(
         setState({
           kind: "ready",
           controls: result.controls,
+          remembered: new Map(),
           nextBefore: result.nextBefore,
           hasMore: result.hasMore,
           owners: mergeOwners(result.owners, result.controls),
@@ -181,20 +198,26 @@ export function useControlRegister(
    * the list shows it only while it matches the active filters and, under server-evaluated filters,
    * once the server lists that revision, which `relist` asks for after every revision it keeps.
    */
-  function rememberControl(control: Control) {
+  function rememberControl(control: Control, { insert = false }: { insert?: boolean } = {}) {
     setState((current) => {
       if (current.kind !== "ready") return current;
+      const priorRemembered = current.remembered.get(control.id);
+      const nextRemembered = new Map(current.remembered);
+      if (!priorRemembered || control.revision >= priorRemembered.revision) {
+        nextRemembered.set(control.id, control);
+      }
       const existing = current.controls.find(({ id }) => id === control.id);
       const awaiting = new Set([...current.awaiting, listedKey(control)]);
-      const nextControls = !existing
-        ? [control, ...current.controls]
-        : existing.revision > control.revision
+      const nextControls = existing
+        ? (existing.revision > control.revision
           ? current.controls
-          : current.controls.map((item) => (item.id === control.id ? control : item));
+          : current.controls.map((item) => (item.id === control.id ? control : item)))
+        : (insert ? [control, ...current.controls] : current.controls);
       return {
         ...current,
         controls: nextControls,
-        owners: current.owners.length > 0 ? current.owners : mergeOwners([], nextControls),
+        remembered: nextRemembered,
+        owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
         awaiting,
       };
     });
@@ -203,13 +226,13 @@ export function useControlRegister(
 
   /**
    * Reads the current register page again from the server.
-   * - `mode === "relist"`: merges with remembered controls so a control that left a filtered list stays
-   *   in memory for its open peek without reappearing in the list.
+   * - `mode === "relist"`: adopts the server's sorted order and page membership while retaining remembered
+   *   off-page controls separately so an open peek stays current without corrupting row order or page length.
    * - `mode === "page"`: replaces the page cleanly after a failed page/filter refresh retry.
    */
   async function relist(mode: "relist" | "page", supersede: boolean) {
     const scope = lifetime.current?.signal;
-    if (!scope || scope.aborted) return;
+    if (!scope || scope.aborted || !activeFilters) return;
     if (!supersede && pendingRelist.current) return;
     pendingRelist.current?.abort();
     const run = new AbortController();
@@ -231,6 +254,7 @@ export function useControlRegister(
           return {
             kind: "ready",
             controls: result.controls,
+            remembered: new Map(),
             nextBefore: result.nextBefore,
             hasMore: result.hasMore,
             owners: mergeOwners(result.owners, result.controls),
@@ -238,20 +262,25 @@ export function useControlRegister(
             awaiting: new Set(),
           };
         }
-        const listed = new Map(result.controls.map((control) => [control.id, control]));
-        const controls = current.controls.map((control) => {
-          const read = listed.get(control.id);
-          return read && read.revision >= control.revision ? read : control;
+        const nextRemembered = new Map(current.remembered);
+        for (const control of result.controls) {
+          const prior = nextRemembered.get(control.id);
+          if (!prior || control.revision >= prior.revision) {
+            nextRemembered.set(control.id, control);
+          }
+        }
+        const controls = result.controls.map((control) => {
+          const prior = nextRemembered.get(control.id);
+          return prior && prior.revision > control.revision ? prior : control;
         });
-        const known = new Set(current.controls.map(({ id }) => id));
-        const merged = [...controls, ...result.controls.filter(({ id }) => !known.has(id))];
         return {
-          ...current,
-          controls: merged,
+          kind: "ready",
+          controls,
+          remembered: nextRemembered,
           nextBefore: result.nextBefore,
           hasMore: result.hasMore,
-          owners: result.owners.length > 0 ? result.owners : mergeOwners(current.owners, merged),
-          listed: new Set([...current.listed, ...listedKeys(result.controls)]),
+          owners: mergeOwners(result.owners.length > 0 ? result.owners : current.owners, controls),
+          listed: listedKeys(controls),
           awaiting: new Set(),
         };
       });
@@ -313,7 +342,7 @@ export function useControlRegister(
     try {
       const result = await operation(AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
       if (signal.aborted) return;
-      if (result.status === 201) rememberControl(result.control);
+      if (result.status === 201) rememberControl(result.control, { insert: controlId === undefined });
       return result;
     } catch (failure) {
       if (signal.aborted || handleAccessError(failure)) return;
@@ -330,7 +359,7 @@ export function useControlRegister(
     try {
       const latest = await readAfterReplay((readSignal) => readLatest(receipt.id, readSignal), receipt, signal);
       if (signal.aborted) return;
-      rememberControl(latest);
+      rememberControl(latest, { insert: receipt.revision === 1 });
       onCurrent(latest);
       setReceiptRefresh(undefined);
     } catch (failure) {
@@ -361,12 +390,15 @@ export function useControlRegister(
       controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceCadence)
         && (!applicability || control.applicability === applicability)
         && (!owner || control.ownerMemberId === owner)
-        && (!needsServerRelist || state.listed.has(listedKey(control)) || (staleSince !== undefined && state.awaiting.has(listedKey(control))))),
+        && (!needsServerRelist || state.listed.has(listedKey(control)) || state.awaiting.has(listedKey(control)))),
     }
-    : state), [state, evidenceCadence, applicability, owner, needsServerRelist, staleSince]);
+    : state), [state, evidenceCadence, applicability, owner, needsServerRelist]);
 
   const findControl = useCallback(
-    (id: string | undefined) => (state.kind === "ready" ? state.controls.find((control) => control.id === id) : undefined),
+    (id: string | undefined) => {
+      if (!id || state.kind !== "ready") return undefined;
+      return state.controls.find((control) => control.id === id) ?? state.remembered.get(id);
+    },
     [state],
   );
 

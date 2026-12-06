@@ -55,9 +55,28 @@ function ownerSummary(control: Control): string {
   return control.ownerActive ? "Unknown member" : "No longer an operator";
 }
 
+function samePeek(left: ControlsRegisterRoute["peek"], right: ControlsRegisterRoute["peek"]): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.kind !== right.kind) return false;
+  return left.kind === "invalid" || (right.kind === "valid" && left.id === right.id);
+}
+
+function sameRegisterRoute(left: ControlsRegisterRoute | null, right: ControlsRegisterRoute): boolean {
+  return left !== null
+    && left.q === right.q
+    && left.owner === right.owner
+    && left.review === right.review
+    && left.applicability === right.applicability
+    && left.evidence === right.evidence
+    && left.sort === right.sort
+    && left.page === right.page
+    && samePeek(left.peek, right.peek);
+}
+
 export default function ControlRegister({
   access,
   search,
+  verifyingNavigation,
   createRequest,
   onAddStarter,
   onNavigateSearch,
@@ -65,16 +84,25 @@ export default function ControlRegister({
 }: {
   access: WorkspaceAccess;
   search: string;
+  verifyingNavigation: boolean;
   /** Counts presses of the page header's "New control"; each new value opens the form. */
   createRequest: number;
   /** Opens the starter controls flow, which the empty register offers. */
   onAddStarter: () => void;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useMediaQuery(NARROW_QUERY);
-  const route = useMemo(() => parseControlsRegisterRoute(search), [search]);
-  const listFilters = useMemo(() => toListFilters(route), [route]);
+  const requested = useMemo(() => parseControlsRegisterRoute(search), [search]);
+  // Filters, page, and peek follow the URL once its navigation is verified.
+  const [verifiedRoute, setVerifiedRoute] = useState<ControlsRegisterRoute | null>(
+    verifyingNavigation ? null : requested,
+  );
+  if (!verifyingNavigation && !sameRegisterRoute(verifiedRoute, requested)) {
+    setVerifiedRoute(requested);
+  }
+  const route = verifiedRoute ?? requested;
+  const listFilters = useMemo(() => (verifiedRoute ? toListFilters(verifiedRoute) : null), [verifiedRoute]);
   const filtered = hasActiveFilters(route);
   const {
     state,
@@ -99,13 +127,14 @@ export default function ControlRegister({
   const pendingFocus = useRef<"new" | undefined>(undefined);
   const editing = form === "new" ? undefined : form;
 
-  const peekId = route.peek?.kind === "valid" ? route.peek.id : undefined;
+  const peekRoute = verifiedRoute?.peek;
+  const peekId = peekRoute?.kind === "valid" ? peekRoute.id : undefined;
   const inListPeek = findControl(peekId);
-  const peekState = usePeekedControl(access, route.peek, inListPeek, state.kind === "ready", onAccessChange);
+  const peekState = usePeekedControl(access, peekRoute, inListPeek, verifiedRoute !== null && state.kind === "ready", onAccessChange);
 
   const navigateRoute = useCallback(
     (next: ControlsRegisterRoute, replace: boolean) => {
-      onNavigateSearch(controlsRegisterSearch(next), { replace });
+      onNavigateSearch(controlsRegisterSearch(next), { replace, settled: true });
     },
     [onNavigateSearch],
   );
@@ -166,7 +195,7 @@ export default function ControlRegister({
   const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
   const nextControl = peekIndex >= 0 && peekIndex < controls.length - 1 ? controls[peekIndex + 1] : undefined;
 
-  if (state.kind === "loading") return <WorkspacePending view="controls" />;
+  if (!verifiedRoute || state.kind === "loading") return <WorkspacePending view="controls" />;
   if (state.kind === "unavailable") {
     return <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />;
   }
@@ -299,10 +328,15 @@ export default function ControlRegister({
       )}
       {requestingEvidence && (
         <RequestEvidenceDrawer
-          key={`${requestingEvidence.id}:${requestingEvidence.revision}`}
+          key={requestingEvidence.id}
           access={access}
           control={requestingEvidence}
           onClose={() => setRequestingEvidence(undefined)}
+          onReloadControl={async (signal) => {
+            const latest = await loadLatest(requestingEvidence, signal);
+            if (!signal.aborted && latest) setRequestingEvidence(latest);
+            return latest;
+          }}
           onAccessError={handleHistoryError}
         />
       )}
