@@ -219,13 +219,15 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
   }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, policies: [{
-      id: "302", title: "Access control policy", ownerMemberId: operator.memberId, ownerActive: true,
-      latestRevision: 1, latestState: "in_force", latestPublishedRevision: 1,
-      createdAt: at(-60), createdByMemberId: operator.memberId, revisedAt: at(-60), revisedByMemberId: operator.memberId,
+      id: "302", title: "Access control policy", currentRevision: 1, currentState: "in_force",
+      latestPublishedRevision: 1, lastPublishedAt: at(-60), createdAt: at(-60), createdByMemberId: operator.memberId,
+      ownerMemberId: operator.memberId, reviewIntervalMonths: 12, inForceRevision: 1, effectiveFrom: "2026-01-01",
+      nextReviewOn: "2027-01-01", reviewDue: false, retiredAt: null,
     }, {
-      id: "301", title: "Change management policy", ownerMemberId: operator.memberId, ownerActive: true,
-      latestRevision: 1, latestState: "in_force", latestPublishedRevision: 1,
-      createdAt: at(-60), createdByMemberId: operator.memberId, revisedAt: at(-60), revisedByMemberId: operator.memberId,
+      id: "301", title: "Change management policy", currentRevision: 1, currentState: "in_force",
+      latestPublishedRevision: 1, lastPublishedAt: at(-60), createdAt: at(-60), createdByMemberId: operator.memberId,
+      ownerMemberId: operator.memberId, reviewIntervalMonths: 12, inForceRevision: 1, effectiveFrom: "2026-01-01",
+      nextReviewOn: "2027-01-01", reviewDue: false, retiredAt: null,
     }], nextBefore: null },
   }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
