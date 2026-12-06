@@ -5,7 +5,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Table } from "@astryxdesign/core/Table";
+import { proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -156,15 +156,17 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
   ) : (
     <VStack gap={1}>
       <Link href={customRuleHref(entry.rule.id)} hasUnderline>{entry.rule.title}</Link>
-      <Text type="supporting" color="secondary">
-        <span className="test-catalog-mono">{entry.rule.id}</span> · Self-reported
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact><span className="test-catalog-mono">{entry.rule.id}</span></Fact>
+        <Fact>Self-reported</Fact>
       </Text>
     </VStack>
   );
   const columns = narrow
     ? [{ key: "rule", header: "Rule", renderCell: ruleCell }]
     : [
-      { key: "rule", header: "Rule", renderCell: ruleCell },
+      // The rule's identifier reads whole beside its title.
+      { key: "rule", header: "Rule", width: proportional(2), renderCell: ruleCell },
       { key: "state", header: "State", renderCell: (entry: CustomCatalogEntry) => <ReportStateText entry={entry} /> },
       { key: "results", header: "Latest results", renderCell: (entry: CustomCatalogEntry) => <ResultCounts results={entry.results} /> },
       {
