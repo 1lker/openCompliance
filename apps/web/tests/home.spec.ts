@@ -548,18 +548,49 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   expect(retried[0]!.has("afterId")).toBe(false);
 });
 
+async function readHeaderDescription(header: Locator) {
+  const text = (await header.textContent()) ?? "";
+  const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
+  return text.replace(title, "").trim();
+}
+
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
   await routeWorkspace(page, reviewer);
   await page.goto("/");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
   await expect(header).toBeVisible();
-  await expect.poll(async () => {
-    const text = (await header.locator(".oc-page-header-text").textContent()) ?? "";
-    const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
-    return text.replace(title, "").trim();
-  }).toMatch(/^[^\n]+\.$/);
+  await expect.poll(() => readHeaderDescription(header)).toMatch(/^[^\n.]+\.$/);
+  const description = await readHeaderDescription(header);
+  expect(description.length).toBeLessThanOrEqual(90);
+  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
   await expect(queue(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
+});
+
+test("shows the Overview header description and empty state for a reviewer when no checks are recorded", async ({ page }) => {
+  await routeWorkspace(page, reviewer);
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      total: 0,
+      passed: 0,
+      failed: 0,
+      insufficientEvidence: 0,
+      tenantCount: 0,
+      repositoryCount: 0,
+      latestCheckedAt: null,
+      recentChecks: [],
+    } satisfies Overview,
+  }));
+  await page.goto("/");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
+  await expect(header).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "No checks yet", exact: true })).toBeVisible();
+  await expect.poll(() => readHeaderDescription(header)).toMatch(/^[^\n.]+\.$/);
+  const description = await readHeaderDescription(header);
+  expect(description.length).toBeLessThanOrEqual(90);
+  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
+  await expect(queue(page)).toHaveCount(0);
 });
 
 /** A tab coming back to the foreground, as the browser announces it: the queue and the framework counts read again. */
