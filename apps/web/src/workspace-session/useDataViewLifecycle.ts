@@ -2,9 +2,8 @@ import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction }
 import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
 import { withRequestTimeout } from "../requestTimeout";
-import { lacksViewCapability } from "./capabilities";
 import { readEvidence } from "./readEvidence";
-import { accessFailure, sameAccess } from "./selectors";
+import { accessFailure, isRoleRestricted, sameAccess } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
 
@@ -199,8 +198,8 @@ export function useDataViewLifecycle({
 
     async function loadData() {
       const known = accessRef.current;
-      // A participant has no checks to read, so for them, as before the first read, the session answers for the view.
-      if (!known || known.role === "participant") {
+      // Participants and testers have no checks to read, so for them, as before the first read, the session answers for the view.
+      if (!known || known.role === "participant" || known.role === "tester") {
         let admitted: WorkspaceAccess | undefined;
         try {
           admitted = await loadSession(signal);
@@ -212,8 +211,7 @@ export function useDataViewLifecycle({
         admittedForLoad = admitted;
         if (admitted && (
           landAfterSignIn(admitted, attempt)
-          || admitted.role === "participant"
-          || lacksViewCapability(admitted, targetView)
+          || isRoleRestricted(admitted, targetView)
         )) {
           settleInFlight();
           if (!known || !sameAccess(known, admitted)) {
@@ -228,9 +226,9 @@ export function useDataViewLifecycle({
         }
       }
       if (isSuperseded()) return;
-      // A member whose capabilities do not reach this view is shown it as unavailable, and their
+      // A member whose role or capabilities do not reach this view is shown it as unavailable, and their
       // session stays; the view's own read would only be refused.
-      if (accessRef.current && lacksViewCapability(accessRef.current, targetView)) {
+      if (accessRef.current && isRoleRestricted(accessRef.current, targetView)) {
         settleInFlight();
         setSessionResolved(true);
         setVerifiedNavRevision((current) => Math.max(current, startedNav));

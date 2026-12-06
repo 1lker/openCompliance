@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -8,13 +9,19 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
+import { Region } from "./ui/Region";
+
+/** Same limit as `POST /api/oidc/start` (`DefaultBodyLimit::max(1024)` in `apps/api/src/lib.rs`). */
+const OIDC_START_BODY_LIMIT = 1024;
 
 export function EvidenceSignIn({
   onSuccess,
   showHeading = true,
+  returnTo,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
+  returnTo?: string;
 }) {
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -34,21 +41,26 @@ export function EvidenceSignIn({
     return () => controller.abort();
   }, [attempt]);
 
+  const sectionLevel = showHeading ? 3 : 2;
   return (
     <VStack as={showHeading ? "section" : "div"} className="evidence-sign-in" gap={4}>
       {showHeading && <Heading level={2}>Sign in to view evidence</Heading>}
       {method === "loading" && <Spinner label="Loading sign-in options" />}
       {method === "unavailable" && (
-        <>
-          <Banner status="error" role="alert" title="Could not load sign-in options." />
-          <Button label="Retry" onClick={() => {
-            setMethod("loading");
-            setAttempt((previous) => previous + 1);
-          }} />
-        </>
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load sign-in options."
+          endContent={(
+            <Button label="Retry" onClick={() => {
+              setMethod("loading");
+              setAttempt((previous) => previous + 1);
+            }} />
+          )}
+        />
       )}
-      {method === "oidc" && <OidcSignIn />}
-      {method === "code" && <AccessCodeSignIn onSuccess={onSuccess} />}
+      {method === "oidc" && <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} />}
+      {method === "code" && <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} />}
     </VStack>
   );
 }
@@ -58,43 +70,52 @@ export function EvidenceSignIn({
  * as a form drawer's footer sets its reason, not between the submit and the field.
  */
 function SignInBlocked({ id, children }: { id: string; children: string }) {
-  return <Text id={id} type="supporting" color="secondary">{children}</Text>;
+  return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
 }
 
-function OidcSignIn() {
+function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?: string }) {
   const [workspaceId, setWorkspaceId] = useState("");
   const blockedId = useId();
   const blocked = !workspaceId.trim();
+  const encodedReturnTo = returnTo
+    && new URLSearchParams({ workspaceId, returnTo }).toString().length <= OIDC_START_BODY_LIMIT
+    ? returnTo
+    : undefined;
 
   return (
-    <form method="post" action="/api/oidc/start">
-      <VStack gap={4}>
-        <Text as="p" color="secondary">
-          This workspace signs in through your organization&apos;s identity provider. Enter the workspace ID your
-          operator gave you, then sign in there with your work account.
-        </Text>
-        <TextInput
-          label="Workspace ID"
-          htmlName="workspaceId"
-          type="text"
-          autoCapitalize="none"
-          hasAutoCorrect={false}
-          hasSpellCheck={false}
-          isRequired
-          value={workspaceId}
-          onChange={setWorkspaceId}
-        />
-        <VStack gap={2}>
-          {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
-          <Button type="submit" label="Continue with SSO" isDisabled={blocked}
-            aria-describedby={blocked ? blockedId : undefined} />
+    <Region title="Single sign-on" level={headingLevel}>
+      <form method="post" action="/api/oidc/start">
+        {encodedReturnTo && <input type="hidden" name="returnTo" value={encodedReturnTo} />}
+        <VStack gap={4}>
+          <Text as="p" color="secondary">
+            This workspace signs in through your organization&apos;s identity provider. Enter the workspace ID your
+            operator gave you, then sign in there with your work account.
+          </Text>
+          <FormLayout defaultOptionality="required">
+            <TextInput
+              label="Workspace ID"
+              htmlName="workspaceId"
+              type="text"
+              autoCapitalize="none"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              isRequired
+              value={workspaceId}
+              onChange={setWorkspaceId}
+            />
+          </FormLayout>
+          <VStack gap={2}>
+            {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
+            <Button type="submit" variant="primary" label="Continue with SSO" isDisabled={blocked}
+              aria-describedby={blocked ? blockedId : undefined} />
+          </VStack>
         </VStack>
-      </VStack>
-    </form>
+      </form>
+    </Region>
   );
 }
 
-function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
+function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; onSuccess: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -124,28 +145,32 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)}>
-      <VStack gap={4}>
-        <Text as="p" color="secondary">
-          Operators of your workspace issue one-time access codes. Ask one of them for a code, then enter it here.
-        </Text>
-        <TextInput
-          label="Access code"
-          type="password"
-          autoComplete="one-time-code"
-          isRequired
-          isDisabled={busy}
-          value={code}
-          onChange={setCode}
-        />
-        {error && <Banner status="error" role="alert" title={error} />}
-        <VStack gap={2}>
-          {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
-          <Button type="submit" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
-            aria-describedby={blocked ? blockedId : undefined} />
+    <Region title="Sign in with a code" level={headingLevel}>
+      <form onSubmit={(event) => void submit(event)}>
+        <VStack gap={4}>
+          <Text as="p" color="secondary">
+            Operators of your workspace issue one-time access codes. Ask one of them for a code, then enter it here.
+          </Text>
+          <FormLayout defaultOptionality="required">
+            <TextInput
+              label="Access code"
+              type="password"
+              autoComplete="one-time-code"
+              isRequired
+              isDisabled={busy}
+              value={code}
+              onChange={setCode}
+            />
+          </FormLayout>
+          {error && <Banner status="error" role="alert" title={error} />}
+          <VStack gap={2}>
+            {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
+            <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
+              aria-describedby={blocked ? blockedId : undefined} />
+          </VStack>
         </VStack>
-      </VStack>
-    </form>
+      </form>
+    </Region>
   );
 }
 
