@@ -43,8 +43,8 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
   return (
     <HStack gap={2} vAlign="start">
       <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />
-      <VStack gap={0.5} style={{ minWidth: 0 }}>
-        <Text weight="semibold" style={{ overflowWrap: "anywhere" }}>
+      <VStack gap={0.5} className="oc-person">
+        <Text weight="semibold" className="oc-person-text">
           <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
           {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{narrowRole(member)}</Text>}
         </Text>
@@ -105,11 +105,12 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
   );
 }
 
-export default function MemberTable({ members, method, selfId, isNarrow, onAction }: {
+export default function MemberTable({ members, method, selfId, isNarrow, isFetching = false, onAction }: {
   members: MemberRow[];
   method: SignInMethod;
   selfId: string;
   isNarrow: boolean;
+  isFetching?: boolean;
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
   const sharedNames = sharedMemberNames(members);
@@ -188,8 +189,8 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
   ];
   return (
     <VStack className="members-table-frame oc-whole-times">
-      <Table aria-label="Workspace members" data={members} idKey="memberId" density="compact" verticalAlign="top"
-        columns={columns} />
+      <Table aria-label="Workspace members" aria-busy={isFetching} data={members} idKey="memberId" density="compact"
+        dividers="rows" hasHover verticalAlign="top" columns={columns} />
     </VStack>
   );
 }
