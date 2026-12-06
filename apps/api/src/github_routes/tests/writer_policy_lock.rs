@@ -26,8 +26,27 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 31] {
+fn writers() -> [Writer; 33] {
     [
+        Writer {
+            name: "record a remediation fix",
+            method: Method::POST,
+            path: "/api/remediations/1/fix",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "documentId": "1", "documentVersion": 1,
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "verify a remediation fix",
+            method: Method::POST,
+            path: "/api/remediations/1/verify",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
         Writer {
             name: "capture one change",
             method: Method::POST,

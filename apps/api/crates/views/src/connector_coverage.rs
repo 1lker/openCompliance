@@ -29,6 +29,8 @@ pub mod routes;
 mod scopes;
 mod store;
 
+pub(crate) use scopes::GoogleWorkspaceConfig;
+
 /// Where a connector stands for the workspace. A connector that is not set up, has never run or is
 /// failing has no test that counts as coverage; a degraded one still counts each test whose own
 /// latest result read its whole scope.
@@ -248,6 +250,43 @@ pub struct Assembled {
     pub codes: Vec<PackCodes>,
 }
 
+/// Every connector the catalog's rules name, in catalog order.
+fn providers(rules: &[CatalogRule]) -> Vec<Provider> {
+    let mut providers: Vec<Provider> = Vec::new();
+    for rule in rules {
+        if !providers.contains(&rule.rule.provider) {
+            providers.push(rule.rule.provider);
+        }
+    }
+    providers
+}
+
+/// Where one connector stands: the health its inventory records, and whether any of its tests
+/// completed a run.
+fn state_of(progress: &[Progress], provider: Provider) -> ConnectorState {
+    let of_provider = || progress.iter().filter(|item| item.provider == provider);
+    let health = of_provider()
+        .map(|item| item.health)
+        .next()
+        .unwrap_or(HealthState::NotConfigured);
+    ConnectorState::of(
+        health,
+        of_provider().any(|item| item.last_complete_run_at.is_some()),
+    )
+}
+
+/// Each connector the catalog's rules name, in catalog order, with where it stands: the same
+/// state the coverage view gives it.
+pub fn connector_states(
+    rules: &[CatalogRule],
+    progress: &[Progress],
+) -> Vec<(Provider, ConnectorState)> {
+    providers(rules)
+        .into_iter()
+        .map(|provider| (provider, state_of(progress, provider)))
+        .collect()
+}
+
 /// Builds the connector list and the requirement codes behind the framework counts from the
 /// catalog, its direct mappings, what each rule has done in the workspace and its active
 /// frameworks.
@@ -258,31 +297,15 @@ pub fn assemble(
     progress: &[Progress],
     mut controls: BTreeMap<&'static str, RuleControls>,
 ) -> Assembled {
-    let mut providers: Vec<Provider> = Vec::new();
-    for rule in rules {
-        if !providers.contains(&rule.rule.provider) {
-            providers.push(rule.rule.provider);
-        }
-    }
+    let providers = providers(rules);
     let progress_of = |rule_id: &str| progress.iter().find(|item| item.rule_id == rule_id);
-    let state_of = |provider: Provider| {
-        let of_provider = || progress.iter().filter(|item| item.provider == provider);
-        let health = of_provider()
-            .map(|item| item.health)
-            .next()
-            .unwrap_or(HealthState::NotConfigured);
-        ConnectorState::of(
-            health,
-            of_provider().any(|item| item.last_complete_run_at.is_some()),
-        )
-    };
 
     let mut providers_of_code: BTreeMap<Code, BTreeSet<usize>> = BTreeMap::new();
     let mut covered: BTreeSet<Code> = BTreeSet::new();
     let mut connectors = Vec::with_capacity(providers.len());
     let mut supports: Vec<Vec<Requirement>> = Vec::new();
     for (index, provider) in providers.iter().enumerate() {
-        let state = state_of(*provider);
+        let state = state_of(progress, *provider);
         let mut tests = Vec::new();
         let mut connector_supports = Vec::new();
         for rule in rules.iter().filter(|rule| rule.rule.provider == *provider) {

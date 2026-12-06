@@ -16,6 +16,7 @@ type Need = Schemas["RequiredPolicyNeed"];
 type Unadopted = Schemas["UnadoptedRequiredPolicy"];
 type Library = Schemas["StarterLibrary"];
 type Entry = Schemas["OfferedEntry"];
+type Template = Schemas["PolicyTemplate"];
 
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const marcus = person(actor.memberId, "Marcus Lee");
@@ -77,11 +78,22 @@ const riskManagement: Unadopted = {
   needs: [need(soc2("CC3.2", ""), "expected_by_auditors"), need(iso("6.1.2", ""), "required")],
   requirements: [soc2("CC3.2", "Risk identification and analysis"), iso("6.1.2", "Information security risk assessment")],
 };
-const starterEntry = (id: string, title: string, status: Entry["status"]): Entry => ({
+const starterEntry = (id: string, title: string, status: Entry["status"], controlId: string | null = null): Entry => ({
   id, title, objective: "The policy is written, approved and reviewed every year.", scope: "The whole program.",
-  evidenceType: "policy", reviewInterval: "yearly", evidence: { evidenceCadence: "policy" }, status, controlId: null,
+  evidenceType: "policy", reviewInterval: "yearly", evidence: { evidenceCadence: "policy" }, status, controlId,
   mappings: [{ framework: "aicpa-soc2-security", edition: "2017", requirements: ["CC3.2"] }],
 });
+const starterTemplate = (id: string, title: string, primaryStarterControl: string): Template => ({
+  id, title, purpose: `${title} purpose.`, content: `${title}\n\nOwner: [Policy Owner]`, placeholders: ["[Policy Owner]"],
+  starterControls: [primaryStarterControl], shippedPrimaryStarterControl: primaryStarterControl, inShippedRequiredPolicies: true,
+  ownerRole: "Security lead", scope: "The whole organization.", sectionOutline: ["Purpose"], sources: [],
+  frameworkMappings: [{ framework: "aicpa-soc2-security", edition: "2017", need: "expected_by_auditors", inShippedPack: true,
+    basis: "Shipped requiredPolicies entry", requirements: ["CC3.2"] }],
+});
+const policyTemplates: Template[] = [
+  starterTemplate("access-control-policy", "Access Control Policy", "access-control-rules"),
+  starterTemplate("risk-management-policy", "Risk Management Policy", "risk-management-policy"),
+];
 const starterLibrary: Library = {
   access: actor, version: 2, name: "Open Compliance starter controls", note: "Written by the Open Compliance project.",
   packs: [{ framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2", active: true }],
@@ -134,6 +146,8 @@ type Options = {
   retired?: boolean;
   /** The required policies answer once this settles. */
   requiredHeld?: Promise<void>;
+  /** Mocks the starter template catalog so missing and unadopted rows offer `Use template`. */
+  templates?: boolean;
 };
 
 const controlRecord = (control: { id: string; title: string }) => ({
@@ -148,7 +162,9 @@ async function fixture(page: Page, options: Options = {}) {
   const change = options.retired ? { ...changePolicy, retiredAt: "2026-12-04T08:00:00Z" } : changePolicy;
   let required: Required[] = [securityPolicy, accessRules, development, dataProtection];
   let notAdopted: Unadopted[] = [riskManagement];
-  let library = starterLibrary;
+  let library: Library = options.templates
+    ? { ...starterLibrary, entries: [...starterLibrary.entries, starterEntry("access-control-rules", "Access control rules", "adopted", "14")] }
+    : starterLibrary;
   const adoptions: unknown[] = [];
   const links: unknown[] = [];
   const unlinks: unknown[] = [];
@@ -166,6 +182,11 @@ async function fixture(page: Page, options: Options = {}) {
     await options.requiredHeld;
     return route.fulfill({ json: { access: actor, required, notAdopted, nextAfter: null } });
   });
+  if (options.templates) {
+    await page.route("**/api/program/policies/templates", (route) => route.fulfill({
+      json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: policyTemplates },
+    }));
+  }
   await page.route("**/api/starter-controls", (route) => route.fulfill({ json: options.entryAdopted ? riskAdopted(library) : library }));
   await page.route("**/api/starter-controls/adoptions", (route) => {
     adoptions.push(route.request().postDataJSON());
@@ -239,24 +260,22 @@ test("required policies list each policy control with its requirements, status a
   const table = requiredTable(page);
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
   await expect(page.getByText("5 listed · 4 missing", { exact: true })).toBeVisible();
-  const missing = table.getByRole("row").filter({ hasText: "Access control rules" });
-  await expect(missing).toContainText("Access control policy");
-  await expect(missing).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required when the control is applicable");
+  const missing = table.getByRole("row").filter({ hasText: "Access control policy" });
+  await expect(missing).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC6\.1/);
+  await expect(missing).toContainText(/ISO\/IEC 27001\s*·\s*Required when the control is applicable\s*·\s*A\.5\.15, A\.8\.3/);
   await expect(missing).toContainText("Missing");
-  await expect(missing).toContainText("CC6.1");
-  await expect(missing).toContainText("A.5.15, A.8.3");
   await expect(missing).toContainText("No policy linked");
-  const draft = table.getByRole("row").filter({ hasText: "Incident response plan" });
+  const draft = table.getByRole("row").filter({ hasText: "Incident response policy" });
   await expect(draft).toContainText("Missing");
   await expect(draft).toContainText("Draft");
   await expect(draft).not.toContainText("In force");
   await expect(draft.getByRole("button", { name: "Link policy" })).toHaveCount(1);
   const inForce = table.getByRole("row").filter({ hasText: "Information security policy" });
   await expect(inForce.getByText("In force")).toHaveCount(1);
-  await expect(inForce).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
+  await expect(inForce).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC2\.2/);
+  await expect(inForce).toContainText(/ISO\/IEC 27001\s*·\s*Required\s*·\s*A\.5\.1/);
   const dataProtectionRow = table.getByRole("row").filter({ hasText: "Data protection policy" });
-  await expect(dataProtectionRow).toContainText("GDPR: Required when proportionate");
-  await expect(dataProtectionRow).toContainText("ART-24");
+  await expect(dataProtectionRow).toContainText(/GDPR\s*·\s*Required when proportionate\s*·\s*ART-24/);
   await expect(inForce).toContainText("Revision 1");
   await expect(inForce).toContainText("4 of 6");
   await expect(inForce.getByRole("button", { name: "Link policy" })).toHaveCount(0);
@@ -306,9 +325,8 @@ test("a listed policy whose starter control is not adopted is missing and adds t
   await fixture(page);
   const row = riskRow(page);
   await expect(row).toContainText("Missing");
-  await expect(row).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
-  await expect(row).toContainText("CC3.2");
-  await expect(row).toContainText("6.1.2");
+  await expect(row).toContainText(/SOC 2\s*·\s*Expected by auditors\s*·\s*CC3\.2/);
+  await expect(row).toContainText(/ISO\/IEC 27001\s*·\s*Required\s*·\s*6\.1\.2/);
   await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
   const add = row.getByRole("button", { name: "Add control", exact: true });
   await add.click();
@@ -381,20 +399,31 @@ test("after a row's flow creates its control, closing it puts focus on that row'
 });
 
 test("the required table needs no sideways scroll and keeps every action in view", { tag: "@matrix" }, async ({ page }, info) => {
-  await fixture(page);
+  await fixture(page, { templates: true });
   const table = requiredTable(page);
   await expect(table.getByRole("button", { name: "Add control", exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: "Use template", exact: true }).first()).toBeVisible();
   const widths = info.project.use.viewport?.width === 1440 ? [1440, 1280] : [info.project.use.viewport!.width];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     const fit = await table.evaluate((element) => {
       const scroller = element.closest<HTMLElement>('[role="group"]')!;
-      const edge = scroller.getBoundingClientRect().right;
-      const actions = [...element.querySelectorAll("button")].filter((button) => /^(Add control|Link policy|New policy)$/.test(button.textContent?.trim() ?? ""));
-      return { overflow: scroller.scrollWidth - scroller.clientWidth, actions: actions.length,
-        outside: actions.filter((button) => button.getBoundingClientRect().right > edge).length };
+      const bounds = scroller.getBoundingClientRect();
+      const actions = [...element.querySelectorAll("button")].filter((button) =>
+        /^(Add control|Link policy|New policy|Use template)$/.test(button.textContent?.trim() ?? ""));
+      const templates = actions.filter((button) => button.textContent?.trim() === "Use template");
+      return {
+        overflow: scroller.scrollWidth - scroller.clientWidth,
+        actions: actions.length,
+        templates: templates.length,
+        outside: actions.filter((button) => {
+          const box = button.getBoundingClientRect();
+          return box.left < bounds.left - 1 || box.right > bounds.right + 1 || button.scrollWidth > button.clientWidth + 1;
+        }).length,
+      };
     });
     expect(fit.actions, `actions at ${width}`).toBeGreaterThan(0);
+    expect(fit.templates, `Use template actions at ${width}`).toBeGreaterThan(0);
     expect(fit.overflow, `sideways scroll at ${width}`).toBeLessThanOrEqual(0);
     expect(fit.outside, `actions outside the table at ${width}`).toBe(0);
   }
@@ -402,7 +431,7 @@ test("the required table needs no sideways scroll and keeps every action in view
 
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {
   const { links } = await fixture(page);
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
   await expect(drawer).toBeVisible();
@@ -421,7 +450,7 @@ test("linking a policy from a missing row records the link and the row reads in 
 
 test("the drawer opened from a row names its control before that control's page is loaded", async ({ page }) => {
   const { links } = await fixture(page, { pagedControls: true });
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
   await expect(drawer.getByRole("button", { name: "Load more controls" })).toBeVisible();
@@ -436,7 +465,7 @@ test("the drawer opened from a row names its control before that control's page 
 test("the policy picker offers every policy, not only the ones the register has loaded", async ({ page }) => {
   await fixture(page, { pagedPolicies: true });
   await expect(page.getByRole("table", { name: "Policies", exact: true })).not.toContainText(changePolicy.title);
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
   await drawer.getByRole("button", { name: /^Policy/ }).click();

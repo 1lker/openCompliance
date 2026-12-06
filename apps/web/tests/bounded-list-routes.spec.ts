@@ -49,6 +49,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/starter-controls": "the library ships with the product and has a fixed size",
   "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
+  "/api/workspace/setup-checklist": "the stages and their steps are the fixed set the release defines; a framework step holds one count per active framework",
   "/api/my-work": "the kinds of work a member can be asked for are the fixed set the release defines; each group's items page through /api/my-work/{group}",
 };
 

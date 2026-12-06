@@ -1,0 +1,239 @@
+{
+  "formatVersion": 2,
+  "framework": "uk-cyber-essentials",
+  "name": "UK Cyber Essentials with Plus",
+  "edition": "v3.3",
+  "sourceEdition": "NCSC Requirements for IT Infrastructure v3.3 (April 2026) and Cyber Essentials Plus Test Specification v3.2 (April 2025)",
+  "sourceNote": "Identifiers are assigned by this project, because the two NCSC documents named in the source edition number their control themes and Plus test cases but not their individual requirements: each scoping rule and requirement has a code of its own, grouped under its theme, and each test case keeps the NCSC's number. The documents are Cyber Essentials: Requirements for IT Infrastructure v3.3 (https://www.ncsc.gov.uk/sites/default/files/2026-11/Cyber-Essentials-Requirements-for-IT-Infrastructure-v3-3.pdf) and the Cyber Essentials Plus Test Specification v3.2 (https://www.ncsc.gov.uk/files/cyber-essentials-plus-test-specification-v3-2.pdf). The question set that IASME publishes under a different licence is not used. Titles are written for this project. Consult the NCSC documents for the authentic wording.",
+  "licenceNote": "Contains public sector information licensed under the Open Government Licence v3.0 (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), published by the National Cyber Security Centre (UK Crown copyright, https://www.ncsc.gov.uk/cyberessentials/overview). Logos and trade marks are not covered by that licence and are not included. The Cyber Essentials name only identifies the scheme: this pack is not endorsed by the National Cyber Security Centre or IASME. Titles are written for this project and summarise the requirements in this project's own words.",
+  "requirements": [
+    {
+      "identifier": "CE-SCOPE",
+      "title": "Scope and shared responsibility (Section D)"
+    },
+    {
+      "identifier": "CE-SCOPE.1",
+      "title": "Define and agree scope boundary covering whole organisation or justified segregated sub-set including end-user devices",
+      "parent": "CE-SCOPE"
+    },
+    {
+      "identifier": "CE-SCOPE.2",
+      "title": "Include all cloud services storing or processing organisational data and confirm provider-implemented controls via contractual or referenced security statements",
+      "parent": "CE-SCOPE"
+    },
+    {
+      "identifier": "CE-SCOPE.3",
+      "title": "Devices and accounts in scope beyond company-owned hardware",
+      "parent": "CE-SCOPE"
+    },
+    {
+      "identifier": "CE-1",
+      "title": "1. Firewalls"
+    },
+    {
+      "identifier": "CE-1.1",
+      "title": "Every in-scope device is protected by a properly set up firewall or by a network device that acts as one",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-1.2",
+      "title": "Replace default firewall admin passwords with strong, unique ones, or turn off remote admin access",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-1.3",
+      "title": "Firewall admin interface closed to the internet, unless a documented business need exists and MFA or an IP allow list with managed credentials protects it",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-1.4",
+      "title": "Refuse inbound connections that are not authenticated, by default",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-1.5",
+      "title": "Approve and document inbound firewall rules with their business need by an authorised person",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-1.6",
+      "title": "Take out or switch off firewall rules once their need has passed",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-1.7",
+      "title": "Devices used on untrusted networks, public Wi-Fi for example, run their own software firewall",
+      "parent": "CE-1"
+    },
+    {
+      "identifier": "CE-2",
+      "title": "2. Configuring devices securely"
+    },
+    {
+      "identifier": "CE-2.1",
+      "title": "Delete or disable user accounts not needed, for example guest accounts and unused admin accounts",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-2.2",
+      "title": "Change default or easily guessed passwords on computers and network devices",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-2.3",
+      "title": "Remove or disable software that is not needed, such as network services, system utilities and applications",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-2.4",
+      "title": "Turn off auto-run so that files cannot run without the user's approval",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-2.5",
+      "title": "Users authenticate before they reach organisational data or services",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-2.6",
+      "title": "Device unlock credentials where someone is physically present",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-2.7",
+      "title": "Protection of unlock credentials against guessing",
+      "parent": "CE-2"
+    },
+    {
+      "identifier": "CE-3",
+      "title": "3. Keeping software updated"
+    },
+    {
+      "identifier": "CE-3.1",
+      "title": "Licensed, vendor-supported software that receives fixes",
+      "parent": "CE-3"
+    },
+    {
+      "identifier": "CE-3.2",
+      "title": "Remove unsupported software from devices or isolate it out of scope in a defined sub-set preventing all internet traffic",
+      "parent": "CE-3"
+    },
+    {
+      "identifier": "CE-3.3",
+      "title": "Enable automatic software updates where possible",
+      "parent": "CE-3"
+    },
+    {
+      "identifier": "CE-3.4",
+      "title": "Install updates no more than 14 days after release if any one applies: vendor says critical or high risk, CVSS v3 is 7 or above, or no severity given",
+      "parent": "CE-3"
+    },
+    {
+      "identifier": "CE-4",
+      "title": "4. Controlling user access"
+    },
+    {
+      "identifier": "CE-4.1",
+      "title": "A process for creating and approving user accounts, third-party and support accounts included",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.2",
+      "title": "Users sign in with their own unique credentials before reaching applications or devices",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.3",
+      "title": "Remove or disable accounts no longer needed, for leavers or after a set period of inactivity",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.4",
+      "title": "Multi-factor authentication where available, always for cloud services",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.5",
+      "title": "Use separate accounts for administrative activities only, without standard user activities such as email or web browsing",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.6",
+      "title": "Withdraw special access rights once no longer needed, for example on a change of role",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.7",
+      "title": "Protection of passwords against brute-force guessing",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.8",
+      "title": "Password quality through technical controls",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.9",
+      "title": "Helping users choose unique work passwords",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-4.10",
+      "title": "Maintain an established process to change passwords promptly when password or account compromise is known or suspected",
+      "parent": "CE-4"
+    },
+    {
+      "identifier": "CE-5",
+      "title": "5. Protecting against malware"
+    },
+    {
+      "identifier": "CE-5.1",
+      "title": "Every in-scope device runs active malware protection kept updated by its vendor, through anti-malware software or an allow list of applications",
+      "parent": "CE-5"
+    },
+    {
+      "identifier": "CE-5.2",
+      "title": "Anti-malware option on Windows and macOS devices",
+      "parent": "CE-5"
+    },
+    {
+      "identifier": "CE-5.3",
+      "title": "Protection by allowing only approved applications",
+      "parent": "CE-5"
+    },
+    {
+      "identifier": "CEP",
+      "title": "Cyber Essentials Plus Technical Verification (NCSC Test Specification v3.2)"
+    },
+    {
+      "identifier": "CEP-PRE",
+      "title": "Pre-test checks and sampling for the Plus assessment",
+      "parent": "CEP"
+    },
+    {
+      "identifier": "CEP-TC1",
+      "title": "Test Case 1: remote scan for vulnerabilities on every internet-facing IP address, IaaS included",
+      "parent": "CEP"
+    },
+    {
+      "identifier": "CEP-TC2",
+      "title": "Test Case 2: authenticated vulnerability scan of the sampled devices",
+      "parent": "CEP"
+    },
+    {
+      "identifier": "CEP-TC3",
+      "title": "Test Case 3: checking that malware protection works",
+      "parent": "CEP"
+    },
+    {
+      "identifier": "CEP-TC4",
+      "title": "Test Case 4: checking MFA is set up for user and admin accounts on every cloud service in scope",
+      "parent": "CEP"
+    },
+    {
+      "identifier": "CEP-TC5",
+      "title": "Test Case 5: checking standard accounts cannot run admin processes without further credentials",
+      "parent": "CEP"
+    }
+  ]
+}

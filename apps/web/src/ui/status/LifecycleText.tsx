@@ -91,6 +91,7 @@ export const LIFECYCLES = {
     unassigned: attention("Unassigned"),
     needs_owner: attention("Needs a new owner"),
     open: progress("Open"),
+    fixed: progress("Awaiting verification"),
     verified: done("Verified"),
     closed: done("Closed"),
   },

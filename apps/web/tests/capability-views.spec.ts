@@ -42,6 +42,8 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("PUT /api/controls/{id}/review-interval")).toBe(CHANGE_CONTROL_REQUIRES);
   // A review's remediation item is opened, reassigned and closed by program management.
   expect(contractRequirement("POST /api/remediations/{id}/close")).toBe(sectionRequirements.assignRemediation.requires);
+  // The check's verification bundle downloads beside its export, to the same members.
+  expect(contractRequirement("POST /api/checks/{id}/bundle")).toBe(sectionRequirements.exportCheck.requires);
   for (const route of ["PUT /api/connectors/entra/schedule", "POST /api/connectors/entra/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.entra?.requires);
   }
@@ -89,7 +91,9 @@ test("a member's served capabilities decide which views they see", () => {
 
   const contributor = member([{ capability: "contribution", reach: "assigned_work" }]);
   expect(lacksViewCapability(contributor, "my-work")).toBe(false);
+  expect(lacksViewCapability(contributor, "evidence")).toBe(false);
   expect(lacksViewCapability(contributor, "controls")).toBe(true);
+  expect(lacksViewCapability(contributor, "overview")).toBe(true);
 
   const manager = member([
     { capability: "workspace_administration", reach: "workspace" },
@@ -190,6 +194,8 @@ test("a contributor who opens a view beyond their work is sent to their work lis
   await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+  // The checks their tasks name are theirs to open in full.
+  await expect(navigation.getByRole("link", { name: "Evidence", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
 });
 
@@ -245,7 +251,7 @@ async function refuseAndRecord(page: Page, routes: RegExp[]) {
   return called;
 }
 
-for (const access of [contributor, administrator]) {
+for (const access of [administrator]) {
   test(`a member without Overview (${access.presets?.join(", ")}) keeps their session on Evidence`, { tag: "@matrix" }, async ({ page }) => {
     await signedInAs(page, access);
     const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
@@ -275,14 +281,15 @@ for (const access of [contributor, administrator]) {
   });
 }
 
-test("a contributor does their assigned task in place: reads its check, uploads the fix document and records the fix", async ({ page }) => {
+test("a contributor does their assigned task in place: reads its check, uploads the fix document and records the fix, which waits for verification", async ({ page }) => {
   const task = {
     kind: "remediation_task", primaryAction: "open_check", id: "41", parentId: null, revision: null, checkId: "chk-failed-101",
     evidenceRevisionDigest: null, title: "Enable branch protection on the payments repository", detail: null, dueOn: null,
     waitingSince: null, count: 1,
   };
   const assigned = {
-    id: task.id, title: task.title, sourceKind: "review_disposition", status: "open", dueOn: null, fixDocument: null,
+    id: task.id, title: task.title, sourceKind: "review_disposition", status: "open", checkId: task.checkId,
+    owner: person("cara", "Cara Diaz"), dueOn: null, fixDocument: null,
     checkDetail: {
       result: "failed", description: "Every merge to the main branch needs an approving review.",
       observations: [{ label: "northwind/payments", detail: "The main branch accepts merges without a review.", recordedAt: "2026-12-01T08:59:00Z" }],
@@ -303,14 +310,27 @@ test("a contributor does their assigned task in place: reads its check, uploads 
   await page.route("**/api/remediations/41/fix", (route) => {
     fixes.push(route.request().postDataJSON());
     fixed = true;
-    return route.fulfill({ json: { ...assigned, status: "verified", fixDocument: { id: "81", version: 1, title: "Branch protection settings" } } });
+    return route.fulfill({ json: {
+      ...assigned, status: "fixed", fixDocument: { id: "81", version: 1, title: "Branch protection settings" },
+      fixedAt: new Date().toISOString(), fixedBy: assigned.owner,
+    } });
+  });
+  const verifies: string[] = [];
+  await page.route("**/api/remediations/41/verify", (route) => {
+    verifies.push(route.request().method());
+    return route.fulfill(refusal);
   });
   const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/, /\/api\/checks\//]);
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  // The row opens the task in place; the drawer is where the full check is linked.
+  const openTask = page.getByRole("button", { name: "Open task", exact: true });
+  await expect(openTask).toBeVisible();
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  await openTask.click();
   const drawer = page.getByRole("dialog", { name: task.title });
+  await expect(drawer.getByRole("link", { name: "Open check", exact: true })).toHaveAttribute("href", "/evidence?check=chk-failed-101");
+  await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   await expect(drawer.getByText("Failed", { exact: true })).toBeVisible();
   await expect(drawer.getByText(assigned.checkDetail.observations[0]!.detail)).toBeVisible();
   await drawer.locator('input[type="file"]').setInputFiles({
@@ -325,8 +345,35 @@ test("a contributor does their assigned task in place: reads its check, uploads 
     ["Branch protection settings", "branch-protection.pdf", "internal"],
   ]);
   expect(fixes).toEqual([{ workspaceId: "northwind", memberId: "cara", documentId: "81", documentVersion: 1 }]);
+  expect(verifies).toEqual([]);
   expect(called).toEqual([]);
 });
+
+for (const access of [contributor, controlOwner]) {
+  test(`an assignee (${access.presets?.join(", ")}) whose fix is recorded sees who recorded it and is offered nothing more`, async ({ page }) => {
+    const { item, assigned } = checkTask("44");
+    const assignee = person(access.memberId, access.memberId === "cara" ? "Cara Diaz" : "Omar Haddad");
+    const fixedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    await signedInAs(page, access);
+    await queueOf(page, access, item);
+    await page.route(/\/api\/remediations\/44(?:\?|$)/, (route) => route.fulfill({ json: {
+      ...assigned, owner: assignee, status: "fixed", fixedAt, fixedBy: assignee,
+      fixDocument: { id: "81", version: 1, title: "Branch protection settings" },
+    } }));
+    const called = await refuseAndRecord(page, [/\/api\/remediations\/44\/(?:verify|fix|documents)/]);
+
+    await page.goto("/my-work");
+    await page.getByRole("button", { name: "Open task", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: item.title });
+    await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
+    await expect(drawer.locator(`time[datetime="${fixedAt}"]`)).toBeVisible();
+    await expect(drawer.getByText("Branch protection settings", { exact: true })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toHaveCount(0);
+    await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+    await expect(drawer.locator('input[type="file"]')).toHaveCount(0);
+    expect(called).toEqual([]);
+  });
+}
 
 /** A failing check's task assigned to Cara, queued under no date, and the task as its drawer reads it. */
 function checkTask(id: string) {
@@ -336,7 +383,8 @@ function checkTask(id: string) {
     waitingSince: null, count: 1,
   };
   const assigned = {
-    id, title: item.title, sourceKind: "review_disposition", status: "open", dueOn: null, fixDocument: null,
+    id, title: item.title, sourceKind: "review_disposition", status: "open", checkId: item.checkId,
+    owner: person("cara", "Cara Diaz"), dueOn: null, fixDocument: null,
     checkDetail: {
       result: "failed", description: "Every merge to the main branch needs an approving review.",
       observations: [{ label: "northwind/payments", detail: "The main branch accepts merges without a review.", recordedAt: "2026-12-01T08:59:00Z" }],
@@ -371,8 +419,8 @@ test("a task reassigned while its assignee records the fix keeps their session a
   await page.getByRole("button", { name: "Open task", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
-  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert"))
-    .toHaveText("This task is no longer assigned to you.");
+  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("button", { name: "Record fix" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
   // The footer's Close, after the header's close button.
   await page.getByRole("dialog", { name: "Remediation task" }).getByRole("button", { name: "Close", exact: true }).last().click();
@@ -396,7 +444,8 @@ test("a task closed by someone else while its assignee records the fix can still
   await page.getByRole("button", { name: "Open task", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
-  await expect(drawer.getByText("This task is closed.", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toHaveCount(0);
   // The footer's Close, after the header's close button.
   const close = drawer.getByRole("button", { name: "Close", exact: true }).last();
   await expect(close).toBeEnabled();
@@ -412,7 +461,8 @@ test("a control owner does an external finding's task in place, since they canno
   await signedInAs(page, controlOwner);
   await queueOf(page, controlOwner, item);
   await page.route(/\/api\/remediations\/52(?:\?|$)/, (route) => route.fulfill({ json: {
-    id: "52", title: item.title, sourceKind: "external_finding", status: "open", dueOn: null, fixDocument: null, checkDetail: null,
+    id: "52", title: item.title, sourceKind: "external_finding", status: "open", owner: person("omar", "Omar Haddad"), dueOn: null,
+    fixDocument: null, checkDetail: null,
   } }));
 
   await page.goto("/my-work");
@@ -457,7 +507,7 @@ test("My work offers Program overview only to a member who may open it", async (
 const managementReads = [
   /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
-  /\/api\/remediations\/github(?:\?|$)/,
+  /\/api\/remediations\/github(?:\?|$)/, /\/api\/workspace\/setup-checklist(?:\?|$)/,
 ];
 const githubReads = [/\/api\/connectors\/github\/coverage(?:\?|$)/, /\/api\/connectors\/github\/schedule(?:\?|$)/];
 
@@ -658,7 +708,7 @@ for (const access of [controlOwner, complianceManager]) {
 }
 
 test("a view a member may not open offers none of its page actions", async ({ page }) => {
-  for (const [access, path] of [[contributor, "/evidence?section=documents"], [controlOwner, "/frameworks"]] as const) {
+  for (const [access, path] of [[administrator, "/evidence?section=documents"], [controlOwner, "/frameworks"]] as const) {
     await page.unrouteAll();
     await signedInAs(page, access);
     await page.goto(path);

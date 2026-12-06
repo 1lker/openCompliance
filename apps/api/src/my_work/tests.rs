@@ -204,8 +204,8 @@ fn work_whose_owner_can_no_longer_do_it_asks_only_members_whose_reassignment_the
             .and_then(|route| route.requirement.admits())
             .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
     };
-    // Each of these kinds has two sources: the owner's own work first, then the work of an owner
-    // who may no longer do it, which goes to the members who may give it a new owner.
+    // Each of these kinds has the owner's own work first and, last, the work of an owner who may
+    // no longer do it, which goes to the members who may give it a new owner.
     for (kind, method, path) in [
         (
             WorkKind::EvidenceRequest,
@@ -218,14 +218,24 @@ fn work_whose_owner_can_no_longer_do_it_asks_only_members_whose_reassignment_the
             .iter()
             .filter(|source| source.kind.as_str() == kind.as_str())
             .collect();
-        assert_eq!(sources.len(), 2, "{}", kind.as_str());
+        assert!(sources.len() >= 2, "{}", kind.as_str());
         assert_eq!(
-            sources[1].asks,
+            sources[sources.len() - 1].asks,
             requirement(method, path),
             "{} without an owner asks whom {method} {path} admits",
             kind.as_str()
         );
     }
+    // Between them, a fix its assignee recorded waits for the members who may verify it.
+    let remediation: Vec<_> = SOURCES
+        .iter()
+        .filter(|source| source.kind.as_str() == WorkKind::RemediationTask.as_str())
+        .collect();
+    assert_eq!(remediation.len(), 3);
+    assert_eq!(
+        remediation[1].asks,
+        requirement("POST", "/remediations/{id}/verify")
+    );
 }
 
 #[test]

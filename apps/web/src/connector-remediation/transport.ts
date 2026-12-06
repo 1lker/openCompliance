@@ -22,7 +22,8 @@ export type Severity = "critical" | "high" | "medium" | "low";
 export const severities: readonly Severity[] = ["critical", "high", "medium", "low"];
 
 export type RemediationHistoryEntry = {
-  kind: "assigned" | "verified";
+  /** "fixed": the assignee recorded the fix document; "verified": the task closed. */
+  kind: "assigned" | "fixed" | "verified";
   actor: PersonRecord | null;
   owner: PersonRecord | null;
   recordedAt: string;
@@ -69,11 +70,18 @@ export type RemediationTask = {
   dueOn: string | null;
   dueReason: string | null;
   overdue: boolean;
-  status: "open" | "verified";
+  /** "fixed": the fix document is recorded and waits for program management to verify it; the task still counts as open. */
+  status: "open" | "fixed" | "verified";
   closedBy: "run" | "evidence" | "decision" | null;
   proofCheckId: string | null;
   proofCheckedAt: string | null;
   fixDocument: { id: string; version: number; title: string } | null;
+  fixedAt: string | null;
+  fixedBy: PersonRecord | null;
+  /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
+  selfVerified: boolean;
+  /** The member who recorded the fix may verify it: no other member holds program management. */
+  fixerMayVerify: boolean;
   closureNote: string | null;
   vendor: VendorSource | null;
   verifiedAt: string | null;
@@ -105,7 +113,7 @@ function isOptionalPerson(value: unknown): value is PersonRecord | null | undefi
 }
 
 function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
-  return isRecord(value) && (value.kind === "assigned" || value.kind === "verified")
+  return isRecord(value) && (value.kind === "assigned" || value.kind === "fixed" || value.kind === "verified")
     && isOptionalPerson(value.actor) && isOptionalPerson(value.owner) && typeof value.recordedAt === "string"
     && (value.severity === undefined || isSeverity(value.severity))
     && (value.note === undefined || typeof value.note === "string");
@@ -119,9 +127,10 @@ function isVendorSource(value: unknown): value is VendorSource {
 
 function decodeTask(value: unknown): RemediationTask {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.sourceKind !== "string"
-    || typeof value.sourceId !== "string" || (value.status !== "open" && value.status !== "verified")
+    || typeof value.sourceId !== "string"
+    || (value.status !== "open" && value.status !== "fixed" && value.status !== "verified")
     || typeof value.unowned !== "boolean" || typeof value.failedAt !== "string" || !isOptionalPerson(value.owner)
-    || !isOptionalPerson(value.verifiedBy) || (value.history != null && !Array.isArray(value.history))) {
+    || !isOptionalPerson(value.verifiedBy) || !isOptionalPerson(value.fixedBy) || (value.history != null && !Array.isArray(value.history))) {
     throw new RemediationApiError(500);
   }
   const history = (value.history ?? []) as unknown[];
@@ -149,6 +158,10 @@ function decodeTask(value: unknown): RemediationTask {
     proofCheckedAt: text(value.proofCheckedAt),
     fixDocument: isRecord(value.fixDocument) && typeof value.fixDocument.id === "string"
       ? value.fixDocument as RemediationTask["fixDocument"] : null,
+    fixedAt: text(value.fixedAt),
+    fixedBy: value.fixedBy ?? null,
+    selfVerified: value.selfVerified === true,
+    fixerMayVerify: value.fixerMayVerify === true,
     closureNote: text(value.closureNote),
     vendor: isVendorSource(value.vendor) ? value.vendor : null,
     verifiedAt: text(value.verifiedAt),
@@ -235,6 +248,19 @@ export function closeTask(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, note }),
+      signal: fetchSignal,
+    }));
+    return decodeTask(body);
+  });
+}
+
+/** Verifies the fix a task's assignee recorded, which closes the task; a replay on a verified task answers with it. */
+export function verifyTaskFix(access: WorkspaceAccess, taskId: string, signal?: AbortSignal): Promise<RemediationTask> {
+  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
       signal: fetchSignal,
     }));
     return decodeTask(body);
