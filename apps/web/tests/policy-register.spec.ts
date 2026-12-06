@@ -180,7 +180,7 @@ test("stacked All policies rows name each state and in-force revision once and o
 
 test("All policies fits an overdue Next review date at 640 px without clipping or sideways scroll", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 800 });
-  await fixture(page, [draftPolicy, inReviewPolicy, inForcePolicy, overduePolicy]);
+  await fixture(page, [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy]);
   const table = policiesTable(page);
   await expect(table).toBeVisible();
 
