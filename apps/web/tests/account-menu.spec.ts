@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
@@ -106,23 +106,38 @@ async function routeSignedInWorkspace(
   };
 }
 
-test.describe("account menu (IAN-332)", () => {
+function isCompact(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 1024;
+}
+
+async function openAccountArea(page: Page): Promise<Locator> {
+  if (!isCompact(page)) {
+    const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(rail).toBeVisible();
+    return rail;
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
   test("opens from the rail dock with Switch role, Appearance, About and Sign out in the example workspace, with no separate dock buttons", async ({ page }) => {
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav).toBeVisible();
-    await expect(nav.getByText("Example workspace", { exact: true })).toBeVisible();
-    await expect(nav.getByText(exampleWorkspaceId)).toHaveCount(0);
-    await expect(nav.getByText(exampleOperator.memberId)).toHaveCount(0);
+    const area = await openAccountArea(page);
+    await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
+    await expect(area.getByText(exampleWorkspaceId)).toHaveCount(0);
+    await expect(area.getByText(exampleOperator.memberId)).toHaveCount(0);
 
     // Separate dock utility buttons are gone.
     for (const label of ["Switch role", "Appearance", "About", "Sign out"]) {
-      await expect(nav.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+      await expect(area.getByRole("button", { name: label, exact: true })).toHaveCount(0);
     }
 
-    const trigger = nav.getByRole("button", { name: /Priya Shah/ });
+    const trigger = area.getByRole("button", { name: /Priya Shah/ });
     await expect(trigger).toBeVisible();
     await trigger.click();
 
@@ -140,8 +155,8 @@ test.describe("account menu (IAN-332)", () => {
     const state = await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await nav.getByRole("button", { name: /Priya Shah/ }).click();
+    const area = await openAccountArea(page);
+    await area.getByRole("button", { name: /Priya Shah/ }).click();
     await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
 
     const roleMenu = page.getByRole("menu", { name: "Switch role", exact: true });
@@ -152,15 +167,18 @@ test.describe("account menu (IAN-332)", () => {
     await roleMenu.getByRole("menuitemradio", { name: /Marco Alvarez/ }).click();
     await navigation;
     expect(state.switched).toEqual([{ memberId: "example-participant" }]);
-    await expect(nav.getByRole("button", { name: /Marco Alvarez/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    const nextArea = await openAccountArea(page);
+    await expect(nextArea.getByRole("button", { name: /Marco Alvarez/ })).toBeVisible();
   });
 
   test("opens About from the account menu and returns focus to the trigger when closed", async ({ page }) => {
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    const trigger = nav.getByRole("button", { name: /Priya Shah/ });
+    const area = await openAccountArea(page);
+    const trigger = area.getByRole("button", { name: /Priya Shah/ });
+    await expect(trigger).toBeVisible();
     await trigger.focus();
     await trigger.press("Enter");
     await page.getByRole("menuitem", { name: "About", exact: true }).click();
@@ -178,8 +196,8 @@ test.describe("account menu (IAN-332)", () => {
     const state = await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await nav.getByRole("button", { name: /Priya Shah/ }).click();
+    const area = await openAccountArea(page);
+    await area.getByRole("button", { name: /Priya Shah/ }).click();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 
     await expect(page.getByLabel("Access code")).toBeVisible();
@@ -190,13 +208,13 @@ test.describe("account menu (IAN-332)", () => {
     await routeSignedInWorkspace(page, regularOperator, { roster: null });
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav.getByText("Example workspace", { exact: true })).toHaveCount(0);
+    const area = await openAccountArea(page);
+    await expect(area.getByText("Example workspace", { exact: true })).toHaveCount(0);
     for (const label of ["Switch role", "Appearance", "About", "Sign out"]) {
-      await expect(nav.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+      await expect(area.getByRole("button", { name: label, exact: true })).toHaveCount(0);
     }
 
-    const trigger = nav.getByRole("button", { name: "Operator", exact: true });
+    const trigger = area.getByRole("button", { name: "Operator", exact: true });
     await expect(trigger).toBeVisible();
     await trigger.click();
 
@@ -207,6 +225,7 @@ test.describe("account menu (IAN-332)", () => {
   });
 
   test("opens from the collapsed rail with the same menu items and no separate dock buttons", async ({ page }) => {
+    test.skip(isCompact(page), "The rail collapses only on a desktop-width screen.");
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -240,8 +259,9 @@ test.describe("account menu (IAN-332)", () => {
     await routeSignedInWorkspace(page, regularOperator, { roster: null });
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    const trigger = nav.getByRole("button", { name: "Operator", exact: true });
+    const area = await openAccountArea(page);
+    const trigger = area.getByRole("button", { name: "Operator", exact: true });
+    await expect(trigger).toBeVisible();
 
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -267,19 +287,19 @@ test.describe("account menu (IAN-332)", () => {
     await page.goto("/evidence");
     await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav.getByRole("button", { name: "Appearance", exact: true })).toBeVisible();
-    await expect(nav.getByRole("button", { name: "About", exact: true })).toBeVisible();
-    await expect(nav.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
-    await expect(nav.getByRole("button", { name: "Switch role", exact: true })).toHaveCount(0);
+    const area = await openAccountArea(page);
+    await expect(area.getByRole("button", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(area.getByRole("button", { name: "About", exact: true })).toBeVisible();
+    await expect(area.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
+    await expect(area.getByRole("button", { name: "Switch role", exact: true })).toHaveCount(0);
 
-    await nav.getByRole("button", { name: "About", exact: true }).click();
+    await area.getByRole("button", { name: "About", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    await nav.getByRole("button", { name: "Appearance", exact: true }).click();
+    await area.getByRole("button", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });

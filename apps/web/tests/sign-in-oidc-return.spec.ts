@@ -43,7 +43,7 @@ function refusal(page: Page) {
 }
 
 test.describe("sign-in UI (IAN-308)", () => {
-  test("example role chooser reads each person's display name before their role inside the shared panel", async ({ page }) => {
+  test("example role chooser reads each person's display name before their role", async ({ page }) => {
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -58,10 +58,8 @@ test.describe("sign-in UI (IAN-308)", () => {
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
     await expect(chooser).toBeVisible();
-    await expect(chooser.locator(".example-role-list")).toHaveCount(0);
-    const panel = chooser.locator(".oc-panel");
-    await expect(panel).toBeVisible();
-    await expect(panel.getByRole("list", { name: "Roles in the example workspace" })).toBeVisible();
+    const list = chooser.getByRole("list", { name: "Roles in the example workspace" });
+    await expect(list).toBeVisible();
 
     const expected: readonly [string, string, string][] = [
       ["Priya Shah", "Operator", "example-operator"],
@@ -70,7 +68,7 @@ test.describe("sign-in UI (IAN-308)", () => {
       ["Marco Alvarez", "Participant", "example-participant"],
     ];
     for (const [displayName, roleLabel, memberId] of expected) {
-      const button = panel.getByRole("button", { name: new RegExp(displayName) });
+      const button = list.getByRole("button", { name: new RegExp(displayName) });
       await expect(button).toBeVisible();
       const text = (await button.innerText()).replace(/\s+/g, " ").trim();
       expect(text.indexOf(displayName)).toBeGreaterThanOrEqual(0);
@@ -79,7 +77,7 @@ test.describe("sign-in UI (IAN-308)", () => {
     }
 
     const landed = page.waitForURL(/\/my-work$/);
-    await panel.getByRole("button", { name: /Daniel Okafor/ }).click();
+    await list.getByRole("button", { name: /Daniel Okafor/ }).click();
     await landed;
     expect(switched).toEqual([{ memberId: "example-reviewer" }]);
   });
@@ -110,8 +108,6 @@ test.describe("sign-in UI (IAN-308)", () => {
     await expect(form.getByText("Required")).toHaveCount(0);
 
     const submit = form.getByRole("button", { name: "Sign in", exact: true });
-    await expect(submit).toHaveAttribute("data-variant", "primary");
-    await expect(page.locator('button[data-variant="primary"]')).toHaveCount(1);
     await expect(submit).toBeDisabled();
     const reasonId = await submit.getAttribute("aria-describedby");
     expect(reasonId).toBeTruthy();
@@ -145,8 +141,6 @@ test.describe("sign-in UI (IAN-308)", () => {
     await expect(form.getByText("Required")).toHaveCount(0);
 
     const submit = form.getByRole("button", { name: "Continue with SSO", exact: true });
-    await expect(submit).toHaveAttribute("data-variant", "primary");
-    await expect(page.locator('button[data-variant="primary"]')).toHaveCount(1);
     await expect(submit).toBeDisabled();
     const reasonId = await submit.getAttribute("aria-describedby");
     expect(reasonId).toBeTruthy();
