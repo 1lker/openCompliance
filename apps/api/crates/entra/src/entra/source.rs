@@ -106,6 +106,7 @@ fn is_rate_limit_code(code: &str) -> bool {
 }
 
 /// Classifies a Microsoft Graph error response by HTTP status alone.
+#[cfg(test)]
 pub(crate) fn classify(status: StatusCode) -> SourceError {
     classify_response(status, None)
 }

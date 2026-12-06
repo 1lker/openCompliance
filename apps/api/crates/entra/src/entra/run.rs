@@ -224,7 +224,7 @@ pub async fn execute(
     claim: &Claim,
 ) -> Result<Summary, RunError> {
     let mut connection = pool.acquire().await?;
-    let settings = EssentialEightSettings::resolve(&mut *connection, &config.workspace).await?;
+    let settings = EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
     drop(connection);
     let lease = Lease { pool, claim };
     let (results, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await

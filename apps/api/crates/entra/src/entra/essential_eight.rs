@@ -814,7 +814,7 @@ impl DeviceOsInputs {
         }
         if (self.active_devices > 0) != self.oldest_active_sign_in.is_some()
             || (self.active_devices > 0) != self.newest_active_sign_in.is_some()
-            || (self.active_devices > 0) != !self.observed_active_releases.is_empty()
+            || (self.active_devices > 0) == self.observed_active_releases.is_empty()
             || self.observed_active_releases.len() > self.active_devices
             || (self.stale_devices > 0) != self.newest_stale_sign_in.is_some()
         {

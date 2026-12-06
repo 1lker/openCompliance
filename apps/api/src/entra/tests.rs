@@ -1067,7 +1067,7 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
 
     let mut tx = pool.begin().await.unwrap();
     apply(
-        &mut *tx,
+        &mut tx,
         &workspace,
         0,
         0,
@@ -1076,9 +1076,9 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
         },
     )
     .await;
-    apply(&mut *tx, &workspace, 1, 0, SettingValue::Days { days: 30 }).await;
+    apply(&mut tx, &workspace, 1, 0, SettingValue::Days { days: 30 }).await;
     apply(
-        &mut *tx,
+        &mut tx,
         &workspace,
         1,
         1,
@@ -1088,7 +1088,7 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
     )
     .await;
     apply(
-        &mut *tx,
+        &mut tx,
         &workspace,
         2,
         0,
@@ -1097,9 +1097,9 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
         },
     )
     .await;
-    apply(&mut *tx, &workspace, 2, 1, SettingValue::Days { days: 180 }).await;
+    apply(&mut tx, &workspace, 2, 1, SettingValue::Days { days: 180 }).await;
     apply(
-        &mut *tx,
+        &mut tx,
         &workspace,
         3,
         0,
@@ -1108,8 +1108,8 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
         },
     )
     .await;
-    apply(&mut *tx, &workspace, 3, 1, SettingValue::Days { days: 90 }).await;
-    let resolved = entra_rules::EssentialEightSettings::resolve(&mut *tx, &workspace)
+    apply(&mut tx, &workspace, 3, 1, SettingValue::Days { days: 90 }).await;
+    let resolved = entra_rules::EssentialEightSettings::resolve(&mut tx, &workspace)
         .await
         .unwrap();
     tx.commit().await.unwrap();
