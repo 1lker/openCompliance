@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -116,7 +115,7 @@ function CoverageFacts({
       </MetadataListItem>
       {repository && (
         <MetadataListItem label="Repository">
-          <Code className="overview-code-wrap">{repository}</Code>
+          <Text className="oc-machine-text overview-code-wrap">{repository}</Text>
         </MetadataListItem>
       )}
       {coverage && (
@@ -163,7 +162,7 @@ function CollectionWindowSection({
       <MetadataListItem label="Window status">
         {last ? (
           <VStack gap={0.5}>
-            <Text weight="semibold">{last.complete ? "Complete" : "Incomplete"}</Text>
+            <Text>{last.complete ? "Complete" : "Incomplete"}</Text>
             <Text type="supporting" color="secondary">
               {last.captured !== null
                 ? `${last.captured} pull ${last.captured === 1 ? "request" : "requests"} captured`
@@ -330,7 +329,7 @@ export default function RecordedGitHubCoverage({
       headingId="recorded-github-coverage-heading"
       isFocusTarget
       meta={coverage ? <>As of <CheckTimestamp value={coverage.asOf} /></> : undefined}
-      actions={narrow ? links : <>{links}{refreshAction}</>}
+      actions={narrow ? <HStack gap={3} wrap="wrap" vAlign="center">{links}</HStack> : <>{links}{refreshAction}</>}
     >
       {narrow && <VStack gap={2}>{refreshAction}</VStack>}
       {state.kind === "loading" && !coverage && <CoverageSkeleton narrow={narrow} />}
