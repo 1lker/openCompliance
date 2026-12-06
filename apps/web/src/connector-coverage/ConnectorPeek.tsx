@@ -5,6 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -12,6 +13,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { controlHref } from "../controls/links";
 import { COUNTED_TEST } from "./counting";
 import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref } from "./display";
@@ -74,7 +76,8 @@ function Test({ connector, test, hasFrameworks }: {
  * One connector's tests, the controls that name each and the requirements each supports, and the
  * requirements that stay manual evidence if the connector is never connected.
  */
-export default function ConnectorPeek({ connector, hasFrameworks, onClose }: {
+export default function ConnectorPeek({ access, connector, hasFrameworks, onClose }: {
+  access: WorkspaceAccess;
   connector: CoverageConnector;
   hasFrameworks: boolean;
   onClose: () => void;
@@ -82,9 +85,12 @@ export default function ConnectorPeek({ connector, hasFrameworks, onClose }: {
   const label = providerDisplay[connector.provider].label;
   const setup = providerDisplay[connector.provider].setup;
   const { health, detail } = CONNECTOR_STATES[connector.state];
+  // Program management reads coverage too; only workspace administration opens a connector's
+  // screen and Setup check, so only it is offered them.
+  const administers = !lacksViewCapability(access, "connectors");
   return (
     <InfoDrawer title={label} mark={{ kind: "connector", id: connector.provider }} subtitle="Connector" isOpen onClose={onClose}
-      footer={<Button label={setup.label} variant="primary" href={setup.href} />}>
+      footer={administers ? <Button label={setup.label} variant="primary" href={setup.href} /> : undefined}>
       <VStack gap={5}>
         <MetadataList label={{ position: "top" }}>
           <MetadataListItem label="Connection"><ConnectorHealthText state={health} reason={detail} /></MetadataListItem>
@@ -96,7 +102,7 @@ export default function ConnectorPeek({ connector, hasFrameworks, onClose }: {
         </MetadataList>
         <HStack gap={4} wrap="wrap">
           <Link href={setupGuideHref(connector.provider)} isExternalLink hasUnderline>Setup guide</Link>
-          <Link href={workspaceHref("setup-check")} hasUnderline>Open Setup check</Link>
+          {!lacksViewCapability(access, "setup-check") && <Link href={workspaceHref("setup-check")} hasUnderline>Open Setup check</Link>}
         </HStack>
         <Divider />
         <Region title="Tests" level={3} meta={connector.tests.length === 1 ? "1 test" : `${connector.tests.length} tests`}>

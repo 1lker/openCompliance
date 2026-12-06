@@ -2065,11 +2065,15 @@ async fn connector_coverage_counts_an_email_domain_test_only_when_every_domain_w
 }
 
 async fn activate_soc2(test: &Fixture) {
+    activate(test, "aicpa-soc2-security/2017").await;
+}
+
+async fn activate(test: &Fixture, pack: &str) {
     let (status, body) = call(
         &test.router,
         &test.operator,
         Method::POST,
-        "/api/framework-packs/shipped/aicpa-soc2-security/2017/activation",
+        &format!("/api/framework-packs/shipped/{pack}/activation"),
         Some(json!({
             "workspaceId": test.workspace, "memberId": "priya",
             "requestId": access::random_token().unwrap(), "active": true
@@ -2115,6 +2119,189 @@ async fn connector_coverage_counts_an_email_domain_test_once_its_latest_run_read
     assert_eq!(status, StatusCode::ACCEPTED);
     finished(&partial).await;
     assert!(!dmarc_test_coverage(&partial).await.0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests_map_to_directly() {
+    let packs = [
+        ("aicpa-soc2-security", "2017"),
+        ("iso-iec-27001", "2022"),
+        ("eu-gdpr", "2016-679"),
+    ];
+    let test = fixture(recorded_with(&[])).await;
+    for (framework, edition) in packs {
+        activate(&test, &format!("{framework}/{edition}")).await;
+    }
+    let direct = crate::test_catalog::direct::shipped().unwrap_or_else(|_| panic!("mappings"));
+
+    // The configuration management starter control names every email domain test. Mapped to CC1.1
+    // as well, it puts those tests on a requirement their research does not name, as a starter
+    // control once put them on Essential Eight application control.
+    let library = crate::control_register::starter_controls::library::require_valid().unwrap();
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/starter-controls/adoptions",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya", "requestId": "adopt-configuration",
+            "libraryVersion": library.version,
+            "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
+            "entryIds": ["configuration-management"], "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let control = body["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/mappings",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya", "requestId": "map-cc1-1",
+            "requirementIdentifier": "CC1.1", "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let coverage = |test: &Fixture| {
+        let router = test.router.clone();
+        let operator = test.operator.clone();
+        async move {
+            let (status, view) = call(
+                &router,
+                &operator,
+                Method::GET,
+                "/api/connector-coverage",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{view}");
+            view
+        }
+    };
+    let count = |view: &Value, framework: &str, field: &str| -> i64 {
+        view["frameworks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["framework"] == framework)
+            .unwrap()[field]
+            .as_i64()
+            .unwrap()
+    };
+
+    // With no connector, every pack has tests mapped to it directly and nothing is covered.
+    let before = coverage(&test).await;
+    for (framework, edition) in packs {
+        let mapped: std::collections::BTreeSet<&str> = crate::test_catalog::SHIPPED
+            .iter()
+            .flat_map(|rule| direct.of(rule.rule.id))
+            .filter(|supported| (supported.framework, supported.edition) == (framework, edition))
+            .map(|supported| supported.identifier)
+            .collect();
+        assert_eq!(
+            count(&before, framework, "withTest"),
+            mapped.len() as i64,
+            "{framework}"
+        );
+        assert_eq!(count(&before, framework, "covered"), 0, "{framework}");
+    }
+
+    add(&test, "example.com", &["google"]).await;
+    add_parked(&test, "example.org").await;
+    run_now(&test).await;
+    let after = coverage(&test).await;
+    let email = after["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "email_domain")
+        .unwrap();
+    let mut covering = std::collections::BTreeSet::new();
+    for listed in email["tests"].as_array().unwrap() {
+        let rule = listed["ruleId"].as_str().unwrap();
+        // Each email domain test lists exactly the requirements its research names.
+        let listed_codes: Vec<(String, String)> = listed["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|requirement| {
+                (
+                    requirement["framework"].as_str().unwrap().to_owned(),
+                    requirement["identifier"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        let named: Vec<(String, String)> = direct
+            .of(rule)
+            .iter()
+            .map(|supported| {
+                (
+                    supported.framework.to_owned(),
+                    supported.identifier.to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(listed_codes, named, "{rule}");
+        if listed["covers"] == json!(true) {
+            covering.extend(named);
+        }
+    }
+    assert!(!covering.is_empty());
+    for (framework, _) in packs {
+        // Covered is exactly what the counting email domain tests map to; the other number stays.
+        let expected = covering.iter().filter(|(of, _)| of == framework).count() as i64;
+        assert_eq!(count(&after, framework, "covered"), expected, "{framework}");
+        assert_eq!(
+            count(&after, framework, "withTest"),
+            count(&before, framework, "withTest"),
+            "{framework}"
+        );
+    }
+    assert!(count(&after, "aicpa-soc2-security", "covered") > 0);
+
+    // CC1.1 is not covered, and its detail lists the email domain tests as tests of the mapped
+    // control, apart from its own.
+    let cc1_1 = ("aicpa-soc2-security".to_owned(), "CC1.1".to_owned());
+    assert!(!covering.contains(&cc1_1));
+    // Nor is what the configuration management control also covers and no DNS check reads:
+    // software installation, unauthorised software and operating procedures.
+    for (framework, code) in [
+        ("iso-iec-27001", "A.8.19"),
+        ("aicpa-soc2-security", "CC6.8"),
+        ("iso-iec-27001", "A.5.37"),
+    ] {
+        assert!(
+            !covering.contains(&(framework.to_owned(), code.to_owned())),
+            "{code}"
+        );
+    }
+    let (status, listed) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements/CC1.1/control-tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let checking: Vec<&str> = listed["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|listed| listed["controls"][0]["controlId"] == control.as_str())
+        .map(|listed| listed["ruleId"].as_str().unwrap())
+        .collect();
+    for listed in email["tests"].as_array().unwrap() {
+        let rule = listed["ruleId"].as_str().unwrap();
+        assert!(checking.contains(&rule), "{rule}");
+    }
 }
 
 /// Lists a parked domain: it never sends mail, so no selector signs for it.
