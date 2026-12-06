@@ -4,10 +4,11 @@
 //! never an HR system itself, so any HR connector serves it.
 //!
 //! A person is matched to an account by work email, the one field both hold: the person's work
-//! email against the account's primary email, without regard to case. An account can only count
-//! against one person, so an email that more than one person or account holds decides nothing.
+//! email against the account's primary email and its aliases, without regard to case. An account
+//! can only count against one person, so an email that more than one person or account holds
+//! decides nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Days, NaiveDate};
 use open_compliance_google_workspace::{
@@ -38,11 +39,11 @@ pub const LEAVERS_SUSPENDED: RuleIdentity = RuleIdentity {
 
 pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
-    resource_scope: "Every person the latest people roster of an HR connector records as having left, and the Google Workspace account whose primary email is their work email.",
+    resource_scope: "Every person the latest people roster of an HR connector records as having left, and the Google Workspace account whose primary email or alias is their work email.",
     how_to_fix: "Suspend or delete the Google Workspace account of each listed person as part of offboarding. When evidence is insufficient, connect an HR system such as Rippling and run it until its roster is read in full, record a work email and an end date for every person who left, set the leaver grace days, and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_SUSPENDED.version,
-        checks: "Reads every user of the tenant and the latest people roster an HR connector read, and matches each person the roster records as having left to the account whose primary email is their work email, without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
+        checks: "Reads every user of the tenant and the latest people roster an HR connector read, and matches each person the roster records as having left to the account whose primary email or one of whose aliases is their work email, without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
         passes_when: "The user list and the roster were read in full, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an account that can sign in after their end date plus the grace days.",
         insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an account that can still sign in while the grace days are not set, their end date is not recorded, or their work email belongs to more than one person or account.",
@@ -146,13 +147,16 @@ pub fn evaluate<'a>(
 ) -> Leavers<'a> {
     let mut accounts: BTreeMap<String, Vec<&User>> = BTreeMap::new();
     for user in users {
-        if let Some(primary) = user
+        let addresses: BTreeSet<String> = user
             .primary_email
-            .as_deref()
-            .map(email)
-            .filter(|primary| !primary.is_empty())
-        {
-            accounts.entry(primary).or_default().push(user);
+            .iter()
+            .chain(&user.aliases)
+            .chain(&user.non_editable_aliases)
+            .map(|address| email(address))
+            .filter(|address| !address.is_empty())
+            .collect();
+        for address in addresses {
+            accounts.entry(address).or_default().push(user);
         }
     }
     let mut holders: BTreeMap<String, usize> = BTreeMap::new();

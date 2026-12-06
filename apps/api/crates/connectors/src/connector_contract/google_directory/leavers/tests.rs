@@ -267,6 +267,40 @@ fn a_work_email_matches_the_primary_email_whatever_its_case() {
     assert_eq!(result.outcome(), Outcome::Failed);
 }
 
+/// A work email that is an alias of an account, its own or one from a domain alias, reaches that
+/// account: the person is judged by it and never passes as having no account.
+#[test]
+fn a_work_email_that_is_an_alias_of_an_account_is_matched_to_that_account() {
+    for (aliases, derived) in [
+        (vec!["Dana@Northwind.example".to_owned()], Vec::new()),
+        (Vec::new(), vec!["dana@northwind.example".to_owned()]),
+    ] {
+        let mut active = account("7", "dana.ross@northwind.example", false, false);
+        active.aliases = aliases;
+        active.non_editable_aliases = derived;
+        let people = vec![leaver(
+            "w-dana",
+            Some("dana@northwind.example"),
+            Some(ago(30)),
+        )];
+        let failed = check(vec![active.clone()], people.clone(), Some(14));
+        assert_eq!(failed.outcome(), Outcome::Failed);
+        assert_eq!(
+            fact(&failed, "leaver-w-dana").unwrap().0,
+            "Account still active"
+        );
+
+        let mut suspended = active;
+        suspended.suspended = true;
+        let passed = check(vec![suspended], people, Some(14));
+        assert_eq!(passed.outcome(), Outcome::Passed);
+        assert_eq!(
+            fact(&passed, "leaver-w-dana").unwrap().0,
+            "Account suspended"
+        );
+    }
+}
+
 #[test]
 fn a_person_who_cannot_be_matched_to_one_account_is_undecided_and_a_failure_still_stands() {
     let users = vec![

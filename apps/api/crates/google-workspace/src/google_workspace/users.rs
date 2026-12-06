@@ -15,7 +15,7 @@ use super::{AccountName, Directory, Outcome, SourceError, valid_id};
 
 /// The fields of one user the rules read. `name/fullName` and the primary email are what operators
 /// recognise each account by.
-const FIELDS: &str = "users(id,customerId,primaryEmail,name/fullName,suspended,archived,isAdmin,isEnrolledIn2Sv,isEnforcedIn2Sv,orgUnitPath,lastLoginTime),nextPageToken";
+const FIELDS: &str = "users(id,customerId,primaryEmail,aliases,nonEditableAliases,name/fullName,suspended,archived,isAdmin,isEnrolledIn2Sv,isEnforcedIn2Sv,orgUnitPath,lastLoginTime),nextPageToken";
 /// The most users Google returns on one page of `users.list`, from
 /// <https://developers.google.com/workspace/admin/directory/v1/limits>.
 const PAGE_SIZE: &str = "500";
@@ -37,6 +37,12 @@ pub struct User {
     pub enforced: bool,
     #[serde(default)]
     pub primary_email: Option<String>,
+    /// The other addresses that reach the account: the aliases an administrator gave it and
+    /// those Google derives from the domain's own aliases.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub non_editable_aliases: Vec<String>,
     #[serde(default)]
     pub name: Option<AccountName>,
     /// The organizational unit the account sits in, such as `/Engineering`.
