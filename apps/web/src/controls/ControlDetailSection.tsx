@@ -64,6 +64,7 @@ export default function ControlDetailSection({
   control,
   openedFromRevision,
   headingRef,
+  titleInPageHeader = false,
   banner,
   editAction,
   panels,
@@ -77,13 +78,15 @@ export default function ControlDetailSection({
   control: Control;
   openedFromRevision?: number;
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  /** The control's page names it in its header, so the section draws no title or revision line of its own. */
+  titleInPageHeader?: boolean;
   banner?: ReactNode;
   editAction?: ReactNode;
   panels: ReadonlySet<ControlDetailPanel>;
   setPanels: Dispatch<SetStateAction<ReadonlySet<ControlDetailPanel>>>;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
-  onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
   /** Shows a newer state of the control: the schedule a review or interval change gave it, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
@@ -110,9 +113,14 @@ export default function ControlDetailSection({
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
 
   return (
-    <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
-      <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
-      <Text as="p" color="secondary">Revision {control.revision}</Text>
+    <VStack as="section" aria-labelledby={titleInPageHeader ? undefined : "control-detail-heading"}
+      aria-label={titleInPageHeader ? control.title : undefined} gap={3}>
+      {!titleInPageHeader && (
+        <>
+          <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
+          <Text as="p" color="secondary">Revision {control.revision}</Text>
+        </>
+      )}
       {banner}
       <ControlFields control={control} />
       {control.automatedRule && (

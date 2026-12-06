@@ -8,6 +8,7 @@ export type ConnectorHealth = components["schemas"]["ConnectorInventoryHealth"];
 export type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
 export type ResourceProblem = components["schemas"]["ConnectorResourceProblem"];
 export type SecretProblem = components["schemas"]["ConnectorSecretProblem"];
+export type HealthReason = components["schemas"]["ConnectorCoverageReason"];
 export type Validation = { connector: Connector; resources: ResourceCheck[] };
 
 export const INVENTORY_PATH = "/api/connectors/inventory";
@@ -25,6 +26,9 @@ export function isInventoryProvider(provider: ConnectorProvider): provider is In
 
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
+const healthReasons: readonly HealthReason[] = [
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence", "unconfirmed_roster",
+];
 
 function isTime(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
@@ -35,6 +39,7 @@ function isConnector(value: unknown): value is Connector {
     && typeof value.provider === "string" && isInventoryProvider(value.provider as ConnectorProvider)
     && (value.collection === "connected" || value.collection === "disconnected")
     && healthStates.includes(value.health as ConnectorHealth)
+    && (value.healthReason === null || healthReasons.includes(value.healthReason as HealthReason))
     && Array.isArray(value.resources) && value.resources.every((item) => typeof item === "string")
     && isRecord(value.secretReference) && typeof value.secretReference.reference === "string"
     && (value.secretReference.source === "file" || value.secretReference.source === "setting")

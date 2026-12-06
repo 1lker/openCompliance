@@ -19,6 +19,7 @@ import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPi
 import { ControlApiError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
 import { changesControl } from "../workspace-session/capabilities";
+import { useControlSectionLevel } from "./outline";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
@@ -56,6 +57,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
   control: Control;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const [page, setPage] = useState<DocumentPinPage>();
   const [listBusy, setListBusy] = useState(true);
   const [listError, setListError] = useState(false);
@@ -121,7 +123,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
   return (
     <VStack as="section" id="control-document-pins" aria-labelledby="document-pins-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="document-pins-heading" level={3}>Pinned documents</Heading>
+        <Heading id="document-pins-heading" level={sectionLevel}>Pinned documents</Heading>
         {changesControl(access, control) && (
           <Button ref={opener} label="Pin document" onClick={() => { setError(""); setDrawerOpen(true); }} />
         )}

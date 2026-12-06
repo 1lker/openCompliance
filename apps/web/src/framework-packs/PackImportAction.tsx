@@ -5,7 +5,6 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import ImportPackDrawer from "./ImportPackDrawer";
 import { packSearch } from "./pack-display";
-import { parsePackKey } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
 
 type Props = {
@@ -41,6 +40,6 @@ function PackImportAction({ access, onNavigateSearch, onAccessChange, onAddStart
 
 /** The Frameworks page header's one primary action: only on the catalogue, never inside a framework. */
 export function frameworkHeaderAction(search: string, props: Props): ReactNode | undefined {
-  if (parsePackKey(new URLSearchParams(search).get("pack"))) return undefined;
+  if (new URLSearchParams(search).has("pack")) return undefined;
   return <PackImportAction {...props} />;
 }

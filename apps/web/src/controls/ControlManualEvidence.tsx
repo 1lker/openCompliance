@@ -16,6 +16,7 @@ import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
 import { changesControl } from "../workspace-session/capabilities";
+import { useControlSectionLevel } from "./outline";
 
 export default function ControlManualEvidence({
   access,
@@ -32,6 +33,7 @@ export default function ControlManualEvidence({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
   const recordButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
@@ -45,7 +47,7 @@ export default function ControlManualEvidence({
   return (
     <VStack as="section" id="control-manual-evidence" aria-labelledby="manual-evidence-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="manual-evidence-heading" level={3}>Manual evidence</Heading>
+        <Heading id="manual-evidence-heading" level={sectionLevel}>Manual evidence</Heading>
         {!needsReload && !vm.formOpen && changesControl(access, control) && (
           <Button ref={recordButton} label="Record manual evidence" onClick={vm.openForm} />
         )}

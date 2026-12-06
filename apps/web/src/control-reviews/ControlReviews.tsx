@@ -33,6 +33,7 @@ import {
   listControlReviews, recordControlReview, setControlReviewInterval,
   type ControlReview, type ControlReviewSchedule, type ReviewRequest,
 } from "./transport";
+import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 
 const STATE: Record<NonNullable<ControlReviewSchedule["state"]>, TimeState> = {
   due_soon: "due_soon",
@@ -165,10 +166,13 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
   canChange: boolean;
   onAccessError: (failure: unknown) => boolean;
-  onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  /** Reads the control's current revision and shows it; resolves to it, or to nothing when the read ended the page's view of the control. */
+  onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
   /** Shows a newer state of the control: its moved schedule, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
+  const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = controlReviewKeys.control(access, control.id);
@@ -240,8 +244,11 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       const saved = await record.mutateAsync({
         review: { ...review, requestId: requestIdOf(review), expectedRevision: control.revision }, signal,
       });
-      if (review.outcome === "not_applicable") await onReloadControl(signal);
-      else scheduleChanged(saved.schedule);
+      if (review.outcome === "not_applicable") {
+        // The review saved the control's next revision, which the page shows as it does a changed review's.
+        const latest = await onReloadControl(signal);
+        if (latest) onControlChange(latest);
+      } else scheduleChanged(saved.schedule);
       close();
       toast.done(message);
     } catch (failure) {
@@ -308,7 +315,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   );
 
   return (
-    <Region title="Reviews" level={3} headingId="control-reviews-heading" actions={actions}>
+    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <Banner status="error" role="alert" title="Could not load reviews."
@@ -332,7 +339,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
               )} />
           )}
           {recorded.length === 0 ? (
-            <EmptyState isCompact headingLevel={4} title="No reviews recorded yet"
+            <EmptyState isCompact headingLevel={subsectionLevel} title="No reviews recorded yet"
               description="Record one when the owner has checked the control." />
           ) : (
             <List aria-label="Recorded reviews" hasDividers edge="flush">
