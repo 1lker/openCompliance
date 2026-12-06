@@ -555,10 +555,11 @@ pub async fn due_work(
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
-/// The exception proposals the member's queue reads that a reviewer can no longer decide. A member
-/// asked to decide exceptions looks only at their own proposals to decide. A member asked about
-/// failing checks looks at every pending proposal, because one a reviewer can no longer decide
-/// stops following its check, which is then that member's work again.
+/// The exception proposals the member's queue reads that an approver can no longer decide. A
+/// member asked about failing checks looks at every pending proposal, because one an approver can
+/// no longer decide stops following its check, which is then that member's work again; those
+/// include the proposals the member is asked to decide. A member asked only to decide exceptions
+/// looks only at their own proposals to decide.
 async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -569,18 +570,18 @@ async fn undecidable_exceptions(
             .iter()
             .any(|source| kind(source.kind) && source.asks.admits(member))
     };
-    let candidates = if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
-        Some(
-            exception_decisions::candidate_ids(tx, member)
-                .await
-                .map_err(access::unavailable)?,
-        )
-    } else if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence))
-    {
-        None
-    } else {
-        return Ok(Vec::new());
-    };
+    let candidates =
+        if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence)) {
+            None
+        } else if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
+            Some(
+                exception_decisions::candidate_ids(tx, member)
+                    .await
+                    .map_err(access::unavailable)?,
+            )
+        } else {
+            return Ok(Vec::new());
+        };
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }

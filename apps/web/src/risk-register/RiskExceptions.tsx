@@ -4,6 +4,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
@@ -23,10 +24,13 @@ export default function RiskExceptions({ exceptions }: { exceptions: RiskExcepti
             <ListItem key={exception.id}
               label={<Link href={evidenceHref(exception.checkId)} hasUnderline>{exception.checkTitle}</Link>}
               description={(
-                <HStack gap={3} wrap="wrap" vAlign="center">
-                  <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
-                  {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} />}
-                </HStack>
+                <VStack as="span" gap={1}>
+                  <HStack gap={3} wrap="wrap" vAlign="center">
+                    <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
+                    {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} />}
+                  </HStack>
+                  {exception.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
+                </VStack>
               )} />
           );
         })}

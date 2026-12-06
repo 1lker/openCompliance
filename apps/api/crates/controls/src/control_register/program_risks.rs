@@ -51,7 +51,7 @@ const FIELDS: &str = concat!(
             'id', p.id::text, 'checkId', p.check_id, 'checkTitle', recorded.title,
             'state', ",
     crate::check_review::exceptions::exception_state_sql!(),
-    ", 'expiresAt', p.expires_at) ORDER BY p.id DESC)
+    ", 'expiresAt', p.expires_at, 'singleOperator', COALESCE(d.single_operator, false)) ORDER BY p.id DESC)
         FROM check_exception_proposals p
         JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (p.workspace_id, p.check_id)
         LEFT JOIN check_exception_decisions d
@@ -199,6 +199,8 @@ struct RiskException {
     check_title: String,
     state: ExceptionState,
     expires_at: DateTime<Utc>,
+    /// The proposer or an owner approved it without an independent approver.
+    single_operator: bool,
 }
 
 impl Listed for RiskException {

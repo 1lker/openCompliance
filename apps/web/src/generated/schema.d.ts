@@ -3916,6 +3916,7 @@ export interface components {
             documentTitle?: string | null;
             /** Format: int32 */
             documentVersion?: number | null;
+            exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
@@ -3952,6 +3953,14 @@ export interface components {
             statementTitle?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
+        };
+        ActivityExceptionDecision: {
+            /** @description The role the decider held when deciding. */
+            decidedAs: components["schemas"]["Role"];
+            /** @description The member who proposed the exception, by display name. */
+            proposedBy: components["schemas"]["PersonRef"];
+            /** @description The proposer or owner approved it without an independent approver. */
+            singleOperator: boolean;
         };
         ActivityPage: {
             access: components["schemas"]["Member"];
@@ -4389,6 +4398,8 @@ export interface components {
         };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
             access: components["schemas"]["Member"];
+            coveredBy: null | components["schemas"]["CoveringException"];
+            exception: null | components["schemas"]["CheckException"];
         };
         AuditEngagement: {
             /**
@@ -5640,6 +5651,12 @@ export interface components {
         CoveringException: {
             /** @description The check the exception was decided on. */
             checkId: string;
+            /**
+             * @description The role the approver held when approving it: `operator` for an internal approver,
+             *     `reviewer` for an approval an external reviewer recorded before exceptions were approved
+             *     internally.
+             */
+            decidedAs: components["schemas"]["Role"];
             /** @description Exception ID. */
             exceptionId: string;
             /** Format: date-time */
@@ -5651,6 +5668,8 @@ export interface components {
              * @description When this run arrived and was recorded as covered.
              */
             recordedAt: string;
+            /** @description The proposer or an owner approved it without an independent approver. */
+            singleOperator: boolean;
             /** @description The exception's state now; coverage recorded earlier stays recorded. */
             state: components["schemas"]["ExceptionState"];
         };
@@ -6003,6 +6022,11 @@ export interface components {
             memberId: string;
             reason: string;
             requestId: string;
+            /**
+             * @description Approve as the exception's proposer or owner, or as the owner of a control the check is
+             *     evidence for, without an independent approver. The decision keeps this mark.
+             */
+            singleOperator?: boolean;
             workspaceId: string;
         };
         /**
@@ -6917,12 +6941,19 @@ export interface components {
             workspaceId: string;
         };
         ExceptionDecision: {
+            /**
+             * @description The role the decider held when deciding: `operator` for an internal approver, `reviewer`
+             *     for a decision an external reviewer recorded before exceptions were approved internally.
+             */
+            decidedAs: components["schemas"]["Role"];
             /** Format: date-time */
             decidedAt: string;
             decidedBy: components["schemas"]["PersonRef"];
             decidedByMemberId: string;
             decision: components["schemas"]["ExceptionDecisionKind"];
             reason: string;
+            /** @description The proposer or owner approved it without an independent approver. */
+            singleOperator: boolean;
         };
         /** @enum {string} */
         ExceptionDecisionKind: "approved" | "rejected";
@@ -6941,7 +6972,7 @@ export interface components {
             lapsed: number;
             /**
              * Format: int64
-             * @description Waiting for a decision a reviewer can still make.
+             * @description Waiting for a decision an approver can still make.
              */
             pending: number;
             /** Format: int64 */
@@ -6971,6 +7002,7 @@ export interface components {
         ExceptionReadinessRow: {
             checkId: string;
             checkTitle: string;
+            decidedAs: null | components["schemas"]["Role"];
             evidenceRevisionDigest: string;
             exceptionId: string;
             /** Format: date-time */
@@ -6985,6 +7017,8 @@ export interface components {
             ownerMemberId: string;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
             recordedDecision: null | components["schemas"]["ExceptionDecisionKind"];
+            /** @description The proposer or an owner approved it without an independent approver. */
+            singleOperator: boolean;
             state: components["schemas"]["ExceptionState"];
         };
         /** @enum {string} */
@@ -7022,7 +7056,7 @@ export interface components {
             maximumMonths?: number | null;
             /**
              * @description The exception, proposed on another run of the check's rule and target, that a proposal or
-             *     renewal on this check waits for while a reviewer can still decide it. Set on the read, not
+             *     renewal on this check waits for while an approver can still decide it. Set on the read, not
              *     on write responses, and only when that exception is listed in `earlier`.
              */
             proposalWaitsFor?: string | null;
@@ -10238,6 +10272,8 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            /** @description The proposer or an owner approved it without an independent approver. */
+            singleOperator: boolean;
             state: components["schemas"]["ExceptionState"];
         };
         /** @enum {string} */
@@ -10547,6 +10583,8 @@ export interface components {
         ScopeStatus: "pending" | "active" | "retiring" | "retired";
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
+            coveredBy?: null | components["schemas"]["CoveringException"];
+            exception?: null | components["schemas"]["CheckException"];
         };
         /** @description The exact version and digest frozen when the engagement was created. */
         SelectedDocumentVersion: {
@@ -14790,7 +14828,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded independent decision for the exact proposal */
+            /** @description Recorded decision for the exact proposal, by an internal approver */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14799,7 +14837,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExceptionResponse"];
                 };
             };
-            /** @description Invalid decision */
+            /** @description Invalid decision, or a single-operator mark on a rejection or from an independent approver */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14817,7 +14855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Origin, actor or independent reviewer role refused; or the route does not admit the member's role */
+            /** @description Origin or actor refused, a member without approval, or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer, approver_is_exception_owner or approver_owns_control; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

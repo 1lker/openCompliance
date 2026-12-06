@@ -422,10 +422,20 @@ pub struct AuditEngagementDetail {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditCheckEvidence {
     access: Member,
     #[serde(flatten)]
     receipt: Receipt,
+    /// The exception recorded on this exact check revision: its proposer, owner, reason and
+    /// expiry, and once decided its approver, the role they decided as and whether they approved
+    /// it without an independent approver. Read-only here: management decides it, never the
+    /// audit team. Null when the revision has none.
+    #[schema(required = true)]
+    exception: Option<check_review::exceptions::CheckException>,
+    /// The approved exception that covered this failed connector run when it arrived, if one did.
+    #[schema(required = true)]
+    covered_by: Option<check_review::exceptions::coverage::CoveringException>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -916,6 +926,19 @@ pub async fn read_check(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let receipt = selected_check(&mut tx, &member, &engagement, &check_id, &digest).await?;
+    let mut exception =
+        check_review::exceptions::on_revision(&mut tx, &member.workspace_id, &check_id, &digest)
+            .await
+            .map_err(access::unavailable)?;
+    let mut covered_by = check_review::exceptions::coverage::covering_selected(
+        &mut tx,
+        &member.workspace_id,
+        &check_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut exception);
+    people::as_seen_by(member.role, &mut covered_by);
     event(
         &mut tx,
         &member,
@@ -927,6 +950,8 @@ pub async fn read_check(
     Ok(Json(AuditCheckEvidence {
         access: member,
         receipt,
+        exception,
+        covered_by,
     }))
 }
 

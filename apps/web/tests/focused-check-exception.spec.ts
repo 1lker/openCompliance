@@ -29,7 +29,7 @@ const proposal: components["schemas"]["CheckException"] = {
   owner: person("original-owner", "Rosa Diaz"), proposedBy: person(actor.memberId, "Sam Okoro"),
   expiresAt: "2026-12-20T02:00:00Z", proposedAt: "2026-12-02T02:00:00Z", proposedByMemberId: actor.memberId,
   state: "approved", decision: { decision: "approved", reason: "Independent evidence decision", decidedByMemberId: "scope-reviewer",
-    decidedBy: person("scope-reviewer", "Ivy Chen"), decidedAt: "2026-12-02T04:00:00Z" },
+    decidedBy: person("scope-reviewer", "Ivy Chen"), decidedAt: "2026-12-02T04:00:00Z", decidedAs: "reviewer", singleOperator: false },
   compensatingControl: { controlId: "81", controlRevision: 2, controlTitle: "Temporary deployment safeguard" },
 };
 const exceptionBody = { access: actor, checkId: evidence.id, evidenceRevisionDigest: digest, eligible: false, exception: proposal };
