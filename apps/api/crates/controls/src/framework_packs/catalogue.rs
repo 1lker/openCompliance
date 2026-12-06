@@ -504,7 +504,7 @@ mod tests {
                 (
                     "eu-ai-act",
                     "2024-1689-2026-07-27",
-                    "c7dca772a7d8b10beaff1e77c9386ebd5797c09b69fbc8399ce8b7284fab14e7",
+                    "0737c1e4bfce6e0bd20458091c56f5152b5b3b29471f189012f6cbe5a9b3f2f6",
                     178
                 ),
                 (
