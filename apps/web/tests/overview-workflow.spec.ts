@@ -20,6 +20,7 @@ test.describe("Workflow navigation", () => {
         title: "Controls & governance",
         keys: [
           "controls", "program-scope", "risk-register", "vendors", "applicability-statements", "policies", "frameworks",
+          "processing-activities",
         ],
       },
       {
