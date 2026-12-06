@@ -879,6 +879,28 @@ fn replay_refuses_inputs_its_rule_does_not_record() {
     ] {
         assert_eq!(judge(rule, &invalid, &settings), None, "{invalid}");
     }
+    // Recorded settings that leave out the rule's parameter, or are another rule's, are refused.
+    let valid = recorded(true, vec![group("critical_days", 0, None)]);
+    let critical = alerts::JUDGES
+        .iter()
+        .find(|judge| judge.rule_id == rule)
+        .unwrap();
+    for recorded_settings in [
+        open_compliance_connectors::test_settings::Settings::new(Vec::new()),
+        AlertSettings::defaults()
+            .with_days(DEPENDABOT_HIGH.id, "high_days", 30)
+            .0[index(DEPENDABOT_HIGH.id)]
+            .clone(),
+    ] {
+        assert_eq!(
+            (critical.judge)(&portable::Judged {
+                settings: recorded_settings,
+                judged: &valid,
+                finished_at: now(),
+            }),
+            None
+        );
+    }
     // Each judge reads its own rule's settings, each group in order.
     let rule = DEPENDABOT_MEDIUM_LOW.id;
     let settings = AlertSettings::defaults()

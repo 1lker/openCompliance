@@ -204,6 +204,15 @@ fn replay_refuses_a_judged_visibility_or_name_github_does_not_show() {
     ] {
         assert_eq!(replay(invalid.clone()), None, "{invalid}");
     }
+    // Recorded settings without the approved list are refused.
+    assert_eq!(
+        (visibility::JUDGE.judge)(&portable::Judged {
+            settings: Settings::new(Vec::new()),
+            judged: &json!({"repository": "northwind/website", "visibility": "public"}),
+            finished_at: chrono::Utc::now(),
+        }),
+        None
+    );
 }
 
 #[test]

@@ -418,7 +418,11 @@ fn judge<const RULE: usize>(judged: &Judged<'_>) -> Option<Outcome> {
         .groups
         .iter()
         .all(|group| (group.open > 0) == group.oldest_opened_at.is_some());
-    (grouped && dated).then(|| outcome(&inputs, &judged.settings, judged.finished_at))
+    let recorded = PARAMETERS
+        .iter()
+        .find(|parameters| parameters.rule_id == rule.rule.id)
+        .is_some_and(|parameters| judged.settings.conforms(parameters.parameters));
+    (grouped && dated && recorded).then(|| outcome(&inputs, &judged.settings, judged.finished_at))
 }
 
 fn unread(gap: &Gap) -> String {

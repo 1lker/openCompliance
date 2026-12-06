@@ -106,7 +106,10 @@ fn judge(judged: &Judged<'_>) -> Option<Outcome> {
         .visibility
         .as_deref()
         .is_none_or(|visibility| VISIBILITIES.contains(&visibility));
-    (shown && repository_full_name(&inputs.repository)).then(|| outcome(&inputs, &judged.settings))
+    (shown
+        && repository_full_name(&inputs.repository)
+        && judged.settings.conforms(PARAMETERS.parameters))
+    .then(|| outcome(&inputs, &judged.settings))
 }
 
 fn unread(gap: &Gap) -> String {

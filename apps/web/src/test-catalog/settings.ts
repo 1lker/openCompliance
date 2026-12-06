@@ -1,44 +1,26 @@
 import { isRecord, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { components } from "../generated/schema";
 import type { PersonRecord } from "../ui/Person";
 
-/** The type of a test's parameter. */
-export type ParameterKind = "days" | "names" | "range" | "label";
+type Schemas = components["schemas"];
 
-export type ParameterValue =
-  | { kind: "days"; days: number }
-  | { kind: "names"; names: string[] }
-  | { kind: "range"; min: number; max: number }
-  | { kind: "label"; label: string };
+/** The type of a test's parameter. */
+export type ParameterKind = Schemas["TestParameterKind"];
+
+export type ParameterValue = Schemas["TestParameterValue"];
 
 /**
  * Where a parameter's value comes from: not set, "none" (an empty list the operator confirmed),
  * the operator's value, or a default a published source states for that exact parameter.
  */
-export type SettingState =
-  | { state: "unset" }
-  | { state: "none" }
-  | { state: "operator"; value: ParameterValue }
-  | { state: "default"; value: ParameterValue; source: string; version: string };
+export type SettingState = Schemas["TestSettingState"];
 
-export type TestSetting = {
-  key: string;
-  label: string;
-  description: string;
-  kind: ParameterKind;
-  /** What one name of a list is, such as "Google Directory user ID". */
-  nameHint: string;
-  current: SettingState;
-  default: { value: ParameterValue; source: string; version: string } | null;
-  setBy: PersonRecord | null;
-  setAt: string | null;
-};
+/** One parameter of a test, with its state, its default and who set it. */
+export type TestSetting = Schemas["TestSettingView"];
 
 /** What a change asks for: a value, none for a list, or back to the default (or not set). */
-export type SettingChange =
-  | { state: "operator"; value: ParameterValue }
-  | { state: "none" }
-  | { state: "cleared" };
+export type SettingChange = Schemas["TestSettingChange"];
 
 /** The most a whole-number parameter holds (days, or the bounds of a count): the API stores each as a 16-bit whole number. */
 export const MAX_WHOLE_NUMBER = 65535;
