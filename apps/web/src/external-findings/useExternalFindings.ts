@@ -19,6 +19,14 @@ interface SessionCheck {
   settled: Promise<SessionVerdict | "interrupted">;
 }
 
+interface ReportPagingState {
+  findingId: string | null;
+  loadedPage: number;
+  requestPage: number;
+  failedPage: number | null;
+  attempt: number;
+}
+
 export interface UseExternalFindingsOptions {
   access: WorkspaceAccess;
   search: string;
@@ -49,13 +57,20 @@ export function useExternalFindings({
 
   const [detailState, setDetailState] = useState<DetailState>({ kind: "idle" });
   const [detailAttempt, setDetailAttempt] = useState(0);
-  const [reportPaging, setReportPaging] = useState<{ findingId: string | null; page: number }>({
+  const [reportPaging, setReportPaging] = useState<ReportPagingState>({
     findingId: null,
-    page: 1,
+    loadedPage: 1,
+    requestPage: 1,
+    failedPage: null,
+    attempt: 0,
   });
   const reportCursorsRef = useRef<{ findingId: string | null; cursors: Array<number | undefined> }>({
     findingId: null,
     cursors: [undefined],
+  });
+  const detailReadyRef = useRef<{ findingId: string | null; loadedPage: number }>({
+    findingId: null,
+    loadedPage: 1,
   });
   const [loadingOlderReports, setLoadingOlderReports] = useState(false);
   const [loadOlderReportsError, setLoadOlderReportsError] = useState("");
@@ -66,7 +81,13 @@ export function useExternalFindings({
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const lastFocusedFindingRef = useRef<string | null>(null);
 
-  const reportPage = reportPaging.findingId === activeFindingId ? reportPaging.page : 1;
+  const activeReportPaging = reportPaging.findingId === activeFindingId
+    ? reportPaging
+    : { findingId: activeFindingId, loadedPage: 1, requestPage: 1, failedPage: null, attempt: 0 };
+  const reportPage = activeReportPaging.loadedPage;
+  const requestedReportPage = activeReportPaging.requestPage;
+  const failedReportPage = activeReportPaging.failedPage;
+  const reportPageAttempt = activeReportPaging.attempt;
 
   const revalidateSession = useCallback(async (
     failure: ApiError,
@@ -112,6 +133,19 @@ export function useExternalFindings({
 
   const refreshList = useCallback(() => setListAttempt((value) => value + 1), []);
   const refreshDetail = useCallback(() => setDetailAttempt((value) => value + 1), []);
+  const resetDetailToFirstPage = useCallback((findingId: string) => {
+    reportCursorsRef.current = { findingId, cursors: [undefined] };
+    detailReadyRef.current = { findingId, loadedPage: 1 };
+    setLoadOlderReportsError("");
+    setLoadingOlderReports(false);
+    setReportPaging((current) => ({
+      findingId,
+      loadedPage: 1,
+      requestPage: 1,
+      failedPage: null,
+      attempt: current.attempt + 1,
+    }));
+  }, []);
 
   const mutations = useFindingMutations({
     workspaceId,
@@ -120,6 +154,7 @@ export function useExternalFindings({
     isTester,
     route,
     detailState,
+    isFirstReportPage: reportPage === 1,
     scopeEpochRef,
     revalidateSession,
     onAccessChange,
@@ -128,16 +163,18 @@ export function useExternalFindings({
     setDetailState,
     refreshList,
     refreshDetail,
+    resetDetailToFirstPage,
   });
   const { resetCreateForm, resetReportForm } = mutations;
 
   useEffect(() => {
     scopeEpochRef.current += 1;
     revalidationRef.current = null;
+    detailReadyRef.current = { findingId: null, loadedPage: 1 };
     setListState({ kind: "loading" });
     setPageCursors([null]);
     setDetailState({ kind: "idle" });
-    setReportPaging({ findingId: null, page: 1 });
+    setReportPaging({ findingId: null, loadedPage: 1, requestPage: 1, failedPage: null, attempt: 0 });
     reportCursorsRef.current = { findingId: null, cursors: [undefined] };
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
@@ -154,39 +191,40 @@ export function useExternalFindings({
       setListState({ kind: "loading" });
       setPageCursors([null]);
     }
+    detailReadyRef.current = { findingId: null, loadedPage: 1 };
     setDetailState({ kind: "idle" });
+    setReportPaging({ findingId: null, loadedPage: 1, requestPage: 1, failedPage: null, attempt: 0 });
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
     resetReportForm();
     resetCreateForm(true);
   }, [isTester, verifyingNavigation, resetCreateForm, resetReportForm]);
 
-  // Keep cursor trail in sync with URL `after` so Pagination previous/next works cleanly.
-  useEffect(() => {
-    setPageCursors((current) => {
-      if (route.after === null) return [null];
-      if (current.includes(route.after)) return current;
-      return [...current, route.after];
-    });
-  }, [route.after]);
-
   useEffect(() => {
     if (verifyingNavigation || !showList) return;
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
+    const requestedAfter = route.after;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
 
-    void listExternalFindings(route.after ?? undefined, signal).then(
+    void listExternalFindings(requestedAfter ?? undefined, signal).then(
       (page) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
         if (page.findings.some((entry) => entry.workspaceId !== workspaceId)) {
           onAccessChange();
           return;
         }
+        setPageCursors((current) => {
+          if (requestedAfter === null) return [null];
+          const existingIndex = current.indexOf(requestedAfter);
+          if (existingIndex >= 0) return current.slice(0, existingIndex + 1);
+          return [...current, requestedAfter];
+        });
         setListState({
           kind: "ready",
           findings: page.findings,
           nextAfter: page.nextAfter ?? null,
+          loadedAfter: requestedAfter,
           loadedAt: new Date().toISOString(),
         });
       },
@@ -219,6 +257,7 @@ export function useExternalFindings({
 
   useEffect(() => {
     if (verifyingNavigation || !activeFindingId) {
+      detailReadyRef.current = { findingId: null, loadedPage: 1 };
       setDetailState({ kind: "idle" });
       return;
     }
@@ -228,12 +267,15 @@ export function useExternalFindings({
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
-    const beforeRevision = reportPage === 1 ? undefined : reportCursorsRef.current.cursors[reportPage - 1];
-    setDetailState((current) => (
-      current.kind === "ready" && current.details.id === activeFindingId
-        ? current
-        : { kind: "loading", findingId: activeFindingId }
-    ));
+    const beforeRevision = requestedReportPage === 1
+      ? undefined
+      : reportCursorsRef.current.cursors[requestedReportPage - 1];
+    const hasLoadedActive = detailReadyRef.current.findingId === activeFindingId;
+    const loadedPageForActive = hasLoadedActive ? detailReadyRef.current.loadedPage : 1;
+    if (!hasLoadedActive) {
+      detailReadyRef.current = { findingId: null, loadedPage: 1 };
+      setDetailState({ kind: "loading", findingId: activeFindingId });
+    }
 
     void getExternalFinding(activeFindingId, beforeRevision, signal).then(
       (details) => {
@@ -246,12 +288,32 @@ export function useExternalFindings({
         setLoadingOlderReports(false);
         const sortedReports = mergeUniqueReports([], details.reports);
         if (details.nextBeforeRevision != null) {
-          reportCursorsRef.current.cursors[reportPage] = details.nextBeforeRevision;
+          reportCursorsRef.current.cursors[requestedReportPage] = details.nextBeforeRevision;
         }
-        setDetailState({
-          kind: "ready",
-          details: { ...details, reports: sortedReports },
-          loadedAt: new Date().toISOString(),
+        detailReadyRef.current = { findingId: activeFindingId, loadedPage: requestedReportPage };
+        setReportPaging((current) => ({
+          findingId: activeFindingId,
+          loadedPage: requestedReportPage,
+          requestPage: requestedReportPage,
+          failedPage: null,
+          attempt: current.findingId === activeFindingId ? current.attempt : 0,
+        }));
+        setDetailState((current) => {
+          const previousLatest = current.kind === "ready" && current.details.id === activeFindingId
+            ? current.latestReport
+            : undefined;
+          const pageNewest = sortedReports[0];
+          const latestReport = requestedReportPage === 1
+            ? pageNewest
+            : previousLatest && (!pageNewest || previousLatest.revisionNumber >= pageNewest.revisionNumber)
+              ? previousLatest
+              : pageNewest;
+          return {
+            kind: "ready",
+            details: { ...details, reports: sortedReports },
+            latestReport,
+            loadedAt: new Date().toISOString(),
+          };
         });
       },
       (failure: unknown) => {
@@ -264,6 +326,7 @@ export function useExternalFindings({
         if (failure instanceof ApiError && failure.status === 404) {
           void revalidateSession(failure, controller.signal, { allowNotFound: true }).then((result) => {
             if (controller.signal.aborted || epoch !== scopeEpochRef.current || result !== "confirmed_same") return;
+            detailReadyRef.current = { findingId: null, loadedPage: 1 };
             setDetailState({ kind: "unavailable", findingId: activeFindingId });
             setListState((current) => {
               if (current.kind !== "ready") return current;
@@ -273,21 +336,46 @@ export function useExternalFindings({
           });
           return;
         }
-        setDetailState((current) => {
-          if (current.kind === "ready" && current.details.id === activeFindingId) {
-            if (reportPage > 1) {
-              setLoadOlderReportsError("Could not load older reports. Try again.");
-              return current;
-            }
-            return { ...current, stale: true };
-          }
-          return { kind: "error", findingId: activeFindingId };
-        });
+        if (hasLoadedActive && requestedReportPage !== loadedPageForActive) {
+          setLoadOlderReportsError("Could not load older reports. Try again.");
+          setReportPaging((current) => (
+            current.findingId === activeFindingId
+              ? { ...current, failedPage: requestedReportPage }
+              : {
+                  findingId: activeFindingId,
+                  loadedPage: loadedPageForActive,
+                  requestPage: requestedReportPage,
+                  failedPage: requestedReportPage,
+                  attempt: 0,
+                }
+          ));
+          return;
+        }
+        if (hasLoadedActive) {
+          setDetailState((current) => (
+            current.kind === "ready" && current.details.id === activeFindingId
+              ? { ...current, stale: true }
+              : { kind: "error", findingId: activeFindingId }
+          ));
+          return;
+        }
+        detailReadyRef.current = { findingId: null, loadedPage: 1 };
+        setDetailState({ kind: "error", findingId: activeFindingId });
       },
     );
 
     return () => controller.abort();
-  }, [accessKey, activeFindingId, detailAttempt, onAccessChange, reportPage, revalidateSession, verifyingNavigation, workspaceId]);
+  }, [
+    accessKey,
+    activeFindingId,
+    detailAttempt,
+    onAccessChange,
+    reportPageAttempt,
+    requestedReportPage,
+    revalidateSession,
+    verifyingNavigation,
+    workspaceId,
+  ]);
 
   // Focus the record page heading when opening a full finding record page (DESIGN.md Pattern 1).
   useEffect(() => {
@@ -303,11 +391,13 @@ export function useExternalFindings({
     }
   }, [route.findingId]);
 
+  const loadedAfter = listState.kind === "ready" ? listState.loadedAfter : route.after;
+
   const pageNumber = useMemo(() => {
-    if (route.after === null) return 1;
-    const index = pageCursors.indexOf(route.after);
+    if (loadedAfter === null) return 1;
+    const index = pageCursors.indexOf(loadedAfter);
     return index >= 0 ? index + 1 : 2;
-  }, [pageCursors, route.after]);
+  }, [loadedAfter, pageCursors]);
 
   const getPageHref = useCallback((targetPage: number): string => {
     const nextAfter = listState.kind === "ready" ? listState.nextAfter : null;
@@ -331,8 +421,22 @@ export function useExternalFindings({
     }
     setLoadingOlderReports(true);
     setLoadOlderReportsError("");
-    setReportPaging({ findingId: activeFindingId, page: targetPage });
+    setReportPaging((current) => ({
+      findingId: activeFindingId,
+      loadedPage: current.findingId === activeFindingId ? current.loadedPage : 1,
+      requestPage: targetPage,
+      failedPage: null,
+      attempt: current.attempt + 1,
+    }));
   }, [activeFindingId, detailState, loadingOlderReports, reportPage]);
+
+  const retryDetail = useCallback(() => {
+    if (failedReportPage !== null) {
+      handleReportPageChange(failedReportPage);
+      return;
+    }
+    refreshDetail();
+  }, [failedReportPage, handleReportPageChange, refreshDetail]);
 
   const updateFilters = useCallback((next: { q?: string; status?: FindingStatus[] }) => {
     onNavigateSearch(
@@ -393,7 +497,7 @@ export function useExternalFindings({
       setListState({ kind: "loading" });
       refreshList();
     },
-    retryDetail: refreshDetail,
+    retryDetail,
     retryRefresh: () => {
       refreshList();
       refreshDetail();

@@ -141,13 +141,16 @@ export function FindingRemediationSection({
 
   const assignRequestRef = useRef<{ key: string; id: string } | null>(null);
   const loadControllerRef = useRef<AbortController | null>(null);
+  const mountedControllerRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(() => {
+  const load = useCallback((options?: { reset?: boolean; preserveActionError?: boolean }) => {
     loadControllerRef.current?.abort();
     const controller = new AbortController();
     loadControllerRef.current = controller;
-    setState((current) => (current.kind === "ready" ? current : { kind: "loading" }));
-    setActionError("");
+    setState((current) => (!options?.reset && current.kind === "ready" ? current : { kind: "loading" }));
+    if (!options?.preserveActionError) {
+      setActionError("");
+    }
     void loadFindingRemediationTasks(findingId, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
       (tasks) => {
         if (controller.signal.aborted) return;
@@ -165,9 +168,23 @@ export function FindingRemediationSection({
   }, [findingId, onAccessChange]);
 
   useEffect(() => {
-    load();
-    return () => loadControllerRef.current?.abort();
-  }, [load]);
+    const controller = new AbortController();
+    mountedControllerRef.current = controller;
+    assignRequestRef.current = null;
+    setAssignOpen(false);
+    setFixOpen(false);
+    setFixBusy(false);
+    setFixError("");
+    setVerifying(false);
+    setSendBackOpen(false);
+    setSendBackBusy(false);
+    setSendBackError("");
+    load({ reset: true });
+    return () => {
+      controller.abort();
+      loadControllerRef.current?.abort();
+    };
+  }, [findingId, load]);
 
   const tasks = state.kind === "ready" ? state.tasks : undefined;
   const task = tasks ? tasks.find((item) => item.status !== "verified") ?? tasks[0] ?? null : undefined;
@@ -212,21 +229,29 @@ export function FindingRemediationSection({
   }, [findingId, onAccessChange]);
 
   const handleAssign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!mountedSignal || mountedSignal.aborted) return "failed";
     const key = JSON.stringify([findingId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (assignRequestRef.current?.key !== key) {
       assignRequestRef.current = { key, id: createRequestId() };
     }
     try {
-      const saved = await assignFindingRemediation(access, {
-        requestId: assignRequestRef.current.id,
-        findingId,
-        ...choice,
-      });
+      const saved = await assignFindingRemediation(
+        access,
+        {
+          requestId: assignRequestRef.current.id,
+          findingId,
+          ...choice,
+        },
+        AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
+      );
+      if (mountedSignal.aborted) return null;
       assignRequestRef.current = null;
       updateTask(saved);
       toast.done(task ? "Owner changed." : "Remediation assigned.");
       return null;
     } catch (failure) {
+      if (mountedSignal.aborted) return null;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAccessChange(failure);
         return "failed";
@@ -236,14 +261,21 @@ export function FindingRemediationSection({
   }, [access, findingId, onAccessChange, task, toast, updateTask]);
 
   async function handleVerify() {
-    if (!task || verifying) return;
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!task || verifying || !mountedSignal || mountedSignal.aborted) return;
     setVerifying(true);
     setActionError("");
     try {
-      const updated = await verifyFindingFix(access, task.id, AbortSignal.timeout(10_000));
+      const updated = await verifyFindingFix(
+        access,
+        task.id,
+        AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
+      );
+      if (mountedSignal.aborted) return;
       updateTask(updated);
       toast.done("Fix verified.");
     } catch (failure) {
+      if (mountedSignal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAccessChange(failure);
         return;
@@ -254,38 +286,52 @@ export function FindingRemediationSection({
         } else {
           setActionError("The remediation task changed. Refreshed the current state.");
         }
-        load();
+        load({ preserveActionError: true });
         return;
       }
       setActionError("Could not verify the fix. Try again.");
     } finally {
-      setVerifying(false);
+      if (!mountedSignal.aborted) {
+        setVerifying(false);
+      }
     }
   }
 
   async function handleSendBack(reason: string) {
-    if (!task || sendBackBusy) return;
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!task || sendBackBusy || !mountedSignal || mountedSignal.aborted) return;
     setSendBackBusy(true);
     setSendBackError("");
     try {
-      const updated = await sendBackFindingFix(access, task.id, reason, AbortSignal.timeout(10_000));
+      const updated = await sendBackFindingFix(
+        access,
+        task.id,
+        reason,
+        AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
+      );
+      if (mountedSignal.aborted) return;
       setSendBackOpen(false);
       updateTask(updated);
       toast.done("Fix sent back to the assignee.");
     } catch (failure) {
+      if (mountedSignal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         setSendBackOpen(false);
         onAccessChange(failure);
         return;
       }
       if (failure instanceof FindingRemediationError && failure.status === 409) {
-        setSendBackError("The remediation task changed and can no longer be sent back. Refreshing.");
-        load();
+        setSendBackOpen(false);
+        setSendBackError("");
+        setActionError("The remediation task changed and can no longer be sent back. Refreshed the current state.");
+        load({ preserveActionError: true });
         return;
       }
       setSendBackError("Could not send the fix back. Try again.");
     } finally {
-      setSendBackBusy(false);
+      if (!mountedSignal.aborted) {
+        setSendBackBusy(false);
+      }
     }
   }
 
@@ -295,28 +341,35 @@ export function FindingRemediationSection({
     classification: Classification;
     requestId: string;
   }) {
-    if (!task || fixBusy) return;
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!task || fixBusy || !mountedSignal || mountedSignal.aborted) return;
     setFixBusy(true);
     setFixError("");
     try {
-      const updated = await recordFindingFix(access, task.id, input);
+      const updated = await recordFindingFix(access, task.id, input, mountedSignal);
+      if (mountedSignal.aborted) return;
       setFixOpen(false);
       updateTask(updated);
       toast.done(isFixed ? "Fix document replaced. Waiting for verification." : "Fix recorded. Waiting for verification.");
     } catch (failure) {
+      if (mountedSignal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         setFixOpen(false);
         onAccessChange(failure);
         return;
       }
       if (failure instanceof FindingRemediationError && failure.status === 409) {
-        setFixError("This task no longer accepts a fix document. Close and check its current state.");
-        load();
+        setFixOpen(false);
+        setFixError("");
+        setActionError("This task no longer accepts a fix document. Refreshed the current state.");
+        load({ preserveActionError: true });
         return;
       }
       setFixError("Could not record the fix. Try again.");
     } finally {
-      setFixBusy(false);
+      if (!mountedSignal.aborted) {
+        setFixBusy(false);
+      }
     }
   }
 
@@ -363,9 +416,7 @@ export function FindingRemediationSection({
     </HStack>
   ) : undefined;
 
-  const history = [...(task?.history ?? [])].sort(
-    (left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt),
-  );
+  const history = [...(task?.history ?? [])].reverse();
   const firstAssignedIndex = history.reduce(
     (found, entry, index) => (entry.kind === "assigned" ? index : found),
     -1,
@@ -395,7 +446,7 @@ export function FindingRemediationSection({
             role="alert"
             title="Could not load remediation task"
             description="The remediation task could not be retrieved. Try again."
-            endContent={<Button label="Retry" variant="secondary" onClick={load} />}
+            endContent={<Button label="Retry" variant="secondary" onClick={() => load()} />}
           />
         )}
 

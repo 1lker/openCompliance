@@ -40,6 +40,7 @@ export interface UseFindingMutationsOptions {
   isTester: boolean;
   route: FindingsRoute;
   detailState: DetailState;
+  isFirstReportPage: boolean;
   scopeEpochRef: MutableRefObject<number>;
   revalidateSession: (
     failure: ApiError,
@@ -52,6 +53,7 @@ export interface UseFindingMutationsOptions {
   setDetailState: Dispatch<SetStateAction<DetailState>>;
   refreshList: () => void;
   refreshDetail: () => void;
+  resetDetailToFirstPage: (findingId: string) => void;
 }
 
 /** Own CreateFinding and RecordReport form state, stable requestId retries, and immediate retirement. */
@@ -62,6 +64,7 @@ export function useFindingMutations({
   isTester,
   route,
   detailState,
+  isFirstReportPage,
   scopeEpochRef,
   revalidateSession,
   onAccessChange,
@@ -70,6 +73,7 @@ export function useFindingMutations({
   setDetailState,
   refreshList,
   refreshDetail,
+  resetDetailToFirstPage,
 }: UseFindingMutationsOptions) {
   const toast = useActionToast();
   const [createOpen, setCreateOpen] = useState(false);
@@ -184,7 +188,7 @@ export function useFindingMutations({
       resetCreateForm(true);
       toast.done(`Finding "${created.title}" assigned to ${personInSentence(created.tester ?? created.testerMemberId)}.`);
       setListState((current) => current.kind !== "ready"
-        ? { kind: "ready", findings: [created], nextAfter: null, loadedAt: new Date().toISOString() }
+        ? { kind: "ready", findings: [created], nextAfter: null, loadedAfter: null, loadedAt: new Date().toISOString() }
         : { ...current, findings: mergeUniqueFindings([created], current.findings), loadedAt: new Date().toISOString() });
       // DESIGN.md 1.6 & 1.2: open the newly created record in the peek on desktop, or its record page below 640 px.
       const narrow = typeof window !== "undefined" && window.matchMedia("(width < 40rem)").matches;
@@ -219,9 +223,10 @@ export function useFindingMutations({
     }
   }
 
-  const currentReports = detailState.kind === "ready" ? detailState.details.reports : [];
-  const latestReport: Report | undefined = currentReports[0];
-  const isRetest = currentReports.length > 0;
+  const latestReport: Report | undefined = detailState.kind === "ready"
+    ? (detailState.latestReport ?? detailState.details.reports[0])
+    : undefined;
+  const isRetest = latestReport !== undefined;
   const effectiveOutcome: ReportOutcome = isRetest ? retestOutcome : "finding_confirmed";
   const fileLimits = detailState.kind === "ready" ? detailState.details.reportFileLimits : null;
   const effectiveDocumentMode: ReportDocumentMode = fileLimits === null ? "custodian" : documentMode;
@@ -295,10 +300,13 @@ export function useFindingMutations({
       );
       setDetailState((current) => (current.kind !== "ready" || current.details.id !== findingId) ? current : {
         ...current,
+        latestReport: savedReport,
         details: {
           ...current.details,
           latestOutcome: savedReport.outcome,
-          reports: mergeUniqueReports(current.details.reports, [savedReport]),
+          reports: isFirstReportPage
+            ? mergeUniqueReports(current.details.reports, [savedReport])
+            : [savedReport],
         },
         loadedAt: new Date().toISOString(),
       });
@@ -308,7 +316,7 @@ export function useFindingMutations({
           item.id === findingId ? { ...item, latestOutcome: savedReport.outcome } : item,
         ),
       });
-      refreshDetail();
+      resetDetailToFirstPage(findingId);
       refreshList();
     } catch (failure: unknown) {
       if (epoch !== scopeEpochRef.current) return;
@@ -336,7 +344,7 @@ export function useFindingMutations({
           || failure.reason === "original_report_already_recorded"
           || failure.reason === "retest_precedes_prior_assessment"
         ) {
-          refreshDetail();
+          resetDetailToFirstPage(findingId);
         }
         return;
       }

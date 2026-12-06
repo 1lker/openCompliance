@@ -168,7 +168,7 @@ export function FindingDetailSheet({
   const narrow = useMediaQuery(NARROW_QUERY);
   const people = useMemberPeople(access);
   const ready = detailState.kind === "ready";
-  useOwnPageHeader(ready);
+  useOwnPageHeader(true);
   useRecordTitle(ready ? detailState.details.title : undefined);
 
   const crumbs = (
@@ -220,10 +220,14 @@ export function FindingDetailSheet({
     return null;
   }
 
-  const { details } = detailState;
+  const { details, latestReport } = detailState;
   const showRemediationTab = isOperator && access.workspaceId !== "demo";
   const effectiveTab: FindingsTab = activeTab === "remediation" && !showRemediationTab ? "reports" : activeTab;
-  const status = findingStatus(details, details.reports);
+  const status = findingStatus(details, latestReport ? [latestReport] : details.reports);
+  const hasMultipleReportPages = reportPage > 1 || details.nextBeforeRevision != null;
+  const reportHistoryMeta = hasMultipleReportPages
+    ? `Showing ${details.reports.length} on page ${reportPage}`
+    : `${details.reports.length} ${details.reports.length === 1 ? "revision" : "revisions"}`;
 
   return (
     <VStack
@@ -275,7 +279,9 @@ export function FindingDetailSheet({
         <Tab
           value="reports"
           label="Reports"
-          endContent={<Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
+          endContent={hasMultipleReportPages
+            ? undefined
+            : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
         />
         {showRemediationTab && <Tab value="remediation" label="Remediation" />}
         <Tab value="details" label="Details" />
@@ -291,7 +297,7 @@ export function FindingDetailSheet({
             title="Report history"
             headingId="report-history-heading"
             level={2}
-            meta={`${details.reports.length} ${details.reports.length === 1 ? "revision" : "revisions"}`}
+            meta={reportHistoryMeta}
           >
             {details.reports.length === 0 ? (
               <EmptyState
@@ -310,7 +316,21 @@ export function FindingDetailSheet({
               </List>
             )}
 
-            {loadOlderReportsError && <Banner status="error" role="alert" title={loadOlderReportsError} />}
+            {loadOlderReportsError && (
+              <Banner
+                status="error"
+                role="alert"
+                title={loadOlderReportsError}
+                endContent={(
+                  <Button
+                    label="Retry"
+                    variant="secondary"
+                    isDisabled={loadingOlderReports}
+                    onClick={onRetryDetail}
+                  />
+                )}
+              />
+            )}
 
             {(reportPage > 1 || details.nextBeforeRevision != null) && (
               <Pagination
@@ -328,6 +348,7 @@ export function FindingDetailSheet({
 
       {effectiveTab === "remediation" && showRemediationTab && (
         <FindingRemediationSection
+          key={details.id}
           findingId={details.id}
           isResolved={status === "resolved"}
           access={access}

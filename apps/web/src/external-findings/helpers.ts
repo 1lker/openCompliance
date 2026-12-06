@@ -37,10 +37,10 @@ export interface FindingsRoute {
   after: string | null;
 }
 
-/** The current lifecycle status of a finding from its latest outcome (or loaded reports). */
+/** The current lifecycle status of a finding from its latest outcome (or newest loaded report). */
 export function findingStatus(finding: Pick<Finding, "latestOutcome">, reports?: readonly Report[]): FindingStatus {
-  if (reports && reports.length > 0) return reports[0]!.outcome;
   if (finding.latestOutcome) return finding.latestOutcome;
+  if (reports && reports.length > 0) return reports[0]!.outcome;
   return "awaiting_report";
 }
 
@@ -119,6 +119,7 @@ export type ListState =
       kind: "ready";
       findings: Finding[];
       nextAfter: string | null;
+      loadedAfter: string | null;
       loadedAt: string;
       stale?: boolean;
     };
@@ -131,6 +132,7 @@ export type DetailState =
   | {
       kind: "ready";
       details: FindingDetails;
+      latestReport?: Report;
       loadedAt: string;
       stale?: boolean;
     };
