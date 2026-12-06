@@ -4,8 +4,8 @@
   "name": "Cyber Resilience Act",
   "edition": "2024-2847",
   "sourceEdition": "2024-2847 (as amended by Reg. (EU) 2025/327 Art. 104)",
-  "sourceNote": "Identifiers follow Regulation (EU) 2024/2847 (OJ L, 20.11.2024), including the amendments made by Article 104 of Regulation (EU) 2025/327, grouped into project-defined sections. Each item carries the role it applies to, its risk class and the date it applies from: 11 June 2026 for the notification of conformity assessment bodies, 11 September 2026 for manufacturer reporting and 11 December 2027 for the rest. Titles are written for this project. Consult EUR-Lex for the authentic wording.",
-  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); the titles in this pack are changed, shortened summaries of that material. This pack contains identifiers and titles written for this project. The titles summarise the law and are not its wording; only the texts published in the Official Journal are authentic.",
+  "sourceNote": "Identifiers follow Regulation (EU) 2024/2847 (OJ L, 20.11.2024), including the amendments made by Article 104 of Regulation (EU) 2025/327, grouped into project-defined sections. Each item carries the role it applies to, its risk class and the date it applies from: 11 September 2026 for the reporting duties of Article 14 and 11 December 2027 for the rest. Chapter IV, on notifying conformity assessment bodies (from 11 June 2026), binds Member States and those bodies, not the operators this pack is for, and is not included. Titles are written for this project. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
+  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); the titles in this pack are changed, shortened summaries of that material. This pack contains identifiers and titles written for this project. The titles summarise the law in this project's own words, keeping only its defined terms and the names of its acts; only the texts published in the Official Journal are authentic.",
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
@@ -116,7 +116,7 @@
     },
     {
       "identifier": "ART-13(1)",
-      "title": "Design, develop and produce products with digital elements in accordance with the essential cybersecurity requirements in Annex I Part I",
+      "title": "Design, build and produce products with digital elements so they meet the essential requirements of Annex I Part I",
       "parent": "S2",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -124,7 +124,7 @@
     },
     {
       "identifier": "ART-13(2)",
-      "title": "Undertake a cybersecurity risk assessment and apply its outcome across planning, design, development, production, delivery and maintenance phases",
+      "title": "Assess cybersecurity risk and use the result in every phase from planning and design to production, delivery and upkeep",
       "parent": "S2",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -285,7 +285,7 @@
     },
     {
       "identifier": "ART-13(23)",
-      "title": "Inform relevant market surveillance authorities and (to the extent possible) users before ceasing operations when unable to continue complying with the CRA",
+      "title": "Before ceasing operations and becoming unable to comply, tell market surveillance authorities, and users where possible",
       "parent": "S2",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -451,7 +451,7 @@
     },
     {
       "identifier": "ART-20(1)-(2)",
-      "title": "Distributor due care and pre-market verification of CE marking, manufacturer duties (Art. 13(15),(16),(18),(19),(20)) and importer identification (Art. 19(4))",
+      "title": "Distributor's due care: before supply, check CE marking, manufacturer duties under Art. 13(15)-(16) and (18)-(20), and importer details (Art. 19(4))",
       "parent": "S4",
       "appliesFrom": "2027-12-11",
       "role": "distributor",
@@ -538,7 +538,7 @@
     },
     {
       "identifier": "ART-28(1)-(4)",
-      "title": "EU declaration of conformity",
+      "title": "Preparing the EU declaration of conformity",
       "parent": "S5",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -675,14 +675,14 @@
     },
     {
       "identifier": "S7",
-      "title": "Annex I, Part I: Essential cybersecurity requirements relating to product properties",
+      "title": "Annex I, Part I: security properties of the product itself",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
     },
     {
       "identifier": "ANNEX-I.P1.1",
-      "title": "Design, develop and produce products with digital elements to ensure an appropriate level of cybersecurity based on the risks",
+      "title": "Design, build and produce the product so its cybersecurity fits the risks",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -690,7 +690,7 @@
     },
     {
       "identifier": "ANNEX-I.P1.2(a)",
-      "title": "Make products with digital elements available on the market without known exploitable vulnerabilities",
+      "title": "Products reach the market with no known exploitable vulnerabilities",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -698,7 +698,7 @@
     },
     {
       "identifier": "ANNEX-I.P1.2(b)",
-      "title": "Secure-by-default configuration and reset option",
+      "title": "Secure default configuration, with a reset to the original settings",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -746,7 +746,7 @@
     },
     {
       "identifier": "ANNEX-I.P1.2(h)",
-      "title": "Protect availability of essential and basic functions, including after an incident, through resilience and mitigation measures against denial-of-service attacks",
+      "title": "Keep essential and basic functions available, also after an incident, through resilience against and mitigation of DoS attacks",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -754,7 +754,7 @@
     },
     {
       "identifier": "ANNEX-I.P1.2(i)",
-      "title": "Minimise negative impact by the product itself or connected devices on the availability of services provided by other devices or networks",
+      "title": "Limit the harm the product or connected devices do to the availability of services that other devices or networks provide",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -762,7 +762,7 @@
     },
     {
       "identifier": "ANNEX-I.P1.2(j)",
-      "title": "Design, develop and produce products to limit attack surfaces, including external interfaces",
+      "title": "Design, build and produce the product with limited attack surfaces, external interfaces included",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -770,7 +770,7 @@
     },
     {
       "identifier": "ANNEX-I.P1.2(k)",
-      "title": "Design, develop and produce products to reduce incident impact using appropriate exploitation mitigation mechanisms and techniques",
+      "title": "Design, build and produce the product to limit the impact of incidents, with suitable mechanisms and techniques that mitigate exploitation",
       "parent": "S7",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -801,7 +801,7 @@
     },
     {
       "identifier": "ANNEX-I.P2.1",
-      "title": "Vulnerability and component inventory with a software bill of materials",
+      "title": "Identify and document the product's vulnerabilities and components, with a software bill of materials",
       "parent": "S8",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -817,7 +817,7 @@
     },
     {
       "identifier": "ANNEX-I.P2.3",
-      "title": "Apply effective and regular tests and reviews of the security of the product with digital elements",
+      "title": "Test and review the product's security effectively and regularly",
       "parent": "S8",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -833,7 +833,7 @@
     },
     {
       "identifier": "ANNEX-I.P2.5",
-      "title": "Put in place and enforce a policy on coordinated vulnerability disclosure (CVD)",
+      "title": "Have and enforce a coordinated vulnerability disclosure policy",
       "parent": "S8",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -849,7 +849,7 @@
     },
     {
       "identifier": "ANNEX-I.P2.7",
-      "title": "Secure distribution of updates",
+      "title": "Distributing updates securely",
       "parent": "S8",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -865,7 +865,7 @@
     },
     {
       "identifier": "S9",
-      "title": "Annex II: Information and instructions to the user",
+      "title": "Annex II: what users must be told",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -880,7 +880,7 @@
     },
     {
       "identifier": "ANNEX-II.2",
-      "title": "Provide single point of contact for vulnerability reporting/receipt and location of the coordinated vulnerability disclosure policy",
+      "title": "A single contact point for reporting vulnerabilities, and where to find the policy for coordinated vulnerability disclosure",
       "parent": "S9",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -904,7 +904,7 @@
     },
     {
       "identifier": "ANNEX-II.5",
-      "title": "State known or foreseeable circumstances (intended use or foreseeable misuse) that may lead to significant cybersecurity risks",
+      "title": "Known or foreseeable situations, in intended use or foreseeable misuse, that could cause significant cybersecurity risk",
       "parent": "S9",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -912,7 +912,7 @@
     },
     {
       "identifier": "ANNEX-II.6",
-      "title": "Provide internet address where the EU declaration of conformity can be accessed (where applicable)",
+      "title": "Where the EU declaration of conformity can be found online, if applicable",
       "parent": "S9",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -920,7 +920,7 @@
     },
     {
       "identifier": "ANNEX-II.7",
-      "title": "State type of technical security support offered and end date of the support period",
+      "title": "What technical security support is offered and when the support period ends",
       "parent": "S9",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -936,7 +936,7 @@
     },
     {
       "identifier": "ANNEX-II.9",
-      "title": "Provide information on where the SBOM can be accessed if the manufacturer decides to make it available to users",
+      "title": "Where users can get the SBOM, if the manufacturer chooses to share it",
       "parent": "S9",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -944,14 +944,14 @@
     },
     {
       "identifier": "S10",
-      "title": "Annexes V & VI: EU declaration of conformity and simplified declaration",
+      "title": "Annexes V and VI: the full and simplified EU declarations of conformity",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
     },
     {
       "identifier": "ANNEX-V.1-8",
-      "title": "Required content of the EU declaration of conformity",
+      "title": "What the EU declaration of conformity must say",
       "parent": "S10",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -959,7 +959,7 @@
     },
     {
       "identifier": "ANNEX-VI",
-      "title": "Simplified EU declaration of conformity",
+      "title": "EU declaration of conformity, short form",
       "parent": "S10",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -998,7 +998,7 @@
     },
     {
       "identifier": "ANNEX-VII.4",
-      "title": "Relevant information taken into account to determine the Article 13(8) support period",
+      "title": "What was considered in setting the Article 13(8) support period",
       "parent": "S11",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -1014,7 +1014,7 @@
     },
     {
       "identifier": "ANNEX-VII.6",
-      "title": "Reports of tests carried out to verify conformity of the product and vulnerability handling processes with Annex I Parts I and II",
+      "title": "Test reports showing the product and its vulnerability handling meet Annex I Parts I and II",
       "parent": "S11",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -1022,7 +1022,7 @@
     },
     {
       "identifier": "ANNEX-VII.7",
-      "title": "Copy of the EU declaration of conformity",
+      "title": "EU declaration of conformity (copy)",
       "parent": "S11",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
@@ -1030,7 +1030,7 @@
     },
     {
       "identifier": "ANNEX-VII.8",
-      "title": "Software bill of materials (SBOM), provided upon reasoned request from a market surveillance authority where necessary to check Annex I compliance",
+      "title": "The software bill of materials, given to a market surveillance authority on reasoned request where needed to check Annex I",
       "parent": "S11",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",

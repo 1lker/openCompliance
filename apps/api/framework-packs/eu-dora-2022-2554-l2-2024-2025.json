@@ -4,8 +4,8 @@
   "name": "DORA and Level 2 technical standards",
   "edition": "2022-2554-l2-2024-2025",
   "sourceEdition": "2022-2554+L2-2024-2025",
-  "sourceNote": "Identifiers follow Regulation (EU) 2022/2554 (OJ L 333, 27.12.2022) and the operational Level 2 technical standards published by December 2026: Delegated Regulations (EU) 2024/1772, 2024/1773, 2024/1774, 2025/295, 2025/301, 2025/532 and 2025/1190, and Implementing Regulations (EU) 2024/2956 and 2025/302, grouped into project-defined sections. Each item carries the role it applies to. Titles are written for this project. Consult EUR-Lex for the authentic wording.",
-  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. This pack contains identifiers and titles written for this project. The titles summarise the law and are not its wording; only the texts published in the Official Journal are authentic.",
+  "sourceNote": "Identifiers follow Regulation (EU) 2022/2554 (OJ L 333, 27.12.2022) and the operational Level 2 technical standards published by December 2026: Delegated Regulations (EU) 2024/1772, 2024/1773, 2024/1774, 2025/295, 2025/301, 2025/532 and 2025/1190, and Implementing Regulations (EU) 2024/2956 and 2025/302, grouped into project-defined sections. Two titles also cite Delegated Regulation (EU) 2024/1505 on oversight fees. Every item carries the date it applies from, and every item below the eight top-level sections also carries the role and the risk class it applies to. Titles are written for this project. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
+  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. This pack contains identifiers and titles written for this project. The titles summarise the law in this project's own words, keeping only its defined terms and the names of its acts; only the texts published in the Official Journal are authentic.",
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
@@ -115,12 +115,12 @@
   "requirements": [
     {
       "identifier": "DORA-CH2",
-      "title": "Regulation (EU) 2022/2554 Chapter II - ICT risk management (Articles 5-16)",
+      "title": "Regulation (EU) 2022/2554, Chapter II: managing ICT risk (Articles 5 to 16)",
       "appliesFrom": "2025-01-17"
     },
     {
       "identifier": "DORA-ART-5",
-      "title": "Governance and organisation",
+      "title": "Governance of ICT risk",
       "parent": "DORA-CH2",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -128,7 +128,7 @@
     },
     {
       "identifier": "DORA-ART-5(1)",
-      "title": "Internal governance and control framework for effective and prudent ICT risk management",
+      "title": "A governance and internal control setup that manages ICT risk effectively and prudently",
       "parent": "DORA-ART-5",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -144,7 +144,7 @@
     },
     {
       "identifier": "DORA-ART-5(3)",
-      "title": "Designated role to monitor ICT third-party service provider arrangements or senior-management responsibility",
+      "title": "A named role, or a senior manager, keeps watch on ICT third-party providers",
       "parent": "DORA-ART-5",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_non_micro",
@@ -160,7 +160,7 @@
     },
     {
       "identifier": "DORA-ART-6",
-      "title": "ICT risk management framework",
+      "title": "Framework for managing ICT risk",
       "parent": "DORA-CH2",
       "section": false,
       "appliesFrom": "2025-01-17",
@@ -169,7 +169,7 @@
     },
     {
       "identifier": "DORA-ART-6(1)-(3)",
-      "title": "Sound, comprehensive and well-documented ICT risk management framework integrated into overall risk management",
+      "title": "A sound, complete and documented framework for ICT risk, built into overall risk management",
       "parent": "DORA-ART-6",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -193,7 +193,7 @@
     },
     {
       "identifier": "DORA-ART-6(6)-(7)",
-      "title": "Regular internal audit of ICT risk management framework by competent auditors and formal follow-up process for critical ICT audit findings",
+      "title": "Qualified auditors audit the ICT risk framework regularly, with a formal follow-up of critical findings",
       "parent": "DORA-ART-6",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_non_micro",
@@ -201,7 +201,7 @@
     },
     {
       "identifier": "DORA-ART-6(8)-(10)",
-      "title": "Digital operational resilience strategy setting risk tolerance, ICT resilience objectives, multi-vendor strategy and measurable performance metrics",
+      "title": "A resilience strategy that sets risk tolerance, ICT resilience goals, any multi-vendor approach and measurable metrics",
       "parent": "DORA-ART-6",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -209,7 +209,7 @@
     },
     {
       "identifier": "DORA-ART-7",
-      "title": "ICT systems, protocols and tools - use and maintain updated, reliable, sufficiently capacitated and technologically resilient ICT systems",
+      "title": "Keep ICT systems, tools and protocols current, reliable and resilient, with enough capacity",
       "parent": "DORA-CH2",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -217,7 +217,7 @@
     },
     {
       "identifier": "DORA-ART-8",
-      "title": "Identification - classify and document ICT-supported business functions, information/ICT assets, dependencies and risks",
+      "title": "Identification: classify and record business functions, information and ICT assets, their dependencies and risks",
       "parent": "DORA-CH2",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -233,7 +233,7 @@
     },
     {
       "identifier": "DORA-ART-8(3)",
-      "title": "Perform ICT risk assessment upon each major change in network and information system infrastructure, processes or procedures",
+      "title": "Assess ICT risk at every major change to infrastructure, processes or procedures",
       "parent": "DORA-ART-8",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_non_micro",
@@ -249,7 +249,7 @@
     },
     {
       "identifier": "DORA-ART-8(7)",
-      "title": "Conduct specific ICT risk assessment on all legacy ICT systems at least yearly and before/after connecting technologies",
+      "title": "Assess the risk of each legacy ICT system yearly at minimum, and before and after connecting new technology",
       "parent": "DORA-ART-8",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_non_micro",
@@ -273,7 +273,7 @@
     },
     {
       "identifier": "DORA-ART-11",
-      "title": "Response and recovery - comprehensive ICT business continuity policy, BIA, response/recovery plans, crisis management and annual cost/loss estimation",
+      "title": "Response and recovery: continuity policy, impact analysis, response and recovery plans, crisis management and yearly cost estimates",
       "parent": "DORA-CH2",
       "section": false,
       "appliesFrom": "2025-01-17",
@@ -282,7 +282,7 @@
     },
     {
       "identifier": "DORA-ART-11(1)-(2)",
-      "title": "Establish comprehensive ICT business continuity policy ensuring rapid continuation of critical or important functions and timely recovery",
+      "title": "A continuity policy for ICT that keeps critical or important functions running and recovers them quickly",
       "parent": "DORA-ART-11",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -290,7 +290,7 @@
     },
     {
       "identifier": "DORA-ART-11(3)-(5)",
-      "title": "Implement and independently audit ICT response and recovery plans and conduct business impact analyses (BIA) of severe business disruptions",
+      "title": "Set up response and recovery plans, have them audited independently and analyse the impact of severe disruptions",
       "parent": "DORA-ART-11",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -314,7 +314,7 @@
     },
     {
       "identifier": "DORA-ART-11(10)",
-      "title": "Estimate and report to competent authorities upon request aggregated annual costs and losses caused by major ICT-related incidents",
+      "title": "On request, estimate and report to the authority the yearly costs and losses of major ICT incidents",
       "parent": "DORA-ART-11",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_non_micro",
@@ -363,7 +363,7 @@
     },
     {
       "identifier": "DORA-ART-16",
-      "title": "Simplified ICT risk management framework for exempted small and non-interconnected financial entities",
+      "title": "Simplified framework for ICT risk at small, non-interconnected and other exempted entities",
       "parent": "DORA-CH2",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -387,12 +387,12 @@
     },
     {
       "identifier": "RTS-2024-1774-STD",
-      "title": "Delegated Regulation (EU) 2024/1774 Title I-II - Standard ICT risk management tools, methods, processes and policies (Articles 1-27)",
+      "title": "Delegated Regulation (EU) 2024/1774, Titles I and II: the standard framework of procedures and policies for ICT risk (Articles 1 to 27)",
       "appliesFrom": "2025-01-17"
     },
     {
       "identifier": "RTS-1774-ART-1",
-      "title": "Proportionality calibration to overall risk profile and complexity",
+      "title": "Scale the measures to the entity's own risk profile and complexity",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -400,7 +400,7 @@
     },
     {
       "identifier": "RTS-1774-ART-2",
-      "title": "General elements of ICT security policies, procedures, protocols and tools (management approval, scope, review, exceptions)",
+      "title": "What every ICT security policy, procedure, protocol and tool covers: approval, scope, review and exceptions",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -432,7 +432,7 @@
     },
     {
       "identifier": "RTS-1774-ART-6",
-      "title": "Encryption and cryptographic controls policy (data at rest, in transit and in use, algorithm strength, crypto-agility)",
+      "title": "Encryption policy for stored data, data on the move and data being processed, with algorithm strength and crypto-agility",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -448,7 +448,7 @@
     },
     {
       "identifier": "RTS-1774-ART-8",
-      "title": "Policies and procedures for ICT operations (installation, maintenance, configuration, error handling, restart and operational monitoring)",
+      "title": "Policies and procedures for running ICT: installation, upkeep, configuration, error handling, restarts and monitoring",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -496,7 +496,7 @@
     },
     {
       "identifier": "RTS-1774-ART-14",
-      "title": "Securing information in transit (availability, authenticity, integrity and confidentiality across internal and external networks, DLP and email security)",
+      "title": "Protecting information sent over internal and external networks: availability, authenticity, integrity, confidentiality, leaks, email",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -560,7 +560,7 @@
     },
     {
       "identifier": "RTS-1774-ART-22",
-      "title": "ICT-related incident management policy (procedures, roles, escalation, evidence preservation and root-cause analysis)",
+      "title": "Policy for managing ICT incidents: procedures, roles, escalation, keeping evidence and root-cause analysis",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -568,7 +568,7 @@
     },
     {
       "identifier": "RTS-1774-ART-23",
-      "title": "Anomalous activities detection and criteria for ICT-related incident detection and response (automated alerting, alert thresholds and correlation)",
+      "title": "Detecting unusual activity, and criteria for detecting and responding to incidents: automatic alerts, thresholds and correlation",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -576,7 +576,7 @@
     },
     {
       "identifier": "RTS-1774-ART-24",
-      "title": "Components of the ICT business continuity policy (scope, governance, RTO/RPO alignment, third-party continuity and communication)",
+      "title": "What the ICT continuity policy covers: scope, governance, recovery objectives, third-party continuity and communication",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -584,7 +584,7 @@
     },
     {
       "identifier": "RTS-1774-ART-25",
-      "title": "Testing of ICT business continuity plans (annual testing, realistic severe scenarios, failover/switchback, third-party participation and documented findings)",
+      "title": "Testing continuity plans: yearly tests, severe but realistic scenarios, failover and switchback, providers taking part, findings recorded",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -592,7 +592,7 @@
     },
     {
       "identifier": "RTS-1774-ART-26",
-      "title": "ICT response and recovery plans (activation criteria, step-by-step recovery procedures, cyberattack/ransomware/failure scenarios and restoration)",
+      "title": "Response and recovery plans: when to activate them, the recovery steps, scenarios such as cyberattacks and failures, and restoration",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -608,7 +608,7 @@
     },
     {
       "identifier": "RTS-2024-1774-SIMP",
-      "title": "Delegated Regulation (EU) 2024/1774 Title III - Simplified ICT risk management framework (Articles 28-41)",
+      "title": "Delegated Regulation (EU) 2024/1774, Title III: the simplified framework for ICT risk (Articles 28 to 41)",
       "appliesFrom": "2025-01-17"
     },
     {
@@ -621,7 +621,7 @@
     },
     {
       "identifier": "RTS-1774-ART-29",
-      "title": "Simplified information security policy and measures",
+      "title": "Simplified framework: the information security policy and the measures behind it",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -629,7 +629,7 @@
     },
     {
       "identifier": "RTS-1774-ART-30",
-      "title": "Simplified classification of information assets and ICT assets",
+      "title": "Classifying information and ICT assets under the simplified framework",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -669,7 +669,7 @@
     },
     {
       "identifier": "RTS-1774-ART-35",
-      "title": "Simplified data, system and network security (cryptography, malware protection, network controls, data in transit)",
+      "title": "Securing data, systems and networks under the simplified framework: cryptography, malware, network controls, data in transit",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -685,7 +685,7 @@
     },
     {
       "identifier": "RTS-1774-ART-37",
-      "title": "Simplified ICT systems acquisition, development and maintenance",
+      "title": "Acquiring, developing and maintaining ICT systems under the simplified framework",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -693,7 +693,7 @@
     },
     {
       "identifier": "RTS-1774-ART-38",
-      "title": "Simplified ICT project and change management",
+      "title": "Projects and changes under the simplified framework",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -701,7 +701,7 @@
     },
     {
       "identifier": "RTS-1774-ART-39",
-      "title": "Simplified components of the ICT business continuity plan",
+      "title": "What the continuity plan holds under the simplified framework",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -709,7 +709,7 @@
     },
     {
       "identifier": "RTS-1774-ART-40",
-      "title": "Simplified testing of business continuity plans",
+      "title": "Testing continuity plans under the simplified framework",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -717,7 +717,7 @@
     },
     {
       "identifier": "RTS-1774-ART-41",
-      "title": "Format and content of the report on the review of the simplified ICT risk management framework",
+      "title": "Report on reviewing the simplified framework: its format and what it contains",
       "parent": "RTS-2024-1774-SIMP",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_simplified",
@@ -725,12 +725,12 @@
     },
     {
       "identifier": "DORA-CH3",
-      "title": "Chapter III - ICT-related incident management, classification and reporting (Level 1 + RTS 2024/1772 + RTS 2025/301 + ITS 2025/302)",
+      "title": "Chapter III: managing, classifying and reporting ICT incidents (Level 1, RTS 2024/1772, RTS 2025/301, ITS 2025/302)",
       "appliesFrom": "2025-01-17"
     },
     {
       "identifier": "DORA-ART-17",
-      "title": "ICT-related incident management process",
+      "title": "Process for managing ICT incidents",
       "parent": "DORA-CH3",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -754,7 +754,7 @@
     },
     {
       "identifier": "DORA-ART-23",
-      "title": "Operational or security payment-related incidents - apply Chapter III incident management, classification and reporting to payment-related incidents",
+      "title": "Payment incidents, operational or security: handle, classify and report them as Chapter III does for ICT incidents",
       "parent": "DORA-CH3",
       "appliesFrom": "2025-01-17",
       "role": "payment_service_entity",
@@ -762,7 +762,7 @@
     },
     {
       "identifier": "RTS-2024-1772",
-      "title": "Delegated Regulation (EU) 2024/1772 - RTS on classification of ICT-related incidents and cyber threats (Articles 1-10)",
+      "title": "Delegated Regulation (EU) 2024/1772: classifying ICT incidents and cyber threats (Articles 1 to 10)",
       "parent": "DORA-CH3",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -802,7 +802,7 @@
     },
     {
       "identifier": "RTS-1772-ART-5",
-      "title": "Assess data losses impacting availability, authenticity, integrity or confidentiality",
+      "title": "Assess lost data by whether it stays available, authentic, intact and confidential",
       "parent": "RTS-2024-1772",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -810,7 +810,7 @@
     },
     {
       "identifier": "RTS-1772-ART-6",
-      "title": "Assess criticality of services affected (critical or important functions, financial/authorised services, successful malicious unauthorised access)",
+      "title": "Assess how critical the affected services are: critical or important functions, authorised financial services, successful malicious access",
       "parent": "RTS-2024-1772",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -818,7 +818,7 @@
     },
     {
       "identifier": "RTS-1772-ART-7",
-      "title": "Assess economic impact (direct and indirect costs and losses exceeding EUR 100 000)",
+      "title": "Assess the economic impact: costs and losses, direct or indirect, above EUR 100 000",
       "parent": "RTS-2024-1772",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -842,7 +842,7 @@
     },
     {
       "identifier": "RTS-1772-ART-10",
-      "title": "High materiality thresholds for determining significant cyber threats eligible for voluntary notification",
+      "title": "When a cyber threat counts as significant, for voluntary notification",
       "parent": "RTS-2024-1772",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -850,7 +850,7 @@
     },
     {
       "identifier": "RTS-2025-301",
-      "title": "Delegated Regulation (EU) 2025/301 - RTS on incident reporting content and time limits (Articles 1-6)",
+      "title": "Delegated Regulation (EU) 2025/301: what incident reports contain and when they are due (Articles 1 to 6)",
       "parent": "DORA-CH3",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -866,7 +866,7 @@
     },
     {
       "identifier": "RTS-301-ART-2",
-      "title": "Specific information required in initial notifications of major ICT-related incidents",
+      "title": "What the first notification of a major ICT incident must contain",
       "parent": "RTS-2025-301",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -874,7 +874,7 @@
     },
     {
       "identifier": "RTS-301-ART-3",
-      "title": "Specific information required in intermediate reports on major ICT-related incidents",
+      "title": "What the interim report on a major ICT incident must contain",
       "parent": "RTS-2025-301",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -906,7 +906,7 @@
     },
     {
       "identifier": "ITS-2025-302",
-      "title": "Implementing Regulation (EU) 2025/302 - ITS on standard forms, templates and procedures for incident reporting (Articles 1-8)",
+      "title": "Implementing Regulation (EU) 2025/302: templates and steps for submitting incident reports (Articles 1 to 8)",
       "parent": "DORA-CH3",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -914,7 +914,7 @@
     },
     {
       "identifier": "ITS-302-ART-1",
-      "title": "Use Annex I standard reporting template and Annex II data glossary for major ICT-related incident submissions",
+      "title": "Report major ICT incidents on the Annex I template, using the Annex II glossary",
       "parent": "ITS-2025-302",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -954,7 +954,7 @@
     },
     {
       "identifier": "ITS-302-ART-6",
-      "title": "Notify competent authority prior to outsourcing incident reporting obligations to a third party",
+      "title": "Tell the authority before handing incident reporting to an outside provider",
       "parent": "ITS-2025-302",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -962,7 +962,7 @@
     },
     {
       "identifier": "ITS-302-ART-7",
-      "title": "Conditions and procedures for aggregated major incident reporting by a third-party service provider",
+      "title": "When and how a third-party provider may report major incidents for several entities together",
       "parent": "ITS-2025-302",
       "appliesFrom": "2025-03-12",
       "role": "financial_entity",
@@ -978,12 +978,12 @@
     },
     {
       "identifier": "DORA-CH4",
-      "title": "Chapter IV - Digital operational resilience testing (Level 1 Arts. 24-27 + TLPT RTS 2025/1190)",
+      "title": "Chapter IV: testing digital operational resilience (Level 1 Articles 24 to 27 and TLPT RTS 2025/1190)",
       "appliesFrom": "2025-01-17"
     },
     {
       "identifier": "DORA-ART-24",
-      "title": "Resilience testing programme",
+      "title": "Programme for testing resilience",
       "parent": "DORA-CH4",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -1007,7 +1007,7 @@
     },
     {
       "identifier": "DORA-ART-27",
-      "title": "Qualification and independence of penetration testers",
+      "title": "Testers for threat-led penetration tests: their qualifications and independence",
       "parent": "DORA-CH4",
       "appliesFrom": "2025-01-17",
       "role": "tlpt_subject_entity",
@@ -1015,7 +1015,7 @@
     },
     {
       "identifier": "RTS-2025-1190",
-      "title": "Delegated Regulation (EU) 2025/1190 - RTS on Threat-Led Penetration Testing (TLPT) (Articles 2, 4-16 & Annexes I-VIII)",
+      "title": "Delegated Regulation (EU) 2025/1190: threat-led penetration testing (Articles 2, 4 to 16 and Annexes I to VIII)",
       "parent": "DORA-CH4",
       "appliesFrom": "2025-07-08",
       "role": "tlpt_subject_entity",
@@ -1047,7 +1047,7 @@
     },
     {
       "identifier": "RTS-1190-ART-6",
-      "title": "Risk management for pooled or joint TLPTs across multiple financial entities and ICT third-party service providers",
+      "title": "Managing risk in pooled and joint TLPTs with several financial entities and ICT providers",
       "parent": "RTS-2025-1190",
       "appliesFrom": "2025-07-08",
       "role": "tlpt_subject_entity",
@@ -1055,7 +1055,7 @@
     },
     {
       "identifier": "RTS-1190-ART-7",
-      "title": "Selection and vetting of threat intelligence providers and red team testers",
+      "title": "Choosing and checking the red team testers and those who supply threat intelligence",
       "parent": "RTS-2025-1190",
       "appliesFrom": "2025-07-08",
       "role": "tlpt_subject_entity",
@@ -1063,7 +1063,7 @@
     },
     {
       "identifier": "RTS-1190-ART-8",
-      "title": "Governance and contractual specificities for pooled or joint TLPTs",
+      "title": "Governance and contract terms when TLPTs are pooled or joint",
       "parent": "RTS-2025-1190",
       "appliesFrom": "2025-07-08",
       "role": "tlpt_subject_entity",
@@ -1087,7 +1087,7 @@
     },
     {
       "identifier": "RTS-1190-ART-11",
-      "title": "TLPT testing phase - active red team test (execute approved Annex IV red team test plan for at least 12 weeks across live production systems)",
+      "title": "TLPT active red team phase: carry out the approved Annex IV plan on live production systems for 12 weeks or more",
       "parent": "RTS-2025-1190",
       "appliesFrom": "2025-07-08",
       "role": "tlpt_subject_entity",
@@ -1135,7 +1135,7 @@
     },
     {
       "identifier": "DORA-CH5-S1",
-      "title": "Chapter V Section I - Managing ICT third-party risk (Level 1 Arts. 28-30 + RTS 2024/1773 + ITS 2024/2956 + RTS 2025/532)",
+      "title": "Chapter V, Section I: ICT third-party risk (Level 1 Articles 28 to 30, RTS 2024/1773, ITS 2024/2956, RTS 2025/532)",
       "appliesFrom": "2025-01-17"
     },
     {
@@ -1148,7 +1148,7 @@
     },
     {
       "identifier": "DORA-ART-28(2)",
-      "title": "Adopt and regularly review strategy on ICT third-party risk including a policy on ICT services supporting critical or important functions",
+      "title": "Have a strategy covering ICT third-party risk, reviewed regularly, with a policy for ICT services behind critical or important functions",
       "parent": "DORA-ART-28",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_non_micro",
@@ -1212,7 +1212,7 @@
     },
     {
       "identifier": "RTS-2024-1773",
-      "title": "Delegated Regulation (EU) 2024/1773 - RTS on policy regarding ICT services supporting critical or important functions (Articles 1-10)",
+      "title": "Delegated Regulation (EU) 2024/1773: the policy for ICT services behind critical or important functions (Articles 1 to 10)",
       "parent": "DORA-CH5-S1",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_cif",
@@ -1268,7 +1268,7 @@
     },
     {
       "identifier": "RTS-1773-ART-7",
-      "title": "Identify, prevent and manage actual or potential conflicts of interest before and throughout contractual arrangements",
+      "title": "Spot, prevent and handle conflicts of interest, actual or potential, before and during the contract",
       "parent": "RTS-2024-1773",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_cif",
@@ -1284,7 +1284,7 @@
     },
     {
       "identifier": "RTS-1773-ART-9",
-      "title": "Ongoing monitoring of contractual arrangements (KPIs/KRIs, SLA performance, audit reports, incident tracking and business continuity verification)",
+      "title": "Monitor contracts on an ongoing basis: KPIs and KRIs, service levels, audit reports, incidents and continuity checks",
       "parent": "RTS-2024-1773",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_cif",
@@ -1300,7 +1300,7 @@
     },
     {
       "identifier": "ITS-2024-2956",
-      "title": "Implementing Regulation (EU) 2024/2956 - ITS on standard templates for the Register of Information (Articles 2-6 & 15 Templates)",
+      "title": "Implementing Regulation (EU) 2024/2956: the register of information and its templates (Articles 2 to 6, 15 templates)",
       "parent": "DORA-CH5-S1",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1308,7 +1308,7 @@
     },
     {
       "identifier": "ITS-2956-ART-2",
-      "title": "Rank every ICT third-party provider and subcontractor sequentially in the ICT service supply chain",
+      "title": "Number each ICT provider and subcontractor by its rank within the supply chain of ICT services",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1332,7 +1332,7 @@
     },
     {
       "identifier": "ITS-2956-ART-5",
-      "title": "Populate full content of the Register of Information across entities, contracts, signing parties, users, providers, supply chains, functions and assessments",
+      "title": "Fill in the whole register: entities, contracts, signatories, users, providers, supply chains, functions and assessments",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1340,7 +1340,7 @@
     },
     {
       "identifier": "ITS-2956-ART-6",
-      "title": "Apply scope rules for Register of Information at entity, sub-consolidated and consolidated group levels",
+      "title": "Which entities the register covers: each entity alone, and the whole group and its subgroups",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1348,7 +1348,7 @@
     },
     {
       "identifier": "ITS-2956-B_01.01",
-      "title": "Template B_01.01 - Financial entity maintaining the register of information",
+      "title": "Template B_01.01: the financial entity that keeps the register",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1356,7 +1356,7 @@
     },
     {
       "identifier": "ITS-2956-B_01.02",
-      "title": "Template B_01.02 - List of financial entities within the scope of the register of information",
+      "title": "Template B_01.02: the financial entities the register covers",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1364,7 +1364,7 @@
     },
     {
       "identifier": "ITS-2956-B_01.03",
-      "title": "Template B_01.03 - List of branches",
+      "title": "Template B_01.03: branches",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1372,7 +1372,7 @@
     },
     {
       "identifier": "ITS-2956-B_02.01",
-      "title": "Template B_02.01 - Contractual arrangements: general information",
+      "title": "Template B_02.01: general details of each contract",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1380,7 +1380,7 @@
     },
     {
       "identifier": "ITS-2956-B_02.02",
-      "title": "Template B_02.02 - Contractual arrangements: specific information",
+      "title": "Template B_02.02: specific details of each contract",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1388,7 +1388,7 @@
     },
     {
       "identifier": "ITS-2956-B_02.03",
-      "title": "Template B_02.03 - List of intra-group contractual arrangements",
+      "title": "Template B_02.03: contracts within the group",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1396,7 +1396,7 @@
     },
     {
       "identifier": "ITS-2956-B_03.01",
-      "title": "Template B_03.01 - Entities signing contractual arrangements for receiving ICT services",
+      "title": "Template B_03.01: entities that sign contracts to receive ICT services",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1404,7 +1404,7 @@
     },
     {
       "identifier": "ITS-2956-B_03.02",
-      "title": "Template B_03.02 - ICT third-party service providers signing contractual arrangements",
+      "title": "Template B_03.02: ICT providers that sign the contracts",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1412,7 +1412,7 @@
     },
     {
       "identifier": "ITS-2956-B_03.03",
-      "title": "Template B_03.03 - Financial entities signing contractual arrangements to provide ICT services to other financial entities",
+      "title": "Template B_03.03: financial entities that sign contracts to supply ICT services to other financial entities",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1420,7 +1420,7 @@
     },
     {
       "identifier": "ITS-2956-B_04.01",
-      "title": "Template B_04.01 - Financial entities making use of the ICT services",
+      "title": "Template B_04.01: financial entities that use the ICT services",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1428,7 +1428,7 @@
     },
     {
       "identifier": "ITS-2956-B_05.01",
-      "title": "Template B_05.01 - ICT third-party service providers and subcontractors master list",
+      "title": "Template B_05.01: master list of ICT providers and subcontractors",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1436,7 +1436,7 @@
     },
     {
       "identifier": "ITS-2956-B_05.02",
-      "title": "Template B_05.02 - ICT service supply chains and provider ranking",
+      "title": "Template B_05.02: ICT service supply chains and the rank of each provider",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1444,7 +1444,7 @@
     },
     {
       "identifier": "ITS-2956-B_06.01",
-      "title": "Template B_06.01 - Functions identification and criticality assessment",
+      "title": "Template B_06.01: functions and how critical they are",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1452,7 +1452,7 @@
     },
     {
       "identifier": "ITS-2956-B_07.01",
-      "title": "Template B_07.01 - Assessment of ICT services (substitutability, reintegration, impact and exit plans)",
+      "title": "Template B_07.01: how replaceable each ICT service is, bringing it back in-house, its impact and the exit plans",
       "parent": "ITS-2024-2956",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",
@@ -1468,7 +1468,7 @@
     },
     {
       "identifier": "RTS-2025-532",
-      "title": "Delegated Regulation (EU) 2025/532 - RTS on subcontracting of ICT services supporting critical or important functions (Articles 1-6)",
+      "title": "Delegated Regulation (EU) 2025/532: subcontracting ICT services behind critical or important functions (Articles 1 to 6)",
       "parent": "DORA-CH5-S1",
       "appliesFrom": "2025-07-22",
       "role": "financial_entity_cif",
@@ -1524,7 +1524,7 @@
     },
     {
       "identifier": "DORA-CH5-S2",
-      "title": "Chapter V Section II - Oversight framework for Critical ICT Third-Party Service Providers (Level 1 + RTS 2025/295 + Reg. 2024/1505)",
+      "title": "Chapter V, Section II: overseeing critical ICT third-party providers (Level 1, RTS 2025/295, Delegated Regulation (EU) 2024/1505)",
       "appliesFrom": "2025-01-17"
     },
     {
@@ -1537,7 +1537,7 @@
     },
     {
       "identifier": "DORA-ART-31(11)",
-      "title": "Voluntary opt-in application by non-designated ICT third-party provider to be designated as critical",
+      "title": "A provider that is not designated may ask for critical designation",
       "parent": "DORA-CH5-S2",
       "appliesFrom": "2025-01-17",
       "role": "critical_ict_tpp",
@@ -1577,7 +1577,7 @@
     },
     {
       "identifier": "DORA-ART-43",
-      "title": "Pay annual Lead Overseer oversight fees calculated under Delegated Regulation (EU) 2024/1505 based on applicable turnover",
+      "title": "Pay the yearly oversight fees to the Lead Overseer, set by turnover under Delegated Regulation (EU) 2024/1505",
       "parent": "DORA-CH5-S2",
       "appliesFrom": "2025-01-17",
       "role": "critical_ict_tpp",
@@ -1585,7 +1585,7 @@
     },
     {
       "identifier": "RTS-2025-295",
-      "title": "Delegated Regulation (EU) 2025/295 - RTS on harmonisation of conditions enabling oversight activities (Articles 1-5)",
+      "title": "Delegated Regulation (EU) 2025/295: conditions for carrying out oversight (Articles 1 to 5)",
       "parent": "DORA-CH5-S2",
       "appliesFrom": "2025-03-05",
       "role": "critical_ict_tpp",
@@ -1601,7 +1601,7 @@
     },
     {
       "identifier": "RTS-295-ART-2",
-      "title": "Content, structure and format of ICT risk, governance, incident, testing and contractual information submitted by CTPPs to the Lead Overseer",
+      "title": "What a critical provider sends the Lead Overseer on ICT risk, governance, incidents, testing and contracts, and in what form",
       "parent": "RTS-2025-295",
       "appliesFrom": "2025-03-05",
       "role": "critical_ict_tpp",
@@ -1625,7 +1625,7 @@
     },
     {
       "identifier": "RTS-295-ART-5",
-      "title": "Mandatory template for CTPPs providing information on subcontracting arrangements",
+      "title": "The template a critical provider uses for its subcontracting arrangements",
       "parent": "RTS-2025-295",
       "appliesFrom": "2025-03-05",
       "role": "critical_ict_tpp",
@@ -1633,7 +1633,7 @@
     },
     {
       "identifier": "DORA-CH6",
-      "title": "Regulation (EU) 2022/2554 Chapter VI - Cyber threat information-sharing arrangements (Article 45)",
+      "title": "Regulation (EU) 2022/2554, Chapter VI: sharing cyber threat information (Article 45)",
       "appliesFrom": "2025-01-17"
     },
     {
