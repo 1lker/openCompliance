@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { packAttributions } from "../src/framework-packs/packAttributions";
 import type { components } from "../src/generated/schema";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { notifications } from "./support/toast";
@@ -156,6 +157,15 @@ test("activates each new pack and opens its requirement tree with a no-control c
       await expect(page.getByRole("region", { name: label, exact: true })
         .getByRole("button", { name: "Map control" })).toBeEnabled();
     }
+
+    // One line under the title says where the pack is adapted from, and its link opens the full notes.
+    const attribution = packAttributions[framework]!;
+    const line = page.getByRole("button", { name: "Licence note" }).locator("..");
+    for (const part of [attribution.source, attribution.edition, attribution.licence]) await expect(line).toContainText(part);
+    await page.getByRole("button", { name: "Licence note" }).click();
+    const notes = page.getByRole("dialog", { name: "Licence note" });
+    await expect(notes.getByText(file.licenceNote, { exact: true })).toBeVisible();
+    await expect(notes.getByText(file.sourceNote, { exact: true })).toBeVisible();
   }
   expect(writes.map((write) => write.framework)).toEqual(newPacks);
 });
