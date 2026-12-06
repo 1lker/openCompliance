@@ -366,7 +366,7 @@ test("keeps paging and export verification working when opening a peek-cached st
   const main = page.getByRole("main");
   const alert = main.getByRole("alert");
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(alert).not.toContainText("Could not load older statement controls.");
   await expect(alert).toContainText(/refresh/i);
 
@@ -517,4 +517,73 @@ test("keeps the displayed controls range accurate while another page loads and a
 
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
+});
+
+test("opening a statement record route directly requests only the statement detail and never the statements list", async ({ page }) => {
+  await mockSession(page);
+  let allowList = false;
+  let listReads = 0;
+  let detailReads = 0;
+
+  await page.route(statementsPath, (route) => {
+    listReads += 1;
+    if (!allowList) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: { access: operator, statements: [statement48], nextBefore: null } });
+  });
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => {
+    detailReads += 1;
+    return route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } });
+  });
+
+  await page.goto("/applicability-statements?statement=48");
+  await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
+  const controls = page.getByRole("table", { name: "Statement controls" });
+  await expect(controls).toContainText("Production change approval");
+  await expect(controls).toContainText("Legacy archive review");
+  expect(detailReads).toBeGreaterThanOrEqual(1);
+  expect(listReads).toBe(0);
+
+  allowList = true;
+  await page.getByRole("navigation", { name: "Statement navigation" })
+    .getByRole("link", { name: "Statement of Applicability" })
+    .click();
+  const listTable = page.getByRole("table", { name: "Applicability statements" });
+  await expect(listTable).toBeVisible();
+  await expect(listTable).toContainText(statement48.title);
+  expect(listReads).toBeGreaterThanOrEqual(1);
+});
+
+test("keeps pinned control scope visible alongside rationale in narrow statement rows below 640 px", { tag: "@matrix" }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockSession(page);
+  const entryWithoutRationale: Entry = {
+    controlId: "91",
+    controlRevision: 1,
+    controlTitle: "Build pipeline isolation",
+    controlScope: "Build pipeline runners.",
+    applicability: "applicable",
+    controlApplicabilityRationale: null,
+    rationale: null,
+    implementationStatus: null,
+  };
+  const narrowStatement: Header = { ...statement48, entryCount: 3 };
+  const narrowEntries: Entry[] = [...entries48, entryWithoutRationale];
+
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: operator, statements: [narrowStatement], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statement: narrowStatement, entries: narrowEntries, nextBefore: null } }));
+
+  await page.goto("/applicability-statements?statement=48");
+  const controls = page.getByRole("table", { name: "Statement controls" });
+  await expect(controls).toBeVisible();
+  await expect(controls.getByRole("columnheader")).toHaveCount(1);
+
+  await expect(controls).toContainText(entries48[0]!.controlScope);
+  await expect(controls).toContainText(entries48[0]!.rationale!);
+  await expect(controls).toContainText(entries48[1]!.controlScope);
+  await expect(controls).toContainText(entries48[1]!.rationale!);
+  await expect(controls).toContainText(entries48[1]!.controlApplicabilityRationale!);
+  await expect(controls).toContainText(entryWithoutRationale.controlScope);
+  await expect(controls).toContainText("Not recorded");
 });
