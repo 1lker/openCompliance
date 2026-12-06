@@ -1443,33 +1443,26 @@ async fn an_okta_test_counts_only_for_the_org_the_deployment_reads() {
     assert_eq!(test_of(&view, "okta", rule.id)["covers"], true);
 }
 
-/// A complete result of the Rippling test, as a run records it.
-async fn record_rippling_result(pool: &sqlx::PgPool, workspace: &str, outcome: Outcome) {
-    let now = Utc::now();
-    let rule = crate::rippling::rules::RULE;
-    let result = CheckResult::new(
-        Collection {
-            rule,
-            target: Target {
-                id: crate::rippling::rules::TARGET.to_owned(),
-                name: "Rippling".to_owned(),
-            },
-            run: CollectionRun {
-                requested_scope: vec!["devices".to_owned(), "workers".to_owned()],
-                window_from: None,
-                as_of: now,
-                collector_version: "rippling-collector@1",
-                started_at: now,
-                finished_at: now,
-            },
-            coverage: Coverage::complete(),
-        },
-        outcome,
-        Vec::new(),
-        format!("{} for Rippling.", rule.title),
-    );
+/// A run of the Rippling check as a deployment with `parameters` makes it, against a synthetic
+/// company that reads in full, stored as a run is.
+async fn run_rippling(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    parameters: crate::rippling::rules::Parameters,
+) {
+    use crate::rippling::{
+        Config, Trigger, deadline, observe, store_run,
+        test_support::{FakeRippling, token_file},
+    };
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let (_directory, file) = token_file();
+    let config = Config::fixture(workspace, fake.origin.clone(), file, parameters);
+    let collected = observe(&config, deadline()).await;
     let mut tx = pool.begin().await.unwrap();
-    checks::record(&mut tx, workspace, &result).await.unwrap();
+    store_run(&mut tx, &config, Trigger::Scheduled, None, collected)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 }
 
@@ -1492,11 +1485,12 @@ async fn rippling_coverage(
     view
 }
 
-/// A Rippling run that read everything while a parameter was unset decided nothing, so the test
-/// covers no requirement until both parameters are set.
+/// A Rippling run that read everything while a parameter was unset decided nothing, so it covers
+/// no requirement: not while the parameter stays unset, and not once it is set either, until a
+/// run made with both set has read the company.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_rippling_test_counts_only_once_both_parameters_are_set() {
+async fn a_rippling_test_counts_only_from_a_run_made_with_both_parameters_set() {
     use crate::rippling::rules::{Parameters, Platform};
     let pool = database().await;
     let workspace = access::random_token().unwrap();
@@ -1508,14 +1502,12 @@ async fn a_rippling_test_counts_only_once_both_parameters_are_set() {
         Role::Operator,
     )
     .await;
-    record_health(&pool, &workspace, Provider::Rippling, HealthState::Verified).await;
-    record_rippling_result(&pool, &workspace, Outcome::InsufficientEvidence).await;
     let rule = crate::rippling::rules::RULE.id;
     let set = Parameters {
         platforms: Some(vec![Platform::Macos]),
         max_days_since_mdm_sync: Some(7),
     };
-    for unset in [
+    let unsets = [
         Parameters::default(),
         Parameters {
             platforms: None,
@@ -1525,7 +1517,24 @@ async fn a_rippling_test_counts_only_once_both_parameters_are_set() {
             max_days_since_mdm_sync: None,
             ..set.clone()
         },
-    ] {
+    ];
+    // Each run read the company in full and was made with a parameter unset.
+    for unset in &unsets {
+        run_rippling(&pool, &workspace, unset.clone()).await;
+        for deployment in unsets.iter().chain([&set]) {
+            let view = rippling_coverage(&pool, &operator, &workspace, deployment.clone()).await;
+            assert_eq!(
+                test_of(&view, "rippling", rule)["covers"],
+                false,
+                "a run made with {unset:?} counted in a deployment with {deployment:?}"
+            );
+        }
+    }
+    // The first run made with both parameters set counts, where both stay set.
+    run_rippling(&pool, &workspace, set.clone()).await;
+    let view = rippling_coverage(&pool, &operator, &workspace, set.clone()).await;
+    assert_eq!(test_of(&view, "rippling", rule)["covers"], true);
+    for unset in unsets {
         let view = rippling_coverage(&pool, &operator, &workspace, unset.clone()).await;
         assert_eq!(
             test_of(&view, "rippling", rule)["covers"],
@@ -1533,8 +1542,6 @@ async fn a_rippling_test_counts_only_once_both_parameters_are_set() {
             "{unset:?}"
         );
     }
-    let view = rippling_coverage(&pool, &operator, &workspace, set).await;
-    assert_eq!(test_of(&view, "rippling", rule)["covers"], true);
 }
 
 /// The test catalog's entry for the Okta test as the list and the rule's own route serve it

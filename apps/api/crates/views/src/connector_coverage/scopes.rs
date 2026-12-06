@@ -117,19 +117,18 @@ impl Configured {
                 },
             ),
         ));
-        // Rippling reads the deployment's company. With none set for this workspace, or while a
-        // parameter that decides which devices are in scope is unset, no result counts.
-        listed.push((
-            Provider::Rippling,
-            Listed::Only(
-                match rippling::routes::configured_for(rippling, workspace) {
-                    Some(config) if config.parameters().missing().is_empty() => {
-                        BTreeSet::from([rippling::rules::TARGET.to_owned()])
-                    }
-                    _ => BTreeSet::new(),
-                },
-            ),
-        ));
+        // Rippling reads the deployment's company. With none set for this workspace, while a
+        // parameter that decides which devices are in scope is unset, or while the latest run was
+        // made with one unset, no result counts: that run decided no device, and setting the
+        // parameter afterwards does not decide it.
+        let mut rippling_scopes = BTreeSet::new();
+        if let Some(config) = rippling::routes::configured_for(rippling, workspace)
+            && config.parameters().missing().is_empty()
+            && rippling::latest_run_decided(connection, workspace).await?
+        {
+            rippling_scopes.insert(rippling::rules::TARGET.to_owned());
+        }
+        listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

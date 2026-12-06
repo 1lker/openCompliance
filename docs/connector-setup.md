@@ -495,7 +495,7 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` | The device platforms in scope, comma separated: any of `MACOS`, `WINDOWS`, `IOS`, `IPADOS`. No default. |
 | `OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC` | The most whole days since a device last synced with device management before its encryption state is too old to decide on; at least 1. No default. |
 
-The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. The app refuses to start when a parameter is malformed, and the error names the setting.
+The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. A run made while one was not set never counts, also after the parameter is set: coverage counts again with the first run made with both set. The app refuses to start when a parameter is malformed, and the error names the setting.
 
 **Connectors** lists Rippling from the connector inventory, like Okta: its health, latest run and next run, and **Disconnect** and **Reconnect** in its actions menu. A disconnected Rippling runs nothing, on demand or on a schedule, until it is reconnected.
 

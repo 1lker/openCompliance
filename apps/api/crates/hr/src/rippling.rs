@@ -412,6 +412,24 @@ pub async fn store_run(
     Ok(id)
 }
 
+/// Whether the latest run recorded for `workspace` ran with both check parameters set. The run's
+/// own receipt says so: a run made while one was unset decided no device, and it stays
+/// undecided after the parameter is set, so only a run that was decided counts as coverage.
+/// False before any run.
+pub async fn latest_run_decided(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    let parameters = sqlx::query_scalar::<_, Json<Parameters>>(
+        "SELECT receipt #> '{inputs,parameters}' FROM rippling_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await?;
+    Ok(parameters.is_some_and(|Json(parameters)| parameters.missing().is_empty()))
+}
+
 /// Reads the company by the deadline and records the run if it still holds the newest claim.
 /// However the run ends, it releases only its own lease.
 pub async fn run(
