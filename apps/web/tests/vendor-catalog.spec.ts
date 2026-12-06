@@ -424,6 +424,9 @@ test("the catalog search lists names that start with it first, then names that c
   expect(searchCatalog(vendors, " SIGN ").map((vendor) => vendor.name)).toEqual(["Signly", "Cosign", "Zapsign", "Inkwell"]);
   expect(searchCatalog(vendors, "").map((vendor) => vendor.name)).toEqual(["Atlas", "Cosign", "Inkwell", "Signly", "Zapsign"]);
   expect(searchCatalog(vendors, "nothing like it")).toEqual([]);
+  // A category this console does not know yet is not a reason for the search to fail.
+  const unknown = catalogVendor({ id: "newhost", name: "Newhost", category: "quantum-hosting" as CatalogVendor["category"] });
+  expect(searchCatalog([unknown], "nothing like it")).toEqual([]);
 });
 
 test("a vendor that was offboarded does not stop the operator from adding it again", async ({ page }) => {
