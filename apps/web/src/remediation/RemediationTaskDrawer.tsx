@@ -44,7 +44,7 @@ function TaskCheck({ check, href }: { check: NonNullable<AssignedTask["checkDeta
     <VStack as="section" gap={2} aria-labelledby="remediation-task-check-heading">
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
         <Heading level={3} id="remediation-task-check-heading">Check</Heading>
-        {href && <Button label="Open check" variant="secondary" size="sm" href={href} />}
+        {href && <Button label="Open check" variant="secondary" href={href} />}
       </HStack>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
