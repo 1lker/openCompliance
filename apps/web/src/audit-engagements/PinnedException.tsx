@@ -21,7 +21,7 @@ const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(pe
  */
 export function PinnedException({ exception }: { exception: CheckException }) {
   const { decision } = exception;
-  const expiry = expiryLabel(exception.state);
+  const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
   return (
     <VStack as="section" gap={3} aria-labelledby="pinned-check-exception-heading">
       <VStack gap={1}>

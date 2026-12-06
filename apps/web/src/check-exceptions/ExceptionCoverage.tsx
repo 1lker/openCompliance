@@ -25,7 +25,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
   const headingId = useId();
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={5} id={headingId}>Covered by an exception</Heading>
+      <Text type="label" id={headingId}>Covered by an exception</Text>
       <Text as="p">
         {covering.state === "approved"
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
