@@ -444,7 +444,10 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
             Some(winning_body.clone())
         )
         .await,
-        (StatusCode::OK, winner.1.clone())
+        (
+            StatusCode::OK,
+            json!({"access": winner.1["access"], "control": as_older_snapshot(second)})
+        )
     );
     let mut mismatched_revision = winning_body.clone();
     mismatched_revision["expectedRevision"] = json!(3);
