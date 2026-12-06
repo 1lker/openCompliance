@@ -33,7 +33,7 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, FileSystem, FunctionUrl,
+        CredentialReport, CredentialRow, DbInstance, DbResource, Domain, FileSystem, FunctionUrl,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
         ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus,
@@ -1786,6 +1786,18 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<ReplicationGroup>, CallError> {
         storage::replication_groups(&self.regional(region), token).await
+    }
+
+    async fn domains(&self, region: &str) -> Result<Vec<Domain>, CallError> {
+        storage::domains(&self.regional(region)).await
+    }
+
+    async fn domain_encrypted(
+        &self,
+        region: &str,
+        domain: &str,
+    ) -> Result<Option<bool>, CallError> {
+        storage::domain_encrypted(&self.regional(region), domain).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

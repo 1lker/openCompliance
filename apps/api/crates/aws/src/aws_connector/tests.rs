@@ -16,7 +16,7 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, FileSystem, FunctionUrl,
+        CredentialReport, CredentialRow, DbInstance, DbResource, Domain, FileSystem, FunctionUrl,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
         ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus,
@@ -102,6 +102,10 @@ struct Fake {
     file_systems: HashMap<(String, Option<String>), Answer<Page<FileSystem>>>,
     /// ElastiCache replication groups by Region and page token.
     replication_groups: HashMap<(String, Option<String>), Answer<Page<ReplicationGroup>>>,
+    /// OpenSearch domains by Region.
+    domains: HashMap<String, Answer<Vec<Domain>>>,
+    /// The encryption at rest flag of each domain, by Region and domain name.
+    domain_encryption: HashMap<(String, String), Answer<Option<bool>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -426,6 +430,8 @@ fn healthy() -> Fake {
         document_sharing: HashMap::new(),
         file_systems: HashMap::new(),
         replication_groups: HashMap::new(),
+        domains: HashMap::new(),
+        domain_encryption: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -708,6 +714,15 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<ReplicationGroup>> {
         get(&self.replication_groups, &(region.to_owned(), token))
+    }
+    async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
+        get(&self.domains, &region.to_owned())
+    }
+    async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
+        get(
+            &self.domain_encryption,
+            &(region.to_owned(), domain.to_owned()),
+        )
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -3779,6 +3794,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::PUBLIC_DOCUMENTS,
         rules::EFS_ENCRYPTED,
         rules::ELASTICACHE_ENCRYPTED,
+        rules::OPENSEARCH_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -3990,6 +4006,12 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<ReplicationGroup>> {
         self.0.replication_groups(region, token).await
+    }
+    async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
+        self.0.domains(region).await
+    }
+    async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
+        self.0.domain_encrypted(region, domain).await
     }
 }
 

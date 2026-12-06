@@ -1014,6 +1014,7 @@ pub(crate) async fn run_all<S: Source>(
     let documents = test_by(deadline, public::documents(source, regions)).await;
     let file_systems = storage::file_systems_encrypted(source, regions, deadline).await;
     let replication_groups = storage::replication_groups_encrypted(source, regions, deadline).await;
+    let domains = storage::domains_encrypted(source, regions, deadline).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -1075,6 +1076,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::PUBLIC_DOCUMENTS, documents),
         (rules::EFS_ENCRYPTED, file_systems),
         (rules::ELASTICACHE_ENCRYPTED, replication_groups),
+        (rules::OPENSEARCH_ENCRYPTED, domains),
     ]
 }
 

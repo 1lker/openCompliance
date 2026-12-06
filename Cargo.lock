@@ -418,6 +418,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-opensearch"
+version = "1.162.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c68c9c4d12096470b1295eeea8973531bf73c7fdfd0991a3de13098d3a23f717"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "bytes",
+ "fastrand",
+ "http",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-rds"
 version = "1.167.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2880,6 +2905,7 @@ dependencies = [
  "aws-sdk-iam",
  "aws-sdk-kms",
  "aws-sdk-lambda",
+ "aws-sdk-opensearch",
  "aws-sdk-rds",
  "aws-sdk-s3control",
  "aws-sdk-securityhub",

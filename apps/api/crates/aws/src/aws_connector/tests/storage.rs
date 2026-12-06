@@ -1,7 +1,7 @@
 //! The data at rest tests on hand-written provider responses.
 
 use super::{
-    CallError, CoverageReason, CoverageState, EU, Fake, FileSystem, Outcome, Page,
+    CallError, CoverageReason, CoverageState, Domain, EU, Fake, FileSystem, Outcome, Page,
     ReplicationGroup, US, evaluated, healthy, page, region_fact, rules, settled,
 };
 
@@ -9,6 +9,8 @@ const UPLOADS: &str = "fs-0123456789abcdef0";
 const PLAIN_FILE_SYSTEM: &str = "fs-0fedcba9876543210";
 const SESSIONS: &str = "sessions";
 const PLAIN_CACHE: &str = "legacy-cache";
+const SEARCH: &str = "search";
+const PLAIN_DOMAIN: &str = "legacy-logs";
 
 fn file_system(id: &str, name: Option<&str>, encrypted: Option<bool>) -> FileSystem {
     FileSystem {
@@ -31,6 +33,13 @@ fn replication_group(
     }
 }
 
+fn domain(name: &str, engine: &str) -> Domain {
+    Domain {
+        name: name.to_owned(),
+        engine: Some(engine.to_owned()),
+    }
+}
+
 /// Every resource of a Region where each data at rest test passes.
 pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     fake.file_systems.insert(
@@ -49,6 +58,10 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             Some(true),
         )]),
     );
+    fake.domains
+        .insert(region.to_owned(), Ok(vec![domain(SEARCH, "OpenSearch")]));
+    fake.domain_encryption
+        .insert((region.to_owned(), SEARCH.to_owned()), Ok(Some(true)));
 }
 
 /// The healthy account, except that each data at rest test finds one resource that fails.
@@ -65,6 +78,12 @@ pub(super) fn failing_account(fake: &mut Fake) {
             Some(false),
         )]),
     );
+    fake.domains.insert(
+        US.to_owned(),
+        Ok(vec![domain(PLAIN_DOMAIN, "Elasticsearch")]),
+    );
+    fake.domain_encryption
+        .insert((US.to_owned(), PLAIN_DOMAIN.to_owned()), Ok(Some(false)));
 }
 
 /// Every read of the data at rest tests in `region` is denied.
@@ -73,6 +92,8 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
         .insert((region.to_owned(), None), Err(CallError::Denied));
     fake.replication_groups
         .insert((region.to_owned(), None), Err(CallError::Denied));
+    fake.domains
+        .insert(region.to_owned(), Err(CallError::Denied));
 }
 
 /// A file system that is not encrypted fails and is named, on the second page of its listing
@@ -276,5 +297,86 @@ async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a
             CoverageState::Partial,
             vec![CoverageReason::SourceUnavailable]
         )
+    );
+}
+
+/// A domain whose encryption at rest is off fails and is named with its engine, next to a
+/// domain that is encrypted; a Region whose domains are all encrypted says how many it read.
+#[tokio::test]
+async fn an_unencrypted_domain_fails_and_names_it_with_its_engine() {
+    let mut fake = healthy();
+    fake.domains.insert(
+        US.to_owned(),
+        Ok(vec![
+            domain(SEARCH, "OpenSearch"),
+            domain(PLAIN_DOMAIN, "Elasticsearch"),
+        ]),
+    );
+    fake.domain_encryption
+        .insert((US.to_owned(), SEARCH.to_owned()), Ok(Some(true)));
+    fake.domain_encryption
+        .insert((US.to_owned(), PLAIN_DOMAIN.to_owned()), Ok(Some(false)));
+    assert_eq!(
+        settled(&fake, rules::OPENSEARCH_ENCRYPTED).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::OPENSEARCH_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("domain legacy-logs (Elasticsearch) is not encrypted at rest"),
+        "{us}"
+    );
+    assert!(!us.contains("domain search"), "{us}");
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "1 domain read; each is encrypted at rest."
+    );
+
+    fake.domains.insert(EU.to_owned(), Ok(Vec::new()));
+    let evaluation = evaluated(&fake, rules::OPENSEARCH_ENCRYPTED).await;
+    assert_eq!(region_fact(&evaluation, EU), "No domain.");
+}
+
+/// A domain DescribeDomain did not answer for, or answered without the flag, is a gap that
+/// names the call and the domain: alone it leaves the test unproven, never passed, and a
+/// failure next to it stands.
+#[tokio::test]
+async fn a_domain_describe_domain_did_not_settle_is_a_gap_never_a_pass() {
+    let mut fake = healthy();
+    for (answer, says) in [
+        (
+            Ok(None),
+            "OpenSearch DescribeDomain did not say whether the domain search (OpenSearch) is encrypted at rest.",
+        ),
+        (
+            Err(CallError::Denied),
+            "OpenSearch DescribeDomain for domain search (OpenSearch)",
+        ),
+    ] {
+        fake.domain_encryption
+            .insert((US.to_owned(), SEARCH.to_owned()), answer);
+        assert_eq!(
+            settled(&fake, rules::OPENSEARCH_ENCRYPTED).await.0,
+            Outcome::InsufficientEvidence,
+            "{says}"
+        );
+        let evaluation = evaluated(&fake, rules::OPENSEARCH_ENCRYPTED).await;
+        let us = region_fact(&evaluation, US);
+        assert!(us.contains(says), "{us}");
+        assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    }
+
+    fake.domains.insert(
+        US.to_owned(),
+        Ok(vec![
+            domain(SEARCH, "OpenSearch"),
+            domain(PLAIN_DOMAIN, "Elasticsearch"),
+        ]),
+    );
+    fake.domain_encryption
+        .insert((US.to_owned(), PLAIN_DOMAIN.to_owned()), Ok(Some(false)));
+    assert_eq!(
+        settled(&fake, rules::OPENSEARCH_ENCRYPTED).await.0,
+        Outcome::Failed
     );
 }

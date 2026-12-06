@@ -445,8 +445,21 @@ pub(crate) const ELASTICACHE_ENCRYPTED: RuleIdentity = identity(
     "Every ElastiCache replication group of the account is encrypted at rest in every selected Region.",
 );
 
+pub(crate) const OPENSEARCH_ENCRYPTED: RuleIdentity = identity(
+    "aws-opensearch-encrypted-at-rest",
+    "aws-opensearch-encrypted-at-rest@1",
+    "aws-opensearch-encrypted-at-rest",
+    &[
+        "ec2:DescribeRegions",
+        "es:ListDomainNames",
+        "es:DescribeDomain",
+    ],
+    "OpenSearch domains encrypted at rest",
+    "Every OpenSearch and Elasticsearch domain of the account is encrypted at rest in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 35] = [
+pub const ALL: [RuleIdentity; 36] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -482,6 +495,7 @@ pub const ALL: [RuleIdentity; 35] = [
     PUBLIC_DOCUMENTS,
     EFS_ENCRYPTED,
     ELASTICACHE_ENCRYPTED,
+    OPENSEARCH_ENCRYPTED,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1023,6 +1037,19 @@ pub const CATALOG_ELASTICACHE_ENCRYPTED: CatalogRule = catalog(
         checks: "The encryption at rest of every Valkey and Redis OSS replication group ElastiCache DescribeReplicationGroups lists in each selected Region (Security Hub CSPM ElastiCache.4). StorageEncryptionType is read first, because ElastiCache names it the effective state and encryption at rest can be on while AtRestEncryptionEnabled is false; without it, only AtRestEncryptionEnabled true settles the group.",
         passes_when: "Every replication group is encrypted at rest, or there is none, in every selected Region.",
         fails_when: "A replication group's StorageEncryptionType is none; the result names it and its engine.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_OPENSEARCH_ENCRYPTED: CatalogRule = catalog(
+    OPENSEARCH_ENCRYPTED,
+    REGION_SCOPE,
+    "Turn on encryption at rest for the domain in its security configuration; a domain whose engine version or instance type cannot turn it on in place needs a new domain with it on and the data moved there.",
+    &[RuleVersion {
+        version: "aws-opensearch-encrypted-at-rest@1",
+        checks: "EncryptionAtRestOptions.Enabled of every OpenSearch and Elasticsearch domain OpenSearch ListDomainNames lists in each selected Region, read with DescribeDomain once for each (Security Hub CSPM Opensearch.1 and ES.1).",
+        passes_when: "Every domain is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A domain reports encryption at rest off; the result names it and its engine.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
 );

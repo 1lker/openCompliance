@@ -7,9 +7,19 @@ use aws_sdk_efs::operation::describe_file_systems::{
 use aws_sdk_elasticache::operation::describe_replication_groups::{
     DescribeReplicationGroupsOutput, builders::DescribeReplicationGroupsFluentBuilder,
 };
+use aws_sdk_opensearch::operation::{
+    describe_domain::{DescribeDomainOutput, builders::DescribeDomainFluentBuilder},
+    list_domain_names::ListDomainNamesOutput,
+};
 
 use super::{PROBE_NAME, Session, classify, named, next_page, resources::granted_or_not_found};
-use crate::aws_connector::source::{CallError, FileSystem, Page, ReplicationGroup};
+use crate::aws_connector::source::{CallError, Domain, FileSystem, Page, ReplicationGroup};
+
+/// The name a probe gives the one resource it asks for where [`PROBE_NAME`] is too long:
+/// OpenSearch domain names take 3 to 28 characters, and DAX cluster names at most 20.
+/// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_DescribeDomain.html
+/// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_CreateCluster.html
+const SHORT_PROBE_NAME: &str = "oc-permission-probe";
 
 /// The largest page DescribeReplicationGroups documents for MaxRecords ("minimum 20; maximum
 /// 100").
@@ -22,6 +32,9 @@ mod missing {
     /// DescribeReplicationGroups: ReplicationGroupNotFoundFault.
     /// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_DescribeReplicationGroups.html
     pub(super) const REPLICATION_GROUP: &[&str] = &["ReplicationGroupNotFoundFault"];
+    /// DescribeDomain: ResourceNotFoundException.
+    /// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_DescribeDomain.html
+    pub(super) const DOMAIN: &[&str] = &["ResourceNotFoundException"];
 }
 
 /// The harmless read that probes one action of the data at rest tests.
@@ -29,6 +42,8 @@ mod missing {
 pub(crate) enum StorageProbe {
     FileSystems,
     ReplicationGroups,
+    DomainNames,
+    Domain,
 }
 
 impl StorageProbe {
@@ -36,6 +51,8 @@ impl StorageProbe {
         Some(match action {
             "elasticfilesystem:DescribeFileSystems" => Self::FileSystems,
             "elasticache:DescribeReplicationGroups" => Self::ReplicationGroups,
+            "es:ListDomainNames" => Self::DomainNames,
+            "es:DescribeDomain" => Self::Domain,
             _ => return None,
         })
     }
@@ -160,6 +177,60 @@ pub(super) async fn replication_groups(
     replication_groups_listing(&output)
 }
 
+/// The domains of ListDomainNames; one without its name leaves the listing unreadable.
+fn domains_listing(output: &ListDomainNamesOutput) -> Result<Vec<Domain>, CallError> {
+    output
+        .domain_names()
+        .iter()
+        .map(|domain| {
+            Ok(Domain {
+                name: named(domain.domain_name())?,
+                engine: domain
+                    .engine_type()
+                    .map(|engine| engine.as_str().to_owned()),
+            })
+        })
+        .collect()
+}
+
+/// The domains of both engines in the Region of `config`. ListDomainNames sets no engine
+/// type, so it answers OpenSearch and Elasticsearch domains alike, and it does not page.
+/// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_ListDomainNames.html
+pub(super) async fn domains(config: &SdkConfig) -> Result<Vec<Domain>, CallError> {
+    let output = aws_sdk_opensearch::Client::new(config)
+        .list_domain_names()
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    domains_listing(&output)
+}
+
+/// The DescribeDomain read of one domain.
+fn domain_read(client: &aws_sdk_opensearch::Client, domain: &str) -> DescribeDomainFluentBuilder {
+    client.describe_domain().domain_name(domain)
+}
+
+/// `EncryptionAtRestOptions.Enabled` as DescribeDomain gives it; None when the answer has no
+/// domain status, no encryption options or no flag.
+fn domain_encryption(output: &DescribeDomainOutput) -> Option<bool> {
+    output
+        .domain_status()
+        .and_then(|status| status.encryption_at_rest_options())
+        .and_then(|options| options.enabled())
+}
+
+/// Whether one domain in the Region of `config` is encrypted at rest.
+pub(super) async fn domain_encrypted(
+    config: &SdkConfig,
+    domain: &str,
+) -> Result<Option<bool>, CallError> {
+    let output = domain_read(&aws_sdk_opensearch::Client::new(config), domain)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    Ok(domain_encryption(&output))
+}
+
 /// Probes one action. A listing reads only the probe name where the API takes one, and is
 /// granted only by a success or by the documented answer that the named resource does not
 /// exist; a refusal means the permission is missing, and any other answer proves nothing.
@@ -182,6 +253,19 @@ pub(super) async fn probe(
                 .map(drop)
                 .or_else(|error| granted_or_not_found(&error, missing::REPLICATION_GROUP))
         }
+        StorageProbe::DomainNames => aws_sdk_opensearch::Client::new(&config)
+            .list_domain_names()
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
+        StorageProbe::Domain => {
+            domain_read(&aws_sdk_opensearch::Client::new(&config), SHORT_PROBE_NAME)
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| granted_or_not_found(&error, missing::DOMAIN))
+        }
     }
 }
 
@@ -192,11 +276,16 @@ mod tests {
     };
 
     use aws_sdk_elasticache::types::StorageEncryptionType;
+    use aws_sdk_opensearch::types::{
+        DomainInfo, DomainStatus, EncryptionAtRestOptions, EngineType,
+    };
 
     use super::{
-        CallError, DescribeFileSystemsOutput, DescribeReplicationGroupsOutput, FileSystem,
-        PROBE_NAME, REPLICATION_GROUPS_PAGE, ReplicationGroup, StorageProbe, file_systems_listing,
-        file_systems_page, file_systems_probe, replication_groups_listing, replication_groups_page,
+        CallError, DescribeDomainOutput, DescribeFileSystemsOutput,
+        DescribeReplicationGroupsOutput, Domain, FileSystem, ListDomainNamesOutput, PROBE_NAME,
+        REPLICATION_GROUPS_PAGE, ReplicationGroup, SHORT_PROBE_NAME, StorageProbe,
+        domain_encryption, domain_read, domains_listing, file_systems_listing, file_systems_page,
+        file_systems_probe, replication_groups_listing, replication_groups_page,
         replication_groups_probe,
     };
 
@@ -383,6 +472,109 @@ mod tests {
         assert_eq!(
             replication_groups_listing(&unnamed),
             Err(CallError::Unavailable)
+        );
+    }
+
+    fn opensearch_client() -> aws_sdk_opensearch::Client {
+        aws_sdk_opensearch::Client::from_conf(
+            aws_sdk_opensearch::Config::builder()
+                .behavior_version(aws_sdk_opensearch::config::BehaviorVersion::latest())
+                .region(aws_sdk_opensearch::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    fn described(options: Option<EncryptionAtRestOptions>) -> DescribeDomainOutput {
+        DescribeDomainOutput::builder()
+            .domain_status(
+                DomainStatus::builder()
+                    .domain_id("111122223333/search")
+                    .domain_name("search")
+                    .arn("arn:aws:es:us-east-1:111122223333:domain/search")
+                    .set_encryption_at_rest_options(options)
+                    .build()
+                    .unwrap(),
+            )
+            .build()
+    }
+
+    /// The listing keeps each domain's engine as the service spelled it, and a domain
+    /// without its name leaves the listing unreadable; the DescribeDomain read names one
+    /// domain, and its probe names the short probe name, which fits a domain name.
+    #[test]
+    fn domains_are_listed_with_their_engine_and_read_one_by_one() {
+        let output = ListDomainNamesOutput::builder()
+            .domain_names(
+                DomainInfo::builder()
+                    .domain_name("search")
+                    .engine_type(EngineType::OpenSearch)
+                    .build(),
+            )
+            .domain_names(DomainInfo::builder().domain_name("legacy-logs").build())
+            .build();
+        assert_eq!(
+            domains_listing(&output).unwrap(),
+            vec![
+                Domain {
+                    name: "search".to_owned(),
+                    engine: Some("OpenSearch".to_owned()),
+                },
+                Domain {
+                    name: "legacy-logs".to_owned(),
+                    engine: None,
+                },
+            ]
+        );
+        let unnamed = ListDomainNamesOutput::builder()
+            .domain_names(
+                DomainInfo::builder()
+                    .engine_type(EngineType::Elasticsearch)
+                    .build(),
+            )
+            .build();
+        assert_eq!(domains_listing(&unnamed), Err(CallError::Unavailable));
+        let client = opensearch_client();
+        assert_eq!(
+            domain_read(&client, "search")
+                .as_input()
+                .get_domain_name()
+                .as_deref(),
+            Some("search")
+        );
+        assert!((3..=28).contains(&SHORT_PROBE_NAME.len()));
+        assert_eq!(
+            StorageProbe::of("es:ListDomainNames"),
+            Some(StorageProbe::DomainNames)
+        );
+        assert_eq!(
+            StorageProbe::of("es:DescribeDomain"),
+            Some(StorageProbe::Domain)
+        );
+    }
+
+    /// DescribeDomain's flag is read as given; missing options or a missing flag stay unknown.
+    #[test]
+    fn a_domain_keeps_its_encryption_unknown_when_the_service_did_not_say() {
+        assert_eq!(
+            domain_encryption(&described(Some(
+                EncryptionAtRestOptions::builder().enabled(true).build()
+            ))),
+            Some(true)
+        );
+        assert_eq!(
+            domain_encryption(&described(Some(
+                EncryptionAtRestOptions::builder().enabled(false).build()
+            ))),
+            Some(false)
+        );
+        assert_eq!(
+            domain_encryption(&described(Some(EncryptionAtRestOptions::builder().build()))),
+            None
+        );
+        assert_eq!(domain_encryption(&described(None)), None);
+        assert_eq!(
+            domain_encryption(&DescribeDomainOutput::builder().build()),
+            None
         );
     }
 }

@@ -242,6 +242,14 @@ pub(crate) struct ReplicationGroup {
     pub(crate) at_rest_enabled: Option<bool>,
 }
 
+/// An OpenSearch Service domain as ListDomainNames lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Domain {
+    pub(crate) name: String,
+    /// `EngineType`, OpenSearch or Elasticsearch; none when the service did not say.
+    pub(crate) engine: Option<String>,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -594,6 +602,16 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<ReplicationGroup>, CallError>> + Send;
+    /// The account's OpenSearch Service domains of both engines in one Region (OpenSearch
+    /// ListDomainNames, which answers every domain at once).
+    fn domains(&self, region: &str) -> impl Future<Output = Result<Vec<Domain>, CallError>> + Send;
+    /// `EncryptionAtRestOptions.Enabled` of one domain (OpenSearch DescribeDomain); None when
+    /// the service did not say.
+    fn domain_encrypted(
+        &self,
+        region: &str,
+        domain: &str,
+    ) -> impl Future<Output = Result<Option<bool>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)
