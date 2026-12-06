@@ -15,6 +15,7 @@ import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
+import { useControlSubsectionLevel } from "./outline";
 
 /** Who did something to the request and when: the person by name, or "Unknown member" when the response sent none. */
 function RecordedBy({ label, person, member, timestamp }: {
@@ -54,13 +55,14 @@ function ReviewFacts({ review }: { review: Review }) {
 
 /** Earlier submissions that came back, each with who reviewed it, when and why, and every reassignment with its reason. */
 export function RequestHistory({ request, canDownload }: { request: EvidenceRequest; canDownload: boolean }) {
+  const level = useControlSubsectionLevel();
   const headingId = useId();
   const history = request.history ?? [];
   const reassignments = request.reassignments ?? [];
   if (!history.length && !reassignments.length) return null;
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={4} id={headingId}>History</Heading>
+      <Heading level={level} id={headingId}>History</Heading>
       <List hasDividers density="compact" aria-label="Request history">
         {history.map(({ submission, review }) => (
           <ListItem key={`attempt-${submission.attempt}`}
@@ -91,6 +93,7 @@ export function RequestHistory({ request, canDownload }: { request: EvidenceRequ
 export default function EvidenceRequestFacts({ request, hideSubmission, canDownload }: {
   request: EvidenceRequest; hideSubmission: boolean; canDownload: boolean;
 }) {
+  const level = useControlSubsectionLevel();
   const headingId = useId();
   const waiting = request.status === "open" || request.status === "returned";
   return (
@@ -121,7 +124,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
       )}
       {request.review && (
         <VStack as="section" aria-labelledby={headingId} gap={1}>
-          <Heading level={4} id={headingId}>Internal review</Heading>
+          <Heading level={level} id={headingId}>Internal review</Heading>
           <ReviewFacts review={request.review} />
         </VStack>
       )}
