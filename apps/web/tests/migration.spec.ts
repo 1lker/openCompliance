@@ -374,7 +374,7 @@ const drataCounts: MigrationCounts = {
   missingLinks: 3,
   unsupportedItems: 4,
   outsidePeriodEvidence: 2,
-  provenanceOnlyItems: 4,
+  provenanceOnlyItems: 5,
 };
 
 const drataPreservedRecords: MigrationPreviewPreservedItem[] = [
@@ -604,6 +604,16 @@ const drataProvenanceOnlyItems: MigrationFindingItem[] = [
     frameworkKey: "aicpa-soc2-security",
     governingDate: null,
   },
+  {
+    sourceEntityType: "audit",
+    sourceId: DRATA_FIXTURE_IDS.unmappedAudit,
+    sourceLabel: "HIPAA Audit",
+    category: "no_inferred_pass",
+    reasonCode: "source_audit_status_not_imported",
+    detail: "Drata ACTIVE audit status kept as provenance only.",
+    frameworkKey: null,
+    governingDate: null,
+  },
 ];
 
 const drataSourceLinks: MigrationSourceLink[] = [
@@ -686,6 +696,7 @@ function installStatefulMigrationApi(
   options?: {
     documentStorageAvailable?: boolean;
     failFirstConfirm?: boolean;
+    expireStagedUploadOnFirstConfirm?: boolean;
     maxChunkBytes?: number;
     maxStagedArchiveBytes?: number | null;
     failChunkNumberOnce?: number;
@@ -693,14 +704,19 @@ function installStatefulMigrationApi(
     holdChunkNumber?: number;
     onChunkHeld?: () => void;
     releaseHeldChunk?: Promise<void>;
+    holdConfirm?: boolean;
+    onConfirmHeld?: () => void;
+    releaseHeldConfirm?: Promise<void>;
   },
 ) {
   const documentStorageAvailable = options?.documentStorageAvailable ?? true;
   const maxChunkBytes = options?.maxChunkBytes ?? MAX_BYTES;
   const maxStagedArchiveBytes = options?.maxStagedArchiveBytes ?? null;
   let failNextConfirm = options?.failFirstConfirm ?? false;
+  let expireNextConfirm = options?.expireStagedUploadOnFirstConfirm ?? false;
   let failChunkNumberOnce = options?.failChunkNumberOnce ?? null;
   let heldOnce = false;
+  let confirmHeldOnce = false;
   let uploadCounter = 0;
 
   const imports: MigrationImportSummary[] = [];
@@ -918,7 +934,7 @@ function installStatefulMigrationApi(
         return route.fulfill({ status: 200, json: report });
       });
 
-      await page.route(/\/api\/migrations(?:\?|$)/, (route) => {
+      await page.route(/\/api\/migrations(?:\?|$)/, async (route) => {
         const request = route.request();
         if (request.method() === "GET") {
           return route.fulfill({
@@ -944,6 +960,11 @@ function installStatefulMigrationApi(
         let fileName = url.searchParams.get("fileName");
         if (uploadId) {
           if (rawBody.length > 0) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+          if (expireNextConfirm) {
+            expireNextConfirm = false;
+            uploads.delete(uploadId);
+            return route.fulfill({ status: 404, json: { error: "not_found" } });
+          }
           const staged = uploads.get(uploadId);
           if (!staged) return route.fulfill({ status: 404, json: { error: "not_found" } });
           if (staged.sourcePlatform !== sourcePlatform) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
@@ -959,6 +980,11 @@ function installStatefulMigrationApi(
           contentType: request.headers()["content-type"] ?? null,
           rawBodyLength: rawBody.length,
         });
+        if (options?.holdConfirm && !confirmHeldOnce && options.releaseHeldConfirm) {
+          confirmHeldOnce = true;
+          options.onConfirmHeld?.();
+          await options.releaseHeldConfirm;
+        }
         if (failNextConfirm) {
           failNextConfirm = false;
           return route.fulfill({ status: 503, json: { error: "unavailable" } });
@@ -2123,8 +2149,16 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
   await expect(provenanceTable).toContainText("MFA enabled on production IdP accounts");
   await expect(provenanceTable).toContainText("Production database encryption at rest");
   await expect(provenanceTable).toContainText("SOC 2 Type 2 Audit");
+  await expect(provenanceTable).toContainText("HIPAA Audit");
   const soc2ReadinessRow = provenanceTable.getByRole("row", { name: /Framework readiness/ });
   await expect(soc2ReadinessRow.locator("[data-mark]")).toHaveCount(1);
+  const soc2AuditRow = provenanceTable.getByRole("row", { name: /SOC 2 Type 2 Audit/ });
+  await expect(soc2AuditRow.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    manifestForm("framework", "aicpa-soc2-security"),
+  );
+  const hipaaAuditRow = provenanceTable.getByRole("row", { name: /HIPAA Audit/ });
+  await expect(hipaaAuditRow.locator('[data-mark="fallback"]')).toHaveCount(1);
 
   // Confirm Drata import -> persisted report displays Drata labels and links source IDs.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
@@ -2140,6 +2174,14 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
   await expect(migratedTable).toContainText("DCF-1002");
   await expect(migratedTable).toContainText("File fingerprint");
   await expect(migratedTable.getByRole("button", { name: /Copy/i })).toHaveCount(0);
+
+  const reportUnresolvedTable = page.getByRole("table", { name: "Unresolved items" });
+  await expect(
+    reportUnresolvedTable.getByRole("row", { name: /SOC 2 Type 2 Audit/ }).locator("[data-mark]"),
+  ).toHaveAttribute("data-mark", manifestForm("framework", "aicpa-soc2-security"));
+  await expect(
+    reportUnresolvedTable.getByRole("row", { name: /HIPAA Audit/ }).locator('[data-mark="fallback"]'),
+  ).toHaveCount(1);
 
   await page.getByRole("button", { name: "Report details", exact: true }).click();
   const detailsDrawer = page.getByRole("dialog", { name: "Report details" });
@@ -2232,4 +2274,168 @@ test("Drata migration upload, preview, and report screens meet WCAG AA accessibi
   await page.getByRole("button", { name: "Report details", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Report details" })).toBeVisible();
   await checkA11y();
+});
+
+test("hides Cancel upload while confirming a staged import and clears prior errors when cancelling a Step 2 re-upload", async ({ page }) => {
+  await mockSession(page, operator);
+  const largeArchive = buildLargeSyntheticCisoAssistantArchive();
+
+  let markChunk4Held = () => {};
+  const chunk4Held = new Promise<void>((resolve) => { markChunk4Held = resolve; });
+  let releaseChunk4 = () => {};
+  const chunk4Released = new Promise<void>((resolve) => { releaseChunk4 = resolve; });
+
+  let markConfirmHeld = () => {};
+  const confirmHeld = new Promise<void>((resolve) => { markConfirmHeld = resolve; });
+  let releaseConfirm = () => {};
+  const confirmReleased = new Promise<void>((resolve) => { releaseConfirm = resolve; });
+
+  const api = installStatefulMigrationApi(page, {
+    maxChunkBytes: MAX_BYTES,
+    expireStagedUploadOnFirstConfirm: true,
+    holdChunkNumber: 4,
+    onChunkHeld: markChunk4Held,
+    releaseHeldChunk: chunk4Released,
+    holdConfirm: true,
+    onConfirmHeld: markConfirmHeld,
+    releaseHeldConfirm: confirmReleased,
+  });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.uploadCreates).toHaveLength(1);
+  expect(api.chunkAppends).toHaveLength(2);
+
+  // First confirm encounters an expired upload session -> Step 2 shows error banner with Retry.
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
+  const retryButton = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+
+  // Retry starts a Step 2 chunked re-upload; Cancel upload is visible while chunks upload and clears the prior error.
+  try {
+    await retryButton.click();
+    await chunk4Held;
+    await expect(page.getByRole("status").filter({ hasText: /1 of 2/i })).toBeVisible();
+    const cancelUpload = page.getByRole("button", { name: "Cancel upload", exact: true });
+    await expect(cancelUpload).toBeVisible();
+    await cancelUpload.click();
+    await expect(cancelUpload).toHaveCount(0);
+    await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[1]!.uploadId);
+  } finally {
+    releaseChunk4();
+  }
+
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirm import", exact: true })).toBeEnabled();
+
+  // Confirming again finishes uploading chunks and enters phase="importing": Cancel upload must be absent and the upload must stay intact while importing runs.
+  try {
+    await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+    await confirmHeld;
+    await expect(page.getByRole("status").filter({ hasText: /Importing/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel upload", exact: true })).toHaveCount(0);
+    expect(api.deletedUploadIds).not.toContain(api.uploadCreates[2]!.uploadId);
+  } finally {
+    releaseConfirm();
+  }
+
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expectOneToastOnly(page);
+  await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[2]!.uploadId);
+});
+
+test("renders neutral fallback marks on unmapped Drata audit rows alongside mapped audit rows", async ({ page }) => {
+  await mockSession(page, operator);
+  const summary: MigrationImportSummary = {
+    id: "8",
+    sourcePlatform: "drata",
+    sourceWorkspaceId: String(DRATA_FIXTURE_IDS.workspace),
+    sourceWorkspaceName: "Northwind Drata Program",
+    archiveFileName: syntheticDrataArchive.fileName,
+    archiveDigest: syntheticDrataArchive.archiveDigest,
+    observationPeriod: null,
+    includeOutsidePeriodEvidence: false,
+    defaultClassification: "confidential",
+    defaultNextReviewOn: "2027-03-01",
+    status: "completed",
+    importedAt: "2026-12-06T12:00:00Z",
+    importedByMemberId: operator.memberId,
+    importedBy: priya,
+    counts: drataCounts,
+  };
+  const report: MigrationReportResponse = {
+    access: operator,
+    alreadyImported: false,
+    import: summary,
+    sourceLinks: [],
+    nextAfterLinkId: null,
+    unresolvedItems: [
+      {
+        id: "601",
+        sourceEntityType: "audit",
+        sourceId: DRATA_FIXTURE_IDS.audit,
+        sourceLabel: "SOC 2 Type 2 Audit",
+        category: "no_inferred_pass",
+        reasonCode: "source_audit_status_not_imported",
+        detail: "Drata ACTIVE audit status kept as provenance only.",
+        frameworkKey: "aicpa-soc2-security",
+        governingDate: null,
+      },
+      {
+        id: "602",
+        sourceEntityType: "audit",
+        sourceId: DRATA_FIXTURE_IDS.unmappedAudit,
+        sourceLabel: "HIPAA Audit",
+        category: "no_inferred_pass",
+        reasonCode: "source_audit_status_not_imported",
+        detail: "Drata ACTIVE audit status kept as provenance only.",
+        frameworkKey: null,
+        governingDate: null,
+      },
+    ],
+    nextAfterUnresolvedId: null,
+  };
+
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [summary],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/8(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, json: report }),
+  );
+
+  await page.goto("/migrations?import=8");
+  const table = page.getByRole("table", { name: "Unresolved items" });
+
+  const mappedAuditRow = table.getByRole("row", { name: /SOC 2 Type 2 Audit/ });
+  await expect(mappedAuditRow.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    manifestForm("framework", "aicpa-soc2-security"),
+  );
+
+  const unmappedAuditRow = table.getByRole("row", { name: /HIPAA Audit/ });
+  await expect(unmappedAuditRow.locator('[data-mark="fallback"]')).toHaveCount(1);
+  await expect(unmappedAuditRow.locator('[data-mark="file"]')).toHaveCount(0);
+  await expect(unmappedAuditRow.locator('[data-mark="monogram"]')).toHaveCount(0);
+  await expect(unmappedAuditRow.locator(".oc-mark-tile")).toHaveAttribute("aria-hidden", "true");
 });

@@ -47,6 +47,7 @@ export const DRATA_FIXTURE_IDS = {
     failedDbEncryption: 9002,
   },
   audit: "a1b2c3d4-0000-4000-8000-000000000001",
+  unmappedAudit: "a1b2c3d4-0000-4000-8000-000000000002",
   vendor: "4001",
 } as const;
 
@@ -473,6 +474,13 @@ export function buildSyntheticDrataArchive(): SyntheticDrataArchive {
       {
         id: ids.audit,
         frameworkType: "SOC_2_TYPE_2",
+        startDate: "2026-07-01",
+        endDate: "2026-09-30",
+        status: "ACTIVE",
+      },
+      {
+        id: ids.unmappedAudit,
+        frameworkType: "HIPAA",
         startDate: "2026-07-01",
         endDate: "2026-09-30",
         status: "ACTIVE",
