@@ -30374,7 +30374,7 @@
       },
       "CheckGap": {
         "type": "object",
-        "description": "A check pinned to an applicable control that failed or lacked evidence.",
+        "description": "A check pinned to an applicable control that failed or lacked evidence, or that passed while\nits custom rule is not reported (`notReported`).",
         "required": [
           "controlId",
           "controlTitle",
@@ -30439,7 +30439,7 @@
           "met": {
             "type": "integer",
             "format": "int64",
-            "description": "Pinned checks that passed."
+            "description": "Pinned checks that passed, without those whose custom rule is not reported."
           },
           "missing": {
             "type": "array",
@@ -37647,7 +37647,7 @@
           "checkNotPassing": {
             "type": "integer",
             "format": "int64",
-            "description": "Fresh controls held back from evidenced by a failed or incomplete pinned check."
+            "description": "Fresh controls held back from evidenced by a failed, incomplete or not reported pinned\ncheck."
           },
           "current": {
             "type": "integer",
@@ -37660,7 +37660,7 @@
           "evidenced": {
             "type": "integer",
             "format": "int64",
-            "description": "Controls counted as evidenced: fresh, with no failed or incomplete pinned check."
+            "description": "Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned\ncheck."
           },
           "neverProvided": {
             "type": "integer",
@@ -49182,7 +49182,8 @@
           "passed",
           "failed",
           "insufficientEvidence",
-          "notApplicable"
+          "notApplicable",
+          "notReported"
         ],
         "properties": {
           "failed": {
@@ -49197,6 +49198,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Pinned checks that were not applicable: listed, but never evidence and never a failure."
+          },
+          "notReported": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pinned checks that passed, but whose custom rule is not reported within its cadence: not\ncounted as passed, and they hold their control back from evidenced, as in a framework's\nreadiness."
           },
           "passed": {
             "type": "integer",
@@ -49441,7 +49447,7 @@
           },
           "evidenced": {
             "type": "boolean",
-            "description": "Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence."
+            "description": "Fresh (current or due soon) and no pinned check on the current revision failed, lacked\nevidence or passed for a custom rule that is not reported."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness",

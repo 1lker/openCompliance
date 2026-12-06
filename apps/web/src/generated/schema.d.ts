@@ -5143,7 +5143,10 @@ export interface components {
             state: components["schemas"]["ExceptionState"];
             verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
         };
-        /** @description A check pinned to an applicable control that failed or lacked evidence. */
+        /**
+         * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
+         *     its custom rule is not reported (`notReported`).
+         */
         CheckGap: {
             checkId: string;
             /** Format: date-time */
@@ -5163,7 +5166,7 @@ export interface components {
         CheckPart: {
             /**
              * Format: int64
-             * @description Pinned checks that passed.
+             * @description Pinned checks that passed, without those whose custom rule is not reported.
              */
             met: number;
             missing: components["schemas"]["CheckGap"][];
@@ -7444,7 +7447,8 @@ export interface components {
         FreshnessCounts: {
             /**
              * Format: int64
-             * @description Fresh controls held back from evidenced by a failed or incomplete pinned check.
+             * @description Fresh controls held back from evidenced by a failed, incomplete or not reported pinned
+             *     check.
              */
             checkNotPassing: number;
             /** Format: int64 */
@@ -7453,7 +7457,8 @@ export interface components {
             dueSoon: number;
             /**
              * Format: int64
-             * @description Controls counted as evidenced: fresh, with no failed or incomplete pinned check.
+             * @description Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned
+             *     check.
              */
             evidenced: number;
             /** Format: int64 */
@@ -10753,6 +10758,13 @@ export interface components {
              * @description Pinned checks that were not applicable: listed, but never evidence and never a failure.
              */
             notApplicable: number;
+            /**
+             * Format: int64
+             * @description Pinned checks that passed, but whose custom rule is not reported within its cadence: not
+             *     counted as passed, and they hold their control back from evidenced, as in a framework's
+             *     readiness.
+             */
+            notReported: number;
             /** Format: int64 */
             passed: number;
         };
@@ -10825,7 +10837,10 @@ export interface components {
             /** @description Recorded outcomes of check receipts pinned to this exact control revision. */
             currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
-            /** @description Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence. */
+            /**
+             * @description Fresh (current or due soon) and no pinned check on the current revision failed, lacked
+             *     evidence or passed for a custom rule that is not reported.
+             */
             evidenced: boolean;
             /** @description How recent the evidence on the current revision is under the control's schedule. */
             freshness: components["schemas"]["Freshness"];
