@@ -60,7 +60,9 @@ const FIELDS: &str = concat!(
         WHERE (p.workspace_id, p.risk_id) = (risk.workspace_id, risk.id)
     ), '[]'::jsonb) AS exceptions, ",
     acceptances::acceptance_sql!(),
-    " AS acceptance"
+    " AS acceptance, ",
+    acceptances::owner_acceptance_sql!(),
+    " AS owner_acceptance"
 );
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
@@ -196,6 +198,9 @@ struct ProgramRisk {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     acceptance: Option<acceptances::RiskAcceptance>,
+    /// The risk owner's acceptance of this revision's residual risk; null until accepted by the owner.
+    #[sqlx(json(nullable))]
+    owner_acceptance: Option<acceptances::RiskOwnerAcceptance>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]

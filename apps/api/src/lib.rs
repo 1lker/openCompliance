@@ -428,8 +428,8 @@ use checks::{
 use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
-    ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits, ApiRoutes,
-    MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
+    ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -522,8 +522,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_risks::revisions::append,
         control_register::program_risks::treatment_controls::list,
         control_register::program_risks::treatment_controls::attach,
+        control_register::program_risks::treatment_controls::unlink,
         control_register::program_risks::acceptances::propose,
         control_register::program_risks::acceptances::decide,
+        control_register::program_risks::acceptances::accept_by_owner,
         control_register::scope_links::list,
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
@@ -2195,6 +2197,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/program/risks/{id}/owner-acceptance",
+            route_guard::post(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::acceptances::accept_by_owner,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
             "/program/risks/{id}/treatment-controls",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -2203,6 +2213,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .post(
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::treatment_controls::attach,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-controls/{link_id}/unlink",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_controls::unlink,
             )
             .layer(DefaultBodyLimit::max(2 * 1024)),
         )

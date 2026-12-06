@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 33] {
+fn writers() -> [Writer; 35] {
     [
         Writer {
             name: "record a remediation fix",
@@ -292,6 +292,30 @@ fn writers() -> [Writer; 33] {
                 })
             },
             event: Some("custom_rule_created"),
+        },
+        Writer {
+            name: "accept a residual risk as its owner",
+            method: Method::POST,
+            path: "/api/program/risks/1/owner-acceptance",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "owner-accept-1", "expectedRevision": 1,
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "unlink a treatment control",
+            method: Method::POST,
+            path: "/api/program/risks/1/treatment-controls/1/unlink",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "unlink-1",
+                })
+            },
+            event: None,
         },
     ]
 }

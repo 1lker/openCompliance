@@ -23,6 +23,7 @@ impl Fixture {
         let (status, proposed) = self
             .call(&route, operator, Some(json!({"workspaceId":w,"memberId":"operator",
                 "requestId":format!("propose-{short}"),"evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+                "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
                 "reason":"Hardware keys ship next month.","expiresAt":expires})))
             .await;
         assert_eq!(status, StatusCode::CREATED, "{proposed}");
@@ -297,7 +298,8 @@ async fn a_new_rule_version_is_not_covered_and_renews_the_exception_from_the_lat
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let renewal = |request: &str, check_digest: &str, renews: &str| {
         json!({"workspaceId":w,"memberId":"operator","requestId":request,
-            "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner","reason":"New rule version, same gap.",
+            "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"New rule version, same gap.",
             "expiresAt":expires,"renewsExceptionId":renews})
     };
     let foreign_digest = f.digest(&other_target, &operator).await;
@@ -475,7 +477,8 @@ async fn a_reviewer_of_a_renewal_sees_the_renewed_exception_but_not_its_runs() {
             &route,
             &operator,
             Some(json!({"workspaceId":w,"memberId":"operator","requestId":"renew",
-                "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"The keys are late.",
+                "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+                "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"The keys are late.",
                 "expiresAt":expires,"renewsExceptionId":exception})),
         )
         .await;
@@ -516,7 +519,8 @@ async fn a_proposal_waits_while_another_run_of_its_subject_has_one_pending() {
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let proposal = |request: &str| {
         json!({"workspaceId":w,"memberId":"operator","requestId":request,"evidenceRevisionDigest":digest,
-               "ownerMemberId":"owner","reason":"Hardware keys ship next month.","expiresAt":expires})
+               "ownerMemberId":"owner","reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
+               "reason":"Hardware keys ship next month.","expiresAt":expires})
     };
     let (_, read) = f
         .call(
@@ -592,7 +596,8 @@ async fn a_pending_exception_that_can_no_longer_be_decided_does_not_hold_up_othe
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let proposal = |digest: &str, request: &str, renews: Option<&str>| {
         let mut body = json!({"workspaceId":w,"memberId":"operator","requestId":request,
-            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Hardware keys ship next month.",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Hardware keys ship next month.",
             "expiresAt":expires});
         if let Some(renews) = renews {
             body["renewsExceptionId"] = json!(renews);

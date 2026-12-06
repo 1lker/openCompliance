@@ -71,26 +71,55 @@ macro_rules! acceptance_sql {
 
 pub(crate) use acceptance_sql;
 
+/// SQL: the risk owner's acceptance of the risk `risk` at revision `snapshot.revision`, as a
+/// JSON object, or NULL.
+macro_rules! owner_acceptance_sql {
+    () => {
+        concat!(
+            "(SELECT jsonb_build_object(
+                'riskRevision', owner_acceptance.risk_revision,
+                'acceptedAt', owner_acceptance.accepted_at,
+                'acceptedByMemberId', owner_acceptance.accepted_by_member_id,
+                'acceptedBy', ",
+            $crate::people::person_sql!(
+                "risk.workspace_id",
+                "owner_acceptance.accepted_by_member_id"
+            ),
+            ")
+             FROM program_risk_owner_acceptances owner_acceptance
+             WHERE (owner_acceptance.workspace_id, owner_acceptance.risk_id, owner_acceptance.risk_revision)
+                 = (risk.workspace_id, risk.id, snapshot.revision))"
+        )
+    };
+}
+
+pub(crate) use owner_acceptance_sql;
+
 /// [`acceptance_sql`] for other crates: the acceptance of `risk` at `snapshot.revision`, or NULL.
 pub const ACCEPTANCE_SQL: &str = acceptance_sql!();
 
 /// Why a risk is accepted: the risk acceptance reason codes of the exception and risk acceptance
 /// playbook, as written there.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[sqlx(type_name = "text")]
 pub enum RiskAcceptanceReason {
     /// Residual risk within approved organizational risk appetite.
+    #[sqlx(rename = "RESIDUAL_RISK_WITHIN_APPETITE")]
     ResidualRiskWithinAppetite,
     /// Mitigation cost grossly disproportionate to low impact.
+    #[sqlx(rename = "PROPORTIONALITY_COST_VS_IMPACT")]
     ProportionalityCostVsImpact,
     /// Inherent third-party cloud/SaaS platform architecture limit.
+    #[sqlx(rename = "SHARED_CLOUD_PLATFORM_LIMITATION")]
     SharedCloudPlatformLimitation,
     /// Residual financial impact partially transferred with documented acceptance of remainder.
+    #[sqlx(rename = "INSURED_OR_CONTRACTUALLY_CAPPED")]
     InsuredOrContractuallyCapped,
 }
 
 impl RiskAcceptanceReason {
-    const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::ResidualRiskWithinAppetite => "RESIDUAL_RISK_WITHIN_APPETITE",
             Self::ProportionalityCostVsImpact => "PROPORTIONALITY_COST_VS_IMPACT",
@@ -174,6 +203,28 @@ impl NamesPeople for RiskAcceptance {
         }
         people
     }
+}
+
+/// The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f).
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskOwnerAcceptance {
+    /// The risk revision the risk owner accepted.
+    risk_revision: i32,
+    accepted_at: DateTime<Utc>,
+    accepted_by_member_id: String,
+    accepted_by: PersonRef,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcceptResidualRisk {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+    /// The risk's current revision; its treatment must be "accept" and the caller must own it.
+    expected_revision: i32,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -606,4 +657,138 @@ async fn not_independent(
     .await
     .map_err(access::unavailable)?;
     Ok((owner == member.member_id).then_some("approver_is_risk_owner"))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/risks/{id}/owner-acceptance",
+    operation_id = "acceptResidualRiskAsOwner",
+    params(("id" = String, Path, description = "Risk ID")),
+    request_body = AcceptResidualRisk,
+    responses(
+        (status = 200, description = "The original owner acceptance for an identical request by this member", body = ProgramRiskResponse),
+        (status = 201, description = "Residual risk accepted by the risk owner for the current revision", body = ProgramRiskResponse),
+        (status = 400, description = "Invalid risk ID, revision or request identifier", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused, external role refused, or the caller is not the risk owner (not_risk_owner)", body = ApiError),
+        (status = 404, description = "Risk unavailable in this scope", body = ApiError),
+        (status = 409, description = "revision_changed, treatment_not_accept, already_accepted or request_id_reused", body = ApiError),
+        (status = 500, description = "The owner acceptance could not be recorded", body = ApiError)
+    )
+)]
+pub async fn accept_by_owner(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AcceptResidualRisk>, JsonRejection>,
+) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    binding(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    if input.expected_revision < 1 {
+        return Err(invalid());
+    }
+    require_risk(&mut tx, &member, id, true).await?;
+    let replay = sqlx::query_as::<_, (i64, i32)>(
+        "SELECT risk_id, risk_revision FROM program_risk_owner_acceptances
+         WHERE workspace_id=$1 AND accepted_by_member_id=$2 AND request_id=$3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let status = if let Some((saved_risk, saved_revision)) = replay {
+        if saved_risk != id || saved_revision != input.expected_revision {
+            return Err(conflict("request_id_reused"));
+        }
+        StatusCode::OK
+    } else {
+        let (current, owner, strategy) =
+            sqlx::query_as::<_, (i32, String, Option<super::RiskTreatmentStrategy>)>(
+                "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
+                 WHERE workspace_id=$1 AND risk_id=$2 ORDER BY revision DESC LIMIT 1",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+        if owner != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "not_risk_owner"));
+        }
+        if current != input.expected_revision {
+            return Err(conflict("revision_changed"));
+        }
+        if strategy != Some(super::RiskTreatmentStrategy::Accept) {
+            return Err(conflict("treatment_not_accept"));
+        }
+        let already = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM program_risk_owner_acceptances
+             WHERE workspace_id=$1 AND risk_id=$2 AND risk_revision=$3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(current)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if already {
+            return Err(conflict("already_accepted"));
+        }
+        let inserted = sqlx::query_scalar::<_, i32>(
+            "INSERT INTO program_risk_owner_acceptances
+                 (workspace_id,risk_id,risk_revision,accepted_by_member_id,request_id)
+             VALUES ($1,$2,$3,$4,$5)
+             ON CONFLICT (workspace_id, accepted_by_member_id, request_id) DO NOTHING
+             RETURNING risk_revision",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(current)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if inserted.is_none() {
+            return Err(conflict("request_id_reused"));
+        }
+        StatusCode::CREATED
+    };
+    let risk = current_risk(&state, &mut tx, &member, id).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        status,
+        Json(ProgramRiskResponse {
+            access: member,
+            risk,
+        }),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RiskAcceptanceReason;
+
+    #[test]
+    fn reason_codes_serialize_to_their_stored_names() {
+        for reason in [
+            RiskAcceptanceReason::ResidualRiskWithinAppetite,
+            RiskAcceptanceReason::ProportionalityCostVsImpact,
+            RiskAcceptanceReason::SharedCloudPlatformLimitation,
+            RiskAcceptanceReason::InsuredOrContractuallyCapped,
+        ] {
+            let encoded = serde_json::to_string(&reason).unwrap();
+            assert_eq!(encoded, format!("\"{}\"", reason.as_str()));
+            let decoded: RiskAcceptanceReason = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, reason);
+        }
+    }
 }

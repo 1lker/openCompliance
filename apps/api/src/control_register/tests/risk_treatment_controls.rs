@@ -322,3 +322,412 @@ async fn treatment_control_waits_for_control_edit_without_locking_risk() {
         (StatusCode::OK, created)
     );
 }
+
+async fn raw_post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
+    let request = Request::post(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, cookie)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unlinking_treatment_controls_keeps_history_is_idempotent_and_refuses_other_roles() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    let control_owner = sign_in(&pool, &app, &workspace, "control-owner", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'control-owner'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    let (status, control) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "unlink-ctrl",
+            "title": "Release approval", "objective": "Review releases before deploy.",
+            "scope": "Production", "ownerMemberId": "operator",
+            "applicability": "applicable", "nextReviewOn": "2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap();
+
+    let (status, control_v2) = call(
+        &app,
+        &format!("{CONTROLS}/{control_id}/revisions"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "unlink-ctrl-2",
+            "expectedRevision": 1, "title": "Release approval v2",
+            "objective": "Review releases before deploy.", "scope": "Production",
+            "ownerMemberId": "operator", "applicability": "applicable",
+            "nextReviewOn": "2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control_v2}");
+
+    let mut risks = Vec::new();
+    for request in ["risk-a", "risk-b"] {
+        let (status, created) = call(
+            &app,
+            RISKS,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": request,
+                "title": format!("Risk {request}"),
+                "riskStatement": "Unreviewed changes could reach production.",
+                "ownerMemberId": "operator"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        risks.push(created["risk"]["id"].as_str().unwrap().to_owned());
+    }
+    let [risk_a, risk_b] = &risks[..] else {
+        unreachable!()
+    };
+
+    let pin_a = json!({
+        "workspaceId": workspace, "memberId": "operator", "expectedRiskRevision": 1,
+        "controlId": control_id, "controlRevision": 1
+    });
+    let (status, link_a) = call(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls"),
+        Some(&operator),
+        Some(pin_a.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{link_a}");
+    assert!(link_a["link"]["unlinkedAt"].is_null());
+    assert!(link_a["link"]["unlinkedByMemberId"].is_null());
+    assert!(link_a["link"]["unlinkedBy"].is_null());
+    let link_a_id = link_a["link"]["id"].as_str().unwrap().to_owned();
+
+    let (status, link_b) = call(
+        &app,
+        &format!("{RISKS}/{risk_b}/treatment-controls"),
+        Some(&operator),
+        Some(pin_a.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{link_b}");
+    let link_b_id = link_b["link"]["id"].as_str().unwrap().to_owned();
+
+    let unlink_a = format!("{RISKS}/{risk_a}/treatment-controls/{link_a_id}/unlink");
+    let unlink_b = format!("{RISKS}/{risk_b}/treatment-controls/{link_b_id}/unlink");
+    let body = |workspace: &str, member: &str, request: &str| {
+        json!({"workspaceId": workspace, "memberId": member, "requestId": request})
+    };
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    for (cookie, member) in [
+        (&control_owner, "control-owner"),
+        (&reviewer, "reviewer"),
+        (&tester, "tester"),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &unlink_a,
+                Some(cookie),
+                Some(body(&workspace, member, "denied"))
+            )
+            .await,
+            wrong_role,
+            "{member}"
+        );
+    }
+    assert_eq!(
+        call(
+            &app,
+            &unlink_a,
+            Some(&peer),
+            Some(body(&workspace, "operator", "mismatch"))
+        )
+        .await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "session_binding_mismatch"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &unlink_a,
+            Some(&operator),
+            Some(body(&workspace, "operator", "bad request id!"))
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    // Foreign workspace, nonexistent link, and another risk's link return byte-identical 404.
+    let missing_unlink = raw_post(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls/999999999/unlink"),
+        &operator,
+        body(&workspace, "operator", "missing"),
+    )
+    .await;
+    let foreign_unlink = raw_post(
+        &app,
+        &unlink_a,
+        &foreign,
+        body(&foreign_workspace, "operator", "foreign"),
+    )
+    .await;
+    let cross_risk_unlink = raw_post(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls/{link_b_id}/unlink"),
+        &operator,
+        body(&workspace, "operator", "cross-risk"),
+    )
+    .await;
+    assert_eq!(missing_unlink.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_unlink, missing_unlink);
+    assert_eq!(cross_risk_unlink, missing_unlink);
+
+    // Unlink link A and verify history fields and replay idempotency.
+    let (status, ended) = call(
+        &app,
+        &unlink_a,
+        Some(&operator),
+        Some(body(&workspace, "operator", "unlink-a")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(ended["link"]["id"], link_a_id);
+    assert!(DateTime::parse_from_rfc3339(ended["link"]["unlinkedAt"].as_str().unwrap()).is_ok());
+    assert_eq!(ended["link"]["unlinkedByMemberId"], "operator");
+    assert_eq!(ended["link"]["unlinkedBy"]["id"], "operator");
+    assert_eq!(ended["link"]["unlinkedBy"]["active"], true);
+
+    let (status, listed) = call(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["links"], json!([ended["link"]]));
+
+    // Identical retry answers once with the same ended link.
+    let (status, replayed) = call(
+        &app,
+        &unlink_a,
+        Some(&operator),
+        Some(body(&workspace, "operator", "unlink-a")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed, ended);
+
+    // A different request ID or another operator on the already-ended link gets 409 link_already_ended.
+    assert_eq!(
+        call(
+            &app,
+            &unlink_a,
+            Some(&operator),
+            Some(body(&workspace, "operator", "unlink-a-second"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "link_already_ended"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &unlink_a,
+            Some(&peer),
+            Some(body(&workspace, "peer", "unlink-a"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "link_already_ended"})
+        )
+    );
+
+    // Reusing the actor's unlink request ID on another link is refused (sequentially and concurrently).
+    assert_eq!(
+        call(
+            &app,
+            &unlink_b,
+            Some(&operator),
+            Some(body(&workspace, "operator", "unlink-a"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    let (status, link_a_v2) = call(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "expectedRiskRevision": 1,
+            "controlId": control_id, "controlRevision": 2
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{link_a_v2}");
+    let link_a_v2_id = link_a_v2["link"]["id"].as_str().unwrap();
+    let unlink_a_v2 = format!("{RISKS}/{risk_a}/treatment-controls/{link_a_v2_id}/unlink");
+    let (left, right) = tokio::join!(
+        call(
+            &app,
+            &unlink_a_v2,
+            Some(&operator),
+            Some(body(&workspace, "operator", "race-unlink"))
+        ),
+        call(
+            &app,
+            &unlink_b,
+            Some(&operator),
+            Some(body(&workspace, "operator", "race-unlink"))
+        ),
+    );
+    let statuses = (left.0, right.0);
+    assert!(
+        matches!(
+            statuses,
+            (StatusCode::OK, StatusCode::CONFLICT) | (StatusCode::CONFLICT, StatusCode::OK)
+        ),
+        "{left:?} {right:?}"
+    );
+    let loser = if left.0 == StatusCode::CONFLICT {
+        left.1
+    } else {
+        right.1
+    };
+    assert_eq!(loser, json!({"error": "request_id_reused"}));
+
+    // Re-attaching the exact same (risk_revision, control_id, control_revision) after unlink succeeds
+    // with a fresh row while preserving the ended row in history.
+    let (status, reattached) = call(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls"),
+        Some(&operator),
+        Some(pin_a),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reattached}");
+    assert_ne!(reattached["link"]["id"], link_a_id);
+    assert!(reattached["link"]["unlinkedAt"].is_null());
+    let (status, history) = call(
+        &app,
+        &format!("{RISKS}/{risk_a}/treatment-controls"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let links = history["links"].as_array().unwrap();
+    assert!(links.iter().any(|item| item["id"] == reattached["link"]["id"]
+        && item["unlinkedAt"].is_null()));
+    assert!(links
+        .iter()
+        .any(|item| item["id"] == link_a_id && item["unlinkedAt"].is_string()));
+
+    // Database constraints enforce all-or-none unlink metadata, timestamp order, and single active link.
+    let reattached_id = reattached["link"]["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    let partial = sqlx::query(
+        "UPDATE risk_treatment_controls SET unlinked_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(reattached_id)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        partial.as_database_error().unwrap().code().as_deref(),
+        Some("23514"),
+        "{partial}"
+    );
+    let earlier = sqlx::query(
+        "UPDATE risk_treatment_controls
+         SET unlinked_at = linked_at - interval '1 second',
+             unlinked_by_member_id = 'operator',
+             unlink_request_id = 'before-linked'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(reattached_id)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        earlier.as_database_error().unwrap().code().as_deref(),
+        Some("23514"),
+        "{earlier}"
+    );
+    let duplicate_active = sqlx::query(
+        "INSERT INTO risk_treatment_controls
+             (workspace_id, risk_id, risk_revision, control_id, control_revision, linked_by_member_id)
+         VALUES ($1, $2, 1, $3, 1, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(risk_a.parse::<i64>().unwrap())
+    .bind(control_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(
+        duplicate_active
+            .as_database_error()
+            .unwrap()
+            .is_unique_violation(),
+        "{duplicate_active}"
+    );
+}

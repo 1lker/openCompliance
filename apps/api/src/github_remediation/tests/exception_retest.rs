@@ -133,7 +133,8 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     let route = format!("/api/checks/{failed}/exceptions");
     let read = format!("{route}?evidenceRevisionDigest={failed_digest}");
     let proposal = json!({"workspaceId":workspace,"memberId":"operator","requestId":"proposal","ownerMemberId":"operator",
-        "evidenceRevisionDigest":failed_digest,"reason":"Document the time-limited exception.",
+        "evidenceRevisionDigest":failed_digest,
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Document the time-limited exception.",
         "expiresAt":(Utc::now()+Duration::days(1)).to_rfc3339()});
     let (status, proposed) = call(&app, &route, &operator, Some(proposal)).await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");
