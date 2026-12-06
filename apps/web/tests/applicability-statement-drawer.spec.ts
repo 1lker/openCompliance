@@ -286,7 +286,7 @@ test("supports paging, bulk select, earlier revision pinning, and per-control ra
   const table = drawer.getByRole("table");
   await table.getByRole("checkbox", { name: revisedControl.title, exact: true }).check();
 
-  await drawer.getByRole("combobox", { name: /^Selected control/ }).click();
+  await drawer.getByRole("button", { name: /^Selected control/ }).click();
   await page.getByRole("option", { name: new RegExp(revisedControl.title) }).click();
   await drawer.getByRole("button", { name: "Choose an earlier revision", exact: true }).click();
   await drawer.getByRole("combobox", { name: "Control revision", exact: true }).click();
@@ -376,7 +376,7 @@ test("keeps input across save failures, validates field limits, and retries fail
   await expect(drawer.getByRole("table").getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
 
   await drawer.getByRole("table").getByRole("checkbox", { name: revisedControl.title, exact: true }).check();
-  await drawer.getByRole("combobox", { name: /^Selected control/ }).click();
+  await drawer.getByRole("button", { name: /^Selected control/ }).click();
   await page.getByRole("option", { name: new RegExp(revisedControl.title) }).click();
   await drawer.getByRole("textbox", { name: /^Statement rationale/ }).fill("r".repeat(1001));
   await drawer.getByRole("button", { name: "Save statement", exact: true }).click();
