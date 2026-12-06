@@ -67,7 +67,7 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
       description={frameworks.length > 0 ? (
         <>
           {COUNTING_RULE} It can count here and still have no control; the{" "}
-          <Link href={workspaceHref("frameworks")} hasUnderline>Frameworks</Link> list shows which requirements have one.
+          <Link href={workspaceHref("frameworks")} type="inherit" hasUnderline>Frameworks</Link> list shows which requirements have one.
         </>
       ) : undefined}>
       {frameworks.length === 0 ? (
