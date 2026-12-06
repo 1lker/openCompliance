@@ -261,22 +261,27 @@ pub const PARAMETERS: [RuleParameters; 5] = [
 pub const JUDGES: [Judge; 5] = [
     Judge {
         rule_id: DEPENDABOT_CRITICAL.id,
+        rule_version: DEPENDABOT_CRITICAL.version,
         judge,
     },
     Judge {
         rule_id: DEPENDABOT_HIGH.id,
+        rule_version: DEPENDABOT_HIGH.version,
         judge,
     },
     Judge {
         rule_id: DEPENDABOT_MEDIUM_LOW.id,
+        rule_version: DEPENDABOT_MEDIUM_LOW.version,
         judge,
     },
     Judge {
         rule_id: CODE_SCANNING_CRITICAL_HIGH.id,
+        rule_version: CODE_SCANNING_CRITICAL_HIGH.version,
         judge,
     },
     Judge {
         rule_id: SECRET_ALERTS_RESOLVED.id,
+        rule_version: SECRET_ALERTS_RESOLVED.version,
         judge,
     },
 ];

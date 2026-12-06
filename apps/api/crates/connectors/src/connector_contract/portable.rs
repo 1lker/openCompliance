@@ -104,11 +104,13 @@ pub struct Judged<'a> {
     pub finished_at: DateTime<Utc>,
 }
 
-/// A rule whose record carries what it judged, and the function that judges it again. `None`
-/// when the recorded inputs cannot be read.
+/// A rule version whose record carries what it judged, and the function that judges it again.
+/// `None` when the recorded inputs cannot be read. A judge reads one version's record shape
+/// only: a record of another version of the same rule never reaches it.
 #[derive(Clone, Copy)]
 pub struct Judge {
     pub rule_id: &'static str,
+    pub rule_version: &'static str,
     pub judge: fn(&Judged<'_>) -> Option<Outcome>,
 }
 
@@ -200,7 +202,9 @@ impl Bundle {
         {
             return Err(invalid());
         }
-        let judge = judges.iter().find(|judge| judge.rule_id == rule.id);
+        let judge = judges
+            .iter()
+            .find(|judge| judge.rule_id == rule.id && judge.rule_version == rule.version);
         match (judge, &record.judged) {
             (None, None) => {}
             (Some(judge), Some(judged)) => {

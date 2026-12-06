@@ -178,6 +178,7 @@ fn judge(judged: &Judged<'_>) -> Option<Outcome> {
 
 const JUDGES: [Judge; 1] = [Judge {
     rule_id: RULE.id,
+    rule_version: RULE.version,
     judge,
 }];
 

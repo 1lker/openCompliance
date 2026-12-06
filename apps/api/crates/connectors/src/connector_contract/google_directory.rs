@@ -168,10 +168,12 @@ pub const PARAMETERS: [RuleParameters; 3] = [
 pub const JUDGES: [Judge; 2] = [
     Judge {
         rule_id: ALL_USERS_2SV.id,
+        rule_version: ALL_USERS_2SV.version,
         judge: judge_enrollment,
     },
     Judge {
         rule_id: SUPER_ADMIN_COUNT.id,
+        rule_version: SUPER_ADMIN_COUNT.version,
         judge: judge_super_admins,
     },
 ];

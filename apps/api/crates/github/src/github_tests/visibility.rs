@@ -52,6 +52,7 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
 
 pub const JUDGE: Judge = Judge {
     rule_id: REPOSITORY_VISIBILITY.id,
+    rule_version: REPOSITORY_VISIBILITY.version,
     judge,
 };
 
