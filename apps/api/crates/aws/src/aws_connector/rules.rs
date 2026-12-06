@@ -617,17 +617,36 @@ pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
 /// one open to everyone, as S3 defines a policy that is not public.
 /// https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html#access-control-block-public-access-policy-status
 macro_rules! policy_checks {
-    ($reads:literal $(, $more:literal)?) => {
+    ($reads:literal, unjudged $(, $more:literal)?) => {
+        policy_checks!(
+            $reads,
+            " A wildcard or a policy variable in the value of such a condition, for example aws:SourceAccount set to *, leaves the statement unjudged: the result is insufficient evidence, not a failure."
+            $(, $more)?
+        )
+    };
+    ($reads:literal, open $(, $more:literal)?) => {
+        policy_checks!(
+            $reads,
+            " A wildcard or a policy variable in the value of such a condition, for example aws:SourceAccount set to *, limits nothing: the statement is open to everyone and the result fails."
+            $(, $more)?
+        )
+    };
+    ($reads:literal, $wildcards:literal $(, $more:literal)?) => {
         concat!(
             $reads,
-            " An Allow statement whose principal is * or AWS * is open to everyone unless one of its conditions limits it, with fixed values, to an organization, account, principal, source ARN, VPC, VPC endpoint, user ID or a source IP range no broader than /8 (IPv4) or /32 (IPv6). Deny statements are not counted."
+            " An Allow statement whose principal is * or AWS * is open to everyone unless one of its conditions limits it, with fixed values, to an organization, account, principal, source ARN, VPC, VPC endpoint, user ID or a source IP range no broader than /8 (IPv4) or /32 (IPv6). Deny statements are not counted.",
+            $wildcards
             $(, " ", $more)?
         )
     };
 }
 
 /// When a resource policy test cannot settle a Region.
-const POLICY_INSUFFICIENT: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable, a negated, IfExists or set operator, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
+const POLICY_INSUFFICIENT: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable in a value, a negated, IfExists or set operator, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
+
+/// The same for a test where a wildcard or policy variable in a limiting condition fails the
+/// statement instead (KMS.5, Lambda.1).
+const POLICY_INSUFFICIENT_OPEN_WILDCARDS: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
 
 pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
     QUEUE_POLICY,
@@ -636,7 +655,8 @@ pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-sqs-queue-policy-not-public@1",
         checks: policy_checks!(
-            "The access policy of every SQS queue in each selected Region (Security Hub CSPM SQS.3)."
+            "The access policy of every SQS queue in each selected Region (Security Hub CSPM SQS.3).",
+            unjudged
         ),
         passes_when: "No queue policy has such a statement, or a queue has no policy.",
         fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
@@ -651,7 +671,8 @@ pub const CATALOG_TOPIC_POLICY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-sns-topic-policy-not-public@1",
         checks: policy_checks!(
-            "The access policy of every SNS topic in each selected Region (Security Hub CSPM SNS.4)."
+            "The access policy of every SNS topic in each selected Region (Security Hub CSPM SNS.4).",
+            unjudged
         ),
         passes_when: "No topic policy has such a statement. The default topic policy, which limits everyone to the topic owner's account with aws:SourceOwner, passes.",
         fails_when: "A topic policy allows everyone without such a condition; the result names the topic and the statement.",
@@ -667,11 +688,12 @@ pub const CATALOG_KEY_POLICY: CatalogRule = catalog(
         version: "aws-kms-keys-not-public@1",
         checks: policy_checks!(
             "The key policy of every customer managed KMS key in each selected Region (Security Hub CSPM KMS.5); AWS managed keys are left out.",
+            open,
             "kms:CallerAccount with a fixed account also limits a statement to that account's identities, as KMS documents."
         ),
         passes_when: "No customer managed key policy has such a statement.",
         fails_when: "A key policy allows everyone without such a condition; the result names the key ID and the statement.",
-        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; DescribeKey did not say who manages a key; a key policy could not be read or parsed, for example because the key's state does not allow it; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable, a negated, IfExists or set operator, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the key and every Region that could not be read.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; DescribeKey did not say who manages a key; a key policy could not be read or parsed, for example because the key's state does not allow it; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the key and every Region that could not be read.",
     }],
 );
 
@@ -683,11 +705,12 @@ pub const CATALOG_FUNCTION_POLICY: CatalogRule = catalog(
         version: "aws-lambda-not-public@1",
         checks: policy_checks!(
             "The resource-based policy of every Lambda function in each selected Region (Security Hub CSPM Lambda.1); policies of published versions and aliases are not read.",
+            open,
             "lambda:FunctionUrlAuthType and lambda:InvokedViaFunctionUrl say how a caller reaches the function, never who it is, so they never limit a statement. A statement that lets Amazon S3 (s3.amazonaws.com) invoke the function fails unless aws:SourceAccount names the bucket owner with a fixed value."
         ),
         passes_when: "No function policy has such a statement, or a function has no policy.",
-        fails_when: "A function policy allows everyone without such a condition, or lets Amazon S3 invoke the function without aws:SourceAccount; the result names the function and the statement.",
-        insufficient_when: POLICY_INSUFFICIENT,
+        fails_when: "A function policy allows everyone without such a condition, or lets Amazon S3 invoke the function without aws:SourceAccount or with a wildcard or policy variable as its value; the result names the function and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT_OPEN_WILDCARDS,
     }],
 );
 
@@ -711,7 +734,8 @@ pub const CATALOG_REPOSITORY_POLICY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-ecr-no-public-repository-policy@1",
         checks: policy_checks!(
-            "The repository policy of every private ECR repository in each selected Region."
+            "The repository policy of every private ECR repository in each selected Region.",
+            unjudged
         ),
         passes_when: "No repository policy has such a statement, or a repository has no policy.",
         fails_when: "A repository policy allows everyone without such a condition, so anyone may pull or push images as the statement allows; the result names the repository and the statement.",
