@@ -11,6 +11,8 @@ use crate::{evidence_documents::settings::DocumentLimits, evidence_store::Eviden
 const FIRST: &[u8] = b"%PDF-1.7 synthetic access review, version one";
 const SECOND: &[u8] = b"%PDF-1.7 synthetic access review, version two";
 const HANDBOOK: &[u8] = b"%PDF-1.7 synthetic access handbook";
+const FOREIGN: &[u8] = b"%PDF-1.7 synthetic review of another workspace";
+const LATE: &[u8] = b"%PDF-1.7 synthetic review dated after the period";
 
 fn digest(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
@@ -42,6 +44,19 @@ async fn request(
     (status, bytes.to_vec())
 }
 
+/// Posts `body` as JSON to `path` and returns the status and the body as sent.
+async fn post_bytes(app: &Router, path: &str, cookie: &str, body: &Value) -> (StatusCode, Vec<u8>) {
+    request(
+        app,
+        Method::POST,
+        path,
+        cookie,
+        Some("application/json"),
+        body.to_string().into_bytes(),
+    )
+    .await
+}
+
 async fn json_request(
     app: &Router,
     method: Method,
@@ -69,6 +84,7 @@ struct Fixture {
     app: Router,
     pool: PgPool,
     workspace: String,
+    other_workspace: String,
     operator: String,
     auditor: String,
     outsider: String,
@@ -107,6 +123,16 @@ impl Fixture {
 
     /// Uploads a new document, pins version 1 to the control and returns its document and pin IDs.
     async fn pinned_document(&self, name: &str, bytes: &[u8]) -> (String, String) {
+        self.pinned_document_on(name, bytes, "2026-01-12").await
+    }
+
+    /// [`Self::pinned_document`] with the evidence dated `evidence_on`.
+    async fn pinned_document_on(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        evidence_on: &str,
+    ) -> (String, String) {
         let (status, uploaded) = request(
             &self.app,
             Method::POST,
@@ -130,12 +156,46 @@ impl Fixture {
             &self.operator,
             Some(json!({
                 "workspaceId":self.workspace, "memberId":"operator", "requestId":format!("pin-{name}"),
-                "expectedRevision":1, "documentId":document, "version":1, "evidenceOn":"2026-01-12",
+                "expectedRevision":1, "documentId":document, "version":1, "evidenceOn":evidence_on,
             })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "{pinned}");
         (document, pinned["pin"]["id"].as_str().unwrap().to_owned())
+    }
+
+    /// Uploads a document in the other workspace and pins it to that workspace's control, dated
+    /// inside the engagement's period. Returns the pin ID.
+    async fn foreign_pin(&self) -> String {
+        let (status, uploaded) = request(
+            &self.app,
+            Method::POST,
+            &format!(
+                "/api/documents?workspaceId={}&memberId=operator&requestId=upload-foreign&title=Foreign\
+                 &classification=confidential&ownerMemberId=operator&fileName=foreign.pdf&sha256={}",
+                self.other_workspace,
+                digest(FOREIGN)
+            ),
+            &self.foreign,
+            Some("application/pdf"),
+            FOREIGN.to_vec(),
+        )
+        .await;
+        let uploaded: Value = serde_json::from_slice(&uploaded).unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        let (status, pinned) = call(
+            &self.app,
+            &self.pins(&self.foreign_control),
+            &self.foreign,
+            Some(json!({
+                "workspaceId":self.other_workspace, "memberId":"operator", "requestId":"pin-foreign",
+                "expectedRevision":1, "documentId":uploaded["document"]["id"], "version":1,
+                "evidenceOn":"2026-01-12",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{pinned}");
+        pinned["pin"]["id"].as_str().unwrap().to_owned()
     }
 
     async fn engagement_selecting(&self, name: &str, pins: &[&str]) -> String {
@@ -361,6 +421,7 @@ async fn fixture() -> Fixture {
         app,
         pool,
         workspace,
+        other_workspace,
         operator,
         auditor,
         outsider,
@@ -814,13 +875,18 @@ async fn reviewer_cannot_read_a_version_that_was_not_selected() {
 
 /// A policy with one published revision in force from `effective_from`.
 async fn policy_in_force(f: &Fixture, request: &str, effective_from: &str) -> String {
+    policy_in(&f.pool, &f.workspace, request, effective_from).await
+}
+
+/// A policy of `workspace` with one published revision in force from `effective_from`.
+async fn policy_in(pool: &PgPool, workspace: &str, request: &str, effective_from: &str) -> String {
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_policies (workspace_id, created_by_member_id, request_id, owner_member_id)
          VALUES ($1, 'operator', $2, 'operator') RETURNING id",
     )
-    .bind(&f.workspace)
+    .bind(workspace)
     .bind(request)
-    .fetch_one(&f.pool)
+    .fetch_one(pool)
     .await
     .unwrap();
     for statement in [
@@ -830,9 +896,9 @@ async fn policy_in_force(f: &Fixture, request: &str, effective_from: &str) -> St
          VALUES ($1, $2, 1, 'approved', 'Approved', 'operator', 'review-1')",
     ] {
         sqlx::query(statement)
-            .bind(&f.workspace)
+            .bind(workspace)
             .bind(id)
-            .execute(&f.pool)
+            .execute(pool)
             .await
             .unwrap();
     }
@@ -840,10 +906,10 @@ async fn policy_in_force(f: &Fixture, request: &str, effective_from: &str) -> St
         "INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
          VALUES ($1, $2, 1, 'operator', 'publish-1', $3::date)",
     )
-    .bind(&f.workspace)
+    .bind(workspace)
     .bind(id)
     .bind(effective_from)
-    .execute(&f.pool)
+    .execute(pool)
     .await
     .unwrap();
     id.to_string()
@@ -960,12 +1026,59 @@ async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = call(
+    // Another workspace's operator, signed in to their own workspace, reads exactly as if the
+    // engagement did not exist.
+    let foreign_add =
+        json!({"workspaceId":f.other_workspace, "memberId":"operator", "policyIds":[policy]});
+    let refused = post_bytes(&f.app, &path, &f.foreign, &foreign_add).await;
+    let missing = post_bytes(
         &f.app,
-        &path,
+        &format!("{ENGAGEMENTS}/{}/evidence", access::random_token().unwrap()),
         &f.foreign,
-        Some(json!({"workspaceId":"elsewhere", "memberId":"operator", "policyIds":[policy]})),
+        &foreign_add,
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(refused.0, StatusCode::NOT_FOUND);
+    assert_eq!(refused, missing);
+    // Another workspace's policy or document pin answers exactly as one that does not exist.
+    let foreign_policy =
+        policy_in(&f.pool, &f.other_workspace, "foreign-policy", "2026-01-01").await;
+    let foreign_pin = f.foreign_pin().await;
+    let absent = i64::MAX.to_string();
+    for (foreign, id, absent_body) in [
+        (
+            json!({"policyIds":[foreign_policy]}),
+            &foreign_policy,
+            json!({"policyIds":[absent]}),
+        ),
+        (
+            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":foreign_pin}]}),
+            &foreign_pin,
+            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":absent}]}),
+        ),
+    ] {
+        let mut named = f.actor("operator");
+        named
+            .as_object_mut()
+            .unwrap()
+            .extend(foreign.as_object().unwrap().clone());
+        let mut unknown = f.actor("operator");
+        unknown
+            .as_object_mut()
+            .unwrap()
+            .extend(absent_body.as_object().unwrap().clone());
+        let (status, body) = post_bytes(&f.app, &path, &f.operator, &named).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+        let parsed: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed["error"], "selection_unavailable", "{parsed}");
+        let (status, missing) = post_bytes(&f.app, &path, &f.operator, &unknown).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+        assert_eq!(
+            String::from_utf8(body).unwrap(),
+            String::from_utf8(missing)
+                .unwrap()
+                .replace(&format!("\"{absent}\""), &format!("\"{id}\"")),
+            "{foreign}"
+        );
+    }
 }
