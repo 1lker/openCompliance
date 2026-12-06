@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { connector, routeInventory, type Connector } from "./support/connectorInventory";
-import { reportOf, routeRepositories } from "./support/githubRepositories";
+import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
 import { googleLatestReply, googleStatusReply } from "./support/google-contract";
 import { expectNotSetUp } from "./support/notSetUp";
 
@@ -53,6 +53,7 @@ async function words(page: Page, label: string) {
 /** Opens the GitHub page with the connection configured and the inventory serving `item()` on every read. */
 async function openGitHub(page: Page, item: () => Connector) {
   await routeRepositories(page, () => reportOf([]));
+  await routeOperatorSession(page);
   await page.route("**/api/connectors/github", (route) => route.fulfill({
     json: { workspaceId: githubAccess.workspaceId, memberId: githubAccess.memberId, configured: true },
   }));
@@ -91,6 +92,7 @@ test("GitHub shows each connection state distinctly, with its mark and the reaso
 
 test("GitHub that is not configured reads as not connected and offers to create the App", async ({ page }) => {
   await routeRepositories(page, () => reportOf([]));
+  await routeOperatorSession(page);
   await page.route("**/api/connectors/github", (route) => route.fulfill({
     json: { workspaceId: githubAccess.workspaceId, memberId: githubAccess.memberId, configured: false },
   }));
