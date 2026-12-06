@@ -384,6 +384,7 @@ export function RejectChangeDialog({
   onAccessChange,
 }: ChangeActionDialogProps) {
   const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -398,6 +399,7 @@ export function RejectChangeDialog({
       return;
     }
     setReason("");
+    setTouched(false);
     setReasonError(null);
     setBusy(false);
     setError("");
@@ -510,10 +512,13 @@ export function RejectChangeDialog({
                     isDisabled={busy}
                     onChange={(next) => {
                       setReason(next);
+                      setTouched(true);
                       setReasonError(null);
                       requestIdRef.current = newChangeRequestId();
                     }}
-                    onBlur={() => setReasonError(validateReason(reason))}
+                    onBlur={() => {
+                      if (touched || reasonError !== null) setReasonError(validateReason(reason));
+                    }}
                     status={reasonError ? { type: "error", message: reasonError } : undefined}
                   />
                 </FormLayout>

@@ -99,10 +99,10 @@ export function useChangeRegisterQuery(
 
   const items = records.status === "unavailable"
     ? undefined
-    : records.page?.items ?? (records.status === "error" ? keptRef.current?.items : undefined);
+    : records.page?.items ?? keptRef.current?.items;
   const nextAfter = records.status === "unavailable"
     ? null
-    : records.page ? records.page.nextBefore : (records.status === "error" ? keptRef.current?.nextAfter ?? null : null);
+    : records.page ? records.page.nextBefore : (keptRef.current?.nextAfter ?? null);
   const total = records.status === "unavailable"
     ? 0
     : meta?.filterKey === filterKey ? meta.total : (keptRef.current?.total ?? items?.length ?? 0);

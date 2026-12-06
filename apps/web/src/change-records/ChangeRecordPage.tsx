@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu, type MoreMenuItem } from "@astryxdesign/core/MoreMenu";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
@@ -270,7 +270,7 @@ export default function ChangeRecordPage({
   const canImplement = canImplementChange(access, record);
   const blockedSelfApproval = isBlockedSelfApproval(access, record);
 
-  const menuItems: MoreMenuItem[] = [];
+  const menuItems: MoreMenuProps["items"] = [];
   if (canEdit) {
     menuItems.push({ label: "Edit details", onClick: () => setActiveAction("edit") });
   }
@@ -372,22 +372,24 @@ export default function ChangeRecordPage({
         </MetadataList>
       </Panel>
 
-      <TabList value={tab} onChange={handleTabChange} hasDivider aria-label="Change record sections">
-        <Tab value="overview" label="Overview" />
+      <TabList role="tablist" value={tab} onChange={handleTabChange} hasDivider aria-label="Change record sections">
+        <Tab value="overview" label="Overview" panelId="change-tab-overview" />
         <Tab
           value="implementation"
           label="Implementation"
+          panelId="change-tab-implementation"
           endContent={<Text type="supporting" hasTabularNumbers>{evidenceCount}</Text>}
         />
         <Tab
           value="history"
           label="History"
+          panelId="change-tab-history"
           endContent={<Text type="supporting" hasTabularNumbers>{historyCount}</Text>}
         />
       </TabList>
 
       {tab === "overview" && (
-        <VStack gap={5}>
+        <VStack gap={5} id="change-tab-overview" role="tabpanel">
           <Region
             title="Change details"
             actions={canEdit ? (
@@ -505,7 +507,7 @@ export default function ChangeRecordPage({
       )}
 
       {tab === "implementation" && (
-        <VStack gap={5}>
+        <VStack gap={5} id="change-tab-implementation" role="tabpanel">
           <Region
             title="Implementation record"
             actions={canImplement && !record.implementedAt ? (
@@ -598,6 +600,7 @@ export default function ChangeRecordPage({
       )}
 
       {tab === "history" && (
+        <VStack gap={4} id="change-tab-history" role="tabpanel">
         <Region
           title="Audit timeline"
           meta={`${historyCount} ${historyCount === 1 ? "event" : "events"} · newest first`}
@@ -619,6 +622,7 @@ export default function ChangeRecordPage({
             </Panel>
           )}
         </Region>
+        </VStack>
       )}
 
       <ChangeRecordFormDrawer

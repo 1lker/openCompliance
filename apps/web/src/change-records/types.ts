@@ -45,7 +45,7 @@ export type ChangeHistoryAction =
 
 export type ChangeSystemKind = "system" | "entity" | "environment";
 
-export interface ChangeRecord {
+export type ChangeRecord = {
   id: string;
   title: string;
   description: string;
@@ -92,20 +92,20 @@ export interface ChangeRecord {
   updatedAt: string;
 }
 
-export interface ChangeSettings {
+export type ChangeSettings = {
   emergencyApprovalWindowHours: number;
   isDefault: boolean;
   updatedAt: string | null;
   updatedBy: PersonRecord | null;
 }
 
-export interface ChangeSystemChoice {
+export type ChangeSystemChoice = {
   id: string;
   name: string;
   kind: ChangeSystemKind;
 }
 
-export interface ChangeEvidenceDocument {
+export type ChangeEvidenceDocument = {
   documentId: string;
   title: string;
   classification: string;
@@ -116,7 +116,7 @@ export interface ChangeEvidenceDocument {
   linkedBy: PersonRecord | null;
 }
 
-export interface ChangeHistoryEvent {
+export type ChangeHistoryEvent = {
   id: string;
   action: ChangeHistoryAction;
   actor: PersonRecord | null;
@@ -192,7 +192,7 @@ export interface ImplementChangeInput {
 
 export type CsvImportRowStatus = "new" | "duplicate" | "invalid";
 
-export interface CsvImportPreviewRow {
+export type CsvImportPreviewRow = {
   rowNumber: number;
   status: CsvImportRowStatus;
   title: string | null;

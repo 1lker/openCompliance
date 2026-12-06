@@ -7,7 +7,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu, type MoreMenuItem } from "@astryxdesign/core/MoreMenu";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -104,7 +104,7 @@ export function ChangeRecordPeek({
   const primary = record ? resolveChangePrimaryAction(access, record) : null;
   const fullRecordHref = record ? changeRecordHref(record.id, "overview", registerFilters) : undefined;
 
-  const menuItems: MoreMenuItem[] = [];
+  const menuItems: MoreMenuProps["items"] = [];
   if (record) {
     if (canEditChange(access, record)) {
       menuItems.push({ label: "Edit details", onClick: () => onAction("edit", record) });

@@ -390,39 +390,39 @@ test("opens peek from row title href, moves with Next and K, closes on Back, and
   await mockSession(page, operator);
   await mockChangeRoutes(page, operator, {
     pages: () => ({
-      changes: [unapprovedNormalChange, awaitingApprovalOtherRequester],
+      changes: [awaitingApprovalOtherRequester, unapprovedNormalChange],
       total: 2,
       nextAfter: null,
     }),
     details: {
-      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
       "102": { change: awaitingApprovalOtherRequester, evidenceDocuments: [], history: [] },
+      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
     },
   });
 
   await page.goto("/changes");
-  const firstLink = page.getByRole("link", { name: unapprovedNormalChange.title });
-  await expect(firstLink).toHaveAttribute("href", "/changes?peek=change%3A101");
+  const firstLink = page.getByRole("link", { name: awaitingApprovalOtherRequester.title });
+  await expect(firstLink).toHaveAttribute("href", "/changes?peek=change%3A102");
   await firstLink.click();
 
-  await expect(page).toHaveURL("/changes?peek=change%3A101");
+  await expect(page).toHaveURL("/changes?peek=change%3A102");
   await expect(firstLink).toHaveAttribute("aria-current", "true");
 
-  const peek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
+  const peek = page.getByRole("dialog", { name: awaitingApprovalOtherRequester.title });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/changes/101");
-  await expect(peek.getByRole("button", { name: "Close change", exact: true })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/changes/102");
+  await expect(peek.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
 
   await peek.getByRole("button", { name: "Next change", exact: true }).click();
-  await expect(page).toHaveURL("/changes?peek=change%3A102");
-  const secondPeek = page.getByRole("dialog", { name: awaitingApprovalOtherRequester.title });
+  await expect(page).toHaveURL("/changes?peek=change%3A101");
+  const secondPeek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
   await expect(secondPeek).toBeVisible();
-  await expect(secondPeek.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
+  await expect(secondPeek.getByRole("button", { name: "Close change", exact: true })).toBeVisible();
 
   // Keyboard K moves back to the previous record in place (replace history).
   await page.keyboard.press("k");
-  await expect(page).toHaveURL("/changes?peek=change%3A101");
-  await expect(page.getByRole("dialog", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(page).toHaveURL("/changes?peek=change%3A102");
+  await expect(page.getByRole("dialog", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
 
   // Browser Back closes the peek cleanly and restores the register URL.
   await page.goBack();

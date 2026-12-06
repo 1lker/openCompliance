@@ -97,7 +97,7 @@ export function isRoleRestricted(
   if (view === "my-work") return access.workspaceId === "demo";
   if (access.role === "participant") return (view !== "assigned-policies" && view !== "changes") || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
-  if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer" && access.role !== "participant");
+  if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
   // The public demo lists the connectors too, none of them enabled, so each connector's page has a way in.
   if (view === "connectors") return access.role !== "operator";
