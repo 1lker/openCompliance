@@ -8,11 +8,7 @@ import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
 type LinkInput = components["schemas"]["LinkTreatmentControl"];
-type Link = components["schemas"]["TreatmentControlLink"] & {
-  unlinkedAt?: string | null;
-  unlinkedByMemberId?: string | null;
-  unlinkedBy?: ReturnType<typeof person> | null;
-};
+type Link = components["schemas"]["TreatmentControlLink"];
 const risksPath = /\/api\/program\/risks(?:\?|$)/;
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const treatmentPath = /\/api\/program\/risks\/22\/treatment-controls(?:\?|$)/;
