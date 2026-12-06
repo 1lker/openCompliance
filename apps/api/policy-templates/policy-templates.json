@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "sourceNote": "Policy mappings reference official requirement identifiers from the three shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, and EU Regulation (EU) 2016/679 GDPR) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
+  "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, GDPR, Bilgi ve İletişim Güvenliği Rehberi, NIS2, DORA, the EU AI Act, the Cyber Resilience Act and UK GDPR; the KVKK, Essential Eight and UK Cyber Essentials packs list no required policy) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
   "licenceNote": "All 29 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
   "templates": [
     {
@@ -93,6 +93,30 @@
           "requirements": [
             "ART-24",
             "ART-31"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(a), CIR-1.1, CIR-1.2)",
+          "requirements": [
+            "ART-21(2)(a)",
+            "CIR-1.1",
+            "CIR-1.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-9, RTS-1774-ART-2, RTS-1774-ART-29)",
+          "requirements": [
+            "DORA-ART-9",
+            "RTS-1774-ART-2",
+            "RTS-1774-ART-29"
           ]
         }
       ],
@@ -242,6 +266,55 @@
             "ART-32",
             "ART-35",
             "ART-36"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(a), CIR-2.1, CIR-2.2, CIR-2.3)",
+          "requirements": [
+            "ART-21(2)(a)",
+            "CIR-2.1",
+            "CIR-2.2",
+            "CIR-2.3"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-6, RTS-1774-ART-2, RTS-1774-ART-3, RTS-1774-ART-29)",
+          "requirements": [
+            "DORA-ART-6",
+            "RTS-1774-ART-2",
+            "RTS-1774-ART-3",
+            "RTS-1774-ART-29"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-9(1), ART-9(2), ART-17(1)(g))",
+          "requirements": [
+            "ART-9(1)",
+            "ART-9(2)",
+            "ART-17(1)(g)"
+          ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-13(2), ART-13(3))",
+          "requirements": [
+            "ART-13(2)",
+            "ART-13(3)"
           ]
         }
       ],
@@ -398,6 +471,31 @@
             "3.1.12.1",
             "4.1.3.4"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(i), CIR-11.1, CIR-11.3)",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-11.1",
+            "CIR-11.3"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-9, RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33)",
+          "requirements": [
+            "DORA-ART-9",
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
         }
       ],
       "placeholders": [
@@ -522,6 +620,42 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(e), CIR-6.2, CIR-6.4, CIR-6.5)",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.2",
+            "CIR-6.4",
+            "CIR-6.5"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-9, RTS-1774-ART-15, RTS-1774-ART-17, RTS-1774-ART-38)",
+          "requirements": [
+            "DORA-ART-9",
+            "RTS-1774-ART-15",
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ANNEX-I.P2.2)",
+          "requirements": [
+            "ANNEX-I.P2.2"
+          ]
         }
       ],
       "placeholders": [
@@ -642,6 +776,29 @@
           "basis": "Supports detection and security of processing (Art. 32)",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-10, RTS-1774-ART-12, RTS-1774-ART-23)",
+          "requirements": [
+            "DORA-ART-10",
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-23"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-19(1), ART-26(6))",
+          "requirements": [
+            "ART-19(1)",
+            "ART-26(6)"
           ]
         }
       ],
@@ -782,6 +939,31 @@
             "3.1.13.7",
             "3.1.13.12"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(c), CIR-4.1, CIR-4.3)",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.1",
+            "CIR-4.3"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-11, RTS-1774-ART-24, RTS-1774-ART-26, RTS-1774-ART-39)",
+          "requirements": [
+            "DORA-ART-11",
+            "RTS-1774-ART-24",
+            "RTS-1774-ART-26",
+            "RTS-1774-ART-39"
+          ]
         }
       ],
       "placeholders": [
@@ -920,6 +1102,66 @@
           "basis": "Shipped requiredPolicies entry (3.1.10.1)",
           "requirements": [
             "3.1.10.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(b), ART-23, CIR-3.1)",
+          "requirements": [
+            "ART-21(2)(b)",
+            "ART-23",
+            "CIR-3.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-17, DORA-ART-19, RTS-1774-ART-22, RTS-301-ART-5)",
+          "requirements": [
+            "DORA-ART-17",
+            "DORA-ART-19",
+            "RTS-1774-ART-22",
+            "RTS-301-ART-5"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-17(1)(i), ART-20(2), ART-26(5), ART-55(1)(c) and 4 more)",
+          "requirements": [
+            "ART-17(1)(i)",
+            "ART-20(2)",
+            "ART-26(5)",
+            "ART-55(1)(c)",
+            "ART-73(1)-(2)",
+            "ART-73(3)",
+            "ART-73(4)",
+            "ART-75(1a)"
+          ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-14(1), ART-14(2)(a), ART-14(2)(b), ART-14(2)(c) and 5 more)",
+          "requirements": [
+            "ART-14(1)",
+            "ART-14(2)(a)",
+            "ART-14(2)(b)",
+            "ART-14(2)(c)",
+            "ART-14(3)",
+            "ART-14(4)(a)",
+            "ART-14(4)(b)",
+            "ART-14(4)(c)",
+            "ART-14(8)"
           ]
         }
       ],
@@ -1063,6 +1305,50 @@
           "requirements": [
             "3.5.3.1",
             "4.6.1.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(d), CIR-5.1)",
+          "requirements": [
+            "ART-21(2)(d)",
+            "CIR-5.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-28(2), RTS-1773-ART-3, RTS-1773-ART-4, RTS-532-ART-4)",
+          "requirements": [
+            "DORA-ART-28(2)",
+            "RTS-1773-ART-3",
+            "RTS-1773-ART-4",
+            "RTS-532-ART-4"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-25(4))",
+          "requirements": [
+            "ART-25(4)"
+          ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-13(5))",
+          "requirements": [
+            "ART-13(5)"
           ]
         }
       ],
@@ -1211,6 +1497,18 @@
             "3.5.1.3",
             "3.5.1.5"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(i), CIR-12.2, CIR-12.3)",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-12.2",
+            "CIR-12.3"
+          ]
         }
       ],
       "placeholders": [
@@ -1337,6 +1635,28 @@
           "requirements": [
             "3.1.13.1",
             "3.1.13.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(c), CIR-4.2)",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (DORA-ART-12, RTS-1774-ART-34)",
+          "requirements": [
+            "DORA-ART-12",
+            "RTS-1774-ART-34"
           ]
         }
       ],
@@ -1504,6 +1824,28 @@
           "basis": "Supports external privacy/security communication governance (CC2.3)",
           "requirements": [
             "CC2.3"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-4a(1), ART-4a(2), ART-26(9))",
+          "requirements": [
+            "ART-4a(1)",
+            "ART-4a(2)",
+            "ART-26(9)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "need": "required_when_proportionate",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-24)",
+          "requirements": [
+            "ART-24"
           ]
         }
       ],
@@ -2202,8 +2544,8 @@
       "purpose": "Defines encryption standards in transit and at rest, approved peer-reviewed cryptographic algorithms and libraries, prohibited legacy ciphers, KMS/HSM key lifecycle governance (generation, vaulting, rotation, compromise revocation, destruction), TLS certificates, and email signing.",
       "scope": "All production applications, APIs, databases, storage volumes, backups, networks, email domains, endpoints, and cryptographic keys/certificates in program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security Engineering",
-      "inShippedRequiredPolicies": false,
-      "shippedPrimaryStarterControl": null,
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "encryption",
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
@@ -2253,6 +2595,18 @@
           "basis": "Operationalizes encryption and pseudonymisation of personal data (Art. 32(1)(a))",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(h), CIR-9.1, CIR-9.2)",
+          "requirements": [
+            "ART-21(2)(h)",
+            "CIR-9.1",
+            "CIR-9.2"
           ]
         }
       ],

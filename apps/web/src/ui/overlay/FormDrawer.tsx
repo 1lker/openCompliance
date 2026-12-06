@@ -8,7 +8,9 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import {
+  createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { clearToasts } from "../feedback";
 import "../ui.css";
@@ -69,6 +71,8 @@ export function FormDrawer({
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
+  /** A link followed while input had changed: it is followed once the operator discards the input. */
+  const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
   useEffect(() => {
@@ -82,6 +86,29 @@ export function FormDrawer({
     else onClose();
   }
 
+  /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
+  function guardLink(event: MouseEvent) {
+    if (!isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isSubmitting) return;
+    leaving.current = { link, discarded: false };
+    setConfirming(true);
+  }
+
+  function discard() {
+    setConfirming(false);
+    const pending = leaving.current;
+    if (pending) {
+      pending.discarded = true;
+      pending.link.click();
+      leaving.current = null;
+    }
+    onClose();
+  }
+
   function submit(event: SyntheticEvent) {
     event.preventDefault();
     if (!isSubmitting && !blocked) onSubmit?.();
@@ -90,7 +117,7 @@ export function FormDrawer({
   return (
     <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <VStack as="form" ref={formRef} height="100%" onSubmit={submit} onChange={onFormChange} {...noValidate}>
+      <VStack as="form" ref={formRef} height="100%" onSubmit={submit} onChange={onFormChange} onClickCapture={guardLink} {...noValidate}>
         <SizeProvider value={controlSize ?? null}>
           <Layout
             header={<DrawerHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
@@ -121,10 +148,10 @@ export function FormDrawer({
         </SizeProvider>
       </VStack>
       {confirming && (
-        <AlertDialog isOpen onOpenChange={(open) => { if (!open) setConfirming(false); }}
+        <AlertDialog isOpen onOpenChange={(open) => { if (!open) { setConfirming(false); leaving.current = null; } }}
           title="Discard changes?" description={`What you entered in ${title} will be lost.`}
           actionLabel="Discard changes" cancelLabel="Keep editing"
-          onAction={() => { setConfirming(false); onClose(); }} />
+          onAction={discard} />
       )}
     </Drawer>
   );

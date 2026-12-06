@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -115,6 +116,7 @@ export default function RecordedGitHubCoverage({
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const pending = useRef<AbortController | null>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const result =
     state.kind === "ready"
       ? state.result
@@ -191,6 +193,7 @@ export default function RecordedGitHubCoverage({
   return (
     <Region
       title="Recorded GitHub coverage"
+      mark={{ kind: "connector", id: "github" }}
       headingId="recorded-github-coverage-heading"
       isFocusTarget
       actions={
@@ -204,7 +207,8 @@ export default function RecordedGitHubCoverage({
             GitHub schedule
           </Link>
           <Button
-            label={state.kind === "error" ? "Retry" : "Refresh recorded coverage"}
+            ref={refreshButton}
+            label="Refresh recorded coverage"
             variant="secondary"
             isLoading={state.kind === "loading"}
             onClick={() => load()}
@@ -214,10 +218,28 @@ export default function RecordedGitHubCoverage({
     >
       {state.kind === "loading" && !coverage && <Spinner label="Loading recorded GitHub coverage" />}
       {state.kind === "unavailable" && (
-        <Banner status="warning" role="alert" title="Recorded GitHub coverage is unavailable." />
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={3}>Recorded GitHub coverage unavailable</Heading>}
+        />
       )}
       {state.kind === "error" && (
-        <Banner status="error" role="alert" title="Could not load recorded GitHub coverage." />
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={3}>Could not load recorded GitHub coverage</Heading>}
+          endContent={
+            <Button
+              label="Retry"
+              variant="secondary"
+              onClick={() => {
+                refreshButton.current?.focus();
+                load();
+              }}
+            />
+          }
+        />
       )}
       {coverage && (
         <Panel>

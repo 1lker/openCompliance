@@ -16,6 +16,7 @@ use super::{
 use crate::{
     AppState,
     access::{Member, Role},
+    checks,
     control_register::{PAGE_SIZE, positive_id},
     people::{self, NamesPeople, PersonRef, person_json},
 };
@@ -74,8 +75,9 @@ fn covering_sql() -> String {
            AND ($3::text IS NULL OR EXISTS (
                SELECT 1 FROM review_grants grant_row
                WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = ($1, $3, p.check_id)
-           ))",
+           ) OR {named})",
         owner = person_json("$1", "p.owner_member_id"),
+        named = checks::open_task_names("$3", "p.check_id"),
     )
 }
 
@@ -122,11 +124,13 @@ pub struct CoveredRunQuery {
     before: Option<String>,
 }
 
-/// SQL: whether the reviewer `$n` (null for an operator) may see the exception `p`: it was
-/// recorded on a check they review, or an exception of such a check renews it.
+/// SQL: whether the reviewer or assignee `$n` (null for an operator) may see the exception `p`: it
+/// was recorded on a check they review or one their open task names, or an exception of a check
+/// they review renews it. `$1` is the workspace.
 pub(crate) fn reviewer_sees(reviewer: &str) -> String {
     format!(
         "({reviewer}::text IS NULL
+          OR {named}
           OR EXISTS (
               SELECT 1 FROM review_grants grant_row
               WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = (p.workspace_id, {reviewer}, p.check_id)
@@ -138,7 +142,8 @@ pub(crate) fn reviewer_sees(reviewer: &str) -> String {
                  = (renewal.workspace_id, {reviewer}, renewal.check_id)
               WHERE (renewal.workspace_id, renewal.renews_check_id, renewal.renews_exception_id)
                   = (p.workspace_id, p.check_id, p.id)
-          ))"
+          ))",
+        named = checks::open_task_names(reviewer, "p.check_id"),
     )
 }
 
@@ -152,8 +157,8 @@ pub(crate) async fn covering(
     let reviewer = if member.is_operator() {
         None
     } else {
-        match member.reviewer_scope() {
-            Some(reviewer) => Some(reviewer),
+        match member.reviewer_scope().or(member.task_scope()) {
+            Some(reader) => Some(reader),
             None => return Ok(None),
         }
     };
