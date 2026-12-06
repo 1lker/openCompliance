@@ -19,13 +19,18 @@ type Review = Omit<Schemas["EvidenceRequestReview"], "reviewedBy" | "independent
   & Partial<Pick<Schemas["EvidenceRequestReview"], "reviewedBy" | "independent">>;
 export type RequestAttempt = { submission: Submission; review: Review };
 export type RequestReassignment = Schemas["EvidenceRequestReassignment"];
+export type RequestDueDateChange = Schemas["EvidenceRequestDueDateChange"];
 /**
- * The people by name (`assignee`, `requestedBy`, `submittedBy`, `reviewedBy`), earlier attempts and reassignments are absent
- * from older releases, which send only member IDs.
+ * The people by name (`assignee`, `requestedBy`, `submittedBy`, `reviewedBy`), earlier attempts, reassignments and due date
+ * changes are absent from older releases, which send only member IDs.
  */
-export type EvidenceRequest = Omit<Schemas["EvidenceRequest"], "assignee" | "requestedBy" | "submission" | "review" | "history" | "reassignments">
+export type EvidenceRequest = Omit<Schemas["EvidenceRequest"],
+  "assignee" | "requestedBy" | "submission" | "review" | "history" | "reassignments" | "dueDateChanges">
   & Partial<Pick<Schemas["EvidenceRequest"], "assignee" | "requestedBy">>
-  & { submission: Submission | null; review?: Review; history?: RequestAttempt[]; reassignments?: RequestReassignment[] };
+  & {
+    submission: Submission | null; review?: Review; history?: RequestAttempt[]; reassignments?: RequestReassignment[];
+    dueDateChanges?: RequestDueDateChange[];
+  };
 export type RequestDraft = Pick<CreateRequest, "assigneeMemberId" | "prompt" | "dueOn">;
 /** The period a submission says it covers, when the request names none. */
 export type DeclaredPeriod = { coversFrom?: string; coversTo?: string };
