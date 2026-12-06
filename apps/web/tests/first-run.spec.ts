@@ -555,8 +555,12 @@ for (const status of [403, 404]) {
     await page.route(activationRoute, (route) => route.fulfill({ status, json: { error: status === 403 ? "role_not_allowed" : "not_found" } }));
     await page.goto("/frameworks");
     await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
-    await page.getByRole("button", { name: "Deactivate GDPR" }).click();
+    await page.getByRole("button", { name: "Actions for GDPR" }).click();
+    await page.getByRole("menuitem", { name: "Deactivate" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Deactivate GDPR?" });
+    await confirm.getByRole("button", { name: "Deactivate framework" }).click();
     await expect(accessPathShown(page, status)).toBeVisible();
+    await expect(confirm).toBeHidden();
     await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
   });
 }
