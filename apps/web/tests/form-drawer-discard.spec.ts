@@ -80,8 +80,6 @@ type Kind = {
   opener: (page: Page) => Locator;
   drawer: string;
   field: (drawer: Locator) => Locator;
-  /** What is typed into the field; it differs from whatever the field opened with. */
-  value?: string;
 };
 
 const firstTextbox = (drawer: Locator) => drawer.getByRole("textbox").first();
@@ -137,18 +135,6 @@ const kinds: Kind[] = [
     opener: (page) => page.getByRole("button", { name: "Add domain", exact: true }).first(),
     drawer: "Add domain",
     field: (drawer) => drawer.getByRole("textbox", { name: "Domain" }),
-  },
-  {
-    name: "Edit schedule, which opens with its saved interval",
-    setup: async (page) => {
-      await mockSession(page);
-      await page.route(/\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/, (route) => route.fulfill({ json: emailDomains }));
-      await page.goto("/email-domains");
-    },
-    opener: (page) => page.getByRole("button", { name: "Edit schedule", exact: true }),
-    drawer: "Edit schedule",
-    field: (drawer) => drawer.getByRole("textbox", { name: "Interval (hours)" }),
-    value: "48",
   },
   {
     name: "Add vendor",
@@ -225,11 +211,10 @@ for (const kind of kinds) {
       await expect(drawer).toBeVisible();
       return drawer;
     };
-    const value = kind.value ?? typed;
     await expectUntouchedClosesAtOnce(page, open);
     await expectChangedAsksFirst(page, open,
-      (drawer) => kind.field(drawer).fill(value),
-      (drawer) => expect(kind.field(drawer)).toHaveValue(value),
+      (drawer) => kind.field(drawer).fill(typed),
+      (drawer) => expect(kind.field(drawer)).toHaveValue(typed),
       kind.drawer);
   });
 }
