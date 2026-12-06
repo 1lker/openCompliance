@@ -8,9 +8,9 @@ import { pixel, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
+import { controlHref } from "../controls/links";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import PolicyStatus from "../policies/PolicyStatus";
-import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { Person } from "../ui/Person";
@@ -203,7 +203,7 @@ function RequirementCodes({ pack, identifiers }: { pack: PackKey; identifiers: s
 }
 
 function ControlLink({ id, title }: { id: string; title: string }) {
-  return <Text type="body"><Link href={workspaceHref("controls", { control: id })} hasUnderline>{title}</Link></Text>;
+  return <Text type="body"><Link href={controlHref(id)} hasUnderline>{title}</Link></Text>;
 }
 
 type Column<T> = {
@@ -361,7 +361,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                   : (
                     <Text type="body">
                       {row.controls.map((control, index) => (
-                        <Fragment key={control.controlId}>{index > 0 && ", "}<Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link></Fragment>
+                        <Fragment key={control.controlId}>{index > 0 && ", "}<Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link></Fragment>
                       ))}
                     </Text>
                   ),
