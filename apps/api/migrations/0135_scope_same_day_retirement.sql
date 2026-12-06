@@ -12,6 +12,7 @@ LANGUAGE sql STABLE AS $$
         WHERE period.workspace_id = target_workspace_id
           AND period.scope_entry_id = target_entry_id
           AND period.in_scope_from <= period_end
-          AND (period.retired_on IS NULL OR period.retired_on > period_start)
+          AND (period.retired_on IS NULL
+               OR (period.retired_on > period_start AND period.retired_on > period.in_scope_from))
     )
 $$;
