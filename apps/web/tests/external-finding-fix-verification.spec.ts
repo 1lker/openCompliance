@@ -252,7 +252,9 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
   await managerRow.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
     .toHaveAttribute("href", `/external-findings?finding=${FINDING_ID}&tab=remediation`);
-  await expect(drawer.getByRole("link", { name: "Initial ingress config", exact: true }))
+  await expect(drawer.locator("dl").getByRole("link", { name: "Initial ingress config", exact: true }))
+    .toHaveAttribute("href", /document=91/);
+  await expect(drawer.getByRole("list", { name: "Task history" }).getByRole("link", { name: "Initial ingress config", exact: true }))
     .toHaveAttribute("href", /document=91/);
 
   await drawer.getByRole("button", { name: "Send back", exact: true }).click();
@@ -293,9 +295,12 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
   activeAccess = complianceManager;
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("button", { name: "Verify fix", exact: true }).click();
-  await expect(drawer.getByRole("link", { name: "Updated ingress config with intermediate CA", exact: true }))
+  await expect(drawer.locator("dl").getByRole("link", { name: "Updated ingress config with intermediate CA", exact: true }))
     .toHaveAttribute("href", /document=92/);
-  await expect(drawer.getByRole("list", { name: "Task history" })).toContainText(reason);
+  const managerHistory = drawer.getByRole("list", { name: "Task history" });
+  await expect(managerHistory).toContainText(reason);
+  await expect(managerHistory.getByRole("link", { name: "Updated ingress config with intermediate CA", exact: true }))
+    .toHaveAttribute("href", /document=92/);
   await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
