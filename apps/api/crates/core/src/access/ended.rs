@@ -3,7 +3,7 @@
 
 use axum::{
     Json,
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
@@ -84,10 +84,12 @@ pub(crate) struct AccessEndedRefusal {
     access_ended: AccessEnded,
 }
 
-/// A session check or sign-in refusal, either an ordinary API error or ended audit access.
+/// A session check or sign-in refusal: an ordinary API error, ended audit access, or sign-in
+/// throttling (`429 Too Many Requests` with `Retry-After`).
 pub enum SessionRefusal {
     Api(ApiFailure),
     AccessEnded(AccessEnded),
+    RateLimited { retry_after: u64 },
 }
 
 impl From<ApiFailure> for SessionRefusal {
@@ -108,6 +110,14 @@ impl IntoResponse for SessionRefusal {
                 }),
             )
                 .into_response(),
+            Self::RateLimited { retry_after } => {
+                let mut response =
+                    crate::api_error(StatusCode::TOO_MANY_REQUESTS, "rate_limited").into_response();
+                response
+                    .headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from(retry_after));
+                response
+            }
         }
     }
 }
