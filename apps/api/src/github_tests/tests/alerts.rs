@@ -31,6 +31,7 @@ fn alert(number: u64, kind: &str, days_open: i64) -> Alert {
         number,
         kind: kind.to_owned(),
         created_at: now() - Duration::days(days_open),
+        about: kind.to_owned(),
     }
 }
 
@@ -114,7 +115,7 @@ struct Single {
     facts: fn(Vec<Alert>) -> RepositoryFacts,
 }
 
-fn single_setting_rules() -> [Single; 4] {
+fn single_setting_rules() -> [Single; 3] {
     [
         Single {
             rule: DEPENDABOT_CRITICAL.id,
@@ -129,13 +130,6 @@ fn single_setting_rules() -> [Single; 4] {
             other: "medium",
             key: "high_days",
             facts: |open| with_alerts(open, Vec::new(), Vec::new()),
-        },
-        Single {
-            rule: CODE_SCANNING_CRITICAL_HIGH.id,
-            severity: "high",
-            other: "none",
-            key: "critical_high_days",
-            facts: |open| with_alerts(Vec::new(), open, Vec::new()),
         },
         Single {
             rule: SECRET_ALERTS_RESOLVED.id,
@@ -182,17 +176,58 @@ fn an_alert_open_longer_than_its_days_fails_and_one_within_them_passes() {
             "{rule}"
         );
     }
-    // Code scanning judges the rule's security severity: critical counts, a rule without one does not.
+}
+
+#[test]
+fn critical_and_high_code_scanning_alerts_are_each_judged_with_the_days_for_their_severity() {
     let rule = CODE_SCANNING_CRITICAL_HIGH.id;
-    let settings = AlertSettings::defaults().with_days(rule, "critical_high_days", 30);
-    let critical = with_alerts(Vec::new(), vec![alert(3, "critical", 90)], Vec::new());
-    assert_eq!(decided(rule, Ok(&critical), &settings), Outcome::Failed);
-    let other = with_alerts(
-        Vec::new(),
-        vec![alert(3, "none", 90), alert(4, "medium", 90)],
-        Vec::new(),
+    let both = AlertSettings::defaults()
+        .with_days(rule, "critical_days", 7)
+        .with_days(rule, "high_days", 30);
+    let open = |alerts| with_alerts(Vec::new(), alerts, Vec::new());
+    // A critical alert 10 days old is late; a high alert 10 days old is not.
+    assert_eq!(
+        decided(rule, Ok(&open(vec![alert(1, "critical", 10)])), &both),
+        Outcome::Failed
     );
-    assert_eq!(decided(rule, Ok(&other), &settings), Outcome::Passed);
+    assert_eq!(
+        decided(rule, Ok(&open(vec![alert(2, "high", 10)])), &both),
+        Outcome::Passed
+    );
+    assert_eq!(
+        decided(rule, Ok(&open(vec![alert(2, "high", 31)])), &both),
+        Outcome::Failed
+    );
+    // An alert of a rule without a security severity, or of a medium one, is not judged.
+    assert_eq!(
+        decided(
+            rule,
+            Ok(&open(vec![alert(3, "none", 900), alert(4, "medium", 900)])),
+            &AlertSettings::defaults()
+        ),
+        Outcome::Passed
+    );
+    // Only the critical days set: an open high alert waits for the high days.
+    let critical_only = AlertSettings::defaults().with_days(rule, "critical_days", 7);
+    let high = judged(rule, Ok(&open(vec![alert(2, "high", 5)])), &critical_only);
+    assert_eq!(high.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replayed(&high), Outcome::InsufficientEvidence);
+    assert!(waits_for(&high, alerts::CODE_SCANNING_HIGH_DAYS.label));
+    assert!(!waits_for(&high, alerts::CODE_SCANNING_CRITICAL_DAYS.label));
+    assert_eq!(
+        decided(
+            rule,
+            Ok(&open(vec![alert(2, "high", 5), alert(1, "critical", 8)])),
+            &critical_only
+        ),
+        Outcome::Failed
+    );
+    assert_eq!(
+        judged(rule, Ok(&open(Vec::new())), &AlertSettings::defaults())
+            .settings()
+            .len(),
+        2
+    );
 }
 
 #[test]
@@ -297,15 +332,22 @@ fn a_feature_that_is_off_never_passes_on_an_empty_list() {
             .with_days(DEPENDABOT_HIGH.id, "high_days", 30)
             .with_days(DEPENDABOT_MEDIUM_LOW.id, "medium_days", 30)
             .with_days(DEPENDABOT_MEDIUM_LOW.id, "low_days", 30)
-            .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "critical_high_days", 30)
+            .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "critical_days", 30)
+            .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "high_days", 30)
             .with_days(SECRET_ALERTS_RESOLVED.id, "resolution_days", 30)
     };
-    for settings in [AlertSettings::defaults(), every(AlertSettings::defaults())] {
-        // Dependabot alerts off: the listing is not read, and nothing passes.
+    // Off, whether or not an empty listing was read.
+    for (settings, listing) in [
+        (AlertSettings::defaults(), None),
+        (every(AlertSettings::defaults()), None),
+        (AlertSettings::defaults(), Some(Ok(Vec::new()))),
+        (every(AlertSettings::defaults()), Some(Ok(Vec::new()))),
+    ] {
+        // Dependabot alerts off: nothing passes.
         let off = RepositoryFacts {
             dependabot_alerts: Ok(false),
             alerts: OpenAlerts {
-                dependabot: None,
+                dependabot: listing.clone(),
                 ..with_alerts(Vec::new(), Vec::new(), Vec::new()).alerts
             },
             ..with_alerts(Vec::new(), Vec::new(), Vec::new())
@@ -328,7 +370,7 @@ fn a_feature_that_is_off_never_passes_on_an_empty_list() {
                 analyses: Some(Ok(false)),
             },
             alerts: OpenAlerts {
-                code_scanning: None,
+                code_scanning: listing.clone(),
                 ..with_alerts(Vec::new(), Vec::new(), Vec::new()).alerts
             },
             ..with_alerts(Vec::new(), Vec::new(), Vec::new())
@@ -341,7 +383,7 @@ fn a_feature_that_is_off_never_passes_on_an_empty_list() {
         let off = RepositoryFacts {
             secret_scanning: Ok((Some("disabled".to_owned()), Some("disabled".to_owned()))),
             alerts: OpenAlerts {
-                secret_scanning: None,
+                secret_scanning: listing.clone(),
                 ..with_alerts(Vec::new(), Vec::new(), Vec::new()).alerts
             },
             ..with_alerts(Vec::new(), Vec::new(), Vec::new())
@@ -358,7 +400,8 @@ fn a_missing_permission_or_a_listing_cut_short_is_insufficient_and_names_the_per
     let settings = AlertSettings::defaults()
         .with_days(DEPENDABOT_CRITICAL.id, "critical_days", 30)
         .with_days(SECRET_ALERTS_RESOLVED.id, "resolution_days", 30)
-        .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "critical_high_days", 30);
+        .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "critical_days", 30)
+        .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "high_days", 30);
     for (rule, permission) in [
         (DEPENDABOT_CRITICAL.id, VULNERABILITY_ALERTS),
         (SECRET_ALERTS_RESOLVED.id, SECRET_SCANNING_ALERTS),
@@ -674,7 +717,7 @@ async fn the_alert_listings_follow_every_cursor_and_page_and_a_broken_cursor_is_
 }
 
 /// The newest check of `rule` in the harness's workspace.
-async fn latest_check(test: &Harness, rule: &str) -> String {
+pub(super) async fn latest_check(test: &Harness, rule: &str) -> String {
     sqlx::query_scalar(
         "SELECT record.check_id
          FROM connector_check_records record
@@ -690,7 +733,7 @@ async fn latest_check(test: &Harness, rule: &str) -> String {
 }
 
 /// Exports the check as the operator and replays the file offline with the shipped judges.
-async fn replay_export(test: &Harness, check: &str) -> portable::Verification {
+pub(super) async fn replay_export(test: &Harness, check: &str) -> portable::Verification {
     let response = send(
         &test.router,
         &test.operator,
@@ -772,5 +815,539 @@ async fn run_now_judges_alerts_with_the_days_set_on_the_test_page_and_the_export
     let failed = replay_export(&test, &check).await;
     assert_eq!(failed.outcome, Outcome::Failed);
     assert_eq!(failed.settings.len(), 1);
+    test.server.abort();
+}
+
+// ---------------------------------------------------------------------------------------
+// Replay of recorded inputs, named alerts and listings read as GitHub documents them
+// ---------------------------------------------------------------------------------------
+
+/// What the shipped judge of `rule` makes of `judged` recorded with `settings`.
+fn judge(rule: &str, judged: &Value, settings: &AlertSettings) -> Option<Outcome> {
+    let judge = alerts::JUDGES
+        .iter()
+        .find(|judge| judge.rule_id == rule)
+        .unwrap();
+    (judge.judge)(&portable::Judged {
+        settings: settings.0[index(rule)].clone(),
+        judged,
+        finished_at: now(),
+    })
+}
+
+fn group(setting: &str, open: usize, oldest: Option<&str>) -> Value {
+    json!({"setting": setting, "open": open, "oldestOpenedAt": oldest})
+}
+
+#[test]
+fn replay_refuses_inputs_its_rule_does_not_record() {
+    let rule = DEPENDABOT_CRITICAL.id;
+    let settings = AlertSettings::defaults().with_days(rule, "critical_days", 30);
+    let recorded = |listed: bool, groups: Vec<Value>| json!({"feature": "on", "listed": listed, "groups": groups});
+    assert_eq!(
+        judge(
+            rule,
+            &recorded(true, vec![group("critical_days", 0, None)]),
+            &settings
+        ),
+        Some(Outcome::Passed)
+    );
+    assert_eq!(
+        judge(rule, &recorded(false, Vec::new()), &settings),
+        Some(Outcome::InsufficientEvidence)
+    );
+    for invalid in [
+        // Listed in full, with no group, another rule's setting, an unknown one or one too many.
+        recorded(true, Vec::new()),
+        recorded(true, vec![group("high_days", 0, None)]),
+        recorded(true, vec![group("wrong", 0, None)]),
+        recorded(
+            true,
+            vec![
+                group("critical_days", 0, None),
+                group("critical_days", 0, None),
+            ],
+        ),
+        // Groups from a listing that was not read in full.
+        recorded(false, vec![group("critical_days", 0, None)]),
+        // Open alerts without the oldest opening time, or an opening time without an alert.
+        recorded(true, vec![group("critical_days", 5, None)]),
+        recorded(
+            true,
+            vec![group("critical_days", 0, Some("2026-11-01T08:00:00Z"))],
+        ),
+    ] {
+        assert_eq!(judge(rule, &invalid, &settings), None, "{invalid}");
+    }
+    // Each judge reads its own rule's settings, each group in order.
+    let rule = DEPENDABOT_MEDIUM_LOW.id;
+    let settings = AlertSettings::defaults()
+        .with_days(rule, "medium_days", 30)
+        .with_days(rule, "low_days", 30);
+    assert_eq!(
+        judge(
+            rule,
+            &recorded(
+                true,
+                vec![group("medium_days", 0, None), group("low_days", 0, None)]
+            ),
+            &settings
+        ),
+        Some(Outcome::Passed)
+    );
+    for invalid in [
+        recorded(
+            true,
+            vec![group("low_days", 0, None), group("medium_days", 0, None)],
+        ),
+        recorded(true, vec![group("medium_days", 0, None)]),
+        recorded(true, vec![group("critical_days", 0, None)]),
+    ] {
+        assert_eq!(judge(rule, &invalid, &settings), None, "{invalid}");
+    }
+}
+
+#[test]
+fn an_alert_open_longer_than_its_days_fails_while_the_feature_state_is_unread() {
+    let rule = DEPENDABOT_CRITICAL.id;
+    let settings = AlertSettings::defaults().with_days(rule, "critical_days", 30);
+    let unread = |open| RepositoryFacts {
+        dependabot_alerts: Err(missing_administration()),
+        ..with_alerts(open, Vec::new(), Vec::new())
+    };
+    assert_eq!(
+        decided(rule, Ok(&unread(vec![alert(5, "critical", 45)])), &settings),
+        Outcome::Failed
+    );
+    assert_eq!(
+        decided(rule, Ok(&unread(vec![alert(5, "critical", 5)])), &settings),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn a_dependabot_severity_falls_back_to_the_vulnerability_and_an_undocumented_one_is_unreadable() {
+    let record = |advisory: Value, vulnerability: Value| {
+        json!({
+            "number": 1,
+            "created_at": "2026-10-01T08:00:00Z",
+            "security_advisory": {"severity": advisory},
+            "security_vulnerability": {"severity": vulnerability}
+        })
+    };
+    assert_eq!(
+        alerts::dependabot_alert(&record(json!(null), json!("critical")))
+            .unwrap()
+            .kind,
+        "critical"
+    );
+    for severity in ["moderate", "CRITICAL", ""] {
+        assert!(
+            alerts::dependabot_alert(&record(json!(severity), json!(severity))).is_none(),
+            "{severity}"
+        );
+    }
+}
+
+/// Every alert rule's days set to `days`.
+fn every_days(days: u16) -> AlertSettings {
+    AlertSettings::defaults()
+        .with_days(DEPENDABOT_CRITICAL.id, "critical_days", days)
+        .with_days(DEPENDABOT_HIGH.id, "high_days", days)
+        .with_days(DEPENDABOT_MEDIUM_LOW.id, "medium_days", days)
+        .with_days(DEPENDABOT_MEDIUM_LOW.id, "low_days", days)
+        .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "critical_days", days)
+        .with_days(CODE_SCANNING_CRITICAL_HIGH.id, "high_days", days)
+        .with_days(SECRET_ALERTS_RESOLVED.id, "resolution_days", days)
+}
+
+/// The observation that names alert `number`, if the result names it.
+fn named_alert(result: &CheckResult, number: u64) -> Option<String> {
+    result
+        .observations()
+        .iter()
+        .find(|fact| fact.key.ends_with(&format!("-alert-{number}")))
+        .map(|fact| fact.detail.clone())
+}
+
+#[test]
+fn a_result_names_each_late_or_waiting_alert_with_its_metadata_and_never_the_secret() {
+    let secret = "ghp_example0000000000000000000000000000";
+    let dependabot = alerts::dependabot_alert(&json!({
+        "number": 41,
+        "state": "open",
+        "created_at": "2026-09-01T08:00:00Z",
+        "security_advisory": {"severity": "critical", "ghsa_id": "GHSA-9xp4-q2v8-cv4c", "cve_id": "CVE-2026-31337"},
+        "security_vulnerability": {"severity": "critical"},
+        "dependency": {"package": {"name": "left-pad", "ecosystem": "npm"}}
+    }))
+    .unwrap();
+    let code = alerts::code_scanning_alert(&json!({
+        "number": 42,
+        "state": "open",
+        "created_at": "2026-09-01T08:00:00Z",
+        "rule": {"id": "js/sql-injection", "severity": "error", "security_severity_level": "high"},
+        "tool": {"name": "CodeQL"}
+    }))
+    .unwrap();
+    let leaked = alerts::secret_scanning_alert(&json!({
+        "number": 43,
+        "state": "open",
+        "created_at": "2026-09-01T08:00:00Z",
+        "secret_type": "github_personal_access_token",
+        "validity": "active",
+        "secret": secret
+    }))
+    .unwrap();
+    let facts = with_alerts(vec![dependabot], vec![code], vec![leaked]);
+    for (rule, number, kept) in [
+        (
+            DEPENDABOT_CRITICAL.id,
+            41,
+            &[
+                "2026-09-01",
+                "critical",
+                "left-pad",
+                "npm",
+                "GHSA-9xp4-q2v8-cv4c",
+                "CVE-2026-31337",
+            ][..],
+        ),
+        (
+            CODE_SCANNING_CRITICAL_HIGH.id,
+            42,
+            &["2026-09-01", "high", "js/sql-injection", "CodeQL"][..],
+        ),
+        (
+            SECRET_ALERTS_RESOLVED.id,
+            43,
+            &["2026-09-01", "github_personal_access_token", "active"][..],
+        ),
+    ] {
+        // Late: named in the exported record with its metadata.
+        let late = judged(rule, Ok(&facts), &every_days(30));
+        assert_eq!(late.outcome(), Outcome::Failed, "{rule}");
+        let named = named_alert(&late, number).expect("the late alert is named");
+        let exported = serde_json::to_string(&portable::export(WORKSPACE, &late).unwrap()).unwrap();
+        for field in kept {
+            assert!(named.contains(field), "{rule} {field}");
+            assert!(exported.contains(field), "{rule} {field}");
+        }
+        assert!(!exported.contains(secret), "{rule}");
+        // Within its days: not named.
+        assert_eq!(
+            named_alert(&judged(rule, Ok(&facts), &every_days(400)), number),
+            None,
+            "{rule}"
+        );
+        // Days not set: named while it waits for them.
+        let waiting = judged(rule, Ok(&facts), &AlertSettings::defaults());
+        assert_eq!(waiting.outcome(), Outcome::InsufficientEvidence, "{rule}");
+        assert!(named_alert(&waiting, number).is_some(), "{rule}");
+    }
+}
+
+#[test]
+fn many_late_alerts_are_named_as_far_as_the_export_holds_and_the_rest_counted() {
+    let rule = DEPENDABOT_CRITICAL.id;
+    let late: Vec<Alert> = (1..=3000)
+        .map(|number| Alert {
+            about: format!("critical; package-{number} (npm); GHSA-0000-0000-{number:04}"),
+            ..alert(number, "critical", 90)
+        })
+        .collect();
+    let result = judged(
+        rule,
+        Ok(&with_alerts(late, Vec::new(), Vec::new())),
+        &every_days(30),
+    );
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(portable::fits(WORKSPACE, &result));
+    assert_eq!(replayed(&result), Outcome::Failed);
+    let named = result
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("dependabot-alert-"))
+        .count();
+    assert!(named > 0 && named < 3000, "{named}");
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "dependabot-alerts-not-listed"
+                && fact.detail.starts_with(&(3000 - named).to_string()))
+    );
+}
+
+fn scanning_record(number: u64) -> Value {
+    json!({
+        "number": number,
+        "state": "open",
+        "created_at": "2026-11-01T08:00:00Z",
+        "rule": {"id": "js/sql-injection", "severity": "error", "security_severity_level": "high"},
+        "tool": {"name": "CodeQL"},
+        "secret_type": "github_personal_access_token"
+    })
+}
+
+fn numbers(listing: &Option<evaluate::Source<Vec<Alert>>>) -> Vec<u64> {
+    listing
+        .clone()
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(|alert| alert.number)
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn the_scanning_listings_follow_either_link_form_read_the_default_branch_and_count_each_alert_once()
+ {
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        github.code_scanning_open = (1..=5).map(scanning_record).collect();
+        github.secret_open = (1..=5).map(scanning_record).collect();
+        // Alert 2 moved to the next page while the pages were read.
+        github.dependabot_open = [1, 2, 2, 3]
+            .into_iter()
+            .map(|number| dependabot_record(number, "critical"))
+            .collect();
+    });
+    for by_cursor in [false, true] {
+        source.with(|github| {
+            github.scanning_by_cursor = by_cursor;
+            github.requests.clear();
+        });
+        let (_, repository, _) = read(&source).await;
+        let facts = repository.unwrap();
+        assert_eq!(
+            numbers(&facts.alerts.code_scanning),
+            [1, 2, 3, 4, 5],
+            "{by_cursor}"
+        );
+        assert_eq!(
+            numbers(&facts.alerts.secret_scanning),
+            [1, 2, 3, 4, 5],
+            "{by_cursor}"
+        );
+        assert_eq!(numbers(&facts.alerts.dependabot), [1, 2, 3]);
+        source.with(|github| {
+            let listed: Vec<&String> = github
+                .requests
+                .iter()
+                .filter(|path| path.contains("/code-scanning/alerts"))
+                .collect();
+            assert_eq!(listed.len(), 3, "{listed:?}");
+            assert!(
+                listed
+                    .iter()
+                    .all(|path| path.ends_with("ref=refs/heads/main"))
+            );
+        });
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
+    let code = "/repos/northwind/payments-api/code-scanning/alerts?state=open&ref=refs/heads/main";
+    let secret = "/repos/northwind/payments-api/secret-scanning/alerts?state=open&hide_secret=true";
+    for (path, status, reason, documented) in [
+        // GitHub documents 404 as a public repository or secret scanning disabled.
+        (
+            secret,
+            StatusCode::NOT_FOUND,
+            CoverageReason::SourceUnavailable,
+            true,
+        ),
+        (
+            secret,
+            StatusCode::FORBIDDEN,
+            CoverageReason::MissingPermission,
+            false,
+        ),
+        (
+            secret,
+            StatusCode::TOO_MANY_REQUESTS,
+            CoverageReason::RateLimit,
+            false,
+        ),
+        // GitHub documents 403 as GitHub Advanced Security not enabled, and 404 as not found.
+        (
+            code,
+            StatusCode::FORBIDDEN,
+            CoverageReason::SourceUnavailable,
+            true,
+        ),
+        (
+            code,
+            StatusCode::NOT_FOUND,
+            CoverageReason::SourceUnavailable,
+            true,
+        ),
+        (
+            code,
+            StatusCode::TOO_MANY_REQUESTS,
+            CoverageReason::RateLimit,
+            false,
+        ),
+    ] {
+        let source = Synthetic::new(&EVERY);
+        source.with(|github| {
+            github.refused.insert(path.to_owned(), status);
+        });
+        let (_, repository, _) = read(&source).await;
+        let facts = repository.unwrap();
+        let (rule, listing) = if path == code {
+            (CODE_SCANNING_CRITICAL_HIGH.id, &facts.alerts.code_scanning)
+        } else {
+            (SECRET_ALERTS_RESOLVED.id, &facts.alerts.secret_scanning)
+        };
+        let Some(Err(gap)) = listing else {
+            panic!("{path} {status}: {listing:?}");
+        };
+        assert_eq!(
+            (gap.reason, gap.permission, gap.answer.is_some()),
+            (reason, None, documented),
+            "{path} {status}"
+        );
+        let result = judged(rule, Ok(&facts), &every_days(30));
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(result.collection().coverage.reasons(), &[reason]);
+        assert!(
+            !result
+                .observations()
+                .iter()
+                .any(|fact| fact.key.starts_with(run::MISSING_PERMISSION_KEY)),
+            "{path} {status}"
+        );
+        // The base settings and the other listings stay read.
+        assert_eq!(facts.alerts.dependabot, Some(Ok(Vec::new())));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn a_slow_alert_listing_leaves_the_settings_and_the_other_listings_read() {
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        github.secret_open = vec![scanning_record(4)];
+    });
+    let (_, repository, _) = read(&source).await;
+    let answered = repository.unwrap();
+    let settings = every_days(3650);
+    for stalled in [
+        "dependabot-alerts",
+        "code-scanning-alerts",
+        "secret-scanning-alerts",
+    ] {
+        source.with(|github| github.stalled = BTreeSet::from([stalled]));
+        let (_, repository, _) = read_within(&source, READ_LIMIT).await;
+        let facts = repository.expect("the settings are read");
+        assert_eq!(
+            evaluate::repository(&facts).map(|evaluation| evaluation.outcome),
+            evaluate::repository(&answered).map(|evaluation| evaluation.outcome),
+            "{stalled}"
+        );
+        let unanswered = Some(Err(Gap::because(CoverageReason::SourceUnavailable)));
+        for (key, rule, listing, read) in [
+            (
+                "dependabot-alerts",
+                DEPENDABOT_CRITICAL.id,
+                &facts.alerts.dependabot,
+                &answered.alerts.dependabot,
+            ),
+            (
+                "code-scanning-alerts",
+                CODE_SCANNING_CRITICAL_HIGH.id,
+                &facts.alerts.code_scanning,
+                &answered.alerts.code_scanning,
+            ),
+            (
+                "secret-scanning-alerts",
+                SECRET_ALERTS_RESOLVED.id,
+                &facts.alerts.secret_scanning,
+                &answered.alerts.secret_scanning,
+            ),
+        ] {
+            if key == stalled {
+                assert_eq!(listing, &unanswered, "{stalled}");
+                assert_eq!(
+                    decided(rule, Ok(&facts), &settings),
+                    Outcome::InsufficientEvidence,
+                    "{stalled}"
+                );
+            } else {
+                assert_eq!(listing, read, "{stalled} {key}");
+                assert_eq!(
+                    decided(rule, Ok(&facts), &settings),
+                    Outcome::Passed,
+                    "{stalled} {key}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_scheduled_job_judges_alerts_with_the_days_saved_on_the_test_page() {
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        github.dependabot_open = vec![dependabot_record(1, "critical")];
+    });
+    let test = harness(&source).await;
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        &format!(
+            "/api/test-catalog/{}/settings/critical_days",
+            DEPENDABOT_CRITICAL.id
+        ),
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 1}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/schedule",
+        Some(json!({"workspaceId": test.workspace, "memberId": "operator", "intervalHours": 24, "enabled": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "UPDATE github_check_schedules SET next_due_at = LEAST(next_due_at, statement_timestamp()), lease_expires_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let settings = github_schedule::settings().unwrap();
+    assert!(
+        github_schedule::run_once(&test.state, &settings)
+            .await
+            .unwrap()
+    );
+    let (status, report) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    // The alert opened on 1 November is older than the one day saved; unset days would wait.
+    assert_eq!(
+        outcome_by_rule(&report["repositories"][0])[DEPENDABOT_CRITICAL.id],
+        "failed"
+    );
+    let recorded = replay_export(&test, &latest_check(&test, DEPENDABOT_CRITICAL.id).await).await;
+    assert_eq!(recorded.outcome, Outcome::Failed);
     test.server.abort();
 }

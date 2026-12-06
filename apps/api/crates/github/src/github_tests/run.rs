@@ -108,11 +108,20 @@ pub fn result(
             format!("{} on {}.", rule.title, target.name),
         )
     };
+    fitting(workspace, named, keeping)
+}
+
+/// The result `keeping` builds with the most of `named` named items whose export for `workspace`
+/// still fits the size `portable::verify` reads.
+pub fn fitting(
+    workspace: &str,
+    named: usize,
+    keeping: impl Fn(usize) -> CheckResult,
+) -> CheckResult {
     let whole = keeping(named);
     if named == 0 || portable::fits(workspace, &whole) {
         return whole;
     }
-    // The most named accounts whose result still fits.
     let (mut fitting, mut over) = (0, named);
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
@@ -176,18 +185,27 @@ pub async fn collect(
     let workspace = connection.workspace();
     let mut results = Vec::new();
     for repository in repositories {
+        let facts = match &described {
+            Ok((credentials, installation)) => {
+                collect::repository(
+                    transport,
+                    credentials,
+                    installation,
+                    repository.id,
+                    PREPARE_TIMEOUT,
+                )
+                .await
+            }
+            Err(error) => Err(collect::gap(*error)),
+        };
+        // The name GitHub shows now, once the repository was read; a rename or a transfer leaves
+        // the name stored at selection behind.
         let target = Target {
             id: repository.id.to_string(),
-            name: repository.full_name.clone(),
-        };
-        let facts = match &described {
-            Ok((credentials, installation)) => tokio::time::timeout(
-                PREPARE_TIMEOUT,
-                collect::repository(transport, credentials, installation, repository.id),
-            )
-            .await
-            .unwrap_or_else(|_| Err(collect::gap(SourceError::Unavailable))),
-            Err(error) => Err(collect::gap(*error)),
+            name: facts.as_ref().map_or_else(
+                |_| repository.full_name.clone(),
+                |facts| facts.full_name.clone(),
+            ),
         };
         let evaluations = match &facts {
             Ok(facts) => evaluate::repository(facts).to_vec(),

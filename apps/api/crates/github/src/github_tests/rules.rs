@@ -201,7 +201,7 @@ pub const CODE_SCANNING_CRITICAL_HIGH: RuleIdentity = rule(
         "security_events:read",
     ],
     "Critical and high code scanning alerts fixed in time",
-    "No code scanning alert of critical or high security severity stays open longer than the days the operator set.",
+    "No code scanning alert of critical or high security severity stays open longer than the days the operator set for its severity.",
 );
 
 pub const SECRET_ALERTS_RESOLVED: RuleIdentity = rule(
@@ -420,7 +420,7 @@ pub const CATALOG: [CatalogRule; 18] = [
         how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each critical Dependabot alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: DEPENDABOT_CRITICAL.version,
-            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each critical alert is aged from when GitHub opened it to the end of the run.",
+            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each critical alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, severity, package, ecosystem and advisory ids.",
             passes_when: "Dependabot alerts are on, every open alert was listed, and no critical alert is open longer than the days set. With no critical alert open the test passes even while the days are not set.",
             fails_when: "Every open alert was listed and a critical alert has been open longer than the days set.",
             insufficient_when: ALERTS_INSUFFICIENT,
@@ -432,7 +432,7 @@ pub const CATALOG: [CatalogRule; 18] = [
         how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each high severity Dependabot alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: DEPENDABOT_HIGH.version,
-            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each high severity alert is aged from when GitHub opened it to the end of the run.",
+            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each high severity alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, severity, package, ecosystem and advisory ids.",
             passes_when: "Dependabot alerts are on, every open alert was listed, and no high severity alert is open longer than the days set. With no high severity alert open the test passes even while the days are not set.",
             fails_when: "Every open alert was listed and a high severity alert has been open longer than the days set.",
             insufficient_when: ALERTS_INSUFFICIENT,
@@ -444,7 +444,7 @@ pub const CATALOG: [CatalogRule; 18] = [
         how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each medium or low severity Dependabot alert open longer than the days set for its severity. Set the days for each severity on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: DEPENDABOT_MEDIUM_LOW.version,
-            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each medium alert is judged with the days set for medium alerts and each low alert with the days set for low alerts, aged from when GitHub opened it to the end of the run.",
+            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each medium alert is judged with the days set for medium alerts and each low alert with the days set for low alerts, aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, severity, package, ecosystem and advisory ids.",
             passes_when: "Dependabot alerts are on, every open alert was listed, and no medium or low alert is open longer than the days set for its severity. A severity with no open alert passes even while its days are not set.",
             fails_when: "Every open alert was listed and a medium or low alert has been open longer than the days set for its severity.",
             insufficient_when: ALERTS_INSUFFICIENT,
@@ -453,12 +453,12 @@ pub const CATALOG: [CatalogRule; 18] = [
     CatalogRule {
         rule: CODE_SCANNING_CRITICAL_HIGH,
         resource_scope: "The default branch of every repository selected for the GitHub connection.",
-        how_to_fix: "Fix the code, or dismiss the alert with a reason, for each code scanning alert of critical or high security severity open longer than the days set. Set the days on this test's page. When evidence is insufficient, set up code scanning and accept the Administration (read) and Code scanning alerts (read) permissions for the GitHub App; on private and internal repositories code scanning also needs GitHub Code Security.",
+        how_to_fix: "Fix the code, or dismiss the alert with a reason, for each code scanning alert of critical or high security severity open longer than the days set for its severity. Set the days for each severity on this test's page. When evidence is insufficient, set up code scanning and accept the Administration (read) and Code scanning alerts (read) permissions for the GitHub App; on private and internal repositories code scanning also needs GitHub Code Security.",
         versions: &[RuleVersion {
             version: CODE_SCANNING_CRITICAL_HIGH.version,
-            checks: "Whether code scanning runs on the default branch, as the Code scanning on test reads it, and every open code scanning alert of the repository, listed through every page with Code scanning alerts (read). Each alert whose rule has a critical or high security severity is aged from when GitHub opened it to the end of the run.",
-            passes_when: "Code scanning runs, every open alert was listed, and no critical or high alert is open longer than the days set. With no such alert open the test passes even while the days are not set.",
-            fails_when: "Every open alert was listed and a critical or high alert has been open longer than the days set.",
+            checks: "Whether code scanning runs on the default branch, as the Code scanning on test reads it, and every open code scanning alert of the default branch, listed through every page with Code scanning alerts (read). Each alert whose rule has a critical security severity is judged with the days set for critical alerts and each high alert with the days set for high alerts, aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, security severity, rule and tool.",
+            passes_when: "Code scanning runs, every open alert was listed, and no critical or high alert is open longer than the days set for its severity. A severity with no open alert passes even while its days are not set.",
+            fails_when: "Every open alert was listed and a critical or high alert has been open longer than the days set for its severity.",
             insufficient_when: ALERTS_INSUFFICIENT,
         }],
     },
@@ -468,7 +468,7 @@ pub const CATALOG: [CatalogRule; 18] = [
         how_to_fix: "Revoke and rotate the exposed secret, then close the alert, for each secret scanning alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on secret scanning and accept the Administration (read) and Secret scanning alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: SECRET_ALERTS_RESOLVED.version,
-            checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record keeps each alert's number, secret type and opening time, never the secret.",
+            checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than the days set, or open while they are not set, with its number, opening time, secret type and validity, never the secret.",
             passes_when: "Secret scanning is on, every open alert was listed, and no alert is open longer than the days set. With no alert open the test passes even while the days are not set.",
             fails_when: "Every open alert was listed and an alert has been open longer than the days set.",
             insufficient_when: ALERTS_INSUFFICIENT,

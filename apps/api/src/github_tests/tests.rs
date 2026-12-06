@@ -114,6 +114,7 @@ fn facts(
             secret_scanning: Some(Ok(Vec::new())),
         },
         visibility: Some("private".to_owned()),
+        full_name: "northwind/payments-api".to_owned(),
     }
 }
 
@@ -804,8 +805,13 @@ struct GitHub {
     secret_open: Vec<Value>,
     /// Whether the Dependabot listing's next link names a page number instead of a cursor.
     broken_cursor: bool,
+    /// Whether the code scanning and secret scanning listings name their next page by the
+    /// `after` cursor instead of the page number.
+    scanning_by_cursor: bool,
     /// The repository's `visibility`.
     visibility: &'static str,
+    /// The repository's name on GitHub now, when it was renamed since it was selected.
+    renamed: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -966,12 +972,17 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
     if id != REPOSITORY {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let (security_and_analysis, visibility) =
-        source.with(|github| (github.security_and_analysis.clone(), github.visibility));
+    let (security_and_analysis, visibility, name) = source.with(|github| {
+        (
+            github.security_and_analysis.clone(),
+            github.visibility,
+            github.renamed.unwrap_or("payments-api"),
+        )
+    });
     Json(json!({
         "id": REPOSITORY,
-        "name": "payments-api",
-        "full_name": "northwind/payments-api",
+        "name": name,
+        "full_name": format!("northwind/{name}"),
         "visibility": visibility,
         "owner": {"login": "northwind"},
         "default_branch": "main",
@@ -1126,6 +1137,7 @@ async fn dependabot_alerts(
     Query(query): Query<BTreeMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    source.stall("dependabot-alerts").await;
     let state = query.get("state").cloned().unwrap_or_default();
     let after = query.get("after").cloned().unwrap_or_default();
     let path =
@@ -1161,25 +1173,73 @@ async fn dependabot_alerts(
     response
 }
 
+/// One page of `alerts`, two to a page, with the link to the next page by page number or, with
+/// `by_cursor`, by the `after` cursor, as GitHub documents both for the scanning listings.
+fn alert_page(
+    alerts: &[Value],
+    query: &BTreeMap<String, String>,
+    headers: &HeaderMap,
+    path: &str,
+    by_cursor: bool,
+) -> Response {
+    let start: usize = match (query.get("after"), query.get("page")) {
+        (Some(after), _) => after
+            .strip_prefix('c')
+            .and_then(|start| start.parse().ok())
+            .unwrap(),
+        (None, Some(page)) => (page.parse::<usize>().unwrap() - 1) * 2,
+        (None, None) => 0,
+    };
+    let items: Vec<Value> = alerts.iter().skip(start).take(2).cloned().collect();
+    let mut response = Json(items).into_response();
+    if start + 2 < alerts.len() {
+        let host = headers[header::HOST].to_str().unwrap().to_owned();
+        let next = if by_cursor {
+            format!("after=c{}", start + 2)
+        } else {
+            format!("page={}", start / 2 + 2)
+        };
+        let link = format!("<http://{host}{path}?per_page=100&{next}>; rel=\"next\"");
+        response
+            .headers_mut()
+            .insert(header::LINK, link.parse().unwrap());
+    }
+    response
+}
+
 async fn code_scanning_alerts(
     State(source): State<Synthetic>,
     Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
 ) -> Response {
+    source.stall("code-scanning-alerts").await;
     let state = query.get("state").cloned().unwrap_or_default();
-    let path = format!("/repos/northwind/payments-api/code-scanning/alerts?state={state}");
+    let reference = query.get("ref").cloned().unwrap_or_default();
+    let path =
+        format!("/repos/northwind/payments-api/code-scanning/alerts?state={state}&ref={reference}");
     if let Some(status) = source.answer(path) {
         return status.into_response();
     }
     if let Some(refused) = not_accessible(&source, "security_events") {
         return refused;
     }
-    Json(source.with(|github| github.code_scanning_open.clone())).into_response()
+    let (alerts, by_cursor) =
+        source.with(|github| (github.code_scanning_open.clone(), github.scanning_by_cursor));
+    alert_page(
+        &alerts,
+        &query,
+        &headers,
+        "/repositories/101/code-scanning/alerts",
+        by_cursor,
+    )
 }
 
 async fn secret_scanning_alerts(
     State(source): State<Synthetic>,
     Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
 ) -> Response {
+    source.stall("secret-scanning-alerts").await;
     let state = query.get("state").cloned().unwrap_or_default();
     let hidden = query.get("hide_secret").cloned().unwrap_or_default();
     let path = format!(
@@ -1191,7 +1251,15 @@ async fn secret_scanning_alerts(
     if let Some(refused) = not_accessible(&source, "secret_scanning_alerts") {
         return refused;
     }
-    Json(source.with(|github| github.secret_open.clone())).into_response()
+    let (alerts, by_cursor) =
+        source.with(|github| (github.secret_open.clone(), github.scanning_by_cursor));
+    alert_page(
+        &alerts,
+        &query,
+        &headers,
+        "/repositories/101/secret-scanning/alerts",
+        by_cursor,
+    )
 }
 
 /// GitHub's answer to a read whose permission the token does not carry.
@@ -1361,15 +1429,32 @@ async fn read(
     Result<RepositoryFacts, Gap>,
     OrganizationFacts,
 ) {
+    read_within(source, UNLIMITED).await
+}
+
+/// The same, with `limit` as the time the repository's settings and each alert listing have.
+async fn read_within(
+    source: &Synthetic,
+    limit: Duration,
+) -> (
+    Installation,
+    Result<RepositoryFacts, Gap>,
+    OrganizationFacts,
+) {
     let (transport, credentials, server) = serve(source).await;
     let installation = transport.installation(&credentials).await.unwrap();
-    let repository = collect::repository(
+    let reading = collect::repository(
         &transport,
         &credentials,
         &installation,
         NonZeroU64::new(REPOSITORY).unwrap(),
-    )
-    .await;
+        limit,
+    );
+    let repository = if limit == UNLIMITED {
+        reading.await
+    } else {
+        guarded(reading).await
+    };
     let organization = collect::organization(&transport, &credentials, &installation).await;
     server.abort();
     (installation, repository, organization)
