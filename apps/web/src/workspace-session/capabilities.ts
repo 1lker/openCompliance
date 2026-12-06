@@ -78,6 +78,7 @@ export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
  */
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",

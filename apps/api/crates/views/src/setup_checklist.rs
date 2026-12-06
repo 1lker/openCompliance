@@ -177,11 +177,19 @@ struct ActivePack {
     mapped: i64,
 }
 
+/// An active framework with its readiness parts for policies and evidence documents, each as
+/// (done, total).
+struct JudgedPack {
+    pack: ActivePack,
+    policies: (i64, i64),
+    documents: (i64, i64),
+}
+
 /// What the checklist counts in the records, before the rules turn it into steps.
 #[derive(Default)]
 struct Counted {
     available_packs: i64,
-    packs: Vec<(ActivePack, (i64, i64), (i64, i64))>,
+    packs: Vec<JudgedPack>,
     scope_kinds: i64,
     controls: i64,
     in_statement: i64,
@@ -255,7 +263,7 @@ fn not_available(key: StepKey) -> Step {
 }
 
 fn stages(counted: &Counted) -> Vec<Stage> {
-    let framework_counts = |part: fn(&(ActivePack, (i64, i64), (i64, i64))) -> (i64, i64)| {
+    let framework_counts = |part: fn(&JudgedPack) -> (i64, i64)| {
         counted
             .packs
             .iter()
@@ -263,10 +271,10 @@ fn stages(counted: &Counted) -> Vec<Stage> {
                 let (done, total) = part(entry);
                 Count {
                     framework: Some(Framework {
-                        origin: entry.0.origin,
-                        framework: entry.0.framework.clone(),
-                        edition: entry.0.edition.clone(),
-                        name: entry.0.name.clone(),
+                        origin: entry.pack.origin,
+                        framework: entry.pack.framework.clone(),
+                        edition: entry.pack.edition.clone(),
+                        name: entry.pack.name.clone(),
                     }),
                     done,
                     total,
@@ -304,7 +312,7 @@ fn stages(counted: &Counted) -> Vec<Stage> {
             steps: vec![
                 per_framework(
                     StepKey::RequirementsMapped,
-                    framework_counts(|(pack, _, _)| (pack.mapped, pack.requirements)),
+                    framework_counts(|entry| (entry.pack.mapped, entry.pack.requirements)),
                 ),
                 every(StepKey::OwnersAssigned, counted.owned, counted.controls),
             ],
@@ -313,14 +321,14 @@ fn stages(counted: &Counted) -> Vec<Stage> {
             key: StageKey::Policies,
             steps: vec![per_framework(
                 StepKey::PoliciesInForce,
-                framework_counts(|(_, policies, _)| *policies),
+                framework_counts(|entry| entry.policies),
             )],
         },
         Stage {
             key: StageKey::Evidence,
             steps: vec![per_framework(
                 StepKey::EvidenceCollected,
-                framework_counts(|(_, _, documents)| *documents),
+                framework_counts(|entry| entry.documents),
             )],
         },
         Stage {
@@ -442,7 +450,11 @@ async fn count_records(
         let (policies, documents) = judged
             .map(|report| (report.policies_in_force(), report.documents_collected()))
             .unwrap_or_default();
-        packs.push((pack, policies, documents));
+        packs.push(JudgedPack {
+            pack,
+            policies,
+            documents,
+        });
     }
     let scope_kinds: i64 = sqlx::query_scalar(
         "SELECT count(DISTINCT entry.kind) FROM program_scope_entries entry
@@ -662,9 +674,14 @@ mod tests {
             requirements: 33,
             mapped: 33,
         };
+        let judged = || JudgedPack {
+            pack: pack(),
+            policies: (12, 12),
+            documents: (34, 34),
+        };
         let counted = Counted {
             available_packs: 12,
-            packs: vec![(pack(), (12, 12), (34, 34))],
+            packs: vec![judged()],
             scope_kinds: SCOPE_KINDS,
             controls: 62,
             in_statement: 62,
@@ -684,7 +701,7 @@ mod tests {
         // One acknowledgement still assigned holds it open again.
         let open = Counted {
             acknowledged: 3,
-            packs: vec![(pack(), (12, 12), (34, 34))],
+            packs: vec![judged()],
             ..counted
         };
         assert!(!complete(&stages(&open)));
