@@ -94,6 +94,39 @@ pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
     )
 }
 
+/// SQL: whether the check `check` of workspace `workspace` (column expressions) is a custom rule's
+/// result and that rule is not reported at `at` ([`reported_at`]), judged from the results
+/// received before `received_before` (a `timestamptz` expression; every result when it or the
+/// value is null). False for any other check. A passed check whose rule is not reported does not
+/// count as passing: framework readiness and scoped control readiness both judge it so.
+pub fn check_not_reported(
+    workspace: &str,
+    check: &str,
+    at: &str,
+    received_before: Option<&str>,
+) -> String {
+    let received = received_before.map_or_else(String::new, |before| {
+        format!(" AND ({before} IS NULL OR other.received_at < {before})")
+    });
+    let reported = reported_at("latest_result.at", "rule.cadence_hours", at);
+    format!(
+        "COALESCE((
+             SELECT NOT {reported}
+             FROM custom_rule_results pushed
+             JOIN custom_rules rule
+               ON (rule.workspace_id, rule.id) = (pushed.workspace_id, pushed.rule_id)
+             CROSS JOIN LATERAL (
+                 SELECT max(result.checked_at) AS at
+                 FROM custom_rule_results other
+                 JOIN checks result
+                   ON (result.workspace_id, result.id) = (other.workspace_id, other.check_id)
+                 WHERE (other.workspace_id, other.rule_id) = (rule.workspace_id, rule.id){received}
+             ) latest_result
+             WHERE (pushed.workspace_id, pushed.check_id) = ({workspace}, {check})
+         ), FALSE)"
+    )
+}
+
 /// The columns of a definition, from `custom_rules rule`.
 pub fn definition_columns() -> String {
     format!(

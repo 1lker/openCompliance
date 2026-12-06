@@ -9,8 +9,9 @@
 //! records made by the end of that day count: mappings, control revisions, evidence, check
 //! results, evidence documents, policy links and policy states recorded later do not change it.
 //! - A requirement is **met** when it has at least one applicable mapped control, every
-//!   applicable mapped control has current evidence, no check pinned to those controls' current
-//!   revisions failed or lacked evidence, and every policy it needs is in force.
+//!   applicable mapped control has current evidence, every check pinned to those controls'
+//!   current revisions passed (a passed check whose custom rule is not reported does not), and
+//!   every policy it needs is in force.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -66,7 +67,7 @@ use crate::{
         invalid, not_found,
         policies::links::{self as policy_links, PolicyStanding},
     },
-    custom_rules::reported_at,
+    custom_rules::check_not_reported,
     people::{PersonRef, person_json},
     valid_id,
 };
@@ -81,7 +82,8 @@ pub enum RequirementReadiness {
     /// Met, with evidence or a required document due soon. Counted as met.
     DueSoon,
     /// No control, evidence never provided or stale, a required document missing or stale, a
-    /// pinned check failed or lacked evidence, or a policy it needs is not in force.
+    /// pinned check failed or lacked evidence, a pinned check's custom rule is not reported, or a
+    /// policy it needs is not in force.
     NotMet,
     /// Every mapped control is excluded. Left out of the figure.
     NotApplicable,
@@ -217,7 +219,8 @@ pub(crate) struct ControlGap {
     requirements: Vec<String>,
 }
 
-/// A check pinned to an applicable control that failed or lacked evidence.
+/// A check pinned to an applicable control that failed or lacked evidence, or that passed while
+/// its custom rule is not reported (`notReported`).
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckGap {
@@ -310,7 +313,7 @@ pub(crate) struct ControlPart {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckPart {
-    /// Pinned checks that passed.
+    /// Pinned checks that passed, without those whose custom rule is not reported.
     met: i64,
     /// Checks pinned to applicable mapped controls' current revisions, each once per control,
     /// without those that were not applicable.
@@ -484,21 +487,7 @@ pub(crate) async fn compute(
                             SELECT DISTINCT ON (link.check_id)
                                    link.check_id, link.check_title, link.result::text AS result, link.checked_at,
                                    {self_reported} AS self_reported,
-                                   COALESCE((
-                                       SELECT NOT {reported}
-                                       FROM custom_rule_results pushed
-                                       JOIN custom_rules rule
-                                         ON (rule.workspace_id, rule.id) = (pushed.workspace_id, pushed.rule_id)
-                                       CROSS JOIN LATERAL (
-                                           SELECT max(result.checked_at) AS at
-                                           FROM custom_rule_results other
-                                           JOIN checks result
-                                             ON (result.workspace_id, result.id) = (other.workspace_id, other.check_id)
-                                           WHERE (other.workspace_id, other.rule_id) = (rule.workspace_id, rule.id)
-                                             AND ($4::timestamptz IS NULL OR other.received_at < $4)
-                                       ) latest_result
-                                       WHERE (pushed.workspace_id, pushed.check_id) = (link.workspace_id, link.check_id)
-                                   ), FALSE) AS not_reported
+                                   {not_reported} AS not_reported
                             FROM control_evidence_links link
                             WHERE (link.workspace_id, link.control_id, link.control_revision)
                                 = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
@@ -527,10 +516,11 @@ pub(crate) async fn compute(
                 on_day,
             ),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
-            reported = reported_at(
-                "latest_result.at",
-                "rule.cadence_hours",
-                "COALESCE($4::timestamptz, statement_timestamp())"
+            not_reported = check_not_reported(
+                "link.workspace_id",
+                "link.check_id",
+                "COALESCE($4::timestamptz, statement_timestamp())",
+                Some("$4::timestamptz"),
             ),
         ))
         .bind(workspace)
@@ -1184,7 +1174,8 @@ pub(crate) struct ControlPeriods {
 /// For an operating period (a Type 2 examination), each applicable mapped control's schedule
 /// periods from `starts_on` to `last_day`, with whether each had evidence, judged as of
 /// `last_day` from the records made by its end, by the one period rule the control's own period
-/// list follows. Controls without recurring evidence in the period are left out.
+/// list follows. Its periods come from the control definitions recorded by then, so a schedule
+/// set later adds none. Controls without recurring evidence in the period are left out.
 async fn evidence_periods(
     connection: &mut PgConnection,
     member: &Member,
@@ -1200,15 +1191,12 @@ async fn evidence_periods(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let answer = period_answer_on(
-        "c.workspace_id",
-        "c.id",
-        "listed",
-        OnDay {
-            day: "$3::date",
-            recorded_before: Some("$5::timestamptz"),
-        },
-    );
+    let on = OnDay {
+        day: "$3::date",
+        recorded_before: Some("$5::timestamptz"),
+    };
+    let answer = period_answer_on("c.workspace_id", "c.id", "listed", on);
+    let periods = on.schedule_periods("c.workspace_id", "c.id", "$3::date");
     let rows = sqlx::query_as::<_, (i64, DbJson<Vec<SchedulePeriod>>)>(&format!(
         "SELECT c.id, jsonb_agg(jsonb_build_object(
                     'start', lower(listed), 'end', upper(listed) - 1,
@@ -1216,7 +1204,7 @@ async fn evidence_periods(
                                   WHEN upper(listed) <= $3::date + 1 THEN 'gap' ELSE 'open' END
                 ) ORDER BY lower(listed))
          FROM program_controls c
-         CROSS JOIN LATERAL control_evidence_schedule_periods(c.workspace_id, c.id, $3::date) listed
+         CROSS JOIN LATERAL {periods} listed
          CROSS JOIN LATERAL (SELECT {answer} AS value) answer
          WHERE c.workspace_id = $1 AND c.id = ANY($2) AND upper(listed) > $4::date
          GROUP BY c.id"

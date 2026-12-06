@@ -301,6 +301,19 @@ impl OnDay<'_> {
             format!(" AND ({before} IS NULL OR {column}<{before})")
         })
     }
+
+    /// SQL: a control's evidence schedule periods that start by `through` (a date expression),
+    /// from the control definitions recorded before the cut-off: a schedule set after it adds
+    /// no period.
+    pub(crate) fn schedule_periods(&self, workspace: &str, control: &str, through: &str) -> String {
+        match self.recorded_before {
+            None => format!("control_evidence_schedule_periods({workspace},{control},{through})"),
+            Some(before) => format!(
+                "control_evidence_schedule_periods_on({workspace},{control},{through},
+                                                      COALESCE({before},'infinity'::timestamptz))"
+            ),
+        }
+    }
 }
 
 /// SQL: a control's evidence records (manual records and linked check results; a linked check that
@@ -435,7 +448,10 @@ pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition
 }
 
 /// [`freshness_join`] on `on`'s day, from the records made before its cut-off: the freshness a
-/// control had on that day. `revision` and `definition` name the revision in force then.
+/// control had on that day. `revision` and `definition` name the revision in force then. A
+/// control whose schedule lists no period by that day (a starter control's schedule filled in
+/// later, from `evidence_schedule_since`) is judged as one without recurring evidence, so it is
+/// never stale for a schedule it did not have yet.
 pub(crate) fn freshness_join_on(
     workspace: &str,
     control: &str,
@@ -446,20 +462,21 @@ pub(crate) fn freshness_join_on(
     let dated = dated_evidence(workspace, control, Some(revision), "schedule.day", on);
     let covers_current = period_answer_on(workspace, control, "period.current_period", on);
     let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
+    let periods = on.schedule_periods(workspace, control, "schedule.day");
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
-                       WHEN schedule.periodic AND evidence.covers_current THEN 'current'
-                       WHEN schedule.periodic
+                       WHEN period.scheduled AND evidence.covers_current THEN 'current'
+                       WHEN period.scheduled
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN 'due_soon'
                        WHEN evidence.latest IS NULL THEN 'never_provided'
-                       WHEN NOT schedule.periodic THEN
+                       WHEN NOT period.scheduled THEN
                            CASE WHEN evidence.any_valid THEN 'current' ELSE 'stale' END
                        ELSE 'stale'
                    END AS freshness,
                    CASE
-                       WHEN schedule.periodic AND NOT evidence.covers_current
+                       WHEN period.scheduled AND NOT evidence.covers_current
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN lower(period.current_period)+schedule.grace_days
                        ELSE evidence.latest
@@ -471,8 +488,9 @@ pub(crate) fn freshness_join_on(
             ) schedule
             CROSS JOIN LATERAL (
                 SELECT (array_agg(listed ORDER BY lower(listed) DESC))[1] AS current_period,
-                       (array_agg(listed ORDER BY lower(listed) DESC))[2] AS previous_period
-                FROM control_evidence_schedule_periods({workspace},{control},schedule.day) listed
+                       (array_agg(listed ORDER BY lower(listed) DESC))[2] AS previous_period,
+                       count(listed)>0 AS scheduled
+                FROM {periods} listed
                 WHERE schedule.periodic
             ) period
             CROSS JOIN LATERAL (
