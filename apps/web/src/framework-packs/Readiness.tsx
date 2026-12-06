@@ -145,7 +145,7 @@ function RequirementCodes({ pack, identifiers }: { pack: PackKey; identifiers: s
 }
 
 function ControlLink({ id, title }: { id: string; title: string }) {
-  return <Link href={workspaceHref("controls", { control: id })} hasUnderline>{title}</Link>;
+  return <Text type="body"><Link href={workspaceHref("controls", { control: id })} hasUnderline>{title}</Link></Text>;
 }
 
 type Column<T> = { key: string; header: string; renderCell: (row: T) => ReactNode };
@@ -180,7 +180,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
   onClose: () => void;
 }) {
   const title = MISSING_TITLES[part];
-  const close = <Button label="Show requirements" variant="secondary" onClick={onClose} />;
+  const close = <Button label="Show requirements" variant="secondary" width={narrow ? "100%" : undefined} onClick={onClose} />;
   const empty = <EmptyState title="Nothing missing" isCompact description="Every item this part counts is in place." />;
   const table = (() => {
     switch (part) {
@@ -231,7 +231,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                 renderCell: (row) => (
                   <Text type="body">
                     {row.controls.map((control, index) => (
-                      <Fragment key={control.controlId}>{index > 0 && ", "}<ControlLink id={control.controlId} title={control.title} /></Fragment>
+                      <Fragment key={control.controlId}>{index > 0 && ", "}<Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link></Fragment>
                     ))}
                   </Text>
                 ),
@@ -252,7 +252,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
     }
   })();
   return (
-    <Region title={title} level={3} headingId="framework-missing-heading" actions={close}>
+    <Region title={title} level={3} headingId="framework-missing-heading" actions={narrow ? undefined : close}>
+      {narrow && close}
       {table}
     </Region>
   );
