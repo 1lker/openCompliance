@@ -137,6 +137,9 @@ export function useStatementRegister(
   };
 }
 
+/** One server page of a statement's pinned controls in the query cache, with its 0-based starting offset. */
+type CachedStatementDetailPage = StatementDetailPage & { pageStart: number };
+
 /**
  * One applicability statement and one server page of its pinned controls, newest control ID first.
  * Enforces the cumulative entry count across pages, keeps loaded rows on transient failures, and
@@ -155,11 +158,16 @@ export function useStatementDetail(
   const countsByCursor = useRef(new Map<string, number>());
   const observedEntries = useRef(new Map<string, StatementEntry>());
   const expectedStatement = useRef<Statement | undefined>(initialStatement);
-  const kept = useRef<{ data: StatementDetailPage; at: number } | undefined>(undefined);
-  const lastId = useRef(statementId);
+  const kept = useRef<{ data: CachedStatementDetailPage; at: number } | undefined>(undefined);
+  const detailFamily = useMemo(
+    () => (statementId ? statementKeys.detail(access, statementId) : null),
+    [access, statementId],
+  );
+  const detailScope = detailFamily ? JSON.stringify(detailFamily) : null;
+  const lastScope = useRef(detailScope);
 
-  if (lastId.current !== statementId) {
-    lastId.current = statementId;
+  if (lastScope.current !== detailScope) {
+    lastScope.current = detailScope;
     countsByCursor.current = new Map();
     observedEntries.current = new Map();
     expectedStatement.current = initialStatement;
@@ -168,6 +176,27 @@ export function useStatementDetail(
     setUnavailable(false);
     setNotFound(statementId === null);
   }
+
+  const recordCachedPage = useCallback((page: CachedStatementDetailPage, pageCursor?: string | null) => {
+    if (!expectedStatement.current) expectedStatement.current = page.statement;
+    if (pageCursor !== undefined && pageCursor !== null) {
+      countsByCursor.current.set(pageCursor, page.pageStart);
+    }
+    if (page.nextBefore !== null) {
+      countsByCursor.current.set(page.nextBefore, page.pageStart + page.items.length);
+    }
+    for (const item of page.items) observedEntries.current.set(item.controlId, item);
+  }, []);
+
+  const hydrateFromCache = useCallback(() => {
+    if (!detailFamily) return;
+    const cached = queryClient.getQueriesData<CachedStatementDetailPage>({ queryKey: detailFamily });
+    for (const [key, page] of cached) {
+      if (!page) continue;
+      const cursor = key.at(-1);
+      recordCachedPage(page, typeof cursor === "string" ? cursor : null);
+    }
+  }, [detailFamily, queryClient, recordCachedPage]);
 
   useEffect(() => {
     if (initialStatement && !expectedStatement.current) expectedStatement.current = initialStatement;
@@ -178,21 +207,22 @@ export function useStatementDetail(
   const familyRef = useRef(family);
   familyRef.current = family;
 
-  const query = useQuery({
+  const query = useQuery<CachedStatementDetailPage>({
     queryKey: statementKeys.detailPage(access, statementId ?? "invalid", before),
     queryFn: async ({ signal }) => {
       if (!statementId) throw new ControlScopeError();
+      if (!expectedStatement.current || (before !== null && !countsByCursor.current.has(before))) {
+        hydrateFromCache();
+      }
       const acceptedBefore = before === null ? 0 : countsByCursor.current.get(before);
       if (acceptedBefore === undefined) throw new ControlScopeError();
       const page = await readStatementDetailPage(
         access, statementId, before, acceptedBefore, bounded(signal), expectedStatement.current,
       );
+      const cachedPage: CachedStatementDetailPage = { ...page, pageStart: acceptedBefore };
       expectedStatement.current = page.statement;
-      if (!signal.aborted && page.nextBefore !== null) {
-        countsByCursor.current.set(page.nextBefore, acceptedBefore + page.items.length);
-      }
-      for (const item of page.items) observedEntries.current.set(item.controlId, item);
-      return page;
+      if (!signal.aborted) recordCachedPage(cachedPage, before);
+      return cachedPage;
     },
     placeholderData: keepPreviousData,
     enabled: statementId !== null && !unavailable && !notFound,
@@ -206,6 +236,9 @@ export function useStatementDetail(
     if (!isScopeFailure(failure)) return false;
     setUnavailable(true);
     kept.current = undefined;
+    countsByCursor.current = new Map();
+    observedEntries.current = new Map();
+    expectedStatement.current = undefined;
     void queryClient.cancelQueries({ queryKey: familyRef.current });
     queryClient.removeQueries({ queryKey: familyRef.current });
     if (isAuthError(failure)) onAccessChange(failure);
@@ -227,6 +260,7 @@ export function useStatementDetail(
   const outOfScope = unavailable || (failure !== null && !isNotFoundError(failure) && isScopeFailure(failure))
     || (failure !== null && isNotFoundError(failure) && Boolean(kept.current));
   const missing = notFound || (failure !== null && isNotFoundError(failure) && !kept.current);
+  if (!outOfScope && !missing) hydrateFromCache();
   const shown = outOfScope || missing
     ? undefined
     : query.data !== undefined
@@ -237,13 +271,13 @@ export function useStatementDetail(
   const current = outOfScope || missing || query.isPlaceholderData ? undefined : query.data;
   const nextBefore = current?.nextBefore ?? null;
   const settled = !query.isPlaceholderData && !query.isFetching;
-  const pageStart = before === null ? 0 : (countsByCursor.current.get(before) ?? 0);
+  const pageStart = shown?.data.pageStart ?? 0;
 
   return {
     data: shown?.data,
     statement: shown?.data.statement ?? (outOfScope || missing ? undefined : initialStatement),
     loadedAt: shown?.at,
-    knownEntries: [...observedEntries.current.values()],
+    knownEntries: outOfScope || missing ? [] : [...observedEntries.current.values()],
     loading: !outOfScope && !missing && query.isFetching && !shown,
     failure: outOfScope || missing ? null : failure,
     unavailable: outOfScope,

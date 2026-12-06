@@ -124,9 +124,9 @@ export default function StatementDetail({
   }
 
   const pageCount = loaded.items.length;
-  const start = pageCount > 0 ? detail.pageStart + 1 : 0;
-  const end = detail.pageStart + pageCount;
-  const controlsMeta = detail.page > 1 || detail.hasMore
+  const start = pageCount > 0 ? loaded.pageStart + 1 : 0;
+  const end = loaded.pageStart + pageCount;
+  const controlsMeta = detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null
     ? `Showing ${start}–${end} of ${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`
     : `${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`;
 
@@ -169,13 +169,13 @@ export default function StatementDetail({
           <Banner
             status="error"
             role="alert"
-            title="Could not load older statement controls."
+            title={detail.page === 1 ? "Could not refresh statement controls." : "Could not load older statement controls."}
             description="Showing the last loaded page."
             endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
           />
         )}
         <StatementControlList entries={loaded.items} total={statement.entryCount} showCount={false} />
-        {(detail.page > 1 || detail.hasMore) && (
+        {(detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null) && (
           <Pagination
             variant="none"
             label="Statement control pages"
