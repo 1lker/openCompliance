@@ -311,6 +311,38 @@
       ]
     },
     {
+      "rule": "aws-ecr-no-public-repository-policy",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ecr-no-public-repository-policy"
+      },
+      "review": "Evidences that no private ECR repository's policy lets everyone pull or push its images.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-guardduty-enabled",
       "source": {
         "file": "tests-aws.json",
@@ -450,6 +482,86 @@
           "requirements": [
             "A.5.17",
             "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-kms-keys-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-kms-keys-not-public"
+      },
+      "review": "Evidences that no customer managed KMS key's policy lets everyone use or manage the key that protects the account's encrypted data.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-lambda-function-url-auth",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-lambda-function-url-auth"
+      },
+      "review": "Evidences that every Lambda function URL, an endpoint reachable from the internet, admits only callers who authenticate with IAM.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-lambda-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-lambda-not-public"
+      },
+      "review": "Evidences that no Lambda function's resource-based policy lets everyone, or Amazon S3 acting for any account, invoke the function.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3"
           ]
         }
       ]
@@ -749,6 +861,102 @@
           "edition": "2022",
           "requirements": [
             "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-sns-topic-policy-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-sns-topic-policy-not-public"
+      },
+      "review": "Evidences that no SNS topic's access policy lets everyone publish to the topic or subscribe to its messages.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-sqs-queue-policy-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-sqs-queue-policy-not-public"
+      },
+      "review": "Evidences that no SQS queue's access policy lets everyone send, read or delete its messages.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ssm-documents-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ssm-documents-not-public"
+      },
+      "review": "Evidences that no Systems Manager document of the account is shared with every AWS account, and that block public sharing is on in every Region.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
           ]
         },
         {

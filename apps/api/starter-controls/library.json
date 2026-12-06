@@ -392,7 +392,13 @@
         "google-cloud.bucket-uniform-access@1",
         "azure-storage-no-public-blob-access@1",
         "aws-s3-account-public-access-block@1",
-        "aws-iam-no-full-admin-custom-policies@1"
+        "aws-iam-no-full-admin-custom-policies@1",
+        "aws-sqs-queue-policy-not-public@1",
+        "aws-sns-topic-policy-not-public@1",
+        "aws-lambda-not-public@1",
+        "aws-lambda-function-url-auth@1",
+        "aws-ecr-no-public-repository-policy@1",
+        "aws-ssm-documents-not-public@1"
       ],
       "mappings": [
         {
@@ -1043,6 +1049,7 @@
         "aws-rds-snapshots-encrypted@1",
         "aws-documentdb-cluster-encrypted-at-rest@1",
         "aws-neptune-encrypted-at-rest@1",
+        "aws-kms-keys-not-public@1",
         "rippling.device-disk-encryption@1"
       ],
       "mappings": [
@@ -1121,7 +1128,12 @@
         "aws-rds-not-public@1",
         "aws-rds-snapshots-not-public@1",
         "aws-documentdb-manual-snapshot-not-public@1",
-        "aws-neptune-snapshots-not-public@1"
+        "aws-neptune-snapshots-not-public@1",
+        "aws-sqs-queue-policy-not-public@1",
+        "aws-sns-topic-policy-not-public@1",
+        "aws-kms-keys-not-public@1",
+        "aws-ecr-no-public-repository-policy@1",
+        "aws-ssm-documents-not-public@1"
       ],
       "mappings": [
         {
@@ -1269,7 +1281,11 @@
         "aws-ec2-no-high-risk-ports-open@1",
         "aws-rds-not-public@1",
         "aws-documentdb-manual-snapshot-not-public@1",
-        "aws-neptune-snapshots-not-public@1"
+        "aws-neptune-snapshots-not-public@1",
+        "aws-sqs-queue-policy-not-public@1",
+        "aws-sns-topic-policy-not-public@1",
+        "aws-lambda-not-public@1",
+        "aws-lambda-function-url-auth@1"
       ],
       "mappings": [
         {
