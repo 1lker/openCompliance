@@ -2730,7 +2730,9 @@ async fn an_empty_engine_is_a_gap_never_a_pass() {
 /// An instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, the
 /// owner of that encryption: its own fields neither pass nor fail it. One whose cluster is not
 /// among the DB clusters read is a gap that names the cluster, never a pass, and an instance
-/// of any other engine, or of no cluster, is judged by its own fields.
+/// of any other engine, or of no cluster, is judged by its own fields. What the cluster listing
+/// leaves unsaid is a gap of `DescribeDBClusters`, and when that call failed its gap is the
+/// only one: the instances of those clusters are not judged again under `DescribeDBInstances`.
 #[tokio::test]
 async fn an_instance_of_a_cluster_managed_engine_is_judged_by_its_cluster() {
     let member = |engine: &str, cluster: &str, at_rest: AtRest| DbInstance {
@@ -2738,6 +2740,7 @@ async fn an_instance_of_a_cluster_managed_engine_is_judged_by_its_cluster() {
         cluster: Some(cluster.to_owned()),
         ..db_instance("member", Some(false), at_rest)
     };
+    let plain = stored(Some("none"), Some(false));
     for (engine, cluster) in [
         ("aurora-postgresql", "orders-aurora"),
         ("aurora-mysql", "sessions-aurora"),
@@ -2797,37 +2800,103 @@ async fn an_instance_of_a_cluster_managed_engine_is_judged_by_its_cluster() {
         );
         assert!(region_fact(&evaluation, EU).contains(&named));
 
-        let mut fake = account(member(engine, cluster, kms()), kms());
-        fake.db_clusters
-            .insert((EU.to_owned(), None, None), Err(CallError::Denied));
-        assert_eq!(
-            outcome(&fake, rules::RDS_ENCRYPTED).await,
-            Outcome::InsufficientEvidence,
-            "{engine}"
-        );
-        let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
-        let eu = region_fact(&evaluation, EU);
-        assert!(eu.contains("RDS DescribeDBClusters was denied"), "{eu}");
+        // The cluster listing failed: its gap is the only one, and the member's own fields,
+        // which would fail it, are not read. An instance of no cluster is still judged.
+        for (error, reason) in [
+            (CallError::Denied, CoverageReason::MissingPermission),
+            (CallError::Throttled, CoverageReason::RateLimit),
+            (CallError::Unavailable, CoverageReason::SourceUnavailable),
+        ] {
+            let mut fake = account(member(engine, cluster, plain.clone()), kms());
+            fake.db_clusters
+                .insert((EU.to_owned(), None, None), Err(error));
+            assert_eq!(
+                settled(&fake, rules::RDS_ENCRYPTED).await,
+                (
+                    Outcome::InsufficientEvidence,
+                    CoverageState::Partial,
+                    vec![reason]
+                ),
+                "{engine} {error:?}"
+            );
+            let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+            assert_eq!(evaluation.unread, vec![EU.to_owned()], "{engine}");
+            let eu = region_fact(&evaluation, EU);
+            assert!(eu.contains("RDS DescribeDBClusters"), "{eu}");
+            assert!(!eu.contains("RDS DescribeDBInstances"), "{eu}");
+
+            fake.db_instances.insert(
+                (EU.to_owned(), None),
+                page(vec![
+                    member(engine, cluster, kms()),
+                    db_instance("standalone", Some(false), plain.clone()),
+                ]),
+            );
+            assert_eq!(
+                settled(&fake, rules::RDS_ENCRYPTED).await,
+                (Outcome::Failed, CoverageState::Partial, vec![reason]),
+                "{engine} {error:?}"
+            );
+            let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+            let eu = region_fact(&evaluation, EU);
+            assert!(eu.contains("DB instance standalone (postgres)"), "{eu}");
+            assert!(!eu.contains("DB instance member"), "{eu}");
+            assert!(!eu.contains("RDS DescribeDBInstances"), "{eu}");
+        }
+
+        // The cluster listing answered but left its encryption unsaid: the gap names the
+        // call that returned it, and the member's own fields are not read in its place.
+        for unsaid in [stored(None, None), stored(Some("sse-future"), None)] {
+            let fake = account(member(engine, cluster, plain.clone()), unsaid);
+            assert_eq!(
+                settled(&fake, rules::RDS_ENCRYPTED).await,
+                (
+                    Outcome::InsufficientEvidence,
+                    CoverageState::Partial,
+                    vec![CoverageReason::SourceUnavailable]
+                ),
+                "{engine}"
+            );
+            let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+            assert_eq!(evaluation.unread, vec![EU.to_owned()], "{engine}");
+            let eu = region_fact(&evaluation, EU);
+            assert!(eu.contains("RDS DescribeDBClusters did not say"), "{eu}");
+            assert!(
+                eu.contains(&format!(
+                    "DB instance member ({engine}) of DB cluster {cluster}"
+                )),
+                "{eu}"
+            );
+            assert!(!eu.contains("RDS DescribeDBInstances"), "{eu}");
+        }
     }
 
-    let plain = stored(Some("none"), Some(false));
     let aurora_without_cluster = DbInstance {
         engine: Some("aurora-postgresql".to_owned()),
         ..db_instance("member", Some(false), plain.clone())
     };
+    let aurora_with_empty_cluster = DbInstance {
+        cluster: Some(String::new()),
+        ..aurora_without_cluster.clone()
+    };
     for (instance, expected, shown) in [
+        (
+            member("postgres", "multi-az-cluster", kms()),
+            Outcome::Passed,
+            "all are encrypted at rest",
+        ),
         (
             member("postgres", "multi-az-cluster", plain.clone()),
             Outcome::Failed,
             "DB instance member (postgres)",
         ),
         (
-            member("postgres", "multi-az-cluster", kms()),
-            Outcome::Passed,
-            "",
+            aurora_without_cluster,
+            Outcome::Failed,
+            "DB instance member (aurora-postgresql)",
         ),
         (
-            aurora_without_cluster,
+            aurora_with_empty_cluster,
             Outcome::Failed,
             "DB instance member (aurora-postgresql)",
         ),
@@ -2835,8 +2904,12 @@ async fn an_instance_of_a_cluster_managed_engine_is_judged_by_its_cluster() {
         let mut fake = healthy();
         fake.db_instances
             .insert((EU.to_owned(), None), page(vec![instance]));
+        assert_eq!(
+            settled(&fake, rules::RDS_ENCRYPTED).await,
+            (expected, CoverageState::Complete, Vec::new()),
+            "{shown}"
+        );
         let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
-        assert_eq!(evaluation.outcome, expected, "{shown}");
         let eu = region_fact(&evaluation, EU);
         assert!(eu.contains(shown), "{eu}");
         assert!(!eu.contains("of DB cluster"), "{eu}");

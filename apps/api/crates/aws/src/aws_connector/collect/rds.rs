@@ -258,32 +258,40 @@ fn cluster_managed(engine: Option<&str>) -> bool {
     })
 }
 
-/// A DB instance in evidence text and the encryption state that judges it. An instance of an
-/// Aurora, DocumentDB or Neptune cluster is judged by its DB cluster's state, read from the
-/// cluster listing of the same test, and is unknown when that listing does not hold the
-/// cluster: its own field is never read in its place. Any other instance is judged by its own.
-fn instance_state<'a>(
-    instance: &'a DbInstance,
-    clusters: &'a [DbResource],
-) -> (String, Result<&'a AtRest, String>) {
+/// How the encryption of one DB instance is judged.
+enum Judged<'a> {
+    /// By its own fields, which the instance listing answered.
+    Own(String, &'a AtRest),
+    /// By the fields of its DB cluster, which the cluster listing answered.
+    Cluster(String, &'a AtRest),
+    /// Its DB cluster is not among those the cluster listing returned.
+    Unplaced(String, String),
+    /// Its DB cluster listing failed: that listing's gap names the call and the reason, and
+    /// the instance is not judged again under another call.
+    Deferred,
+}
+
+/// Decides how a DB instance is judged. An instance of an Aurora, DocumentDB or Neptune
+/// cluster is judged by its DB cluster's state, read from the cluster listing of the same test,
+/// and its own field is never read in its place. Any other instance, or one with no cluster
+/// identifier, an empty one included, is judged by its own.
+fn judged<'a>(instance: &'a DbInstance, clusters: &'a Read<Vec<DbResource>>) -> Judged<'a> {
     let name = named("DB instance", &instance.id, instance.engine.as_deref());
     let Some(cluster) = instance
         .cluster
         .as_deref()
-        .filter(|_| cluster_managed(instance.engine.as_deref()))
+        .filter(|cluster| !cluster.is_empty() && cluster_managed(instance.engine.as_deref()))
     else {
-        return (name, Ok(&instance.at_rest));
+        return Judged::Own(name, &instance.at_rest);
     };
-    match clusters.iter().find(|candidate| candidate.id == cluster) {
-        Some(found) => (
-            format!("{name} of DB cluster {cluster}"),
-            Ok(&found.at_rest),
-        ),
-        None => (
+    let Ok(listed) = clusters else {
+        return Judged::Deferred;
+    };
+    match listed.iter().find(|candidate| candidate.id == cluster) {
+        Some(found) => Judged::Cluster(format!("{name} of DB cluster {cluster}"), &found.at_rest),
+        None => Judged::Unplaced(
             name,
-            Err(format!(
-                "its DB cluster {cluster} was not among the DB clusters read"
-            )),
+            format!("its DB cluster {cluster} was not among the DB clusters read"),
         ),
     }
 }
@@ -425,34 +433,34 @@ pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
 }
 
 /// `aws-rds-encrypted`: every DB instance and DB cluster the RDS API lists, of any engine. An
-/// instance of an Aurora, DocumentDB or Neptune cluster is judged by its cluster.
+/// instance of an Aurora, DocumentDB or Neptune cluster is judged by its cluster, and what the
+/// cluster's state leaves unsaid is a gap of `DescribeDBClusters`, the call that returned it.
+/// When that call failed, its gap is the only one: the instances of those clusters are not
+/// judged again under `DescribeDBInstances`.
 pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
         let mut findings = Findings::default();
         let instances = findings.listed(INSTANCES_CALL, &region.instances);
         let clusters = findings.listed(CLUSTERS_CALL, &region.clusters);
-        at_rest(
-            &mut findings,
-            INSTANCES_CALL,
-            instances
-                .iter()
-                .map(|instance| instance_state(instance, &clusters))
-                .collect(),
-        );
-        at_rest(
-            &mut findings,
-            CLUSTERS_CALL,
-            clusters
-                .iter()
-                .map(|cluster| {
-                    (
-                        named("DB cluster", &cluster.id, cluster.engine.as_deref()),
-                        Ok(&cluster.at_rest),
-                    )
-                })
-                .collect(),
-        );
+        let mut by_instance = Vec::new();
+        let mut by_cluster = Vec::new();
+        for instance in &instances {
+            match judged(instance, &region.clusters) {
+                Judged::Own(name, state) => by_instance.push((name, Ok(state))),
+                Judged::Unplaced(name, why) => by_instance.push((name, Err(why))),
+                Judged::Cluster(name, state) => by_cluster.push((name, Ok(state))),
+                Judged::Deferred => {}
+            }
+        }
+        by_cluster.extend(clusters.iter().map(|cluster| {
+            (
+                named("DB cluster", &cluster.id, cluster.engine.as_deref()),
+                Ok(&cluster.at_rest),
+            )
+        }));
+        at_rest(&mut findings, INSTANCES_CALL, by_instance);
+        at_rest(&mut findings, CLUSTERS_CALL, by_cluster);
         let passes = format!(
             "{} and {} read; all are encrypted at rest.",
             counted(instances.len(), "DB instance"),
