@@ -392,6 +392,26 @@ impl ValidPack {
     pub(crate) fn requirement_count(&self) -> i64 {
         self.mappable().len() as i64
     }
+
+    /// Canonical framework key of this pack (e.g. `uk-gdpr`).
+    pub fn framework(&self) -> &str {
+        &self.file.framework
+    }
+
+    /// Canonical edition key of this pack (e.g. `2016-679-uk-2026-09-30`).
+    pub fn edition(&self) -> &str {
+        &self.file.edition
+    }
+
+    /// Display name of this pack.
+    pub fn name(&self) -> &str {
+        &self.file.name
+    }
+
+    /// Optional legacy citation framework identifier declared by this pack.
+    pub fn legacy_framework(&self) -> Option<&str> {
+        self.file.legacy_framework.as_deref()
+    }
 }
 
 /// Where the fields of one JSON object sit in a pack file, for the problems found in them.
