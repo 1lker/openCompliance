@@ -13550,6 +13550,1706 @@
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
+    "/api/data-subject-requests": {
+      "get": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "listDataSubjectRequests",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "queueState",
+            "in": "query",
+            "description": "Filter by queue or closure timeliness state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DsrQueueState"
+            }
+          },
+          {
+            "name": "requestType",
+            "in": "query",
+            "description": "Filter by GDPR right type",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DsrRightType"
+            }
+          },
+          {
+            "name": "verificationStatus",
+            "in": "query",
+            "description": "Filter by identity verification status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DsrVerificationStatus"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "description": "Filter by recorded outcome",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DsrOutcome"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive search across pseudonymous requesterRef and summary",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 pseudonymised data subject requests, newest first, with queue counts and settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read data subject requests; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Data subject requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer"
+      },
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "createDataSubjectRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDataSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay for the same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Data subject request logged with its computed GDPR Art. 12(3) statutory deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, owner, or affected system not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate requesterRef or reused requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Data subject request could not be logged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/export": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "exportDataSubjectRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportDsrRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Strictly pseudonymised JSON attachment containing period DSR log rows and timeliness summary (never includes identifying requester details)",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Period-based attachment filename"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrPeriodExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot export data subject requests; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Export exceeds 8 MiB limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export could not be generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer"
+      }
+    },
+    "/api/data-subject-requests/retention/run": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "runDataSubjectRequestRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DsrActorBinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Anonymised all closed requests past the workspace retention period while keeping deadline audit trails",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrRetentionRunResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention anonymisation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/settings": {
+      "put": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "updateDataSubjectRequestSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDsrSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace due-soon warning window and retention period updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}": {
+      "get": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "getDataSubjectRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Data subject request detail; identifying requester details are omitted unless the caller holds privacy:workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read data subject requests; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Data subject request could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer"
+      },
+      "put": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "updateDataSubjectRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDataSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated open data subject request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request, owner, or affected system not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Closed data subject requests cannot be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Data subject request could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/anonymise": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "anonymiseDataSubjectRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DsrActorBinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Identifying requester details deleted while preserving the deadline and compliance audit trail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request is not closed or is already anonymised",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Anonymisation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/engagements": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "selectDataSubjectRequestForEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectDsrEngagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Data subject request selected for read-only pseudonymised access in the audit engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or audit engagement not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Engagement selection failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/engagements/{engagementId}": {
+      "delete": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "removeDataSubjectRequestFromEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Data subject request removed from the audit engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Selection not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Engagement removal failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/extension": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "extendDataSubjectRequestDeadline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendDsrDeadline"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "GDPR Art. 12(3) extension of 1 or 2 calendar months recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing reason or notification date, invalid month count, or notification outside initial month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Extension already applied or request already closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Extension could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/identity": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "updateDataSubjectRequestIdentity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDsrIdentity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Identity verification status updated (automatically closes an active ID-wait pause when verified)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid verification status or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request is already closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Identity verification could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/owner": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "changeDataSubjectRequestOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDsrOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Owner updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or owner not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Owner could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/pause": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "pauseDataSubjectRequestClock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseDsrClock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Clock paused for a recorded identity-verification wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pause reason or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Clock already paused or request closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Clock pause could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/requester": {
+      "get": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "getDataSubjectRequestRequester",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restricted identifying requester details (privacy capability only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequesterDetailsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Requester details could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/response": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "recordDataSubjectRequestResponse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDsrResponse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Outcome and response recorded; answeredLate permanently locked if respondedOn > effectiveDueOn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid response date or missing refusal reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request already closed or clock still paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/resume": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "resumeDataSubjectRequestClock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeDsrClock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Identity-verification wait pause ended and verified pause days added to effective deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid resume date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Clock is not paused or request closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Clock resume could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/workflow": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "updateDataSubjectRequestWorkflow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDsrWorkflow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "5-step workflow progress, Art. 19 recipient notice, and per-system execution status updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid workflow fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or affected system not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request already closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Workflow could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/documents": {
       "get": {
         "tags": [
@@ -31540,7 +33240,8 @@
           "program_management",
           "contribution",
           "approval",
-          "test_settings"
+          "test_settings",
+          "privacy"
         ]
       },
       "CaptureRequest": {
@@ -31892,6 +33593,26 @@
         "enum": [
           "stated_by_vendor"
         ]
+      },
+      "ChangeDsrOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ChangeRole": {
         "type": "object",
@@ -34867,6 +36588,92 @@
         },
         "additionalProperties": false
       },
+      "CreateDataSubjectRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "receivedOn",
+          "intakeChannel",
+          "processingRole",
+          "requesterType",
+          "requestTypes",
+          "summary",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "affectedSystemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "identityVerificationMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identityVerificationStatus": {
+            "$ref": "#/components/schemas/DsrVerificationStatus"
+          },
+          "intakeChannel": {
+            "$ref": "#/components/schemas/DsrIntakeChannel"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/DsrProcessingRole"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrRightType"
+            }
+          },
+          "requesterDetails": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequesterDetailsInput"
+              }
+            ]
+          },
+          "requesterRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requesterType": {
+            "$ref": "#/components/schemas/DsrRequesterType"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateEvidenceRequest": {
         "type": "object",
         "required": [
@@ -35574,6 +37381,413 @@
           }
         },
         "additionalProperties": false
+      },
+      "DataSubjectRequestDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DataSubjectRequestSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "identityVerificationMethod",
+              "identityVerifiedOn",
+              "extensionReason",
+              "extensionNotifiedOn",
+              "extendedDueOn",
+              "deadlineRuleSummary",
+              "pauses",
+              "activePause",
+              "steps",
+              "art19RecipientsNote",
+              "art19NotifiedOn",
+              "thirdPartyRightsRedacted",
+              "refusalReason",
+              "refusalLegalBasis",
+              "responseEvidenceRef",
+              "effectiveDueOnAtClose",
+              "closedBy",
+              "anonymisedBy",
+              "createdBy",
+              "updatedBy",
+              "affectedSystems",
+              "selectedEngagementIds",
+              "events"
+            ],
+            "properties": {
+              "activePause": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DsrClockPause"
+                  }
+                ]
+              },
+              "affectedSystems": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrAffectedSystem"
+                }
+              },
+              "anonymisedBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "art19NotifiedOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "art19RecipientsNote": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "closedBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "createdBy": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "deadlineRuleSummary": {
+                "type": "string"
+              },
+              "effectiveDueOnAtClose": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrAuditEvent"
+                }
+              },
+              "extendedDueOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "extensionNotifiedOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "extensionReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "identityVerificationMethod": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "identityVerifiedOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "pauses": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrClockPause"
+                }
+              },
+              "refusalLegalBasis": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refusalReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requesterDetails": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RequesterDetails",
+                    "description": "Restricted identifying details: omitted unless the caller holds `privacy:workspace` and the\nrecord has not been anonymised."
+                  }
+                ]
+              },
+              "responseEvidenceRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "selectedEngagementIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "steps": {
+                "$ref": "#/components/schemas/DsrWorkflowSteps"
+              },
+              "thirdPartyRightsRedacted": {
+                "type": "boolean"
+              },
+              "updatedBy": {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            }
+          }
+        ],
+        "description": "Complete DSR record. `requesterDetails` is populated ONLY when the caller holds `privacy:workspace`\nand the request has not been anonymised; otherwise it is omitted."
+      },
+      "DataSubjectRequestDetailResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "canReadRequesterDetails",
+          "canManage",
+          "settings",
+          "request"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "canReadRequesterDetails": {
+            "type": "boolean"
+          },
+          "request": {
+            "$ref": "#/components/schemas/DataSubjectRequestDetail"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DsrSettings"
+          }
+        }
+      },
+      "DataSubjectRequestPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "canReadRequesterDetails",
+          "canManage",
+          "settings",
+          "counts",
+          "requests",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "canReadRequesterDetails": {
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DsrQueueCounts"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataSubjectRequestSummary"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DsrSettings"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DataSubjectRequestSummary": {
+        "type": "object",
+        "description": "Pseudonymised summary row returned on the register list. Never contains identifying PII.",
+        "required": [
+          "id",
+          "requesterRef",
+          "receivedOn",
+          "intakeChannel",
+          "processingRole",
+          "requesterType",
+          "requestTypes",
+          "summary",
+          "ownerMemberId",
+          "owner",
+          "identityVerificationStatus",
+          "initialDueOn",
+          "effectiveDueOn",
+          "extensionApplied",
+          "extensionMonths",
+          "clockPaused",
+          "totalPausedDays",
+          "queueState",
+          "outcome",
+          "respondedOn",
+          "answeredLate",
+          "closedAt",
+          "anonymisedAt",
+          "art19Applicable",
+          "art19NoticeStatus",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "anonymisedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "answeredLate": {
+            "type": "boolean"
+          },
+          "art19Applicable": {
+            "type": "boolean"
+          },
+          "art19NoticeStatus": {
+            "$ref": "#/components/schemas/DsrArt19Status"
+          },
+          "clockPaused": {
+            "type": "boolean"
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "extensionApplied": {
+            "type": "boolean"
+          },
+          "extensionMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "identityVerificationStatus": {
+            "$ref": "#/components/schemas/DsrVerificationStatus"
+          },
+          "initialDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "intakeChannel": {
+            "$ref": "#/components/schemas/DsrIntakeChannel"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DsrOutcome"
+              }
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/DsrProcessingRole"
+          },
+          "queueState": {
+            "$ref": "#/components/schemas/DsrQueueState"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrRightType"
+            }
+          },
+          "requesterRef": {
+            "type": "string"
+          },
+          "requesterType": {
+            "$ref": "#/components/schemas/DsrRequesterType"
+          },
+          "respondedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "totalPausedDays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "DecideCheckDraft": {
         "allOf": [
@@ -36413,6 +38627,675 @@
           "available",
           "not_configured"
         ]
+      },
+      "DsrActorBinding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DsrAffectedSystem": {
+        "type": "object",
+        "required": [
+          "scopeEntryId",
+          "name",
+          "kind",
+          "executionStatus",
+          "completedOn",
+          "note"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "executionStatus": {
+            "$ref": "#/components/schemas/DsrSystemExecutionStatus"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeEntryId": {
+            "type": "string"
+          }
+        }
+      },
+      "DsrArt19Status": {
+        "type": "string",
+        "enum": [
+          "not_applicable",
+          "pending",
+          "sent",
+          "impossible_or_disproportionate"
+        ]
+      },
+      "DsrAuditEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "actor",
+          "occurredAt",
+          "detail"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "detail": {
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DsrClockPause": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "note",
+          "pausedOn",
+          "resumedOn",
+          "pausedDays",
+          "pausedBy",
+          "resumedBy",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pausedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "pausedDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "pausedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DsrPauseReason"
+          },
+          "resumedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "resumedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "DsrDueSoonSource": {
+        "type": "string",
+        "enum": [
+          "workspace",
+          "server_env",
+          "default"
+        ]
+      },
+      "DsrExportRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "requesterRef",
+          "receivedOn",
+          "intakeChannel",
+          "processingRole",
+          "requesterType",
+          "requestTypes",
+          "identityVerificationStatus",
+          "initialDueOn",
+          "extendedDueOn",
+          "extensionMonths",
+          "extensionNotifiedOn",
+          "totalPausedDays",
+          "effectiveDueOn",
+          "queueState",
+          "outcome",
+          "respondedOn",
+          "answeredLate",
+          "art19Applicable",
+          "art19NoticeStatus",
+          "responseEvidenceRef",
+          "anonymisedAt"
+        ],
+        "properties": {
+          "anonymisedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "answeredLate": {
+            "type": "boolean"
+          },
+          "art19Applicable": {
+            "type": "boolean"
+          },
+          "art19NoticeStatus": {
+            "$ref": "#/components/schemas/DsrArt19Status"
+          },
+          "effectiveDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "extendedDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "extensionMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "extensionNotifiedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "identityVerificationStatus": {
+            "$ref": "#/components/schemas/DsrVerificationStatus"
+          },
+          "initialDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "intakeChannel": {
+            "$ref": "#/components/schemas/DsrIntakeChannel"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DsrOutcome"
+              }
+            ]
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/DsrProcessingRole"
+          },
+          "queueState": {
+            "$ref": "#/components/schemas/DsrQueueState"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrRightType"
+            }
+          },
+          "requesterRef": {
+            "type": "string"
+          },
+          "requesterType": {
+            "$ref": "#/components/schemas/DsrRequesterType"
+          },
+          "respondedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "responseEvidenceRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalPausedDays": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DsrIntakeChannel": {
+        "type": "string",
+        "enum": [
+          "email",
+          "web_form",
+          "support_ticket",
+          "postal",
+          "verbal",
+          "other"
+        ]
+      },
+      "DsrOutcome": {
+        "type": "string",
+        "enum": [
+          "fulfilled",
+          "partially_fulfilled",
+          "refused",
+          "withdrawn"
+        ]
+      },
+      "DsrPauseReason": {
+        "type": "string",
+        "enum": [
+          "identity_verification_wait"
+        ]
+      },
+      "DsrPeriodExport": {
+        "type": "object",
+        "description": "Strictly pseudonymised period export for audit evidence and quarterly timeliness summaries.",
+        "required": [
+          "formatVersion",
+          "pseudonymisedOnly",
+          "workspaceId",
+          "periodFrom",
+          "periodUntil",
+          "exportedAt",
+          "timelinessSummary",
+          "rows"
+        ],
+        "properties": {
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "pseudonymisedOnly": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrExportRow"
+            }
+          },
+          "timelinessSummary": {
+            "$ref": "#/components/schemas/DsrTimelinessSummary"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "DsrProcessingRole": {
+        "type": "string",
+        "enum": [
+          "controller",
+          "processor"
+        ]
+      },
+      "DsrQueueCounts": {
+        "type": "object",
+        "required": [
+          "total",
+          "open",
+          "onTrack",
+          "dueSoon",
+          "overdue",
+          "closedOnTime",
+          "closedLate",
+          "eligibleForRetention"
+        ],
+        "properties": {
+          "closedLate": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closedOnTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "eligibleForRetention": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onTrack": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DsrQueueState": {
+        "type": "string",
+        "enum": [
+          "on_track",
+          "due_soon",
+          "overdue",
+          "closed_on_time",
+          "closed_late"
+        ]
+      },
+      "DsrRequesterType": {
+        "type": "string",
+        "enum": [
+          "customer_user",
+          "employee",
+          "applicant",
+          "prospect",
+          "other"
+        ]
+      },
+      "DsrRetentionRunResult": {
+        "type": "object",
+        "required": [
+          "access",
+          "retentionDays",
+          "cutoffDate",
+          "anonymisedCount",
+          "anonymisedIds"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "anonymisedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "anonymisedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cutoffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DsrRightType": {
+        "type": "string",
+        "description": "The 7 GDPR Articles 15-22 data subject right types (from the DSR research playbook).",
+        "enum": [
+          "access",
+          "rectification",
+          "erasure",
+          "restriction",
+          "portability",
+          "objection",
+          "automated_decision_review"
+        ]
+      },
+      "DsrSettings": {
+        "type": "object",
+        "required": [
+          "dueSoonDays",
+          "retentionDays",
+          "dueSoonSource",
+          "updatedAt"
+        ],
+        "properties": {
+          "dueSoonDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dueSoonSource": {
+            "$ref": "#/components/schemas/DsrDueSoonSource"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DsrSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DsrSettings"
+          }
+        }
+      },
+      "DsrSystemExecutionStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "completed",
+          "not_applicable"
+        ]
+      },
+      "DsrSystemExecutionUpdate": {
+        "type": "object",
+        "required": [
+          "scopeEntryId",
+          "executionStatus"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "executionStatus": {
+            "$ref": "#/components/schemas/DsrSystemExecutionStatus"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeEntryId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DsrTimelinessSummary": {
+        "type": "object",
+        "required": [
+          "totalReceived",
+          "closedTotal",
+          "closedOnTime",
+          "closedLate",
+          "openOnTrack",
+          "openDueSoon",
+          "openOverdue",
+          "extendedCount",
+          "pausedCount",
+          "anonymisedCount",
+          "onTimeRatePercent"
+        ],
+        "properties": {
+          "anonymisedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closedLate": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closedOnTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closedTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "extendedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onTimeRatePercent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "openDueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openOnTrack": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openOverdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pausedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalReceived": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DsrVerificationStatus": {
+        "type": "string",
+        "enum": [
+          "not_needed",
+          "pending",
+          "requested",
+          "verified",
+          "unable_to_verify"
+        ]
+      },
+      "DsrWorkflowSteps": {
+        "type": "object",
+        "required": [
+          "intakeDone",
+          "verificationDone",
+          "assessmentDone",
+          "executionDone",
+          "deliveryDone"
+        ],
+        "properties": {
+          "assessmentDone": {
+            "type": "boolean"
+          },
+          "deliveryDone": {
+            "type": "boolean"
+          },
+          "executionDone": {
+            "type": "boolean"
+          },
+          "intakeDone": {
+            "type": "boolean"
+          },
+          "verificationDone": {
+            "type": "boolean"
+          }
+        }
       },
       "DueDateDefaults": {
         "type": "object",
@@ -39055,6 +41938,32 @@
           "undecidable"
         ]
       },
+      "ExportDsrRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "periodFrom",
+          "periodUntil"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExportRequest": {
         "type": "object",
         "required": [
@@ -39100,6 +42009,40 @@
             "type": "string"
           },
           "reason": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExtendDsrDeadline": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "additionalMonths"
+        ],
+        "properties": {
+          "additionalMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "extensionNotifiedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "extensionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
             "type": "string"
           },
           "workspaceId": {
@@ -46001,6 +48944,37 @@
           }
         }
       },
+      "PauseDsrClock": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason",
+          "pausedOn"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pausedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DsrPauseReason"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PeriodEvidence": {
         "type": "string",
         "description": "Whether a schedule period of a control had evidence, judged as of an audit period's last day.",
@@ -48544,6 +51518,78 @@
           }
         ]
       },
+      "RecordDsrResponse": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "outcome",
+          "respondedOn"
+        ],
+        "properties": {
+          "art19NoticeStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DsrArt19Status"
+              }
+            ]
+          },
+          "art19NotifiedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "art19RecipientsNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DsrOutcome"
+          },
+          "refusalLegalBasis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refusalReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "respondedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "responseEvidenceRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thirdPartyRightsRedacted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordManualEvidence": {
         "allOf": [
           {
@@ -49894,6 +52940,115 @@
           }
         }
       },
+      "RequesterDetails": {
+        "type": "object",
+        "description": "Restricted identifying requester details — returned ONLY to members holding `privacy:workspace`\nand physically deleted when a closed request is anonymised.",
+        "required": [
+          "fullName",
+          "contactEmail",
+          "contactDetails",
+          "identifyingNotes",
+          "updatedAt"
+        ],
+        "properties": {
+          "contactDetails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identifyingNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RequesterDetailsInput": {
+        "type": "object",
+        "properties": {
+          "contactDetails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identifyingNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RequesterDetailsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "dsrId",
+          "requesterRef",
+          "anonymisedAt",
+          "requesterDetails"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "anonymisedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dsrId": {
+            "type": "string"
+          },
+          "requesterDetails": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequesterDetails"
+              }
+            ]
+          },
+          "requesterRef": {
+            "type": "string"
+          }
+        }
+      },
       "RequiredPolicy": {
         "type": "object",
         "description": "A policy an active framework's pack lists, on the adopted starter control that carries it.",
@@ -50391,6 +53546,27 @@
             }
           }
         ]
+      },
+      "ResumeDsrClock": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "resumedOn"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "resumedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RetirePolicy": {
         "type": "object",
@@ -52731,6 +55907,26 @@
           "retiring",
           "retired"
         ]
+      },
+      "SelectDsrEngagement": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "engagementId"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "SelectedCheck": {
         "allOf": [
@@ -55706,6 +58902,205 @@
             "description": "The pack requirement whose identifier matches the citation, if any."
           }
         }
+      },
+      "UpdateDataSubjectRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intakeChannel",
+          "processingRole",
+          "requesterType",
+          "requestTypes",
+          "summary",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "affectedSystemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intakeChannel": {
+            "$ref": "#/components/schemas/DsrIntakeChannel"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/DsrProcessingRole"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrRightType"
+            }
+          },
+          "requesterDetails": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequesterDetailsInput"
+              }
+            ]
+          },
+          "requesterType": {
+            "$ref": "#/components/schemas/DsrRequesterType"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateDsrIdentity": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "status"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DsrVerificationStatus"
+          },
+          "verifiedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateDsrSettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "dueSoonDays",
+          "retentionDays"
+        ],
+        "properties": {
+          "dueSoonDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateDsrWorkflow": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "art19NoticeStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DsrArt19Status"
+              }
+            ]
+          },
+          "art19NotifiedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "art19RecipientsNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assessmentDone": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "deliveryDone": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "executionDone": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "intakeDone": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "systemUpdates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrSystemExecutionUpdate"
+            }
+          },
+          "thirdPartyRightsRedacted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "verificationDone": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateField": {
         "type": "string",
