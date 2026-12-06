@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectMarked, setAppearance } from "./support/marks";
 import { person } from "./support/people";
-import { emptyReadiness } from "./support/readiness";
+import { emptyReadiness, TODAY_READING } from "./support/readiness";
 
 type OverdueRow = components["schemas"]["OverdueEvidenceRequest"];
 type Pack = components["schemas"]["PackSummary"];
@@ -324,7 +324,7 @@ test("Home, the frameworks list and the framework page show the same readiness f
     json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },
   }));
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/readiness", (route) => route.fulfill({
-    json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness } },
+    json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness }, ...TODAY_READING },
   }));
   await page.goto("/");
   const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByRole("link", { name: /^SOC 2 Security readiness/ });
