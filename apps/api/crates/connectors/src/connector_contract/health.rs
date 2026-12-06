@@ -95,8 +95,18 @@ pub async fn current(
     workspace: &str,
     provider: Provider,
 ) -> Result<HealthState, sqlx::Error> {
-    let state = sqlx::query_scalar::<_, String>(
-        "SELECT state FROM connector_health_events
+    Ok(latest(connection, workspace, provider).await?.state)
+}
+
+/// The latest recorded state with the reason recorded beside it; a provider with no history
+/// is not configured, with no reason.
+pub async fn latest(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<HealthChange, sqlx::Error> {
+    let row = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT state, reason FROM connector_health_events
          WHERE workspace_id = $1 AND provider = $2
          ORDER BY id DESC LIMIT 1",
     )
@@ -104,8 +114,15 @@ pub async fn current(
     .bind(provider.as_str())
     .fetch_optional(connection)
     .await?;
-    Ok(state
-        .as_deref()
-        .and_then(HealthState::parse)
-        .unwrap_or(HealthState::NotConfigured))
+    Ok(row
+        .and_then(|(state, reason)| {
+            Some(HealthChange {
+                state: HealthState::parse(&state)?,
+                reason: reason.as_deref().and_then(CoverageReason::parse),
+            })
+        })
+        .unwrap_or(HealthChange {
+            state: HealthState::NotConfigured,
+            reason: None,
+        }))
 }

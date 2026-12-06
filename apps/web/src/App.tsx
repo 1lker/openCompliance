@@ -150,7 +150,7 @@ function WorkspaceApp({
   }
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
-  let vendorHeader = false;
+  let screenHeader = false;
   if (needsStartRedirect && startView) {
     content = <WorkspacePending view={startView} />;
   } else if (isProtectedView(view) && state.kind === "loading") {
@@ -197,8 +197,9 @@ function WorkspaceApp({
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    vendorHeader = view === "vendors" && screenOwnsHeader && !verifyingNavigation
-      && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo";
+    screenHeader = screenOwnsHeader && !verifyingNavigation && (
+      (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+      || (view === "controls" && access?.role === "operator"));
   }
 
   return (
@@ -219,7 +220,7 @@ function WorkspaceApp({
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
         description={roleRestricted ? undefined : headerDescription(view, search)}
-        hasOwnHeader={vendorHeader}
+        hasOwnHeader={screenHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
         ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (

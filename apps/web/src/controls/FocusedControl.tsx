@@ -1,17 +1,30 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { useActionToast } from "../ui/feedback";
+import { PageHeader } from "../ui/PageHeader";
+import { changesControl } from "../workspace-session/capabilities";
+import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
-import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { controlSearch } from "./links";
+import { ControlSectionLevel } from "./outline";
+import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
+import { SavedRevisionNotice } from "./SavedRevisionNotice";
+import {
+  CONTROL_REQUEST_TIMEOUT_MS, ControlScopeError, listControlRevisions, reviseControl, type Control, type ControlDefinition,
+} from "./transport";
 import { workspaceHref } from "../routes/paths";
 
-export type FocusedControlTarget = { controlId: string; expectedRevision: number };
+/** The control a link opens. A link that names no revision opens the current one. */
+export type FocusedControlTarget = { controlId: string; expectedRevision?: number };
 export type FocusedEvidenceRequestTarget = { controlId: string; requestId: string };
 
 export type ControlsRoute =
@@ -54,11 +67,11 @@ export function parseControlsRoute(search: string): ControlsRoute {
   const valid = keys.every((k) => k === "view" || k === "control" || k === "revision")
     && hasSingleView
     && controls.length === 1
-    && expectedRevision !== undefined
+    && (revisions.length === 0 || expectedRevision !== undefined)
     && isProgramRecordId(controls[0]);
   return {
     kind: "control",
-    focus: valid ? { controlId: controls[0]!, expectedRevision } : null,
+    focus: valid ? { controlId: controls[0]!, ...(expectedRevision === undefined ? {} : { expectedRevision }) } : null,
   };
 }
 
@@ -84,10 +97,12 @@ function isInvalidHistoryError(failure: unknown) {
 export default function FocusedControl({
   access,
   focus,
+  onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   focus: FocusedControlTarget | null;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (failure?: ApiError) => void;
 }) {
   const [control, setControl] = useState<Control>();
@@ -95,10 +110,33 @@ export default function FocusedControl({
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
   const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
+  const [editing, setEditing] = useState<Control>();
+  /** A replayed save's receipt while the page reads the control's current revision, and whether that read failed. */
+  const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
+  const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
+  /** The title takes focus after a save once the edit drawer has gone: while the modal drawer is open, the page is inert. */
+  const pendingFocus = useRef(false);
+  const pendingReceipt = useRef(false);
+  const lifetime = useRef<AbortController | null>(null);
   const controlId = focus?.controlId;
   const expectedRevision = focus?.expectedRevision;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  /** The control's current revision, the first of its revision history. */
+  const readCurrent = useCallback(async (id: string, signal: AbortSignal) => {
+    if (access.role !== "operator" || access.workspaceId === "demo") {
+      throw new ControlScopeError();
+    }
+    const { revisions, nextBefore } = await listControlRevisions(access, id, null, bounded(signal));
+    return validateControlRevisions(id, revisions, nextBefore);
+  }, [access]);
 
   const handleAccessError = useCallback((failure: unknown) => {
     const isAuthFailure = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
@@ -112,8 +150,15 @@ export default function FocusedControl({
     return true;
   }, [onAccessChange]);
 
+  /** Withdraws the control when the read that confirms a write's scope fails for a reason other than access. */
+  const recheckScope = useCallback(() => {
+    setControl(undefined);
+    setStatus("unavailable");
+    onAccessChange();
+  }, [onAccessChange]);
+
   useLayoutEffect(() => {
-    if (!controlId || expectedRevision === undefined) {
+    if (!controlId) {
       setControl(undefined);
       setStatus("unavailable");
       return;
@@ -124,19 +169,7 @@ export default function FocusedControl({
     setStatus("loading");
     setControl(undefined);
 
-    async function load() {
-      if (access.role !== "operator" || access.workspaceId === "demo") {
-        throw new ControlScopeError();
-      }
-      const { revisions, nextBefore } = await listControlRevisions(access, controlId!, null, bounded(signal));
-      const latest = validateControlRevisions(controlId!, revisions, nextBefore);
-      if (latest.revision < expectedRevision!) {
-        throw new ControlScopeError();
-      }
-      return latest;
-    }
-
-    void load().then((latest) => {
+    void readCurrent(controlId, signal).then((latest) => {
       if (signal.aborted) return;
       setControl(latest);
       setStatus("ready");
@@ -155,7 +188,8 @@ export default function FocusedControl({
     });
 
     return () => controller.abort();
-  }, [access, controlId, expectedRevision, attempt, onAccessChange]);
+    // The link's revision is not a dependency: the page follows the revisions saved on it without reading it again.
+  }, [controlId, attempt, readCurrent, onAccessChange]);
 
   useLayoutEffect(() => {
     if (status === "ready" && control && !initialFocused.current) {
@@ -164,58 +198,192 @@ export default function FocusedControl({
     }
   }, [status, control]);
 
-  async function reloadSelectedControl(signal: AbortSignal) {
-    if (!control) return;
-    if (access.role !== "operator" || access.workspaceId === "demo") {
-      throw new ControlScopeError();
+  useLayoutEffect(() => {
+    if (pendingFocus.current && !editing && detailHeading.current) {
+      pendingFocus.current = false;
+      detailHeading.current.focus();
     }
-    const { revisions, nextBefore } = await listControlRevisions(access, control.id, null, bounded(signal));
-    const nextLatest = validateControlRevisions(control.id, revisions, nextBefore);
+  }, [editing, control, receiptRefresh]);
+
+  async function reloadSelectedControl(signal: AbortSignal) {
+    if (!control) return undefined;
+    const nextLatest = await readCurrent(control.id, signal);
     if (nextLatest.revision <= control.revision) {
       throw new Error("Latest revision unavailable");
     }
-    if (!signal.aborted) {
-      setControl(nextLatest);
-      detailHeading.current?.focus();
+    if (signal.aborted) return undefined;
+    setControl(nextLatest);
+    detailHeading.current?.focus();
+    return nextLatest;
+  }
+
+  async function revise(definition: ControlDefinition, requestId: string, signal: AbortSignal) {
+    if (!editing) return undefined;
+    const target = editing;
+    try {
+      return await reviseControl(access, target.id, target.revision, definition, requestId,
+        AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
+    } catch (failure) {
+      if (signal.aborted) return undefined;
+      if (failure instanceof ApiError && failure.status === 404) {
+        const readable = await confirmWriteScope((readSignal) => readCurrent(target.id, readSignal), signal, {
+          onRead: (current) => setControl((shown) => (shown && current.revision > shown.revision ? current : shown)),
+          onLost: (lost) => { if (!handleAccessError(lost)) recheckScope(); },
+        });
+        if (!readable) return undefined;
+        throw failure;
+      }
+      if (handleAccessError(failure)) return undefined;
+      throw failure;
     }
   }
 
-  return (
-    <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
-      <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>
-      {!focus || status === "unavailable" ? (
-        <Banner status="warning" role="alert" title="Control unavailable." />
-      ) : status === "error" ? (
+  async function loadLatestForEdit(signal: AbortSignal) {
+    if (!editing) return;
+    try {
+      const latest = await readCurrent(editing.id, signal);
+      if (latest.revision <= editing.revision) throw new Error("Latest revision unavailable");
+      if (!signal.aborted) {
+        setControl(latest);
+        setEditing(latest);
+      }
+    } catch (failure) {
+      // A lost session, access or control ends the page's view of the control, not just the form.
+      if (signal.aborted || handleAccessError(failure)) return;
+      throw failure;
+    }
+  }
+
+  /**
+   * A page opened from a link that named a revision follows the revisions saved on it: the link names the revision
+   * the page shows, so neither the page nor a reload says the control changed since the operator's own save.
+   */
+  function follow(revision: number) {
+    if (!controlId || expectedRevision === undefined || expectedRevision === revision) return;
+    onNavigateSearch(controlSearch(controlId, revision), { replace: true, settled: true });
+  }
+
+  function showSaved(saved: Control) {
+    setControl(saved);
+    follow(saved.revision);
+    toast.done("Control revision saved.");
+    pendingFocus.current = true;
+  }
+
+  async function refreshReplayed(receipt: Control) {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pendingReceipt.current) return;
+    pendingReceipt.current = true;
+    setReceiptRefresh({ kind: "loading", receipt });
+    try {
+      const latest = await readAfterReplay((readSignal) => readCurrent(receipt.id, readSignal), receipt, signal);
+      if (signal.aborted) return;
+      setReceiptRefresh(undefined);
+      showSaved(latest);
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (handleAccessError(failure)) setReceiptRefresh(undefined);
+      else setReceiptRefresh({ kind: "error", receipt });
+    } finally {
+      if (!signal.aborted) pendingReceipt.current = false;
+    }
+  }
+
+  // A link that names a revision newer than the control's current one names no revision the control has.
+  const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
+  // The page names the control in its own header while it shows the control; whenever it shows no control (while it
+  // loads, while a replayed save reads the current revision, and when the control cannot be shown) the Controls
+  // header stays, so the page always has one title and none of it is a revision the page no longer holds.
+  useOwnPageHeader(focus !== null && !ahead && status === "ready" && control !== undefined && !receiptRefresh);
+  const crumbs = (
+    <Breadcrumbs label="Control navigation">
+      <BreadcrumbItem href={workspaceHref("controls")}>Controls</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{receiptRefresh ? "Control" : control?.title ?? "Control"}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+  const back = <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>;
+  const openedFrom = control && expectedRevision !== undefined && control.revision > expectedRevision
+    ? expectedRevision
+    : undefined;
+
+  let content: ReactNode;
+  if (!focus || status === "unavailable" || ahead) {
+    content = <>{back}<Banner status="warning" role="alert" title="Control unavailable." /></>;
+  } else if (status === "error") {
+    content = (
+      <>
+        {back}
         <Banner
           status="error"
           role="alert"
           title="Could not load the control."
           endContent={<Button label="Retry" onClick={() => setAttempt((n) => n + 1)} />}
         />
-      ) : status === "loading" || !control ? (
-        <Spinner label="Loading control detail" />
-      ) : (
-        <ControlDetailSection
-          access={access}
-          control={control}
-          openedFromRevision={control.revision > focus.expectedRevision ? focus.expectedRevision : undefined}
-          headingRef={detailHeading}
-          panels={panels}
-          setPanels={setPanels}
-          stalePins={stalePins}
-          onAccessError={handleAccessError}
-          onReloadControl={reloadSelectedControl}
-          onControlChange={(change) => setControl((current) => current && { ...current, ...change })}
-          banner={control.revision > focus.expectedRevision ? (
-            <Banner
-              status="warning"
-              role="alert"
-              title="The control revision changed."
-              description={`Opened from revision ${focus.expectedRevision}. Showing current revision ${control.revision}.`}
-            />
-          ) : undefined}
-        />
-      )}
-    </VStack>
-  );
+      </>
+    );
+  } else if (status === "loading" || !control) {
+    content = <>{crumbs}<Spinner label="Loading control detail" /></>;
+  } else if (receiptRefresh) {
+    content = (
+      <>
+        {crumbs}
+        <SavedRevisionNotice receipt={receiptRefresh.receipt} failed={receiptRefresh.kind === "error"}
+          onRetry={() => void refreshReplayed(receiptRefresh.receipt)} />
+      </>
+    );
+  } else {
+    content = (
+      <>
+        {crumbs}
+        <PageHeader title={control.title} description={`Revision ${control.revision}`} headingRef={detailHeading}
+          primaryAction={changesControl(access, control)
+            ? <Button label="Edit control" variant="primary" isDisabled={Boolean(editing)} onClick={() => setEditing(control)} />
+            : undefined} />
+        {editing && (
+          <ControlDefinitionForm
+            key={`${editing.id}:${editing.revision}`}
+            access={access}
+            initial={editing}
+            onAccessChange={onAccessChange}
+            save={revise}
+            onLoadLatest={loadLatestForEdit}
+            onSaved={({ status: saved, control: receipt }) => {
+              setEditing(undefined);
+              // A replayed request answers with the revision it saved then, which a later save may have replaced.
+              if (saved === 200) void refreshReplayed(receipt);
+              else showSaved(receipt);
+            }}
+            onCancel={() => setEditing(undefined)}
+          />
+        )}
+        <ControlSectionLevel value={2}>
+          <ControlDetailSection
+            access={access}
+            control={control}
+            openedFromRevision={openedFrom}
+            titleInPageHeader
+            panels={panels}
+            setPanels={setPanels}
+            stalePins={stalePins}
+            onAccessError={handleAccessError}
+            onReloadControl={reloadSelectedControl}
+            onControlChange={(change) => {
+              setControl((current) => current && { ...current, ...change });
+              if ("revision" in change) follow(change.revision);
+            }}
+            banner={openedFrom !== undefined ? (
+              <Banner
+                status="warning"
+                role="alert"
+                title="The control revision changed."
+                description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
+              />
+            ) : undefined}
+          />
+        </ControlSectionLevel>
+      </>
+    );
+  }
+
+  return <VStack gap={4} style={{ overflowWrap: "anywhere" }}>{content}</VStack>;
 }

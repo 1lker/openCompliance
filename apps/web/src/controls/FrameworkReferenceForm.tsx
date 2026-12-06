@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { checkFrameworkCitation, frameworkLabels, type FrameworkCitation, type FrameworkCitationField } from "./frameworkReferenceTransport";
+import { useControlSubsectionLevel } from "./outline";
 
 const frameworks = Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }));
 
@@ -27,6 +28,7 @@ export default function FrameworkReferenceForm({
   const [problem, setProblem] = useState<FieldProblem<FrameworkCitationField> | null>(null);
   const serverError = useServerError(error, problem);
   const heading = useRef<HTMLHeadingElement>(null);
+  const level = useControlSubsectionLevel();
 
   useLayoutEffect(() => { heading.current?.focus(); }, []);
 
@@ -43,7 +45,7 @@ export default function FrameworkReferenceForm({
 
   return (
     <VStack as="section" aria-labelledby="add-framework-reference-heading" gap={3}>
-      <Heading level={4} id="add-framework-reference-heading" ref={heading} tabIndex={-1}>Add framework reference</Heading>
+      <Heading level={level} id="add-framework-reference-heading" ref={heading} tabIndex={-1}>Add framework reference</Heading>
       <form noValidate onSubmit={submit} onChange={serverError.edited}>
         <VStack gap={4} maxWidth="42rem">
           <Text as="p" color="secondary">Control revision {revision}</Text>
