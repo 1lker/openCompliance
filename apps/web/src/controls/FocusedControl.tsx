@@ -206,15 +206,15 @@ export default function FocusedControl({
   }, [editing, control, receiptRefresh]);
 
   async function reloadSelectedControl(signal: AbortSignal) {
-    if (!control) return;
+    if (!control) return undefined;
     const nextLatest = await readCurrent(control.id, signal);
     if (nextLatest.revision <= control.revision) {
       throw new Error("Latest revision unavailable");
     }
-    if (!signal.aborted) {
-      setControl(nextLatest);
-      detailHeading.current?.focus();
-    }
+    if (signal.aborted) return undefined;
+    setControl(nextLatest);
+    detailHeading.current?.focus();
+    return nextLatest;
   }
 
   async function revise(definition: ControlDefinition, requestId: string, signal: AbortSignal) {

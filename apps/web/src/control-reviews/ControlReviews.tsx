@@ -166,7 +166,8 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
   canChange: boolean;
   onAccessError: (failure: unknown) => boolean;
-  onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  /** Reads the control's current revision and shows it; resolves to it, or to nothing when the read ended the page's view of the control. */
+  onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
   /** Shows a newer state of the control: its moved schedule, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
@@ -243,8 +244,11 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       const saved = await record.mutateAsync({
         review: { ...review, requestId: requestIdOf(review), expectedRevision: control.revision }, signal,
       });
-      if (review.outcome === "not_applicable") await onReloadControl(signal);
-      else scheduleChanged(saved.schedule);
+      if (review.outcome === "not_applicable") {
+        // The review saved the control's next revision, which the page shows as it does a changed review's.
+        const latest = await onReloadControl(signal);
+        if (latest) onControlChange(latest);
+      } else scheduleChanged(saved.schedule);
       close();
       toast.done(message);
     } catch (failure) {

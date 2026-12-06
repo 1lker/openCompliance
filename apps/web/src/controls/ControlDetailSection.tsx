@@ -86,7 +86,7 @@ export default function ControlDetailSection({
   setPanels: Dispatch<SetStateAction<ReadonlySet<ControlDetailPanel>>>;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
-  onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
   /** Shows a newer state of the control: the schedule a review or interval change gave it, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {

@@ -83,6 +83,7 @@ export default function ControlRegister({
     if (!selected) return;
     const latest = await loadLatest(selected, signal);
     if (latest && !signal.aborted) detailHeading.current?.focus();
+    return latest;
   }
 
   function loadSavedControl(receipt: Control) {

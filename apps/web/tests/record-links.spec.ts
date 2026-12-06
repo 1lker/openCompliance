@@ -145,6 +145,81 @@ test("a save on a page opened from a revision link follows the saved revision, w
   await expect(changedWarning).toHaveCount(0);
 });
 
+type RecordedReview = components["schemas"]["RecordControlReview"];
+
+/** The server's answer to a review that saves the control's next revision: the review, and the schedule it left. */
+async function routeReviewSave(page: Page, saved: (review: RecordedReview) => Control) {
+  await page.route("**/api/controls/12/reviews", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const review = route.request().postDataJSON() as RecordedReview;
+    const next = saved(review);
+    return route.fulfill({ status: 201, json: {
+      access: operator,
+      review: {
+        id: "11", revision: control.revision, outcome: review.outcome, note: review.note, resultRevision: next.revision,
+        remediationTaskId: null, reviewedAt: "2026-12-06T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+      },
+      schedule: { intervalMonths: 12, dueOn: "2027-03-01", state: null, revision: next.revision, intervalMonthsMax: 12 },
+    } });
+  });
+}
+
+test("a not applicable review on a page opened from a revision link follows the revision it saved, with no changed-revision warning now or after a reload", async ({ page }) => {
+  await signedIn(page);
+  let current = control;
+  await routeControl(page, () => current);
+  await routeReviewSave(page, (review) => {
+    current = { ...control, applicability: "excluded", applicabilityRationale: review.note, revision: 3, revisedAt: "2026-12-06T09:00:00Z" };
+    return current;
+  });
+  const changedWarning = page.getByRole("alert").filter({ hasText: "revision changed" });
+
+  await page.goto("/controls?control=12&revision=2");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Not applicable any more/ }).check();
+  await drawer.getByLabel("Reason").fill("Releases moved to the vendor's platform, which approves them.");
+  await drawer.getByRole("button", { name: "Record review" }).click();
+
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.searchParams.get("revision") === "3");
+  await expect(changedWarning).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  await expect(changedWarning).toHaveCount(0);
+});
+
+test("a changed review on a page opened from a revision link follows the revision it saved, with no changed-revision warning now or after a reload", async ({ page }) => {
+  await signedIn(page);
+  let current = control;
+  await routeControl(page, () => current);
+  await routeReviewSave(page, (review) => {
+    current = { ...control, ...review.definition!, revision: 3, revisedAt: "2026-12-06T09:00:00Z" };
+    return current;
+  });
+  const changedWarning = page.getByRole("alert").filter({ hasText: "revision changed" });
+
+  await page.goto("/controls?control=12&revision=2");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Changed/ }).check();
+  await drawer.getByLabel("Note").fill("Releases now need two approvers from different teams.");
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Title").fill("Approve production releases twice");
+  await form.getByRole("button", { name: "Save revision" }).click();
+
+  await expect(form).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.searchParams.get("revision") === "3");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
+  await expect(changedWarning).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
+  await expect(changedWarning).toHaveCount(0);
+});
+
 test("a save the server answers 404 on the control page names the unavailable owner while the control reads, and withdraws the control once it does not", async ({ page }) => {
   await signedIn(page);
   await routeControl(page, () => control);
