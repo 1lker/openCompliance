@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectMarked, setAppearance } from "./support/marks";
 import { person } from "./support/people";
+import { emptyReadiness } from "./support/readiness";
 
 type OverdueRow = components["schemas"]["OverdueEvidenceRequest"];
 type Pack = components["schemas"]["PackSummary"];
@@ -315,6 +316,29 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   // A percentage appears only as a framework's readiness, and always beside its count.
   await expect(coverage.getByText("%")).toHaveCount(1);
+});
+
+test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
+    json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },
+  }));
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/readiness", (route) => route.fulfill({
+    json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness } },
+  }));
+  await page.goto("/");
+  const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByRole("link", { name: /^SOC 2 Security readiness/ });
+  const [, percent, count] = /^(\d+%) · (\d+ of \d+)$/.exec((await onHome.innerText()).trim()) ?? [];
+  expect([percent, count]).toEqual([`${soc2.readiness!.percent}%`, `${soc2.readiness!.met} of ${soc2.readiness!.applicable}`]);
+
+  await page.goto("/frameworks");
+  const listed = page.getByRole("row").filter({ hasText: "SOC 2 Security" });
+  await expect(listed).toContainText(`${percent} · ${count}`);
+
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
+  const figure = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(figure).toContainText(percent!);
+  await expect(figure).toContainText(count!);
 });
 
 test("shows the page's one failure banner when framework counts cannot be read, and reads them again on Retry", async ({ page }) => {

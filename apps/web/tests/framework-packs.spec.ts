@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
+import { mockReadiness, type FrameworkReadiness } from "./support/readiness";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -85,6 +86,53 @@ function gaps(accessRuleMapped: boolean): Gaps {
 async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockReadiness(page, operator);
+}
+
+const owner = { id: operator.memberId, displayName: "Priya Shah" };
+
+/** ISO/IEC 27001 with A.5.9 met and A.5.15 not met: its control has no evidence, a failed check and a missing document. */
+function isoReadiness(): FrameworkReadiness {
+  return {
+    asOf: recordedAt,
+    figure: { met: 1, applicable: 2, percent: 50, needsAttention: 0, notMet: 1, notApplicable: 0 },
+    controls: { met: 1, total: 2, missing: [
+      { controlId: control.id, title: control.title, owner, freshness: { state: "never_provided", date: null }, requirements: ["A.5.15"] },
+    ] },
+    checks: { met: 2, total: 3, missing: [{
+      controlId: control.id, controlTitle: control.title, checkId: "31", title: "Console users sign in with MFA",
+      result: "failed", checkedAt: recordedAt, requirements: ["A.5.15"],
+    }] },
+    policies: { met: 1, total: 1, missing: [] },
+    evidenceDocuments: { met: 1, total: 3, missing: [
+      { controlId: control.id, controlTitle: control.title, itemId: "4", name: "Access review sign-off", state: "missing", requirements: ["A.5.15"] },
+      { controlId: control.id, controlTitle: control.title, itemId: "5", name: "Leaver report", state: "stale", requirements: ["A.5.15"] },
+    ] },
+    requirements: [{ identifier: "A.5.15", title: "Access control", state: "not_met" }],
+  };
+}
+
+/** The ISO gap view with each mapped requirement judged and each mapped control carrying its owner and evidence. */
+function judgedGaps(): Gaps {
+  const view = gaps(true);
+  for (const item of view.requirements) {
+    if (item.identifier === "A.5.9") item.readiness = "met";
+    if (item.identifier === "A.5.15") item.readiness = "not_met";
+    item.controls = item.controls.map((mapped) => ({
+      ...mapped, owner,
+      evidence: mapped.controlId === control.id
+        ? { freshness: { state: "never_provided", date: null }, checks: { passed: 1, failed: 1, insufficientEvidence: 0 } }
+        : { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 } },
+    }));
+  }
+  return view;
+}
+
+async function openJudgedIso(page: Page, readiness: () => FrameworkReadiness = isoReadiness) {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: judgedGaps() }));
+  return mockReadiness(page, operator, readiness);
 }
 
 async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: boolean; writes: unknown[] }) {
@@ -169,6 +217,113 @@ test("maps a control from an unmapped citation with the requirement and control 
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
   await expect(page).toHaveTitle(/^A\.5\.15 Access control · ISO\/IEC 27001 · /);
   expect(state.writes).toEqual([expect.objectContaining({ requirementIdentifier: "A.5.15", controlId: control.id })]);
+});
+
+test("the framework page shows one readiness figure, its parts as counts, and each part lists exactly what it is missing", { tag: "@matrix" }, async ({ page }) => {
+  await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness).toContainText("50%");
+  await expect(readiness).toContainText("1 of 2");
+  // A percentage appears only as the framework's readiness, and always with its count.
+  const percents = (await page.getByRole("main").innerText()).match(/\d+%[^\n]*/g) ?? [];
+  expect(percents).toEqual([expect.stringMatching(/^50% ready · 1 of 2 requirements met$/)]);
+  const parts = readiness.getByRole("link", { name: /: \d+ of \d+$/ });
+  await expect(parts).toHaveCount(4);
+  for (const name of await parts.allInnerTexts()) expect(name).not.toContain("%");
+
+  const expected: [string, string, number][] = [
+    ["Controls with current evidence: 1 of 2", "controls", 1],
+    ["Checks passing: 2 of 3", "checks", 1],
+    ["Evidence documents collected: 1 of 3", "documents", 2],
+    ["Policies in force: 1 of 1", "policies", 0],
+  ];
+  for (const [name, part, rows] of expected) {
+    await readiness.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`missing=${part}`));
+    const list = page.getByRole("region", { name: /not|without/ });
+    await expect(list).toBeVisible();
+    await expect(page.getByRole("tree")).toHaveCount(0);
+    // Each missing item links to its control; a part with nothing missing lists no item.
+    if (rows === 0) await expect(list.getByRole("link")).toHaveCount(0);
+    else await expect(list.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) })).toHaveCount(rows);
+    // The list never scrolls sideways, however narrow the screen.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await list.getByRole("button", { name: "Show requirements" }).click();
+    await expect(page).not.toHaveURL(/missing=/);
+    await expect(page.getByRole("tree")).toBeVisible();
+  }
+
+  await readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true }).click();
+  const checks = page.getByRole("region", { name: /not passing/ });
+  await expect(checks.getByRole("link", { name: control.title })).toHaveAttribute("href", /control=12/);
+  await checks.getByRole("link", { name: "A.5.15" }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.15/);
+  await expect(page).not.toHaveURL(/missing=/);
+  await expect(page.getByRole("heading", { name: /A\.5\.15 Access control/ })).toBeVisible();
+
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations).toEqual([]);
+});
+
+test("the requirements not met list names each one with its readiness and opens it", async ({ page }) => {
+  await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements");
+  const list = page.getByRole("region", { name: "Requirements not met" });
+  const rows = list.getByRole("row").filter({ has: page.getByRole("cell") });
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Not met");
+  await rows.first().getByRole("link", { name: /A\.5\.15/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.15/);
+});
+
+test("a requirement shows its readiness, and each mapped control its owner and evidence", { tag: "@matrix" }, async ({ page }) => {
+  await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const detail = page.getByRole("region", { name: /A\.5\.15 Access control/ });
+  await expect(detail.getByText("Not met", { exact: true })).toBeVisible();
+  const row = detail.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) });
+  await expect(row).toContainText("Priya Shah");
+  await expect(row.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /A\.5\.9/ })).toContainText("Met");
+  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toContainText("Not met");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test("a failed readiness read says so with Retry, and Retry reads it again", async ({ page }) => {
+  let fail = true;
+  const reads: string[] = [];
+  await openJudgedIso(page);
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", (route) => {
+    reads.push(route.request().url());
+    return fail ? route.fulfill({ status: 500, json: { error: "unexpected" } })
+      : route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness() } });
+  });
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  const failure = readiness.getByRole("alert");
+  await expect(failure).toBeVisible();
+  await expect(page.getByRole("tree")).toBeVisible();
+  const before = reads.length;
+  fail = false;
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(readiness).toContainText("1 of 2");
+  expect(reads.length).toBe(before + 1);
+});
+
+test("mapping a control reads the readiness again", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: true, mapped: false, writes: [] as unknown[] };
+  await mockPackRoutes(page, state);
+  const reads = await mockReadiness(page, operator);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await expect(page.getByRole("region", { name: "Readiness", exact: true })).toBeVisible();
+  await expect.poll(() => reads.length).toBe(1);
+  await page.getByRole("button", { name: `Map ${control.title} to A.5.15` }).click();
+  await page.getByRole("dialog", { name: "Map control" }).getByRole("button", { name: "Map control" }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.15/);
+  await expect.poll(() => reads.length).toBe(2);
 });
 
 test("lists frameworks as a register with search, a status filter and a result count", async ({ page }) => {
