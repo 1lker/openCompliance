@@ -56,13 +56,16 @@ pub enum Capability {
     Contribution,
     /// Decisions that approve: publishing a policy and approving a vendor.
     Approval,
+    /// The settings each test judges with, set on the test's page.
+    TestSettings,
 }
 
-pub const CAPABILITIES: [Capability; 4] = [
+pub const CAPABILITIES: [Capability; 5] = [
     Capability::WorkspaceAdministration,
     Capability::ProgramManagement,
     Capability::Contribution,
     Capability::Approval,
+    Capability::TestSettings,
 ];
 
 /// How far a capability reaches. A wider reach admits every route a narrower one does.
@@ -92,10 +95,16 @@ pub struct Grant {
 pub const MATRIX: [(Preset, &[Grant]); 4] = [
     (
         Preset::Administrator,
-        &[Grant {
-            capability: Capability::WorkspaceAdministration,
-            reach: Reach::Workspace,
-        }],
+        &[
+            Grant {
+                capability: Capability::WorkspaceAdministration,
+                reach: Reach::Workspace,
+            },
+            Grant {
+                capability: Capability::TestSettings,
+                reach: Reach::Workspace,
+            },
+        ],
     ),
     (
         Preset::ComplianceManager,
@@ -110,6 +119,10 @@ pub const MATRIX: [(Preset, &[Grant]); 4] = [
             },
             Grant {
                 capability: Capability::Approval,
+                reach: Reach::Workspace,
+            },
+            Grant {
+                capability: Capability::TestSettings,
                 reach: Reach::Workspace,
             },
         ],

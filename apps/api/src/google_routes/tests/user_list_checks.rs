@@ -15,7 +15,6 @@ use axum::{
 };
 use open_compliance_google_workspace::{
     Directory, GROUP_MEMBER_SCOPE, POLICY_SCOPE, READ_SCOPE, ROLE_SCOPE, oauth::OAuth,
-    users::Parameters,
 };
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
@@ -84,9 +83,13 @@ struct Setup {
     operator: String,
 }
 
+/// One test setting an operator sets through the test's page: the rule, the parameter and the
+/// value.
+type TestSetting = (&'static str, &'static str, Value);
+
 /// A workspace with an operator signed in, a synthetic Google holding `users` and the operator's
-/// `parameters`.
-async fn setup(parameters: Parameters, users: &[(&str, User)]) -> Setup {
+/// `settings`, each set through the route of the test's page.
+async fn setup(settings: Vec<TestSetting>, users: &[(&str, User)]) -> Setup {
     let (logs, capture) = capture_logs();
     let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
         .await
@@ -119,22 +122,34 @@ async fn setup(parameters: Parameters, users: &[(&str, User)]) -> Setup {
         .unwrap()
         .with_endpoints(&format!("{base}/token"), &format!("{base}/revoke"))
         .unwrap();
-    let config = Arc::new(
-        Config::synthetic(
-            workspace.clone(),
-            "/run/secrets/google_client_secret",
-            oauth,
-            Directory::with_endpoint(Url::parse(&format!("{base}/")).unwrap())
-                .unwrap()
-                .with_backoff_unit(std::time::Duration::from_millis(1)),
-            Some(TokenSeal::new(&EncryptionSecret::from_bytes(
-                &[7; SHA256_OUTPUT_LEN],
-            ))),
-        )
-        .with_parameters(parameters),
-    );
+    let config = Arc::new(Config::synthetic(
+        workspace.clone(),
+        "/run/secrets/google_client_secret",
+        oauth,
+        Directory::with_endpoint(Url::parse(&format!("{base}/")).unwrap())
+            .unwrap()
+            .with_backoff_unit(std::time::Duration::from_millis(1)),
+        Some(TokenSeal::new(&EncryptionSecret::from_bytes(
+            &[7; SHA256_OUTPUT_LEN],
+        ))),
+    ));
     let app = crate::app(state.clone(), Path::new("unused")).layer(axum::Extension(config.clone()));
     let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let client = Client {
+        app: app.clone(),
+        seen: Seen::default(),
+    };
+    for (rule, key, value) in settings {
+        let (status, body) = client
+            .send(
+                "PUT",
+                &format!("/api/test-catalog/{rule}/settings/{key}"),
+                &operator,
+                Some(value),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rule} {key}: {body}");
+    }
     Setup {
         logs,
         _capture: capture,
@@ -142,10 +157,7 @@ async fn setup(parameters: Parameters, users: &[(&str, User)]) -> Setup {
         state,
         config,
         app: app.clone(),
-        client: Client {
-            app,
-            seen: Seen::default(),
-        },
+        client,
         directory,
         workspace,
         operator,
@@ -209,10 +221,11 @@ impl Setup {
             "{}",
             String::from_utf8_lossy(&bytes)
         );
-        crate::connector_contract::portable::verify(
+        crate::connector_contract::portable::verify_judged(
             bytes.as_slice(),
             &digest,
             crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
         )
         .unwrap()
     }
@@ -288,8 +301,18 @@ fn keys(record: &Value) -> Vec<&str> {
         .collect()
 }
 
-fn excluding(ids: &[&str]) -> Parameters {
-    Parameters::new(ids.iter().map(ToString::to_string).collect()).unwrap()
+/// Both excluded account lists set to `ids` ("none" when empty), and no break-glass account.
+fn excluding(ids: &[&str]) -> Vec<TestSetting> {
+    let names = json!({"state": "operator", "value": {"kind": "names", "names": ids}});
+    vec![
+        (ALL_USERS, "excluded_accounts", names.clone()),
+        (ENFORCEMENT, "excluded_accounts", names),
+        (
+            SUPER_ADMIN_COUNT,
+            "break_glass_accounts",
+            json!({"state": "none"}),
+        ),
+    ]
 }
 
 /// The `(framework, code)` pairs the test catalog lists for `rule`.
@@ -523,10 +546,15 @@ async fn a_listing_that_did_not_finish_or_a_scope_not_granted_is_insufficient_ev
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_stated_outcome() {
     // The account "1002" is the operator's break-glass account.
-    let parameters = Parameters::default()
-        .with_break_glass_accounts(vec!["1002".into()])
-        .unwrap();
-    let setup = setup(parameters, &[("5001", user(true, "/Sales"))]).await;
+    let setup = setup(
+        vec![(
+            SUPER_ADMIN_COUNT,
+            "break_glass_accounts",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["1002"]}}),
+        )],
+        &[("5001", user(true, "/Sales"))],
+    )
+    .await;
     let counted = |setup: &Setup| setup.directory.lock().unwrap().direct.len();
     assert_eq!(counted(&setup), 1);
 
@@ -827,5 +855,238 @@ async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_e
         receipt["missingScopes"],
         json!([GROUP_MEMBER_SCOPE, POLICY_SCOPE])
     );
+    setup.assert_no_secret_leaked();
+}
+
+/// The test's settings as its page reads them.
+async fn page_settings(setup: &Setup, rule: &str) -> Vec<Value> {
+    let (status, detail) = setup
+        .client
+        .send(
+            "GET",
+            &format!("/api/test-catalog/{rule}"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    detail["settings"].as_array().unwrap().clone()
+}
+
+/// The settings a record says its rule was judged with, by key.
+fn recorded(record: &Value, key: &str) -> Value {
+    record["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|setting| setting["key"] == key)
+        .unwrap_or_else(|| panic!("{key} not recorded in {record}"))
+        .clone()
+}
+
+async fn change(setup: &Setup, rule: &str, key: &str, body: Value) -> (StatusCode, Value) {
+    setup
+        .client
+        .send(
+            "PUT",
+            &format!("/api/test-catalog/{rule}/settings/{key}"),
+            &setup.operator,
+            Some(body),
+        )
+        .await
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn settings_set_on_the_test_page_judge_the_next_run_are_recorded_and_replay_with_the_recorded_values()
+ {
+    let setup = setup(
+        Vec::new(),
+        &[
+            ("5001", user(true, "/Sales")),
+            ("5005", user(false, "/Service accounts")),
+        ],
+    )
+    .await;
+
+    // Nothing set: the excluded accounts are unset and the range is the published default.
+    let enrollment = page_settings(&setup, ALL_USERS).await;
+    assert_eq!(enrollment.len(), 1);
+    assert_eq!(enrollment[0]["key"], "excluded_accounts");
+    assert_eq!(enrollment[0]["current"], json!({"state": "unset"}));
+    assert_eq!(enrollment[0]["default"], Value::Null);
+    let count = page_settings(&setup, SUPER_ADMIN_COUNT).await;
+    let range = count
+        .iter()
+        .find(|setting| setting["key"] == "super_admin_range")
+        .unwrap();
+    assert_eq!(range["current"]["state"], "default");
+    assert_eq!(
+        range["current"]["value"],
+        json!({"kind": "range", "min": 2, "max": 8})
+    );
+    assert_eq!(
+        range["default"]["source"],
+        "CISA SCuBA Google Workspace baseline"
+    );
+    assert_eq!(range["default"]["version"], "GWS.COMMONCONTROLS.6.2v1");
+
+    // An account is not enrolled and the excluded accounts are unset: it could be one the
+    // operator excludes, so the run waits for the setting and names it.
+    setup.client.consent(&setup.operator).await;
+    let (unset_check, outcome, record) = setup.latest(ALL_USERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert!(keys(&record).contains(&"setting-missing"), "{record}");
+    assert_eq!(recorded(&record, "excluded_accounts")["state"], "unset");
+    assert_eq!(
+        setup.replay(&unset_check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+    // One super admin is below the default minimum whatever the break-glass accounts are.
+    let (_, outcome, record) = setup.latest(SUPER_ADMIN_COUNT).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(recorded(&record, "super_admin_range")["state"], "default");
+    assert_eq!(recorded(&record, "break_glass_accounts")["state"], "unset");
+
+    // The operator confirms that no account is excluded; Activity records before and after.
+    let (status, body) = change(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        json!({"state": "none"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["settings"][0]["current"], json!({"state": "none"}));
+    assert_eq!(
+        body["settings"][0]["setBy"]["displayName"].is_string(),
+        true
+    );
+    let (status, activity) = setup
+        .client
+        .send("GET", "/api/workspace/activity", &setup.operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let event = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == "test_setting_changed")
+        .unwrap()
+        .clone();
+    assert_eq!(event["testRuleId"], ALL_USERS);
+    assert_eq!(event["testSetting"], "excluded_accounts");
+    assert_eq!(event["testSettingLabel"], "Excluded accounts");
+    assert_eq!(event["testSettingBefore"], json!({"state": "unset"}));
+    assert_eq!(event["testSettingAfter"], json!({"state": "none"}));
+    // The same value again changes nothing and records nothing.
+    change(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        json!({"state": "none"}),
+    )
+    .await;
+    let recorded_changes: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'test_setting_changed'",
+    )
+    .bind(&setup.workspace)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded_changes, 1);
+
+    // The change applies from the next run: the earlier record keeps its values and replays to
+    // its own outcome, and the next run fails on the account that is not enrolled.
+    let (_, outcome, record) = setup.latest(ALL_USERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(recorded(&record, "excluded_accounts")["state"], "unset");
+    setup.client.consent(&setup.operator).await;
+    let (none_check, outcome, record) = setup.latest(ALL_USERS).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(recorded(&record, "excluded_accounts")["state"], "none");
+    assert_eq!(setup.replay(&none_check).await.outcome.as_str(), "failed");
+    assert_eq!(
+        setup.replay(&unset_check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+
+    // Excluding the service account passes the next run, and its record says the operator set it.
+    let (status, _) = change(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        json!({"state": "operator", "value": {"kind": "names", "names": [" 5005 "]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    setup.client.consent(&setup.operator).await;
+    let (passed_check, outcome, record) = setup.latest(ALL_USERS).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(
+        recorded(&record, "excluded_accounts"),
+        json!({"key": "excluded_accounts", "label": "Excluded accounts", "state": "operator",
+               "value": {"kind": "names", "names": ["5005"]}})
+    );
+    let verified = setup.replay(&passed_check).await;
+    assert_eq!(verified.outcome.as_str(), "passed");
+    assert_eq!(verified.settings.len(), 1);
+
+    // A value that does not fit is refused and changes nothing; an unknown setting is not found.
+    for (key, body) in [
+        (
+            "excluded_accounts",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["user one"]}}),
+        ),
+        (
+            "excluded_accounts",
+            json!({"state": "operator", "value": {"kind": "days", "days": 3}}),
+        ),
+    ] {
+        let (status, _) = change(&setup, ALL_USERS, key, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    for (key, body) in [
+        ("super_admin_range", json!({"state": "none"})),
+        (
+            "super_admin_range",
+            json!({"state": "operator", "value": {"kind": "range", "min": 5, "max": 3}}),
+        ),
+    ] {
+        let (status, _) = change(&setup, SUPER_ADMIN_COUNT, key, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let (status, _) = change(&setup, ALL_USERS, "max_days", json!({"state": "cleared"})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        page_settings(&setup, ALL_USERS).await[0]["current"]["value"]["names"],
+        json!(["5005"])
+    );
+
+    // Clearing the range returns it to the published default.
+    change(
+        &setup,
+        SUPER_ADMIN_COUNT,
+        "super_admin_range",
+        json!({"state": "operator", "value": {"kind": "range", "min": 1, "max": 3}}),
+    )
+    .await;
+    let (status, body) = change(
+        &setup,
+        SUPER_ADMIN_COUNT,
+        "super_admin_range",
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let range = body["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|setting| setting["key"] == "super_admin_range")
+        .unwrap();
+    assert_eq!(range["current"]["state"], "default");
+    assert_eq!(range["setBy"], Value::Null);
     setup.assert_no_secret_leaked();
 }

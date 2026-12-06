@@ -1,0 +1,255 @@
+use chrono::{TimeDelta, Utc};
+use serde_json::json;
+
+use super::*;
+use crate::connector_contract::{
+    CheckResult, Collection, CollectionRun, Coverage, Outcome, Provider, RuleIdentity, Target,
+    portable::{Bundle, FORMAT, Judge, Judged},
+};
+
+fn repository(name: &str) -> bool {
+    name.split_once('/')
+        .is_some_and(|(owner, repo)| !owner.is_empty() && !repo.is_empty())
+}
+
+const DAYS: Parameter = Parameter {
+    key: "days",
+    label: "Remediation time",
+    description: "Days an alert may stay open.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: any_name,
+    name_hint: "",
+};
+
+const REPOSITORIES: Parameter = Parameter {
+    key: "repositories",
+    label: "Approved public repositories",
+    description: "Repositories that may be public.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: repository,
+    name_hint: "owner/name",
+};
+
+const RANGE: Parameter = Parameter {
+    key: "range",
+    label: "Allowed",
+    description: "The fewest and the most.",
+    kind: Kind::Range,
+    default: Some(Sourced {
+        value: Fixed::Range(2, 8),
+        source: "A published baseline",
+        version: "v1",
+    }),
+    valid_name: any_name,
+    name_hint: "",
+};
+
+#[test]
+fn a_value_fits_only_its_own_kind_and_each_name_rule() {
+    assert!(DAYS.accepts(&Value::Days { days: 0 }));
+    assert!(!DAYS.accepts(&Value::Names { names: vec![] }));
+    assert!(REPOSITORIES.accepts(&Value::Names {
+        names: vec![" octo/app ".into()]
+    }));
+    assert!(!REPOSITORIES.accepts(&Value::Names {
+        names: vec!["octo".into()]
+    }));
+    assert!(!REPOSITORIES.accepts(&Value::Names {
+        names: vec!["  ".into()]
+    }));
+    assert!(RANGE.accepts(&Value::Range { min: 3, max: 3 }));
+    assert!(!RANGE.accepts(&Value::Range { min: 4, max: 3 }));
+    let label = Parameter {
+        kind: Kind::Label,
+        ..DAYS
+    };
+    assert!(label.accepts(&Value::Label {
+        label: "security".into()
+    }));
+    assert!(!label.accepts(&Value::Label { label: " ".into() }));
+}
+
+#[test]
+fn unset_none_operator_and_default_are_four_different_states() {
+    let defaults = Settings::defaults(&[DAYS, REPOSITORIES, RANGE]);
+    assert_eq!(defaults.get("days").unwrap().state, State::Unset);
+    assert_eq!(defaults.days("days"), None);
+    assert_eq!(defaults.names("repositories"), None);
+    assert_eq!(
+        defaults.get("range").unwrap().state,
+        State::Default {
+            value: Value::Range { min: 2, max: 8 },
+            source: "A published baseline".into(),
+            version: "v1".into(),
+        }
+    );
+    assert_eq!(defaults.range("range"), Some((2, 8)));
+    let set = defaults
+        .with("repositories", Value::Names { names: vec![] })
+        .with("days", Value::Days { days: 30 })
+        .with("range", Value::Range { min: 1, max: 3 });
+    assert_eq!(set.get("repositories").unwrap().state, State::None);
+    assert_eq!(set.names("repositories"), Some(Vec::new()));
+    assert_eq!(set.days("days"), Some(30));
+    assert_eq!(set.range("range"), Some((1, 3)));
+    assert_eq!(
+        serde_json::to_value(set.get("days").unwrap()).unwrap(),
+        json!({"key": "days", "label": "Remediation time", "state": "operator",
+               "value": {"kind": "days", "days": 30}})
+    );
+    assert_eq!(
+        setting_text(defaults.get("range").unwrap()),
+        "2 to 8, default (A published baseline, v1)"
+    );
+    assert_eq!(
+        setting_text(set.get("repositories").unwrap()),
+        "none, set by operator"
+    );
+    assert_eq!(setting_text(defaults.get("days").unwrap()), "not set");
+}
+
+#[test]
+fn names_are_recorded_trimmed_sorted_and_once() {
+    let set = Settings::defaults(&[REPOSITORIES]).with(
+        "repositories",
+        Value::Names {
+            names: vec!["octo/b ".into(), " octo/a".into(), "octo/b".into()],
+        },
+    );
+    assert_eq!(
+        set.names("repositories"),
+        Some(vec!["octo/a".to_owned(), "octo/b".to_owned()])
+    );
+}
+
+const RULE: RuleIdentity = RuleIdentity {
+    id: "example.alerts-within-time",
+    version: "example.alerts-within-time@1",
+    provider: Provider::Github,
+    permissions: &["example:read"],
+    check_prefix: "example-alerts",
+    record_addressed: true,
+    title: "Alerts resolved in time",
+    statement: "No alert is open longer than the operator's remediation time.",
+};
+
+/// Fails when an alert is older than the recorded days; waits for the setting while it is unset.
+fn judge(judged: &Judged<'_>) -> Option<Outcome> {
+    let age = judged.judged.get("oldestDays")?.as_u64()?;
+    Some(match judged.settings.days("days") {
+        None => Outcome::InsufficientEvidence,
+        Some(days) if age > u64::from(days) => Outcome::Failed,
+        Some(_) => Outcome::Passed,
+    })
+}
+
+const JUDGES: [Judge; 1] = [Judge {
+    rule_id: RULE.id,
+    judge,
+}];
+
+fn result(
+    evaluated: Outcome,
+    settings: Settings,
+    judged: Option<serde_json::Value>,
+) -> CheckResult {
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule: RULE,
+            target: Target {
+                id: "1".into(),
+                name: "octo".into(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["1".into()],
+                window_from: None,
+                as_of: now,
+                collector_version: "example@1",
+                started_at: now - TimeDelta::seconds(1),
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        evaluated,
+        Vec::new(),
+        "Example".into(),
+    )
+    .with_settings(settings);
+    match judged {
+        Some(judged) => result.with_judged(judged),
+        None => result,
+    }
+}
+
+fn bundle(result: &CheckResult) -> Bundle {
+    Bundle {
+        format: FORMAT.into(),
+        workspace_id: "northwind".into(),
+        check_id: result.check_id().unwrap(),
+        record: result.document().unwrap(),
+    }
+}
+
+#[test]
+fn replay_judges_again_with_the_recorded_settings_never_other_ones() {
+    let thirty = Settings::defaults(&[DAYS]).with("days", Value::Days { days: 30 });
+    let failed = result(
+        Outcome::Failed,
+        Settings::defaults(&[DAYS]).with("days", Value::Days { days: 7 }),
+        Some(json!({"oldestDays": 10})),
+    );
+    let verified = bundle(&failed).replay_judged([RULE], &JUDGES).unwrap();
+    assert_eq!(verified.outcome, Outcome::Failed);
+    assert_eq!(verified.settings[0].key, "days");
+    // Each value is also an observation of the record, with where it comes from.
+    assert_eq!(failed.observations()[0].key, "setting-days");
+    assert_eq!(failed.observations()[0].detail, "7 days, set by operator");
+
+    // The same inputs judged with 30 days pass; a record claiming failure with them does not
+    // replay.
+    let contradicted = result(
+        Outcome::Failed,
+        thirty.clone(),
+        Some(json!({"oldestDays": 10})),
+    );
+    assert!(
+        bundle(&contradicted)
+            .replay_judged([RULE], &JUDGES)
+            .is_err()
+    );
+    let passed = result(Outcome::Passed, thirty, Some(json!({"oldestDays": 10})));
+    assert_eq!(
+        bundle(&passed)
+            .replay_judged([RULE], &JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // Unset waits for the setting.
+    let unset = result(
+        Outcome::InsufficientEvidence,
+        Settings::defaults(&[DAYS]),
+        Some(json!({"oldestDays": 10})),
+    );
+    assert_eq!(
+        bundle(&unset)
+            .replay_judged([RULE], &JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // A recorded value changed after the run no longer addresses the check.
+    let mut tampered = bundle(&failed);
+    tampered.record["settings"][0]["value"]["days"] = json!(30);
+    assert!(tampered.replay_judged([RULE], &JUDGES).is_err());
+
+    // A judged rule's record without its inputs, or inputs no judge reads, do not replay.
+    let bare = result(Outcome::Failed, Settings::defaults(&[DAYS]), None);
+    assert!(bundle(&bare).replay_judged([RULE], &JUDGES).is_err());
+    assert!(bundle(&failed).replay([RULE]).is_err());
+}

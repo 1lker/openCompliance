@@ -161,6 +161,8 @@ pub const ADMINISTER: Admits =
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
 /// Approval: publishing policies and approving vendors.
 pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
+/// Test settings: the parameters each test judges with.
+pub const SET_TEST_SETTINGS: Admits = Admits::holding(Capability::TestSettings, Reach::Workspace);
 /// Contribution that reads every control and changes the member's own.
 pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach::OwnControls);
 /// Contribution to the work assigned to the member.

@@ -2,7 +2,8 @@
 
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
-    connector_contract::{Provider, RuleIdentity},
+    connector_contract::{Provider, RuleIdentity, portable::Judge},
+    test_settings::RuleParameters,
 };
 
 /// GitHub App permission keys, as the installation token request and the installation's
@@ -311,3 +312,9 @@ pub const CATALOG: [CatalogRule; 12] = [
         }],
     },
 ];
+
+/// The settings the GitHub rules judge with, by rule.
+pub const PARAMETERS: [RuleParameters; 0] = [];
+
+/// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
+pub const JUDGES: [Judge; 0] = [];

@@ -21,7 +21,9 @@ use super::{
     Target,
     catalog::{CatalogRule, RuleVersion},
     google::reason,
+    portable::{Judge, Judged},
 };
+use crate::test_settings::{Fixed, Kind, Parameter, RuleParameters, Settings, Sourced, State};
 
 pub const ALL_USERS_2SV: RuleIdentity = RuleIdentity {
     id: "google-workspace.all-users-2sv",
@@ -94,6 +96,310 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
         insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other.",
     }],
 };
+
+/// Whether `id` can be a Google Directory user ID.
+fn directory_user_id(id: &str) -> bool {
+    Parameters::new(vec![id.to_owned()]).is_ok()
+}
+
+/// The accounts the enrollment and enforcement tests do not judge. Specific to the organisation,
+/// so it has no default.
+pub const EXCLUDED_ACCOUNTS: Parameter = Parameter {
+    key: "excluded_accounts",
+    label: "Excluded accounts",
+    description: "Google Directory user IDs this test does not judge, such as service accounts. The record lists each as excluded.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: directory_user_id,
+    name_hint: "Google Directory user ID",
+};
+
+/// The emergency super admin accounts the super admin count leaves out. Specific to the
+/// organisation, so it has no default.
+pub const BREAK_GLASS_ACCOUNTS: Parameter = Parameter {
+    key: "break_glass_accounts",
+    label: "Break-glass accounts",
+    description: "Google Directory user IDs of the emergency super admin accounts the count leaves out.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: directory_user_id,
+    name_hint: "Google Directory user ID",
+};
+
+/// The number of active super admins that passes. CISA's SCuBA Google Workspace baseline states
+/// this exact parameter: "Keep 2 to 8 super admin accounts".
+pub const SUPER_ADMIN_RANGE: Parameter = Parameter {
+    key: "super_admin_range",
+    label: "Super admins allowed",
+    description: "The fewest and the most active super admins that pass, break-glass accounts not counted.",
+    kind: Kind::Range,
+    default: Some(Sourced {
+        value: Fixed::Range(
+            Parameters::DEFAULT_MIN_SUPER_ADMINS as u16,
+            Parameters::DEFAULT_MAX_SUPER_ADMINS as u16,
+        ),
+        source: "CISA SCuBA Google Workspace baseline",
+        version: "GWS.COMMONCONTROLS.6.2v1",
+    }),
+    valid_name: crate::test_settings::any_name,
+    name_hint: "",
+};
+
+/// The settings of the tests over the full user list.
+pub const PARAMETERS: [RuleParameters; 3] = [
+    RuleParameters {
+        rule_id: ALL_USERS_2SV.id,
+        parameters: &[EXCLUDED_ACCOUNTS],
+    },
+    RuleParameters {
+        rule_id: SUPER_ADMIN_COUNT.id,
+        parameters: &[BREAK_GLASS_ACCOUNTS, SUPER_ADMIN_RANGE],
+    },
+    RuleParameters {
+        rule_id: ENFORCEMENT_POLICY.id,
+        parameters: &[EXCLUDED_ACCOUNTS],
+    },
+];
+
+/// The rules whose records replay judges again with their recorded settings.
+pub const JUDGES: [Judge; 2] = [
+    Judge {
+        rule_id: ALL_USERS_2SV.id,
+        judge: judge_enrollment,
+    },
+    Judge {
+        rule_id: SUPER_ADMIN_COUNT.id,
+        judge: judge_super_admins,
+    },
+];
+
+/// The values each rule of one reading is judged with.
+pub struct UserTestSettings {
+    pub enrollment: Settings,
+    pub super_admins: Settings,
+    pub enforcement: Settings,
+}
+
+impl UserTestSettings {
+    /// Every parameter at its default or unset, as in a workspace that set nothing.
+    pub fn defaults() -> Self {
+        Self {
+            enrollment: Settings::defaults(PARAMETERS[0].parameters),
+            super_admins: Settings::defaults(PARAMETERS[1].parameters),
+            enforcement: Settings::defaults(PARAMETERS[2].parameters),
+        }
+    }
+}
+
+/// Whether a list setting is unset, so a verdict that depends on it cannot be given.
+fn unset(settings: &Settings, key: &str) -> bool {
+    settings
+        .get(key)
+        .is_some_and(|setting| setting.state == State::Unset)
+}
+
+/// The parameters the user list rules read, from one rule's settings. A list that is unset is
+/// judged as empty here; the caller decides whether the verdict depends on it.
+fn parameters(settings: &Settings) -> Parameters {
+    let mut parameters = Parameters::new(settings.names(EXCLUDED_ACCOUNTS.key).unwrap_or_default())
+        .unwrap_or_default();
+    if let Ok(with) = parameters
+        .clone()
+        .with_break_glass_accounts(settings.names(BREAK_GLASS_ACCOUNTS.key).unwrap_or_default())
+    {
+        parameters = with;
+    }
+    let (min, max) = settings.range(SUPER_ADMIN_RANGE.key).unwrap_or((
+        Parameters::DEFAULT_MIN_SUPER_ADMINS as u16,
+        Parameters::DEFAULT_MAX_SUPER_ADMINS as u16,
+    ));
+    parameters
+        .clone()
+        .with_super_admin_limits(usize::from(min), usize::from(max))
+        .unwrap_or(parameters)
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnrollmentInputs {
+    listed: usize,
+    evaluated: usize,
+    not_enrolled: usize,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SuperAdminInputs {
+    listed: usize,
+    counted: usize,
+}
+
+/// The enrollment verdict over its counts and settings. With the excluded accounts unset, an
+/// account that is not enrolled could be one the operator means to exclude, so the verdict waits
+/// for the setting.
+fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome {
+    if inputs.listed == 0 {
+        Outcome::InsufficientEvidence
+    } else if inputs.not_enrolled > 0 && unset(settings, EXCLUDED_ACCOUNTS.key) {
+        Outcome::InsufficientEvidence
+    } else if inputs.not_enrolled > 0 {
+        Outcome::Failed
+    } else if inputs.evaluated == 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+/// The super admin verdict over its count and settings. With the break-glass accounts unset, any
+/// of the counted accounts could be one, so the verdict waits for the setting whenever leaving
+/// some of them out could change it.
+fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option<Outcome> {
+    let (min, max) = settings.range(SUPER_ADMIN_RANGE.key)?;
+    let judge = |count: usize| {
+        if count < usize::from(min) || count > usize::from(max) {
+            Outcome::Failed
+        } else {
+            Outcome::Passed
+        }
+    };
+    let outcome = judge(inputs.counted);
+    Some(if inputs.listed == 0 {
+        Outcome::InsufficientEvidence
+    } else if unset(settings, BREAK_GLASS_ACCOUNTS.key)
+        && (0..inputs.counted).any(|count| judge(count) != outcome)
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        outcome
+    })
+}
+
+fn judge_enrollment(judged: &Judged<'_>) -> Option<Outcome> {
+    let inputs: EnrollmentInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    Some(enrollment_outcome(&inputs, &judged.settings))
+}
+
+fn judge_super_admins(judged: &Judged<'_>) -> Option<Outcome> {
+    let inputs: SuperAdminInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    super_admin_outcome(&inputs, &judged.settings)
+}
+
+/// The observation that names an unset setting the verdict waits for, and what it would decide.
+fn waiting_for(run: &Run<'_>, label: &str, items: String) -> Observation {
+    run.observation(
+        "setting-missing".to_owned(),
+        "Setting not set",
+        format!("{label} is not set, and the verdict depends on it: {items} Set it on this test's page, or confirm none."),
+        "Open Compliance test settings".to_owned(),
+    )
+}
+
+/// The three results of one reading, each judged with its own settings, which it records.
+pub fn user_list_results(
+    run: &Run<'_>,
+    reading: &Reading,
+    settings: &UserTestSettings,
+) -> [CheckResult; 3] {
+    let enrollment = {
+        let parameters = parameters(&settings.enrollment);
+        let mut result = all_users_result(run, reading, &parameters);
+        // An unread list records no account, so replay judges it as insufficient again.
+        let mut inputs = EnrollmentInputs {
+            listed: 0,
+            evaluated: 0,
+            not_enrolled: 0,
+        };
+        if let Ok(users) = &reading.users {
+            let evaluation = users::evaluate_enrollment(users, &parameters);
+            inputs = EnrollmentInputs {
+                listed: users.len(),
+                evaluated: evaluation.evaluated,
+                not_enrolled: evaluation.not_enrolled.len(),
+            };
+            if enrollment_outcome(&inputs, &settings.enrollment) != evaluated(evaluation.outcome) {
+                result = result.undecided(vec![waiting_for(
+                    run,
+                    EXCLUDED_ACCOUNTS.label,
+                    format!(
+                        "{} active users are not enrolled, and any of them could be an account the operator excludes.",
+                        inputs.not_enrolled
+                    ),
+                )]);
+            }
+        }
+        result
+            .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
+            .with_settings(settings.enrollment.clone())
+    };
+    let super_admins = {
+        let parameters = parameters(&settings.super_admins);
+        let mut result = super_admin_count_result(run, reading, &parameters);
+        let mut inputs = SuperAdminInputs {
+            listed: 0,
+            counted: 0,
+        };
+        if let Ok(users) = &reading.users {
+            let evaluation = users::evaluate_super_admins(users, &parameters);
+            inputs = SuperAdminInputs {
+                listed: users.len(),
+                counted: evaluation.counted.len(),
+            };
+            if super_admin_outcome(&inputs, &settings.super_admins)
+                != Some(evaluated(evaluation.outcome))
+            {
+                result = result.undecided(vec![waiting_for(
+                    run,
+                    BREAK_GLASS_ACCOUNTS.label,
+                    format!(
+                        "{} active super admins are counted, and leaving out break-glass accounts among them could change the verdict.",
+                        inputs.counted
+                    ),
+                )]);
+            }
+        }
+        result
+            .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
+            .with_settings(settings.super_admins.clone())
+    };
+    let enforcement = {
+        let parameters = parameters(&settings.enforcement);
+        let mut result = enforcement_result(run, reading, &parameters);
+        if unset(&settings.enforcement, EXCLUDED_ACCOUNTS.key)
+            && let Ok(users) = &reading.users
+        {
+            // The most the excluded accounts could leave out: every active account without
+            // enforcement. A verdict that changes then depends on the setting.
+            let without: Vec<String> = users
+                .iter()
+                .filter(|user| user.active() && !user.enforced)
+                .map(|user| user.user_id.clone())
+                .collect();
+            let widest = Parameters::new(without.clone()).unwrap_or_default();
+            let judged = |parameters: &Parameters| {
+                policy::evaluate_enforcement(
+                    reading.policies.as_deref().ok(),
+                    Some(users),
+                    parameters,
+                    run.finished_at,
+                )
+                .outcome
+            };
+            if judged(&parameters) != judged(&widest) {
+                result = result.undecided(vec![waiting_for(
+                    run,
+                    EXCLUDED_ACCOUNTS.label,
+                    format!(
+                        "{} active users do not have enforcement on, and any of them could be an account the operator excludes.",
+                        without.len()
+                    ),
+                )]);
+            }
+        }
+        result.with_settings(settings.enforcement.clone())
+    };
+    [enrollment, super_admins, enforcement]
+}
 
 const COLLECTOR_VERSION: &str = "google-directory-users-collector@1";
 const POLICY_COLLECTOR_VERSION: &str = "google-policy-collector@1";

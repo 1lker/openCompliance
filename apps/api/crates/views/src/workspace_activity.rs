@@ -131,6 +131,26 @@ struct ActivityEvent {
     /// Why a request with the API token was refused: expired, revoked or out_of_scope.
     #[serde(skip_serializing_if = "Option::is_none")]
     api_token_refusal: Option<String>,
+    /// The test whose setting changed, by its rule ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    test_rule_id: Option<String>,
+    /// The test's title, from the catalog.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(skip)]
+    test_title: Option<String>,
+    /// The setting that changed, by its key, and its label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    test_setting: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(skip)]
+    test_setting_label: Option<String>,
+    /// The setting's state before and after the change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    test_setting_before: Option<crate::test_settings::State>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    test_setting_after: Option<crate::test_settings::State>,
 }
 
 impl ActivityEvent {
@@ -160,6 +180,23 @@ impl ActivityEvent {
         if self.external_finding_id.is_none() {
             self.external_finding_title = None;
         }
+    }
+
+    /// Names the test and the setting a test setting event is about, from the catalog.
+    fn name_test_setting(&mut self) {
+        let Some(rule_id) = self.test_rule_id.as_deref() else {
+            return;
+        };
+        self.test_title = crate::test_catalog::SHIPPED
+            .iter()
+            .find(|entry| entry.rule.id == rule_id)
+            .map(|entry| entry.rule.title.to_owned());
+        self.test_setting_label = crate::test_catalog::parameters(rule_id).and_then(|rule| {
+            rule.parameters
+                .iter()
+                .find(|parameter| Some(parameter.key) == self.test_setting.as_deref())
+                .map(|parameter| parameter.label.to_owned())
+        });
     }
 }
 
@@ -230,7 +267,8 @@ pub async fn list(
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
                  LIMIT 1) AS github_repository_name,
-                api_token.name AS api_token_name, a.api_token_refusal
+                api_token.name AS api_token_name, a.api_token_refusal,
+                a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -307,6 +345,7 @@ pub async fn list(
     };
     for event in &mut events {
         event.retain_target_ids();
+        event.name_test_setting();
     }
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ActivityPage {

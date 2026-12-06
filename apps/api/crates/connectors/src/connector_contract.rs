@@ -261,6 +261,12 @@ pub struct CheckResult {
     collection: Collection,
     outcome: Outcome,
     observations: Vec<Observation>,
+    /// The operator settings the rule judged with, as they stood when the run read them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    settings: Vec<crate::test_settings::Setting>,
+    /// What the rule judged, in the shape its replay judges again with the recorded settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    judged: Option<serde_json::Value>,
     #[serde(skip)]
     description: String,
 }
@@ -281,8 +287,50 @@ impl CheckResult {
             outcome: settle(&collection.coverage, evaluated),
             collection,
             observations,
+            settings: Vec::new(),
+            judged: None,
             description,
         }
+    }
+
+    /// The same result recording the settings it was judged with. Each setting is also an
+    /// observation, so the record and its page name each value and where it comes from.
+    pub fn with_settings(mut self, settings: crate::test_settings::Settings) -> Self {
+        let observed_at = self.collection.run.finished_at;
+        for setting in settings.all() {
+            self.observations.push(Observation {
+                key: format!("setting-{}", setting.key),
+                label: format!("Setting: {}", setting.label),
+                detail: crate::test_settings::setting_text(setting),
+                source: "Open Compliance test settings".to_owned(),
+                observed_at,
+            });
+        }
+        self.observations
+            .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
+        self.settings = settings.into_vec();
+        self
+    }
+
+    /// The same result as insufficient evidence, with `observations` saying what it waits for:
+    /// a setting the verdict depends on is not set.
+    pub fn undecided(mut self, observations: Vec<Observation>) -> Self {
+        self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
+        self.observations.extend(observations);
+        self.observations
+            .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
+        self.observations.dedup();
+        self
+    }
+
+    /// The same result recording what its rule judged, for replay to judge again.
+    pub fn with_judged(mut self, judged: serde_json::Value) -> Self {
+        self.judged = Some(judged);
+        self
+    }
+
+    pub fn settings(&self) -> &[crate::test_settings::Setting] {
+        &self.settings
     }
 
     pub fn collection(&self) -> &Collection {

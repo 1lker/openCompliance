@@ -15,6 +15,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment and check drafts. Also reading the GitHub schedule and coverage; changing the connection or its schedule stays with `workspace_administration`. |
 | `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
 | `approval` | Publishing a policy revision, recording its review, and approving a vendor. |
+| `test_settings` | Changing the settings a test judges with, such as a remediation time or the accounts a test leaves out, on the test's page. Every member who reads a test sees its settings. |
 
 ## Reach
 
@@ -30,9 +31,11 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | Preset | Capability | Reach |
 | --- | --- | --- |
 | administrator | workspace_administration | workspace |
+| administrator | test_settings | workspace |
 | compliance_manager | program_management | workspace |
 | compliance_manager | contribution | workspace |
 | compliance_manager | approval | workspace |
+| compliance_manager | test_settings | workspace |
 | control_owner | contribution | own_controls |
 | contributor | contribution | assigned_work |
 <!-- permission-matrix:end -->

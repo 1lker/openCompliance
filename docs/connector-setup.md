@@ -341,16 +341,18 @@ Each collection also lists every user of the customer (500 per page, until Googl
 
 An incomplete listing or a scope Google did not grant is never a pass. The result names the missing scope, with the coverage reason (`missing_permission`, `rate_limit` or `source_unavailable`) recorded on the check. Google's own default policies are counted and not judged. A group's policy is judged within the organizational unit it is scoped to, and never takes the place of the unit's own policy or of another group's. Google applies the policy of a unit to the units below it that set none of their own, so the enforcement test also judges each active account's own `isEnforcedIn2Sv`, which Google derives from every policy that applies to it. The result shows how many accounts of each organizational unit are not covered.
 
-Four optional settings belong to the operator of the deployment; each is read when the server starts and a value that cannot be read stops the start with a message that names the setting. Setting one without the Google Workspace connector's own settings also stops the start. Leave a setting unset or empty to keep its default.
+Each test's settings are set on its own page under **Tests**, in its **Settings** section, by a member whose presets grant `test_settings` (administrators and compliance managers). Every change is recorded in Activity with the value before and after it, and applies from the next run. Each result records the values it was judged with, and replay judges with those recorded values, never the current ones.
 
-| Setting | Meaning | Default |
-| --- | --- | --- |
-| `OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS` | Google Directory user IDs, separated by commas, that the enrollment and enforcement tests do not judge, such as service accounts. The enrollment result lists each as excluded. | none |
-| `OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS` | Google Directory user IDs, separated by commas, of the emergency super admin accounts that the super admin count leaves out. | none |
-| `OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS` | The fewest active super admins that pass. | 2 |
-| `OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS` | The most active super admins that pass. | 8 |
+| Test | Setting | Meaning | Default |
+| --- | --- | --- | --- |
+| All active users enrolled | Excluded accounts | Google Directory user IDs the test does not judge, such as service accounts. The result lists each as excluded. | None: not set until an operator sets it or confirms none |
+| Enforcement in force | Excluded accounts | The same, for the enforcement test. | None: not set until an operator sets it or confirms none |
+| Super admin count | Break-glass accounts | Google Directory user IDs of the emergency super admin accounts the count leaves out. | None: not set until an operator sets it or confirms none |
+| Super admin count | Super admins allowed | The fewest and the most active super admins that pass. | 2 to 8, from the CISA SCuBA Google Workspace baseline (GWS.COMMONCONTROLS.6.2v1: two to eight super admin accounts) |
 
-The defaults follow the CISA SCuBA Google Workspace baseline, which asks for two to eight super admin accounts (GWS.COMMONCONTROLS.6.2v1). A user's ID is the `id` field the Directory API returns for it.
+A list that is not set is not the same as an empty one: choose **None** to confirm that no account is excluded or kept for emergencies. While a list is not set, a test whose verdict depends on it records insufficient evidence that names the setting and the accounts found: an account that is not enrolled or not enforced could be one the operator excludes, and any counted super admin could be a break-glass account. A test whose verdict cannot change with the list (every active account enrolled, for example) is judged as usual. A user's ID is the `id` field the Directory API returns for it.
+
+Earlier builds read these four values from the `OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS`, `OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS`, `OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS` and `OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS` deployment variables. No release read them, so they are not imported: the server ignores them, and the compose file no longer passes them.
 
 A result lists the failing, excluded and counted accounts and the count per organizational unit, not every active user, so an export of a large tenant stays within the 64 KiB limit of a connector record. Download and replay it as described under "Replay a connector check". No response, log or export carries a token.
 
