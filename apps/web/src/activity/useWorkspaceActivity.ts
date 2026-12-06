@@ -1,65 +1,107 @@
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
 import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
 
-type ActivityState =
-  | { kind: "loading" | "error" | "unavailable" }
-  | { kind: "ready"; events: ActivityEvent[]; nextBefore: string | null; paging: "idle" | "loading" | "error" };
+export type ActivityPageData = {
+  events: ActivityEvent[];
+  nextBefore: string | null;
+};
 
-export function useWorkspaceActivity(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const [state, setState] = useState<ActivityState>({ kind: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  const lifetime = useRef<AbortController | null>(null);
-  const pagePending = useRef(false);
+/** Query keys of the workspace activity log, scoped to the signed-in session. */
+export const activityKeys = {
+  all: (access: WorkspaceAccess) => ["workspace-activity", ...sessionScopeKey(access)] as const,
+  page: (access: WorkspaceAccess, before: string | null) => [...activityKeys.all(access), before] as const,
+};
 
-  const handleAccessFailure = useCallback((error: unknown) => {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-      setState({ kind: "unavailable" });
-      onAccessChange(error);
-      return true;
-    }
-    if (error instanceof ActivityScopeError || (error instanceof ApiError && error.status === 404)) {
-      setState({ kind: "unavailable" });
-      return true;
-    }
-    return false;
-  }, [onAccessChange]);
+function isActivityScopeFailure(error: unknown): boolean {
+  return error instanceof ActivityScopeError
+    || (error instanceof ApiError && [401, 403, 404].includes(error.status));
+}
 
+/**
+ * Workspace activity, one server page at a time (newest first). Page n reads before the cursor that ended
+ * page n - 1, keeping the previous cursors so the user can move back and forward with Pagination. While
+ * another page loads, and after a page fails, the last read page stays shown under the error Banner so
+ * Retry and Pagination stay in reach. A scope failure (session mismatch, unreadable reply, 401/403/404)
+ * withdraws every page of the session at once.
+ */
+export function useWorkspaceActivity(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  const queryClient = useQueryClient();
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
+
+  const before = cursors.at(-1) ?? null;
+  const family = activityKeys.all(access);
+  const queryKey = activityKeys.page(access, before);
+
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => listActivity(access, before, signal),
+    placeholderData: keepPreviousData,
+    enabled: !unavailable,
+  });
+
+  const kept = useRef<{ data: ActivityPageData; at: number } | undefined>(undefined);
+  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
+    kept.current = { data: query.data, at: query.dataUpdatedAt };
+  }
+
+  const familyRef = useRef(family);
+  familyRef.current = family;
+
+  const failure = query.error;
   useLayoutEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    pagePending.current = false;
-    const { signal } = controller;
-    void listActivity(access, null, signal).then(
-      ({ events, nextBefore }) => {
-        if (!signal.aborted) setState({ kind: "ready", events, nextBefore, paging: "idle" });
-      },
-      (error: unknown) => {
-        if (!signal.aborted && !handleAccessFailure(error)) setState({ kind: "error" });
-      },
-    );
-    return () => controller.abort();
-  }, [access, attempt, handleAccessFailure]);
-
-  function retry() {
-    setState({ kind: "loading" });
-    setAttempt((current) => current + 1);
-  }
-
-  async function loadOlder() {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pagePending.current || state.kind !== "ready" || !state.nextBefore) return;
-    pagePending.current = true;
-    setState({ ...state, paging: "loading" });
-    try {
-      const { events, nextBefore } = await listActivity(access, state.nextBefore, signal);
-      if (!signal.aborted) setState({ kind: "ready", events: [...state.events, ...events], nextBefore, paging: "idle" });
-    } catch (error) {
-      if (!signal.aborted && !handleAccessFailure(error)) setState({ ...state, paging: "error" });
-    } finally {
-      if (!signal.aborted) pagePending.current = false;
+    if (unavailable || !failure || !isActivityScopeFailure(failure)) return;
+    setUnavailable(true);
+    kept.current = undefined;
+    void queryClient.cancelQueries({ queryKey: familyRef.current });
+    queryClient.removeQueries({ queryKey: familyRef.current });
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      onAccessChange(failure);
     }
-  }
+  }, [failure, onAccessChange, queryClient, unavailable]);
 
-  return { state, loadOlder, retry };
+  const outOfScope = unavailable || (failure !== null && isActivityScopeFailure(failure));
+  // A page that failed before it was ever read keeps the one read last.
+  const shown = outOfScope
+    ? undefined
+    : query.data !== undefined
+      ? { data: query.data, at: query.dataUpdatedAt }
+      : query.isError
+        ? kept.current
+        : undefined;
+  const current = outOfScope || query.isPlaceholderData ? undefined : query.data;
+  const nextBefore = current?.nextBefore ?? null;
+  const settled = !query.isPlaceholderData;
+  const page = cursors.length + 1;
+  const { isFetching, refetch } = query;
+
+  /** Moves forward or back by page; ignored while another page is still in flight so a cursor is never reused. */
+  const goTo = useCallback((target: number) => {
+    if (!settled) return;
+    if (target > page && nextBefore !== null) setCursors((existing) => [...existing, nextBefore]);
+    else if (target < page) setCursors((existing) => existing.slice(0, Math.max(0, target - 1)));
+  }, [nextBefore, page, settled]);
+
+  const retry = useCallback(() => {
+    if (!outOfScope && !isFetching) void refetch();
+  }, [isFetching, outOfScope, refetch]);
+
+  return {
+    data: shown?.data,
+    loadedAt: shown?.at,
+    page,
+    hasMore: nextBefore !== null,
+    settled,
+    isFetching,
+    failure: outOfScope ? null : failure,
+    unavailable: outOfScope,
+    goTo,
+    retry,
+  };
 }
