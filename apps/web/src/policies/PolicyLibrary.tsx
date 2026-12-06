@@ -22,6 +22,7 @@ import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } fro
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function PolicyRecordPending() {
   return (
@@ -78,11 +79,14 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   const requiredState: RequiredPoliciesState = required.data ? { status: "ready", ...required.data }
     : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 
+  const recordTitle = records.page?.items.find(({ id }) => id === openId)?.title ?? (panel.kind === "ready" ? panel.detail.policy.title : undefined);
+  useRecordTitle(inRecord ? recordTitle : undefined);
+
   if (records.status === "unavailable") return <EmptyState title="Policies unavailable" headingLevel={2} />;
   if (!records.page && records.status === "loading") return <WorkspacePending view="policies" />;
 
   if (inRecord) {
-    const title = records.page?.items.find(({ id }) => id === openId)?.title ?? (panel.kind === "ready" ? panel.detail.policy.title : "Policy");
+    const title = recordTitle ?? "Policy";
     return (
       <VStack gap={4} className="policy-view">
         <Breadcrumbs label="Policy navigation">

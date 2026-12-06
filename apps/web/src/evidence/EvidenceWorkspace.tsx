@@ -6,6 +6,7 @@ import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
 import { evidencePageSearch } from "./route";
 import { hrefForViewSearch } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function focusNarrowDetail(heading: HTMLHeadingElement | null) {
   if (!window.matchMedia("(min-width: 48rem)").matches) heading?.focus();
@@ -50,6 +51,7 @@ export default function EvidenceWorkspace({
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
+  useRecordTitle(openDetail ? check?.title : undefined);
 
   useEffect(() => {
     if (detailId !== undefined && focusDetailRef.current) {
