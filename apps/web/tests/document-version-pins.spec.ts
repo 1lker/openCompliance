@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { releasedTeam } from "./support/auditTeam";
 import { changePolicy, chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
@@ -351,7 +352,8 @@ test("the operator adds a policy and a document to a released engagement, and bo
   });
 
   await page.goto("/?view=engagements&engagement=audit-1");
-  await page.getByRole("button", { name: "Add evidence", exact: true }).click();
+  // Adding evidence is the action of the Selected evidence section, not of the engagement's header.
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const submit = drawer.getByRole("button", { name: "Add evidence", exact: true });
   // Nothing chosen, nothing to add.
@@ -374,4 +376,192 @@ test("the operator adds a policy and a document to a released engagement, and bo
   await expect(page.getByRole("region", { name: "Documents", exact: true }).getByRole("listitem").filter({ hasText: pin.documentTitle })
     .getByRole("link", { name: "Download version 1" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+const olderPolicy = { ...changePolicy, id: "5", title: "Vendor management" };
+const otherPin = {
+  ...pin, id: "44", documentId: "9", documentTitle: "Firewall rule review", fileName: "firewall-q3.pdf", evidenceOn: "2026-08-14",
+  latestVersion: 1, newerVersionExists: false,
+} satisfies components["schemas"]["DocumentPin"];
+
+/** An operator on `current`, whose detail adds `detail()` to what it holds; the control holds `pins`. */
+async function mockEngagementForEvidence(
+  page: Page, current: Record<string, unknown>, detail: () => Record<string, unknown> = () => ({}), pins = [pin],
+) {
+  await mockSession(page, operator);
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({ json: { access: operator, pins, nextBefore: null } }));
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [current], nextAfter: null } }));
+  await page.route(`**/api/audit-engagements/${String(current.id)}`, (route) =>
+    route.fulfill({ json: { access: operator, engagement: current, selections: [], ...detail() } }));
+  await page.route(`**/api/audit-engagements/${String(current.id)}/feedback*`, (route) =>
+    route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
+}
+
+/** Answers the policy register: the newest page, then the older ones. */
+async function routePolicies(page: Page, pages: (typeof changePolicy)[][]) {
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const index = before === null ? 0 : pages.findIndex((items) => items[0] && BigInt(items[0].id) < BigInt(before));
+    const items = pages[index] ?? [];
+    return route.fulfill({ json: { access: operator, policies: items, nextBefore: index < pages.length - 1 ? items.at(-1)!.id : null } });
+  });
+}
+
+/** Opens the drawer and lists the documents pinned to the control. */
+async function browseDocuments(page: Page) {
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  const picker = drawer.getByRole("region", { name: "Documents", exact: true });
+  await picker.getByRole("button", { name: "Browse documents" }).click();
+  await picker.getByRole("combobox", { name: "Control" }).click();
+  await page.getByRole("option", { name: control.title }).click();
+  return { drawer, picker, row: (title: string) => picker.locator(".engagements-picker-row").filter({ hasText: title }).getByRole("button") };
+}
+
+test("on a point-in-time engagement the drawer offers a document dated before the as-of date", { tag: "@matrix" }, async ({ page }) => {
+  const pointInTime = { ...engagement, assuranceType: "soc2_type1", asOfOn: "2026-10-01", periodFrom: "2026-10-01", periodUntil: "2026-10-02" };
+  const previews: Array<Record<string, unknown>> = [];
+  await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" } }, previews);
+  await mockEngagementForEvidence(page, pointInTime);
+  await routePolicies(page, [[changePolicy]]);
+  const writes: components["schemas"]["AddEngagementEvidence"][] = [];
+  await page.route("**/api/audit-engagements/audit-1/evidence", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: pointInTime });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const { drawer, row } = await browseDocuments(page);
+  // The evidence date is before the as-of date, so the server judges it in force on the engagement's day.
+  await row(pin.documentTitle).click();
+  await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(previews.length).toBeGreaterThan(0);
+  for (const body of previews) expect(body).toMatchObject({ asOfOn: pointInTime.asOfOn });
+  expect(previews.filter((body) => "periodFrom" in body)).toEqual([]);
+  expect(writes.map((body) => body.documentVersionSelections)).toEqual([[{ controlId: control.id, pinId: pin.id }]]);
+});
+
+test("the drawer reads only policies, every page of them, shows the read in progress and retries a failed one", { tag: "@matrix" }, async ({ page }) => {
+  await mockEngagementForEvidence(page, engagement);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const policyReads: string[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    policyReads.push(before ?? "");
+    if (policyReads.length === 1) {
+      await held;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    return route.fulfill({
+      json: before === null
+        ? { access: operator, policies: [changePolicy], nextBefore: changePolicy.id }
+        : { access: operator, policies: [olderPolicy], nextBefore: null },
+    });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const addEvidence = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
+  await expect(addEvidence).toBeVisible();
+  const otherReads: string[] = [];
+  page.on("request", (request) => {
+    if (/^\/api\/(?:framework-packs|program\/scope)/.test(new URL(request.url()).pathname)) otherReads.push(request.url());
+  });
+  await addEvidence.click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  // Policies and documents are sections of the drawer at the same depth.
+  await expect(drawer.getByRole("heading", { name: "Policies", level: 2 })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Documents", level: 2 })).toBeVisible();
+  const policies = drawer.getByRole("combobox", { name: /^Policies/ });
+  await expect(policies).toHaveAttribute("aria-busy", "true");
+  release();
+  await drawer.getByRole("button", { name: "Retry" }).click();
+  await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(policies).not.toHaveAttribute("aria-busy", "true");
+  await policies.click();
+  // The older page is read without asking.
+  await expect(page.getByRole("option", { name: olderPolicy.title })).toBeVisible();
+  await expect(page.getByRole("option", { name: changePolicy.title })).toBeVisible();
+  expect(policyReads).toEqual(["", "", changePolicy.id]);
+  expect(otherReads).toEqual([]);
+});
+
+test("a version the engagement holds cannot be chosen again, and adding what it already held is not reported as added", { tag: "@matrix" }, async ({ page }) => {
+  await mockPeriodPreview(page, {
+    [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" }, [otherPin.id]: { date: otherPin.evidenceOn, kind: "evidence_dated" },
+  });
+  await mockEngagementForEvidence(page, engagement, () => ({ documentVersions: [selected] }), [pin, otherPin]);
+  await routePolicies(page, [[changePolicy]]);
+  let answer = 200;
+  await page.route("**/api/audit-engagements/audit-1/evidence", (route) => route.fulfill({ status: answer, json: engagement }));
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const toasts: string[] = [];
+  for (const status of [200, 201]) {
+    answer = status;
+    const { drawer, row } = await browseDocuments(page);
+    await expect(row(pin.documentTitle)).toBeDisabled();
+    await row(otherPin.documentTitle).click();
+    await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    // The card's dismiss button is on screen before its text is, so read the text until it is there.
+    let text = "";
+    await expect.poll(async () => (text = (await notifications(page).innerText()).trim())).not.toBe("");
+    toasts.push(text);
+    await dismissToasts(page);
+  }
+  expect(toasts[0]).not.toBe(toasts[1]);
+});
+
+test("the limit counts each held policy once and the vendors the engagement holds", { tag: "@matrix" }, async ({ page }) => {
+  await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" } });
+  // 48 vendors and one policy with two revisions in force: 49 of the 50 records.
+  const vendorIds = Array.from({ length: 48 }, (_, index) => String(101 + index));
+  const revisions = [1, 2].map((revision) => ({
+    policyId: changePolicy.id, revision, title: changePolicy.title, effectiveFrom: revision === 1 ? "2026-01-01" : "2026-03-01",
+  }));
+  await mockEngagementForEvidence(page, engagement, () => ({ vendorIds, policies: revisions }));
+  await routePolicies(page, [[changePolicy, olderPolicy]]);
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const { drawer, row } = await browseDocuments(page);
+  await expect(row(pin.documentTitle)).toBeEnabled();
+  await drawer.getByRole("combobox", { name: /^Policies/ }).click();
+  await page.getByRole("option", { name: olderPolicy.title }).click();
+  await page.keyboard.press("Escape");
+  // The policy is the 50th record: no document fits beside it.
+  await expect(row(pin.documentTitle)).toBeDisabled();
+});
+
+test("adding evidence to an engagement that is gone closes the drawer and reads the engagement again", { tag: "@matrix" }, async ({ page }) => {
+  let gone = false;
+  let detailReads = 0;
+  await mockEngagementForEvidence(page, engagement);
+  await page.route("**/api/audit-engagements/audit-1", (route) => {
+    detailReads += 1;
+    return gone
+      ? route.fulfill({ status: 404, json: { error: "not_found" } })
+      : route.fulfill({ json: { access: operator, engagement, selections: [] } });
+  });
+  await routePolicies(page, [[changePolicy]]);
+  await page.route("**/api/audit-engagements/audit-1/evidence", (route) => {
+    gone = true;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  await drawer.getByRole("combobox", { name: /^Policies/ }).click();
+  await page.getByRole("option", { name: changePolicy.title }).click();
+  await page.keyboard.press("Escape");
+  const readsBefore = detailReads;
+  await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect.poll(() => detailReads).toBeGreaterThan(readsBefore);
+  await expect(page.getByRole("region", { name: /^Selected evidence/ })).toHaveCount(0);
 });
