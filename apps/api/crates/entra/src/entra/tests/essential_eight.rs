@@ -1446,7 +1446,9 @@ async fn graph_403_licence_and_permission_codes_classify_as_refused() {
     // End-to-end: Admin MFA registration endpoint returning 403 NonPremiumTenant surfaces Refused + OutOfLicence.
     let non_premium = classify_response(
         StatusCode::FORBIDDEN,
-        Some(&json!({ "error": { "code": "Authentication_RequestFromNonPremiumTenantOrB2CTenant" } })),
+        Some(
+            &json!({ "error": { "code": "Authentication_RequestFromNonPremiumTenantOrB2CTenant" } }),
+        ),
     );
     let mut fetch = base_tenant_for_e8();
     fetch.set(collect::registration_url(PRIYA), Err(non_premium));
@@ -1475,7 +1477,10 @@ async fn graph_403_licence_and_permission_codes_classify_as_refused() {
         Some(&json!({ "error": { "code": "ErrorAccessDenied" } })),
     );
     let mut backup_denied = base_tenant_for_e8();
-    backup_denied.set(collect::backup_protection_policies_url(), Err(access_denied));
+    backup_denied.set(
+        collect::backup_protection_policies_url(),
+        Err(access_denied),
+    );
     let settings =
         EssentialEightSettings::defaults().with_backup_policy_settings(&["exchange"], 180);
     let res = run_e8(&backup_denied, &settings).await;
@@ -1506,7 +1511,11 @@ async fn restore_session_unknown_future_value_missing_or_unrecognized_status_nev
         EssentialEightSettings::defaults().with_restore_session_settings(&["exchange"], 90);
 
     for (label, status_val, counts) in [
-        ("unknownFutureValue null counts", json!("unknownFutureValue"), json!(null)),
+        (
+            "unknownFutureValue null counts",
+            json!("unknownFutureValue"),
+            json!(null),
+        ),
         (
             "unknownFutureValue zero failed",
             json!("unknownFutureValue"),
@@ -1607,7 +1616,8 @@ async fn restore_session_with_in_progress_or_mismatched_artifact_counts_never_pa
 }
 
 #[tokio::test]
-async fn m365_backup_policies_surfaces_active_with_errors_as_failed_and_non_final_or_unknown_as_insufficient() {
+async fn m365_backup_policies_surfaces_active_with_errors_as_failed_and_non_final_or_unknown_as_insufficient()
+ {
     // 283-11: activeWithErrors must fail even alongside an active policy; updating /
     // unknownFutureValue / missing status / unrecognized @odata.type must yield InsufficientEvidence.
     let settings =
@@ -1688,7 +1698,10 @@ async fn m365_backup_policies_surfaces_active_with_errors_as_failed_and_non_fina
         ] })),
     );
     let ie_unknown_plus_ok = run_e8(&unknown_plus_ok, &settings).await;
-    assert_eq!(ie_unknown_plus_ok[2].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        ie_unknown_plus_ok[2].outcome(),
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         replay_e8(&ie_unknown_plus_ok[2]).unwrap().outcome,
         Outcome::InsufficientEvidence
@@ -1787,8 +1800,8 @@ async fn entra_duplicate_device_ids_produce_unique_observation_keys() {
             device_json("d-dup", "laptop-b", Some("Windows"), Some("10.0.19045.5011"), Some(true), Some(&recent))
         ] })),
     );
-    let settings = EssentialEightSettings::defaults()
-        .with_device_os_settings(30, &["windows:10.0.26300"]);
+    let settings =
+        EssentialEightSettings::defaults().with_device_os_settings(30, &["windows:10.0.26300"]);
     let results = run_e8(&fetch, &settings).await;
     let keys: std::collections::BTreeSet<&str> = results[1]
         .observations()
@@ -2028,7 +2041,11 @@ async fn global_reader_is_flagged_as_read_only_backup_role_and_modify_roles_are_
     let global_reader = backup_capable_role(GLOBAL_READER).expect("Global Reader registered");
     assert_eq!(global_reader.display_name, "Global Reader");
     assert!(!global_reader.can_modify_or_delete);
-    assert!(backup_capable_role(M365_BACKUP_ADMIN).unwrap().can_modify_or_delete);
+    assert!(
+        backup_capable_role(M365_BACKUP_ADMIN)
+            .unwrap()
+            .can_modify_or_delete
+    );
 
     let mut fetch = base_tenant_for_e8();
     fetch.set(
@@ -2052,7 +2069,10 @@ async fn global_reader_is_flagged_as_read_only_backup_role_and_modify_roles_are_
         EssentialEightSettings::defaults().with_approved_backup_admins(&[BACKUP_ADMIN_1]);
     let failed_reader = run_e8(&fetch, &settings).await;
     assert_eq!(failed_reader[0].outcome(), Outcome::Failed);
-    assert_eq!(replay_e8(&failed_reader[0]).unwrap().outcome, Outcome::Failed);
+    assert_eq!(
+        replay_e8(&failed_reader[0]).unwrap().outcome,
+        Outcome::Failed
+    );
     let reader_obs = failed_reader[0]
         .observations()
         .iter()
@@ -2106,7 +2126,10 @@ async fn restore_sessions_newest_within_interval_decides_and_scoping_ignores_anc
     );
     let passed_retest = run_e8(&failed_then_passed, &settings).await;
     assert_eq!(passed_retest[3].outcome(), Outcome::Passed);
-    assert_eq!(replay_e8(&passed_retest[3]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(
+        replay_e8(&passed_retest[3]).unwrap().outcome,
+        Outcome::Passed
+    );
 
     // Decision 9: passing restore test followed by a newer failed one -> Failed.
     let mut passed_then_failed = base_tenant_for_e8();
@@ -2131,7 +2154,10 @@ async fn restore_sessions_newest_within_interval_decides_and_scoping_ignores_anc
     );
     let failed_newer = run_e8(&passed_then_failed, &settings).await;
     assert_eq!(failed_newer[3].outcome(), Outcome::Failed);
-    assert_eq!(replay_e8(&failed_newer[3]).unwrap().outcome, Outcome::Failed);
+    assert_eq!(
+        replay_e8(&failed_newer[3]).unwrap().outcome,
+        Outcome::Failed
+    );
 
     // Decision 9 tie-breaker: equal timestamps fail closed.
     let mut tie = base_tenant_for_e8();
@@ -2211,7 +2237,10 @@ async fn restore_sessions_newest_within_interval_decides_and_scoping_ignores_anc
     );
     let failed_stale = run_e8(&ancient_only, &settings).await;
     assert_eq!(failed_stale[3].outcome(), Outcome::Failed);
-    assert_eq!(replay_e8(&failed_stale[3]).unwrap().outcome, Outcome::Failed);
+    assert_eq!(
+        replay_e8(&failed_stale[3]).unwrap().outcome,
+        Outcome::Failed
+    );
 
     // 283-23: Non-corrupt unrecognized @odata.type inside window yields InsufficientEvidence,
     // while an ancient one outside the window does not poison a fresh pass.
@@ -2297,13 +2326,22 @@ async fn restore_sessions_newest_within_interval_decides_and_scoping_ignores_anc
 }
 
 #[tokio::test]
-async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and_emits_missing_telemetry_diagnostics() {
+async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and_emits_missing_telemetry_diagnostics()
+ {
     // 283-24: Windows edition/version-prefixed strings and Linux distro-version strings normalize.
     for (os, ver, expected) in [
         ("Windows 7", "6.1.7601", Some("windows:6.1.7601")),
         ("Windows 8.1", "6.3.9600", Some("windows:6.3.9600")),
-        ("Windows 10 Enterprise", "10.0.19045.5011", Some("windows:10.0.19045.5011")),
-        ("Windows 11 Pro", "10.0.26300.10075", Some("windows:10.0.26300.10075")),
+        (
+            "Windows 10 Enterprise",
+            "10.0.19045.5011",
+            Some("windows:10.0.19045.5011"),
+        ),
+        (
+            "Windows 11 Pro",
+            "10.0.26300.10075",
+            Some("windows:10.0.26300.10075"),
+        ),
         (
             "Windows Server 2022 Datacenter",
             "10.0.20348.2849",
@@ -2422,7 +2460,8 @@ async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and
 }
 
 #[tokio::test]
-async fn devices_url_requests_graph_max_top_999_and_list_all_follows_pages_without_artificial_cap() {
+async fn devices_url_requests_graph_max_top_999_and_list_all_follows_pages_without_artificial_cap()
+{
     // 283-34 + Decision 2: devices_url requests Graph's documented max $top=999, and list_all
     // follows all pages until @odata.nextLink ends without an arbitrary page-count cap.
     assert!(collect::devices_url().contains("$top=999"));
@@ -2451,7 +2490,10 @@ async fn devices_url_requests_graph_max_top_999_and_list_all_follows_pages_witho
 
     // A page missing its "value" array records a gap (never empty).
     let mut bad_page = base_tenant_for_e8();
-    bad_page.set(base.clone(), Ok(json!({ "@odata.context": "missing-value" })));
+    bad_page.set(
+        base.clone(),
+        Ok(json!({ "@odata.context": "missing-value" })),
+    );
     let broken = list_all(&bad_page, base).await;
     assert_eq!(broken.gap, Some(SourceError::Unavailable));
 }

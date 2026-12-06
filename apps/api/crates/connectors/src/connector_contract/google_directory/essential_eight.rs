@@ -302,9 +302,10 @@ impl ChromePolicyInputs {
             return false;
         }
         if !strictly_sorted_unique(&self.extensions)
-            || self.extensions.iter().any(|id| {
-                !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase()
-            })
+            || self
+                .extensions
+                .iter()
+                .any(|id| !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase())
         {
             return false;
         }
@@ -347,8 +348,7 @@ impl ChromePolicyInputs {
                 *used = true;
             }
         }
-        used_schemas.into_iter().all(|used| used)
-            && used_extensions.into_iter().all(|used| used)
+        used_schemas.into_iter().all(|used| used) && used_extensions.into_iter().all(|used| used)
     }
 }
 
@@ -497,9 +497,10 @@ impl ChromeReportsInputs {
             return false;
         }
         if !strictly_sorted_unique(&self.matched_unsupported_extensions)
-            || self.matched_unsupported_extensions.iter().any(|id| {
-                !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase()
-            })
+            || self
+                .matched_unsupported_extensions
+                .iter()
+                .any(|id| !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase())
         {
             return false;
         }
@@ -660,9 +661,12 @@ fn chrome_reports_outcome(inputs: &ChromeReportsInputs, settings: &Settings) -> 
     let any_old_browser = min_supported
         .is_some_and(|floor| inputs.observed_majors.iter().any(|&major| major < floor));
     let any_flagged_ext = unsupported_exts.as_deref().is_some_and(|flagged| {
-        flagged
-            .iter()
-            .any(|id| inputs.matched_unsupported_extensions.binary_search(id).is_ok())
+        flagged.iter().any(|id| {
+            inputs
+                .matched_unsupported_extensions
+                .binary_search(id)
+                .is_ok()
+        })
     });
 
     if any_old_browser || any_flagged_ext || inputs.flash_player_apps > 0 {

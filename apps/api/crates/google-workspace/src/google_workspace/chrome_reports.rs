@@ -149,7 +149,9 @@ impl InstalledAppReport {
         VERSIONED_PREFIXES.iter().any(|prefix| {
             normalized_name.strip_prefix(prefix).is_some_and(|rest| {
                 let bytes = rest.as_bytes();
-                bytes.first().is_some_and(|&b| b.is_ascii_digit() || b == b'(')
+                bytes
+                    .first()
+                    .is_some_and(|&b| b.is_ascii_digit() || b == b'(')
                     || (bytes.first() == Some(&b'v')
                         && bytes.get(1).is_some_and(u8::is_ascii_digit))
             })

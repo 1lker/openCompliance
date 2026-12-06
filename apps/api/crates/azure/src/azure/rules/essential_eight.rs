@@ -849,11 +849,7 @@ impl DefenderVmCoverage {
             if code.eq_ignore_ascii_case("Unhealthy") {
                 let key = format!(
                     "assessment-{}",
-                    arm_path_key(
-                        assessment["id"].as_str(),
-                        &resource_name(assessment),
-                        a_idx
-                    )
+                    arm_path_key(assessment["id"].as_str(), &resource_name(assessment), a_idx)
                 );
                 cov.unhealthy_assessments.push((key, display.to_owned()));
                 if is_vm_target {
@@ -1067,8 +1063,7 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
             let vm_name = resource_name(vm);
             let vm_key = resource_key(vm, vm_idx);
             let vm_id = vm["id"].as_str().map(normalize).unwrap_or_default();
-            if !vm_coverage.has_positive_vm_coverage(&vm_id)
-                && !patch_assessed_vms.contains(&vm_id)
+            if !vm_coverage.has_positive_vm_coverage(&vm_id) && !patch_assessed_vms.contains(&vm_id)
             {
                 eval.undecided();
                 eval.fact(
@@ -1974,8 +1969,8 @@ fn contains_positive_event_id(filter: &str, event_id: &str) -> bool {
     let mut search = 0;
     while let Some(pos) = lower[search..].find("eventid") {
         let start = search + pos;
-        let before_ok = start == 0
-            || (!bytes[start - 1].is_ascii_alphanumeric() && bytes[start - 1] != b'_');
+        let before_ok =
+            start == 0 || (!bytes[start - 1].is_ascii_alphanumeric() && bytes[start - 1] != b'_');
         let mut j = start + "eventid".len();
         search = j;
         if !before_ok {
@@ -2070,9 +2065,7 @@ fn tokenize_level_xpath(filter: &str) -> Option<Vec<LevelToken>> {
                 while j < bytes.len() && bytes[j].is_ascii_whitespace() {
                     j += 1;
                 }
-                let op = if j + 1 < bytes.len()
-                    && matches!(&lower[j..j + 2], "<=" | ">=")
-                {
+                let op = if j + 1 < bytes.len() && matches!(&lower[j..j + 2], "<=" | ">=") {
                     let found = &lower[j..j + 2];
                     j += 2;
                     found
@@ -2439,7 +2432,8 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
             }
         }
         let applocker_complete = applocker_valid_count == applocker_specs.len();
-        let app_control_ok = (wdac_valid || applocker_complete) && misconfigured_channels.is_empty();
+        let app_control_ok =
+            (wdac_valid || applocker_complete) && misconfigured_channels.is_empty();
         let has_powershell = eval_powershell_channel(&routed_xpaths);
         let has_process_creation = routed_xpaths
             .iter()
@@ -2477,9 +2471,7 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
         } else if !unreadable_dcrs.is_empty() || associations.gap.is_some() {
             eval.undecided();
             let detail = if unreadable_dcrs.is_empty() {
-                format!(
-                    "{vm_name}: Data Collection Rule associations could not be read in full."
-                )
+                format!("{vm_name}: Data Collection Rule associations could not be read in full.")
             } else {
                 format!(
                     "{vm_name}: associated Data Collection Rule(s) could not be read: {}.",
@@ -2755,8 +2747,8 @@ fn latest_dp_backup_job<'a>(
             }
             continue;
         }
-        let is_passing = status.eq_ignore_ascii_case("Completed")
-            || status.eq_ignore_ascii_case("Healthy");
+        let is_passing =
+            status.eq_ignore_ascii_case("Completed") || status.eq_ignore_ascii_case("Healthy");
         let replace = match &best_terminal {
             None => true,
             Some((existing_ts, existing_pass, _)) => {
@@ -3044,8 +3036,7 @@ fn backup_coverage_and_jobs(
             let source_id = props["dataSourceInfo"]["resourceID"]
                 .as_str()
                 .or_else(|| props["dataSourceInfo"]["resourceId"].as_str());
-            let matched_job =
-                latest_dp_backup_job(&jobs.items, instance["id"].as_str(), source_id);
+            let matched_job = latest_dp_backup_job(&jobs.items, instance["id"].as_str(), source_id);
             let last_status = matched_job.and_then(|job| properties(job)["status"].as_str());
             let last_time = matched_job
                 .map(|job| {
@@ -3740,9 +3731,9 @@ fn aks_version_supported(version: &str, supported_set: &HashSet<String>) -> bool
     let minor = aks_minor(&full);
     supported_set.contains(&full)
         || supported_set.contains(&format!("aks:{full}"))
-        || minor
-            .as_deref()
-            .is_some_and(|m| supported_set.contains(m) || supported_set.contains(&format!("aks:{m}")))
+        || minor.as_deref().is_some_and(|m| {
+            supported_set.contains(m) || supported_set.contains(&format!("aks:{m}"))
+        })
 }
 
 fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
@@ -3765,11 +3756,7 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             eval.fact(
                 format!(
                     "eol-assessment-{}",
-                    arm_path_key(
-                        assessment["id"].as_str(),
-                        &resource_name(assessment),
-                        a_idx
-                    )
+                    arm_path_key(assessment["id"].as_str(), &resource_name(assessment), a_idx)
                 ),
                 "Defender EOL assessment",
                 format!("{display}: Unhealthy."),
@@ -3927,10 +3914,8 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
         if let Some(pools) = props["agentPoolProfiles"].as_array() {
             for (pool_idx, pool) in pools.iter().enumerate() {
                 let pool_name = pool["name"].as_str().unwrap_or("nodepool");
-                let pool_key = format!(
-                    "aks-{cluster_key}-pool-{}-{pool_idx}",
-                    normalize(pool_name)
-                );
+                let pool_key =
+                    format!("aks-{cluster_key}-pool-{}-{pool_idx}", normalize(pool_name));
                 match pool["currentOrchestratorVersion"]
                     .as_str()
                     .map(str::trim)

@@ -1445,9 +1445,7 @@ fn workload_policy_entry<'a>(
         })
 }
 
-fn summarize_policies(
-    policies: &[BackupProtectionPolicy],
-) -> (usize, Vec<WorkloadPolicySummary>) {
+fn summarize_policies(policies: &[BackupProtectionPolicy]) -> (usize, Vec<WorkloadPolicySummary>) {
     let mut map: BTreeMap<&'static str, WorkloadPolicySummary> = BTreeMap::new();
     let mut unrecognized_workload_policies: usize = 0;
     for policy in policies {
@@ -1769,9 +1767,9 @@ fn restore_sessions_outcome(
         let latest_unparseable = summary
             .and_then(|s| s.latest_unparseable_at)
             .filter(|at| in_window(*at));
-        let has_unparseable_in_window =
-            summary.is_some_and(|s| s.unparseable_without_timestamp > 0)
-                || latest_unparseable.is_some();
+        let has_unparseable_in_window = summary
+            .is_some_and(|s| s.unparseable_without_timestamp > 0)
+            || latest_unparseable.is_some();
 
         // The newest restore test within the interval decides; ties fail closed.
         if let Some(failed_at) = latest_failure
@@ -1783,9 +1781,7 @@ fn restore_sessions_outcome(
         if has_unparseable_in_window {
             any_unverified = true;
         }
-        if latest_success.is_none()
-            && !has_unparseable_in_window
-            && !has_unknown_workload_in_window
+        if latest_success.is_none() && !has_unparseable_in_window && !has_unknown_workload_in_window
         {
             any_failed = true;
         }
@@ -1962,19 +1958,15 @@ fn evaluate_restore_sessions(
         coverage = add_gap(coverage, observed, *err, true);
     }
 
-    let (
-        total_sessions,
-        latest_unknown_workload_at,
-        unknown_workload_without_timestamp,
-        workloads,
-    ) = match &snapshot.backup_restore_sessions.value {
-        Ok(items) => {
-            let (unknown_at, unknown_unparseable, summaries) =
-                summarize_restore_sessions(items, finished_at);
-            (items.len(), unknown_at, unknown_unparseable, summaries)
-        }
-        Err(_) => (0, None, 0, Vec::new()),
-    };
+    let (total_sessions, latest_unknown_workload_at, unknown_workload_without_timestamp, workloads) =
+        match &snapshot.backup_restore_sessions.value {
+            Ok(items) => {
+                let (unknown_at, unknown_unparseable, summaries) =
+                    summarize_restore_sessions(items, finished_at);
+                (items.len(), unknown_at, unknown_unparseable, summaries)
+            }
+            Err(_) => (0, None, 0, Vec::new()),
+        };
 
     let inputs = RestoreSessionsInputs {
         service,

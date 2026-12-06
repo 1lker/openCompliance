@@ -1015,10 +1015,15 @@ fn recommended_only_fails_only_for_enforced_security_policies_not_ux_preferences
         &params,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0].violations.iter().any(|v| matches!(
-        v,
-        Violation::RecommendedOnlyPolicy(s) if s == SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL
-    )));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .iter()
+            .any(|v| matches!(
+                v,
+                Violation::RecommendedOnlyPolicy(s) if s == SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL
+            ))
+    );
 
     // Operator required schema set as recommended-only fails when required, but not when unrequired.
     let mut req_rec = compliant_policies("ou-1");
@@ -1086,7 +1091,11 @@ fn safe_browsing_protection_level_overrides_deprecated_safe_browsing_enabled() {
         json!({ "safeBrowsingProtectionLevel": 0 }),
     ] {
         let mut policies = compliant_policies("ou-1");
-        policies[0] = policy("ou-1", SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL, disabled_value);
+        policies[0] = policy(
+            "ou-1",
+            SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
+            disabled_value,
+        );
         policies.push(policy(
             "ou-1",
             SCHEMA_SAFE_BROWSING_ENABLED,

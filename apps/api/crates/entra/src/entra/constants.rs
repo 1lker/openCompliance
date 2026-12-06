@@ -200,12 +200,16 @@ pub fn normalize_entra_os_platform(raw: &str) -> Option<&'static str> {
     {
         Some("windows-server")
     } else if lower == "windows"
-        || (lower.starts_with("windows ")
-            && !lower.contains("phone")
-            && !lower.contains("mobile"))
-        || ["windows7", "windows8", "windows8.1", "windows10", "windows11"]
-            .iter()
-            .any(|token| matches_platform_token(&lower, token))
+        || (lower.starts_with("windows ") && !lower.contains("phone") && !lower.contains("mobile"))
+        || [
+            "windows7",
+            "windows8",
+            "windows8.1",
+            "windows10",
+            "windows11",
+        ]
+        .iter()
+        .any(|token| matches_platform_token(&lower, token))
     {
         Some("windows")
     } else if matches!(lower.as_str(), "macmdm" | "osx" | "os x")

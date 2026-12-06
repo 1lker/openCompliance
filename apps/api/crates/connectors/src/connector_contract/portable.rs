@@ -235,10 +235,8 @@ impl Bundle {
 
 /// Each recorded observation names a distinct key, matching `store::record`'s primary key.
 fn unique_observation_keys(observations: &[RecordedObservation]) -> bool {
-    let keys: std::collections::BTreeSet<&str> = observations
-        .iter()
-        .map(|fact| fact.key.as_str())
-        .collect();
+    let keys: std::collections::BTreeSet<&str> =
+        observations.iter().map(|fact| fact.key.as_str()).collect();
     keys.len() == observations.len()
 }
 

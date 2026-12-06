@@ -427,10 +427,7 @@ fn aggregates_duplicate_count_installed_apps_rows_per_app_id() {
     normal_row.app_install_type = Some("NORMAL".to_owned());
     let snapshot = Snapshot {
         browser_versions: vec![browser("132.0.6834.154", 10, "STABLE")],
-        installed_apps: vec![
-            extension(EXT_BAD, "Legacy Extension", 5, 0),
-            normal_row,
-        ],
+        installed_apps: vec![extension(EXT_BAD, "Legacy Extension", 5, 0), normal_row],
     };
     let eval = evaluate(&snapshot, &params(&[131, 132], Some(&[EXT_BAD])));
     assert_eq!(eval.outcome, Outcome::Failed);

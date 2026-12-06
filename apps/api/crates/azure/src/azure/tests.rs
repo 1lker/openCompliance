@@ -3384,7 +3384,10 @@ async fn p2_283_15_backup_protection_allowlist_warnings_simple_retention_and_iso
     let recent = (now - Duration::hours(2)).to_rfc3339();
 
     // ISO-8601 durations with time ('T') components.
-    assert_eq!(essential_eight::parse_iso_duration_days("P30DT0H"), Some(30));
+    assert_eq!(
+        essential_eight::parse_iso_duration_days("P30DT0H"),
+        Some(30)
+    );
     assert_eq!(essential_eight::parse_iso_duration_days("PT12H"), Some(0));
     assert_eq!(essential_eight::parse_iso_duration_days("PT24H"), Some(1));
     assert_eq!(essential_eight::parse_iso_duration_days("P1DT24H"), Some(2));
@@ -4074,9 +4077,18 @@ async fn p2_283_21_restore_jobs_filter_encoding_canceled_warnings_and_newest_dec
     let now = fixed_now();
     let window = (now - Duration::days(30), now);
     let url = collect::recovery_restore_jobs_url(RSV_ID, Some(window));
-    assert!(url.contains("%20"), "spaces in $filter must be percent-encoded: {url}");
-    assert!(url.contains("%27"), "quotes in $filter must be percent-encoded: {url}");
-    assert!(url.contains("%3A"), "colons in $filter must be percent-encoded: {url}");
+    assert!(
+        url.contains("%20"),
+        "spaces in $filter must be percent-encoded: {url}"
+    );
+    assert!(
+        url.contains("%27"),
+        "quotes in $filter must be percent-encoded: {url}"
+    );
+    assert!(
+        url.contains("%3A"),
+        "colons in $filter must be percent-encoded: {url}"
+    );
     assert!(url.contains("startTime") && url.contains("endTime") && url.contains("Restore"));
 
     // Single-L "Canceled" Restore job fails.

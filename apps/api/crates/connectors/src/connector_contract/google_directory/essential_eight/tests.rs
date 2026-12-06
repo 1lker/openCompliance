@@ -637,7 +637,11 @@ fn flagged_app_multiple_install_rows_emit_unique_observation_keys() {
         .filter(|obs| obs.key == expected_key)
         .collect();
     assert_eq!(flagged.len(), 1);
-    assert!(flagged[0].detail.contains("8 active installs"), "{}", flagged[0].detail);
+    assert!(
+        flagged[0].detail.contains("8 active installs"),
+        "{}",
+        flagged[0].detail
+    );
     assert_eq!(verify_export_judged(&reports), Outcome::Failed);
 }
 
@@ -788,11 +792,7 @@ fn many_org_units_with_many_policies_fit_export_and_verify_judged() {
 
     // Also verify failing replay when an operator-required baseline schema is missing on 1 of 25 OUs.
     let mut failing_reading = reading;
-    failing_reading
-        .chrome_policies
-        .as_mut()
-        .unwrap()
-        .org_units[24]
+    failing_reading.chrome_policies.as_mut().unwrap().org_units[24]
         .policies
         .retain(|p| p.policy_schema != "chrome.users.BaselineHardeningPolicy64");
     let mut settings = configured_settings();

@@ -680,7 +680,13 @@ fn rejects_future_last_sync_and_evaluates_date_only_through_dates_inclusively() 
     );
     final_day.auto_update_through = Some("2026-12-06".to_owned());
     assert_eq!(
-        evaluate(Some(&[final_day.clone()]), Some(&[]), &valid_params, current).outcome,
+        evaluate(
+            Some(&[final_day.clone()]),
+            Some(&[]),
+            &valid_params,
+            current
+        )
+        .outcome,
         Outcome::Passed
     );
     assert_eq!(
@@ -696,7 +702,10 @@ fn rejects_future_last_sync_and_evaluates_date_only_through_dates_inclusively() 
 
     // Year-month "YYYY-MM" through dates include the entire final month (including leap years).
     let leap = parse_auto_update_expiration("2028-02").unwrap();
-    assert_eq!(leap.format("%Y-%m-%d %H:%M:%S").to_string(), "2028-02-29 23:59:59");
+    assert_eq!(
+        leap.format("%Y-%m-%d %H:%M:%S").to_string(),
+        "2028-02-29 23:59:59"
+    );
     let mut final_month = chromeos(
         "cb-final-month",
         "ACTIVE",
