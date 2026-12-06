@@ -34,6 +34,11 @@ export const incidentKeys = {
     [...incidentKeys.detail(access, incidentId), "activity", before] as const,
 };
 
+function isAuthOrScopeFailure(failure: unknown): boolean {
+  return failure instanceof ControlScopeError
+    || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+}
+
 /**
  * Keeps the last good data visible under a refresh/paging error banner so Retry never hides loaded rows.
  * Withdraws the data at once on a scope/auth failure (401, 403, or workspace mismatch).
@@ -43,11 +48,13 @@ function useScopedQuery<T>(
   queryKey: QueryKey,
   read: (signal: AbortSignal) => Promise<T>,
   onAccessChange: (error?: ApiError) => void,
-  options?: { enabled?: boolean; keepPrevious?: boolean },
+  options?: { enabled?: boolean; keepPrevious?: boolean; allowNotFound?: boolean },
 ) {
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
   const enabled = (options?.enabled ?? true) && !unavailable;
+  const allowNotFound = options?.allowNotFound === true;
+  const isFatalScopeError = (error: unknown) => (allowNotFound ? isAuthOrScopeFailure(error) : isScopeFailure(error));
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => read(signal),
@@ -63,16 +70,16 @@ function useScopedQuery<T>(
 
   const failure = query.error;
   useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
+    if (unavailable || !failure || !isFatalScopeError(failure)) return;
     setUnavailable(true);
     kept.current = undefined;
     void queryClient.cancelQueries({ queryKey: familyRef.current });
     queryClient.removeQueries({ queryKey: familyRef.current });
     if (failure instanceof ControlScopeError) onAccessChange();
-  }, [failure, onAccessChange, queryClient, unavailable]);
+  }, [allowNotFound, failure, onAccessChange, queryClient, unavailable]);
 
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
-  const notFound = !outOfScope && failure instanceof ApiError && failure.status === 404;
+  const outOfScope = unavailable || (failure !== null && isFatalScopeError(failure));
+  const notFound = !outOfScope && allowNotFound && failure instanceof ApiError && failure.status === 404;
   const shown = outOfScope
     ? undefined
     : query.data !== undefined
@@ -121,7 +128,7 @@ export function useIncidentDetail(
     incidentKeys.detail(access, incidentId ?? ""),
     (signal) => loadIncidentDetail(access, incidentId ?? "", signal),
     onAccessChange,
-    { enabled: Boolean(incidentId) },
+    { enabled: Boolean(incidentId), allowNotFound: true },
   );
 }
 
