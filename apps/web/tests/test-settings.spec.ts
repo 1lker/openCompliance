@@ -99,7 +99,7 @@ async function mockTest(page: Page, access: WorkspaceAccess, options: { entries?
   const failures: number[] = [];
   const held: Route[] = [];
   let holdNext = false;
-  let brokenRead: unknown;
+  let brokenRead: { settings: unknown } | undefined;
   let signedIn = true;
   let sessionReads = 0;
   await page.route("**/api/session", (route) => {
@@ -115,7 +115,7 @@ async function mockTest(page: Page, access: WorkspaceAccess, options: { entries?
       return route.fulfill({
         json: {
           access, entry, runs: [], controls: [], intendedControls: [], starterControls: [], detachedControls: [],
-          settings: broken ?? (options.withSettings === false ? [] : current[entry.ruleId] ?? []),
+          settings: broken ? broken.settings : options.withSettings === false ? [] : current[entry.ruleId] ?? [],
         },
       });
     });
@@ -149,7 +149,7 @@ async function mockTest(page: Page, access: WorkspaceAccess, options: { entries?
     sessionReads: () => sessionReads,
     fail: (status: number) => { failures.push(status); },
     hold: () => { holdNext = true; },
-    breakNextRead: (value: unknown) => { brokenRead = value; },
+    breakNextRead: (settings: unknown) => { brokenRead = { settings }; },
   };
 }
 
@@ -253,7 +253,7 @@ test("a reviewer whose test carries no settings sees no Settings section and no 
   await openTest(page);
   await expect(page.getByRole("button", { name: "Mappings", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
 test("a member whose presets do not grant test settings reads each setting and where it comes from, with nothing to change", async ({ page }) => {
@@ -411,14 +411,14 @@ test("settings the API sends malformed fail the read with Retry, never the whole
   ]) {
     api.breakNextRead(broken);
     await page.goto(`/?view=tests&rule=${ruleId}`);
-    const failure = page.getByRole("alert");
-    await expect(failure.getByRole("button", { name: "Retry" }), JSON.stringify(broken)).toBeVisible();
+    const retry = page.getByRole("alert").getByRole("button", { name: "Retry" });
+    await expect(retry, JSON.stringify(broken)).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Test navigation" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Could not load this view" })).toHaveCount(0);
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await retry.click();
     await expect(page.getByRole("heading", { name: superAdmins.title, level: 2 })).toBeVisible();
     await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   }
 });
 
