@@ -274,7 +274,8 @@ pub struct EvidenceRegister {
     requests: Vec<RegisterRequest>,
     #[schema(required = true)]
     next_after: Option<RegisterCursor>,
-    /// Everyone who holds a request, for the owner filter.
+    /// Every active member who holds a request, for the owner filter. A request whose assignee is
+    /// no longer active is found with `owner=none`.
     owners: Vec<PersonRef>,
     /// Controls with a request, for the control filter.
     controls: Vec<RegisterControl>,
@@ -369,7 +370,7 @@ fn register_sql() -> String {
                 {PINNED_REQUEST_JOINS}
             ) projection),'[]'::jsonb) AS requests,
             COALESCE((SELECT jsonb_agg({owner} ORDER BY held.assignee_member_id)
-                FROM (SELECT DISTINCT assignee_member_id FROM classified) held),'[]'::jsonb) AS owners,
+                FROM (SELECT DISTINCT assignee_member_id FROM classified WHERE assignee_active) held),'[]'::jsonb) AS owners,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('id',control.id::text,'title',control.title)
                           ORDER BY control.title,control.id)
                 FROM control_freshness control),'[]'::jsonb) AS controls,

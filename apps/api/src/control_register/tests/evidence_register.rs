@@ -452,7 +452,16 @@ async fn the_register_lists_every_request_with_its_freshness_state_and_counts_th
         &[overdue_mine.clone(), overdue_left.clone()]
     );
     assert_eq!(all["controls"].as_array().unwrap().len(), 2);
-    assert_eq!(all["owners"].as_array().unwrap().len(), 2);
+    // Only active members are owner choices; the request of the member who left is under No owner.
+    assert_eq!(
+        all["owners"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|owner| owner["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["operator"]
+    );
 
     // Overdue with no owner: the one overdue request whose assignee left.
     let filtered = fixture.register("?state=overdue&owner=none").await;
