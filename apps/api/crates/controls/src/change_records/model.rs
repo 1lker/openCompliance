@@ -13,14 +13,10 @@ use crate::{
 };
 use axum::http::StatusCode;
 
-/// Documented default emergency post-implementation approval window (hours).
-/// Grounded in NIST SP 800-128 / NIST SP 800-53 Rev. 5 CM-3 and SOC 2 CC8.1 / ITIL 4
-/// retrospective emergency-change review practice (24–72 h benchmark; operator-configurable).
-pub const EMERGENCY_WINDOW_DEFAULT_HOURS: i32 = 48;
+/// Minimum workspace emergency post-implementation approval window (positive whole number of hours;
+/// no default and no upper bound).
 pub const EMERGENCY_WINDOW_MIN_HOURS: i32 = 1;
-pub const EMERGENCY_WINDOW_MAX_HOURS: i32 = 720;
 pub const CHECKLIST_LEN: usize = 6;
-pub const MAX_LINKED_DOCUMENTS: usize = 50;
 pub const TICKET_REF_MAX: usize = TITLE_MAX;
 pub const SOURCE_NAME_MAX: usize = TITLE_MAX;
 
@@ -32,7 +28,7 @@ pub const CHECKLIST_STEPS: [&str; CHECKLIST_LEN] = [
     "3. Document pre-change test/validation results (or why non-prod testing is infeasible) and an explicit step-by-step rollback plan.",
     "4. Capture pre-change state (screenshot, config export, or audit trail baseline) and obtain independent approval from someone other than the requester/executor (before execution for Normal; within operator SLA post-hoc for Emergency).",
     "5. Execute within approved maintenance window, run post-change verification (including relevant Open Compliance connector checks), capture after-state proof, and backfill IaC if console drift occurred.",
-    "6. Close the change record cleanly so the full period population is ready for auditor sampling (IAN-112).",
+    "6. Close the change record cleanly so the full period population is ready for auditor sampling.",
 ];
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -152,8 +148,10 @@ pub enum EmergencyApprovalStatus {
     NotApplicable,
     Pending,
     Overdue,
+    Approved,
     ApprovedOnTime,
     ApprovedLate,
+    Rejected,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -304,8 +302,8 @@ impl NamesPeople for ChangeRecord {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSettings {
-    pub emergency_approval_window_hours: i32,
-    pub is_default: bool,
+    #[schema(required = true)]
+    pub emergency_approval_window_hours: Option<i32>,
     #[schema(required = true)]
     pub updated_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -688,7 +686,7 @@ pub fn emergency_due_at(
     actual_at: DateTime<Utc>,
     window_hours: i32,
 ) -> Result<DateTime<Utc>, ApiFailure> {
-    if !(EMERGENCY_WINDOW_MIN_HOURS..=EMERGENCY_WINDOW_MAX_HOURS).contains(&window_hours) {
+    if window_hours < EMERGENCY_WINDOW_MIN_HOURS {
         return Err(invalid());
     }
     let delta = TimeDelta::try_hours(i64::from(window_hours)).ok_or_else(invalid)?;
@@ -697,9 +695,6 @@ pub fn emergency_due_at(
 }
 
 pub fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, ApiFailure> {
-    if ids.len() > MAX_LINKED_DOCUMENTS {
-        return Err(invalid());
-    }
     let mut parsed = Vec::with_capacity(ids.len());
     for raw in ids {
         parsed.push(positive_id(raw)?);

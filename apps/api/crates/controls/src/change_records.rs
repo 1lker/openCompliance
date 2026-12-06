@@ -10,12 +10,11 @@ pub mod model;
 pub mod routes;
 mod store;
 
-pub use csv_import::CSV_BODY_LIMIT;
 pub use model::{
     CHECKLIST_LEN, CHECKLIST_STEPS, ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction,
     ChangeHistoryEvent, ChangeOutcome, ChangeRecord, ChangeSettings, ChangeSource, ChangeState,
-    ChangeSystemChoice, ChangeSystemKind, ChangeType, EMERGENCY_WINDOW_DEFAULT_HOURS,
-    EMERGENCY_WINDOW_MAX_HOURS, EMERGENCY_WINDOW_MIN_HOURS, EmergencyApprovalStatus,
+    ChangeSystemChoice, ChangeSystemKind, ChangeType, EMERGENCY_WINDOW_MIN_HOURS,
+    EmergencyApprovalStatus,
 };
 
 /// Largest JSON body a change record create/edit/transition write accepts.
@@ -31,27 +30,45 @@ mod tests {
             parse_outcome,
         },
         model::{
-            CHECKLIST_LEN, ChangeCategory, ChangeOutcome, ChangeType,
-            EMERGENCY_WINDOW_DEFAULT_HOURS, EMERGENCY_WINDOW_MAX_HOURS, emergency_due_at,
-            validate_checklist,
+            CHECKLIST_LEN, ChangeCategory, ChangeOutcome, ChangeType, emergency_due_at,
+            validate_checklist, validate_evidence_document_ids,
         },
     };
 
     #[test]
     fn emergency_deadline_uses_checked_arithmetic_and_rejects_out_of_range_windows() {
         let implemented = Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap();
-        let due = emergency_due_at(implemented, EMERGENCY_WINDOW_DEFAULT_HOURS)
+        let due_24h = emergency_due_at(implemented, 24)
             .ok()
-            .expect("default emergency window should compute deadline");
-        assert_eq!(due, Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap());
+            .expect("24-hour emergency window should compute deadline");
+        assert_eq!(due_24h, Utc.with_ymd_and_hms(2026, 12, 7, 10, 0, 0).unwrap());
+
+        // Windows above 720 hours (e.g. 840 hours = 35 days) have no arbitrary upper cap.
+        let due_840h = emergency_due_at(implemented, 840)
+            .ok()
+            .expect("840-hour emergency window should compute deadline");
+        assert_eq!(due_840h, Utc.with_ymd_and_hms(2027, 1, 10, 10, 0, 0).unwrap());
 
         assert!(emergency_due_at(implemented, 0).is_err());
         assert!(emergency_due_at(implemented, -1).is_err());
-        assert!(emergency_due_at(implemented, EMERGENCY_WINDOW_MAX_HOURS + 1).is_err());
 
         // Overflow past year 9999 is refused cleanly instead of wrapping or panicking.
         let end_of_time = Utc.with_ymd_and_hms(9999, 12, 31, 20, 0, 0).unwrap();
-        assert!(emergency_due_at(end_of_time, 48).is_err());
+        assert!(emergency_due_at(end_of_time, 24).is_err());
+        assert!(emergency_due_at(implemented, i32::MAX).is_err());
+    }
+
+    #[test]
+    fn evidence_document_ids_validation_has_no_50_document_cap() {
+        let mut ids: Vec<String> = (1..=60).rev().map(|id| id.to_string()).collect();
+        ids.push("15".to_owned());
+        let parsed = validate_evidence_document_ids(&ids)
+            .ok()
+            .expect("60 linked evidence document IDs should validate cleanly");
+        assert_eq!(parsed, (1..=60).collect::<Vec<i64>>());
+
+        assert!(validate_evidence_document_ids(&["0".to_owned()]).is_err());
+        assert!(validate_evidence_document_ids(&["not-an-id".to_owned()]).is_err());
     }
 
     #[test]

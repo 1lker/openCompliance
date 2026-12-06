@@ -28,12 +28,12 @@ CREATE TYPE change_implementation_outcome AS ENUM ('successful', 'rolled_back', 
 
 CREATE TYPE change_record_source AS ENUM ('manual', 'csv_import', 'automation_api');
 
--- Workspace-level emergency post-implementation approval window (default 48 hours,
--- operator-configurable within 1..=720 hours).
+-- Workspace-level emergency post-implementation approval window (no default; operator-configured
+-- positive whole number of hours with no upper bound).
 CREATE TABLE change_record_settings (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    emergency_approval_window_hours integer NOT NULL DEFAULT 48
-        CHECK (emergency_approval_window_hours BETWEEN 1 AND 720),
+    emergency_approval_window_hours integer NOT NULL
+        CHECK (emergency_approval_window_hours >= 1),
     updated_by_member_id text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
@@ -131,7 +131,7 @@ CREATE TABLE change_records (
     closed_by_member_id text,
     closure_note text CHECK (closure_note IS NULL OR length(closure_note) <= 2000),
     emergency_approval_window_hours integer
-        CHECK (emergency_approval_window_hours IS NULL OR emergency_approval_window_hours BETWEEN 1 AND 720),
+        CHECK (emergency_approval_window_hours IS NULL OR emergency_approval_window_hours >= 1),
     emergency_approval_due_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),

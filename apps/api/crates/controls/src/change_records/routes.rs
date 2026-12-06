@@ -9,7 +9,7 @@ use axum::{
 
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
-    control_register::{PAGE_SIZE, TEXT_MAX, invalid, not_found, positive_id, text},
+    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
     people,
 };
 
@@ -18,19 +18,19 @@ use super::{
         ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse, ChangeRecord,
         ChangeRecordDetailResponse, ChangeRecordPage, ChangeRecordResponse, ChangeSettingsResponse,
         ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType, CloseChangeRequest,
-        CreateChangeRecord, DetailQuery, EMERGENCY_WINDOW_MAX_HOURS, EMERGENCY_WINDOW_MIN_HOURS,
-        ImplementChangeRequest, ListChangesQuery, RejectChangeRequest, SubmitChangeRequest,
-        SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, conflict, emergency_due_at,
+        CreateChangeRecord, DetailQuery, EMERGENCY_WINDOW_MIN_HOURS, ImplementChangeRequest,
+        ListChangesQuery, RejectChangeRequest, SubmitChangeRequest, SystemsQuery,
+        UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields, conflict, emergency_due_at,
         optional_bounded_text, sha256_digest, valid_day, valid_timestamp, validate_change_fields,
         validate_evidence_document_ids, validate_request_id,
     },
     store::{
-        CHANGE_SELECT, ViewerScope, append_history, check_transition_replay, fetch_change,
-        fetch_change_for_member, fetch_evidence_documents, fetch_history_page,
-        lock_change_for_member, lock_change_workspace, parse_cursor_id, parse_path_change_id,
-        read_emergency_window_hours, read_workspace_settings, record_activity,
-        require_system_in_workspace, resolve_evidence_documents, reviewer_sampled_sql,
-        self_approval_refused, viewer_scope,
+        LockedChangeForEdit, ViewerScope, append_history, change_select_sql,
+        check_transition_replay, fetch_change, fetch_change_for_member, fetch_evidence_documents,
+        fetch_history_page, lock_change_for_edit, lock_change_for_member, lock_change_workspace,
+        parse_cursor_id, parse_path_change_id, read_emergency_window_hours, read_workspace_settings,
+        record_activity, require_system_in_workspace, resolve_evidence_documents,
+        reviewer_sampled_sql, self_approval_refused, self_rejection_refused, viewer_scope,
     },
 };
 
@@ -68,7 +68,7 @@ pub async fn list(
     let after = query.after.as_deref().map(parse_cursor_id).transpose()?;
     let search = match query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
-        Some(raw) if raw.contains('\0') || raw.chars().count() > 160 => return Err(invalid()),
+        Some(raw) if raw.contains('\0') || raw.chars().count() > TITLE_MAX => return Err(invalid()),
         Some(raw) => Some(raw.to_owned()),
     };
 
@@ -120,8 +120,9 @@ pub async fn list(
         .await
         .map_err(access::unavailable)?;
 
+    let select_sql = change_select_sql(scope, "$10");
     let list_sql = format!(
-        "{CHANGE_SELECT}
+        "{select_sql}
          {filter_sql}
            AND ($11::bigint IS NULL OR c.id < $11)
          ORDER BY c.id DESC
@@ -235,7 +236,7 @@ pub async fn read_settings(
     request_body = UpdateChangeSettings,
     responses(
         (status = 200, description = "Updated workspace emergency post-implementation approval window setting", body = ChangeSettingsResponse),
-        (status = 400, description = "Window must be between 1 and 720 hours", body = ApiError),
+        (status = 400, description = "Window must be a positive whole number of hours", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "Settings could not be updated", body = ApiError)
@@ -248,9 +249,7 @@ pub async fn update_settings(
 ) -> Result<Json<ChangeSettingsResponse>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    if !(EMERGENCY_WINDOW_MIN_HOURS..=EMERGENCY_WINDOW_MAX_HOURS)
-        .contains(&input.emergency_approval_window_hours)
-    {
+    if input.emergency_approval_window_hours < EMERGENCY_WINDOW_MIN_HOURS {
         return Err(invalid());
     }
     sqlx::query(
@@ -350,10 +349,7 @@ pub async fn create(
         if saved_digest.as_deref() != Some(digest.as_slice()) {
             return Err(conflict("request_id_reused"));
         }
-        let mut change = fetch_change(&mut tx, &member.workspace_id, existing_id)
-            .await?
-            .ok_or_else(not_found)?;
-        people::as_seen_by(member.role, std::slice::from_mut(&mut change));
+        let change = fetch_change_for_member(&mut tx, &member, existing_id).await?;
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((
             StatusCode::OK,
@@ -480,10 +476,7 @@ pub async fn create(
         }
     };
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, change_id)
-        .await?
-        .ok_or_else(not_found)?;
-    people::as_seen_by(member.role, std::slice::from_mut(&mut change));
+    let change = fetch_change_for_member(&mut tx, &member, change_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -518,8 +511,7 @@ pub async fn detail(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(parse_cursor_id).transpose()?;
     let change = fetch_change_for_member(&mut tx, &member, change_id).await?;
-    let evidence_documents =
-        fetch_evidence_documents(&mut tx, &member.workspace_id, change_id, member.role).await?;
+    let evidence_documents = fetch_evidence_documents(&mut tx, &member, change_id).await?;
     let (history, next_history_before) = fetch_history_page(
         &mut tx,
         &member.workspace_id,
@@ -536,6 +528,48 @@ pub async fn detail(
         history,
         next_history_before,
     }))
+}
+
+fn describe_edit(previous: &LockedChangeForEdit, next: &ValidChangeFields) -> String {
+    let mut changed: Vec<&'static str> = Vec::new();
+    if previous.title != next.title {
+        changed.push("title");
+    }
+    if previous.description != next.description {
+        changed.push("description");
+    }
+    if previous.system_scope_entry_id != next.system_scope_entry_id {
+        changed.push("target system");
+    }
+    if previous.category != next.category {
+        changed.push("category");
+    }
+    if previous.change_type != next.change_type {
+        changed.push("change type");
+    }
+    if previous.planned_at != next.planned_at {
+        changed.push("planned time");
+    }
+    if previous.risk_impact_note != next.risk_impact_note {
+        changed.push("risk and impact note");
+    }
+    if previous.testing_note != next.testing_note {
+        changed.push("testing note");
+    }
+    if previous.rollback_plan != next.rollback_plan {
+        changed.push("rollback plan");
+    }
+    if previous.linked_ticket_ref != next.linked_ticket_ref {
+        changed.push("linked ticket");
+    }
+    if previous.checklist_steps != next.checklist {
+        changed.push("checklist");
+    }
+    if changed.is_empty() {
+        "Updated change details".to_owned()
+    } else {
+        format!("Updated {}", changed.join(", "))
+    }
 }
 
 #[utoipa::path(
@@ -575,29 +609,27 @@ pub async fn update(
         input.checklist,
     )?;
 
-    let locked = lock_change_for_member(&mut tx, &member, change_id).await?;
+    let locked = lock_change_for_edit(&mut tx, &member, change_id).await?;
     // Emergency classification is permanent once recorded (IAN-122 Acceptance 3).
     if locked.change_type == ChangeType::Emergency && fields.change_type != ChangeType::Emergency {
         return Err(conflict("emergency_type_permanent"));
     }
-    let scope = viewer_scope(&member);
-    let disallowed_edit = if scope != ViewerScope::Workspace {
-        locked.state != ChangeState::Draft
-    } else {
-        matches!(locked.state, ChangeState::Closed | ChangeState::Rejected)
-            || (matches!(
-                locked.state,
-                ChangeState::Approved
-                    | ChangeState::Implemented
-                    | ChangeState::ImplementedWithoutApproval
-            ) && fields.change_type != locked.change_type)
+    let allowed_edit = match viewer_scope(&member) {
+        ViewerScope::Workspace => matches!(
+            locked.state,
+            ChangeState::Draft | ChangeState::AwaitingApproval
+        ),
+        ViewerScope::Participant(_) => locked.state == ChangeState::Draft,
+        ViewerScope::Reviewer(_) => false,
     };
-    if disallowed_edit {
+    if !allowed_edit {
         return Err(conflict("invalid_state_transition"));
     }
 
     require_system_in_workspace(&mut tx, &member.workspace_id, fields.system_scope_entry_id)
         .await?;
+
+    let edit_note = describe_edit(&locked, &fields);
 
     sqlx::query(
         "UPDATE change_records
@@ -640,16 +672,13 @@ pub async fn update(
         &member.member_id,
         Some(locked.state),
         locked.state,
-        None,
+        Some(&edit_note),
         None,
         None,
     )
     .await?;
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, locked.id)
-        .await?
-        .ok_or_else(not_found)?;
-    people::as_seen_by(member.role, std::slice::from_mut(&mut change));
+    let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
@@ -738,10 +767,7 @@ pub async fn submit(
         .await?;
     }
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, locked.id)
-        .await?
-        .ok_or_else(not_found)?;
-    people::as_seen_by(member.role, std::slice::from_mut(&mut change));
+    let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
@@ -852,7 +878,7 @@ pub async fn approve(
     responses(
         (status = 200, description = "Change rejected with reason", body = ChangeRecordResponse),
         (status = 400, description = "Invalid requestId or missing/invalid reason (reason_required)", body = ApiError),
-        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 403, description = "Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change)", body = ApiError),
         (status = 404, description = "Change record unavailable in this workspace", body = ApiError),
         (status = 409, description = "invalid_state_transition or request_id_reused", body = ApiError),
         (status = 500, description = "Rejection could not be recorded", body = ApiError)
@@ -883,12 +909,17 @@ pub async fn reject(
     )
     .await?
     {
+        let is_unapproved_implemented_emergency = locked.change_type == ChangeType::Emergency
+            && locked.state == ChangeState::Implemented
+            && locked.approved_at.is_none();
         let can_reject = matches!(locked.state, ChangeState::AwaitingApproval)
-            || (locked.change_type == ChangeType::Emergency
-                && locked.state == ChangeState::Implemented
-                && locked.approved_at.is_none());
+            || is_unapproved_implemented_emergency;
         if !can_reject {
             return Err(conflict("invalid_state_transition"));
+        }
+        // Post-hoc emergency review requires an independent reviewer for rejection as well as approval.
+        if is_unapproved_implemented_emergency && locked.requester_member_id == member.member_id {
+            return Err(self_rejection_refused());
         }
         sqlx::query(
             "UPDATE change_records
@@ -1028,9 +1059,13 @@ pub async fn implement(
         let resolved_docs =
             resolve_evidence_documents(&mut tx, &member.workspace_id, &doc_ids).await?;
         let (window_hours, due_at) = if needs_emergency_window {
-            let hours = read_emergency_window_hours(&mut tx, &member.workspace_id).await?;
-            let due = emergency_due_at(actual_at, hours)?;
-            (Some(hours), Some(due))
+            match read_emergency_window_hours(&mut tx, &member.workspace_id).await? {
+                Some(hours) => {
+                    let due = emergency_due_at(actual_at, hours)?;
+                    (Some(hours), Some(due))
+                }
+                None => (None, None),
+            }
         } else {
             (None, None)
         };
@@ -1106,8 +1141,7 @@ pub async fn implement(
         .await?
         .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
-    let evidence_documents =
-        fetch_evidence_documents(&mut tx, &member.workspace_id, locked.id, member.role).await?;
+    let evidence_documents = fetch_evidence_documents(&mut tx, &member, locked.id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ChangeImplementationResponse {
         access: member,

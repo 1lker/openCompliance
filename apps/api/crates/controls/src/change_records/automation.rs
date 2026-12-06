@@ -188,15 +188,15 @@ pub async fn record(
                     Some(eff_actual),
                 ),
                 ChangeType::Emergency => {
-                    let hours = read_emergency_window_hours(&mut tx, &token.workspace_id).await?;
-                    let due = emergency_due_at(eff_actual, hours)?;
-                    (
-                        ChangeState::Implemented,
-                        false,
-                        Some(hours),
-                        Some(due),
-                        Some(eff_actual),
-                    )
+                    let (window, due) =
+                        match read_emergency_window_hours(&mut tx, &token.workspace_id).await? {
+                            Some(hours) => {
+                                let due = emergency_due_at(eff_actual, hours)?;
+                                (Some(hours), Some(due))
+                            }
+                            None => (None, None),
+                        };
+                    (ChangeState::Implemented, false, window, due, Some(eff_actual))
                 }
             }
         } else if input.submit {

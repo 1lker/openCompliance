@@ -27,9 +27,6 @@ use super::{
     store::{append_history, read_emergency_window_hours, record_activity},
 };
 
-pub const CSV_BODY_LIMIT: usize = 2 * 1024 * 1024;
-pub const MAX_CSV_ROWS: usize = 500;
-
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CsvPreviewRowStatus {
@@ -311,7 +308,11 @@ struct SystemLookup {
 impl SystemLookup {
     async fn load(connection: &mut PgConnection, workspace_id: &str) -> Result<Self, ApiFailure> {
         let rows = sqlx::query_as::<_, (i64, String)>(
-            "SELECT id, name FROM program_scope_current_entries WHERE workspace_id = $1",
+            "SELECT entry.id, entry.name
+             FROM program_scope_current_entries entry
+             WHERE entry.workspace_id = $1
+               AND program_scope_entry_in_scope(entry.workspace_id, entry.id, program_scope_today(), 'infinity')
+             ORDER BY entry.id ASC",
         )
         .bind(workspace_id)
         .fetch_all(connection)
@@ -483,13 +484,7 @@ async fn analyze_csv(
         if record.iter().all(|field| field.trim().is_empty()) {
             continue;
         }
-        let next_len = raw_records
-            .len()
-            .checked_add(1)
-            .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "too_many_rows"))?;
-        if next_len > MAX_CSV_ROWS {
-            return Err(api_error(StatusCode::BAD_REQUEST, "too_many_rows"));
-        }
+        let _ = raw_records.len().checked_add(1).ok_or_else(invalid)?;
         raw_records.push(record);
     }
     if raw_records.is_empty() {
@@ -768,9 +763,10 @@ async fn analyze_csv(
     request_body = PreviewCsvImportRequest,
     responses(
         (status = 200, description = "Validated CSV preview classifying each row as new, duplicate or invalid without writing to the database", body = CsvImportPreviewResponse),
-        (status = 400, description = "Invalid CSV, empty_csv, too_many_rows or missing_required_columns", body = ApiError),
+        (status = 400, description = "Invalid CSV, empty_csv or missing_required_columns", body = ApiError),
         (status = 403, description = "Origin or role refused", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 413, description = "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)", body = ApiError),
         (status = 500, description = "CSV preview failed", body = ApiError)
     )
 )]
@@ -858,16 +854,65 @@ struct SavedBatch {
     created_change_ids: Vec<i64>,
 }
 
+async fn read_saved_batch(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+    request_id: &str,
+) -> Result<Option<SavedBatch>, ApiFailure> {
+    sqlx::query_as::<_, SavedBatch>(
+        "SELECT id, source_name, csv_digest, imported_at, total_rows, created_count,
+                duplicate_count, created_change_ids
+         FROM change_import_batches
+         WHERE workspace_id = $1 AND imported_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+fn replay_batch_response(
+    member: Member,
+    saved: SavedBatch,
+    source_name: &str,
+    csv_digest: &str,
+) -> Result<(StatusCode, Json<CsvImportCommitResponse>), ApiFailure> {
+    if saved.source_name != source_name || saved.csv_digest != csv_digest {
+        return Err(conflict("request_id_reused"));
+    }
+    Ok((
+        StatusCode::OK,
+        Json(CsvImportCommitResponse {
+            access: member,
+            import_id: saved.id.to_string(),
+            source_name: saved.source_name,
+            imported_at: saved.imported_at,
+            total_rows: saved.total_rows,
+            created_count: saved.created_count,
+            duplicate_count: saved.duplicate_count,
+            created_change_ids: saved
+                .created_change_ids
+                .into_iter()
+                .map(|id| id.to_string())
+                .collect(),
+        }),
+    ))
+}
+
 #[utoipa::path(
     post, path = "/api/changes/imports", operation_id = "commitChangeCsvImport",
     request_body = CommitCsvImportRequest,
     responses(
         (status = 201, description = "CSV imported with source and date recorded; duplicates were skipped", body = CsvImportCommitResponse),
         (status = 200, description = "Idempotent re-import (0 new rows created) or exact requestId replay", body = CsvImportCommitResponse),
-        (status = 400, description = "Invalid CSV, empty_csv, too_many_rows, missing_required_columns or csv_has_invalid_rows", body = ApiError),
+        (status = 400, description = "Invalid CSV, empty_csv, missing_required_columns or csv_has_invalid_rows", body = ApiError),
         (status = 403, description = "Origin or role refused", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 409, description = "request_id_reused", body = ApiError),
+        (status = 413, description = "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)", body = ApiError),
         (status = 500, description = "CSV import failed", body = ApiError)
     )
 )]
@@ -882,40 +927,12 @@ pub async fn commit(
     let source_name = text(&input.source_name, SOURCE_NAME_MAX)?;
     let csv_digest = hex(&Sha256::digest(input.csv_text.as_bytes()));
 
-    if let Some(saved) = sqlx::query_as::<_, SavedBatch>(
-        "SELECT id, source_name, csv_digest, imported_at, total_rows, created_count,
-                duplicate_count, created_change_ids
-         FROM change_import_batches
-         WHERE workspace_id = $1 AND imported_by_member_id = $2 AND request_id = $3",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(&request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
+    if let Some(saved) =
+        read_saved_batch(&mut tx, &member.workspace_id, &member.member_id, &request_id).await?
     {
-        if saved.source_name != source_name || saved.csv_digest != csv_digest {
-            return Err(conflict("request_id_reused"));
-        }
+        let response = replay_batch_response(member, saved, &source_name, &csv_digest)?;
         tx.commit().await.map_err(access::unavailable)?;
-        return Ok((
-            StatusCode::OK,
-            Json(CsvImportCommitResponse {
-                access: member,
-                import_id: saved.id.to_string(),
-                source_name: saved.source_name,
-                imported_at: saved.imported_at,
-                total_rows: saved.total_rows,
-                created_count: saved.created_count,
-                duplicate_count: saved.duplicate_count,
-                created_change_ids: saved
-                    .created_change_ids
-                    .into_iter()
-                    .map(|id| id.to_string())
-                    .collect(),
-            }),
-        ));
+        return Ok(response);
     }
 
     let (classified, summary) =
@@ -924,11 +941,12 @@ pub async fn commit(
         return Err(api_error(StatusCode::BAD_REQUEST, "csv_has_invalid_rows"));
     }
 
-    let (batch_id, imported_at) = sqlx::query_as::<_, (i64, DateTime<Utc>)>(
+    let inserted_batch = sqlx::query_as::<_, (i64, DateTime<Utc>)>(
         "INSERT INTO change_import_batches
              (workspace_id, source_name, csv_digest, total_rows, created_count, duplicate_count,
               created_change_ids, imported_by_member_id, request_id)
          VALUES ($1, $2, $3, $4, 0, $4, '{}', $5, $6)
+         ON CONFLICT (workspace_id, imported_by_member_id, request_id) DO NOTHING
          RETURNING id, imported_at",
     )
     .bind(&member.workspace_id)
@@ -937,9 +955,26 @@ pub async fn commit(
     .bind(summary.total_rows)
     .bind(&member.member_id)
     .bind(&request_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+
+    let (batch_id, imported_at) = match inserted_batch {
+        Some(batch) => batch,
+        None => {
+            let saved = read_saved_batch(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                &request_id,
+            )
+            .await?
+            .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+            let response = replay_batch_response(member, saved, &source_name, &csv_digest)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            return Ok(response);
+        }
+    };
 
     let window_hours = read_emergency_window_hours(&mut tx, &member.workspace_id).await?;
     let mut created_ids: Vec<i64> = Vec::new();
@@ -953,8 +988,8 @@ pub async fn commit(
         let (state, without_approval, emergency_window, emergency_due) = if is_implemented {
             match parsed.change_type {
                 ChangeType::Normal => {
-                    if let Some(approved) = parsed.approved_at
-                        && parsed.actual_at.is_none_or(|actual| approved <= actual)
+                    if let (Some(approved), Some(actual)) = (parsed.approved_at, parsed.actual_at)
+                        && approved <= actual
                     {
                         (ChangeState::Implemented, false, None, None)
                     } else {
@@ -963,18 +998,19 @@ pub async fn commit(
                 }
                 ChangeType::Standard => (ChangeState::Implemented, false, None, None),
                 ChangeType::Emergency => {
-                    if parsed.approved_at.is_some() {
-                        (ChangeState::Implemented, false, None, None)
-                    } else {
-                        let base = parsed.actual_at.unwrap_or(imported_at);
-                        let due = emergency_due_at(base, window_hours)?;
-                        (
-                            ChangeState::Implemented,
-                            false,
-                            Some(window_hours),
-                            Some(due),
-                        )
-                    }
+                    let (emg_window, emg_due) =
+                        match (window_hours, parsed.actual_at, parsed.approved_at) {
+                            (Some(hours), Some(actual), _) => {
+                                let due = emergency_due_at(actual, hours)?;
+                                (Some(hours), Some(due))
+                            }
+                            (Some(hours), None, None) => {
+                                let due = emergency_due_at(imported_at, hours)?;
+                                (Some(hours), Some(due))
+                            }
+                            _ => (None, None),
+                        };
+                    (ChangeState::Implemented, false, emg_window, emg_due)
                 }
             }
         } else if parsed.approved_at.is_some() {

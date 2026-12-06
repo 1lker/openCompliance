@@ -683,8 +683,8 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
     )
     .await;
 
-    // Default workspace setting is 48 hours.
-    let default_settings = send(
+    // Unconfigured workspace has no default emergency review window.
+    let unset_settings = send(
         &app,
         Method::GET,
         &format!("{CHANGES}/settings"),
@@ -692,15 +692,12 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
         None,
     )
     .await;
-    assert_eq!(default_settings.status, StatusCode::OK);
-    assert_eq!(
-        default_settings.body["settings"]["emergencyApprovalWindowHours"],
-        48
-    );
-    assert_eq!(default_settings.body["settings"]["isDefault"], true);
+    assert_eq!(unset_settings.status, StatusCode::OK);
+    assert!(unset_settings.body["settings"]["emergencyApprovalWindowHours"].is_null());
+    assert!(unset_settings.body["settings"].get("isDefault").is_none());
 
-    // Invalid windows rejected; valid window (24h) saved.
-    for bad in [0, -5, 721] {
+    // Non-positive windows rejected; valid window (24h) saved.
+    for bad in [0, -5] {
         let res = send(
             &app,
             Method::PUT,
@@ -729,7 +726,7 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
         updated_settings.body["settings"]["emergencyApprovalWindowHours"],
         24
     );
-    assert_eq!(updated_settings.body["settings"]["isDefault"], false);
+    assert!(updated_settings.body["settings"].get("isDefault").is_none());
 
     // Create an emergency change.
     let emg = send(
@@ -2965,32 +2962,33 @@ async fn csv_import_commit_conflict_safe_and_system_lookup_active_deterministic(
     // "Core Billing" must deterministically resolve to the lowest-ID active entry (S2, not retired S1).
     let active_csv = "external_ref,title,category,change_type,system\n\
                       ACT-1,Billing DB failover,production-database-manual,normal,Core Billing\n";
+    let imports_path = format!("{CHANGES}/imports");
     let (r1, r2, r3, r4) = tokio::join!(
         send(
             &app,
             Method::POST,
-            &format!("{CHANGES}/imports"),
+            &imports_path,
             Auth::Session(&alice),
             Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
         ),
         send(
             &app,
             Method::POST,
-            &format!("{CHANGES}/imports"),
+            &imports_path,
             Auth::Session(&alice),
             Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
         ),
         send(
             &app,
             Method::POST,
-            &format!("{CHANGES}/imports"),
+            &imports_path,
             Auth::Session(&alice),
             Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
         ),
         send(
             &app,
             Method::POST,
-            &format!("{CHANGES}/imports"),
+            &imports_path,
             Auth::Session(&alice),
             Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
         ),
@@ -3017,5 +3015,83 @@ async fn csv_import_commit_conflict_safe_and_system_lookup_active_deterministic(
         list.body["changes"][0]["systemScopeEntryId"], s2_id,
         "expected deterministic active system S2 ({s2_id}), got: {}",
         list.body["changes"][0]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn csv_import_accepts_more_than_500_rows_within_body_limit() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    let mut lines = Vec::with_capacity(551);
+    lines.push("external_ref,title,category,change_type,planned_at".to_owned());
+    for i in 1..=550 {
+        lines.push(format!(
+            "BULK-{i:03},Bulk change row {i},cloud-console-and-iam,normal,2026-12-01T10:00:00Z"
+        ));
+    }
+    let csv_text = lines.join("\n");
+
+    let preview = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/imports/preview"),
+        Auth::Session(&alice),
+        Some(json!({ "sourceName": "ServiceNow", "csvText": csv_text })),
+    )
+    .await;
+    assert_eq!(preview.status, StatusCode::OK, "{}", preview.text);
+    assert_eq!(preview.body["summary"]["totalRows"], 550);
+    assert_eq!(preview.body["summary"]["newCount"], 550);
+    assert_eq!(preview.body["summary"]["invalidCount"], 0);
+    assert_eq!(preview.body["rows"].as_array().unwrap().len(), 550);
+
+    let commit = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/imports"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "bulk-550-commit",
+            "sourceName": "ServiceNow",
+            "csvText": csv_text,
+        })),
+    )
+    .await;
+    assert_eq!(commit.status, StatusCode::CREATED, "{}", commit.text);
+    assert_eq!(commit.body["totalRows"], 550);
+    assert_eq!(commit.body["createdCount"], 550);
+    assert_eq!(commit.body["duplicateCount"], 0);
+    assert_eq!(commit.body["createdChangeIds"].as_array().unwrap().len(), 550);
+
+    // Payloads exceeding the shared control import body limit (default 2 MiB) are refused with 413.
+    let oversized = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/imports/preview"),
+        Auth::Session(&alice),
+        Some(json!({
+            "sourceName": "ServiceNow",
+            "csvText": "x".repeat(2 * 1024 * 1024 + 64),
+        })),
+    )
+    .await;
+    assert_eq!(
+        (oversized.status, oversized.error()),
+        (StatusCode::PAYLOAD_TOO_LARGE, "import_too_large"),
+        "{}",
+        oversized.text
     );
 }

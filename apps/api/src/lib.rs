@@ -3079,12 +3079,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/changes/imports/preview",
             route_guard::post(Members(MANAGE_PROGRAM), change_records::csv_import::preview)
-                .layer(DefaultBodyLimit::max(change_records::CSV_BODY_LIMIT)),
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
         )
         .route(
             "/changes/imports",
             route_guard::post(Members(MANAGE_PROGRAM), change_records::csv_import::commit)
-                .layer(DefaultBodyLimit::max(change_records::CSV_BODY_LIMIT)),
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
         )
         .route(
             "/changes/{id}",
