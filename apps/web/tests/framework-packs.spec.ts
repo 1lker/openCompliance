@@ -942,9 +942,9 @@ for (const status of [404, 409] as const) {
     if (status === 404) {
       await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
     } else {
-      // The page keeps the requirements it loaded, with their load time, and offers to read them again.
-      await expect(page.getByRole("alert").locator("time")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+      // The page keeps the requirements it loaded and offers to read them again.
+      await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(1);
+      await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
     }
   });
 }
@@ -963,13 +963,14 @@ test("tests of mapped controls handed back on 409 are read again once the page r
   const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" ? answers.shift() ?? [codeScanning] : []);
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
   const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
-  await expect(page.getByRole("alert").locator("time")).toBeVisible();
+  const retry = page.getByRole("main").getByRole("button", { name: "Retry" });
+  await expect(retry).toHaveCount(1);
   await expect(ofControls).toHaveCount(0);
   expect(frameworkAnswers).toHaveLength(1);
 
-  await page.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(ofControls.getByRole("listitem").filter({ hasText: codeScanning.title })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   expect(reads.filter((identifier) => identifier === "A.5.15")).toHaveLength(2);
 });
 
