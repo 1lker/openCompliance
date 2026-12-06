@@ -4,8 +4,9 @@
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    AccountObservation, SCOPES, SourceError,
+    AccountObservation, Reading, SCOPES, SourceError,
     admins::{self, Administrator, Difference, Part},
+    users::Parameters,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,7 +17,7 @@ use super::roster;
 use crate::{
     access,
     connector_contract::{
-        CoverageReason, CoverageState, Provider, google,
+        CoverageReason, CoverageState, Provider, google, google_directory,
         health::{self, HealthChange},
         store,
     },
@@ -209,4 +210,35 @@ pub async fn record(
         receipt,
         check_id,
     })
+}
+
+/// Records the checks that judge the full user list of one collection, in the caller's
+/// transaction and beside the administrator check. The connection's health stays with the
+/// administrator collection.
+pub(crate) async fn record_tests(
+    connection: &mut PgConnection,
+    workspace: &str,
+    customer: &str,
+    reading: &Reading,
+    parameters: &Parameters,
+    granted: &[String],
+    started_at: DateTime<Utc>,
+) -> Result<(), RecordError> {
+    let run = google_directory::Run {
+        customer,
+        granted,
+        started_at,
+        finished_at: Utc::now(),
+    };
+    let results = [
+        google_directory::all_users_result(&run, reading, parameters),
+        google_directory::super_admin_count_result(&run, reading, parameters),
+        google_directory::enforcement_result(&run, reading, parameters),
+    ];
+    for result in &results {
+        store::record(connection, workspace, result)
+            .await
+            .map_err(|_| RecordError::Check)?;
+    }
+    Ok(())
 }

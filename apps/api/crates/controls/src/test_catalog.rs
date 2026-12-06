@@ -12,7 +12,7 @@ pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
-    connector_contract::{RuleIdentity, github, google},
+    connector_contract::{RuleIdentity, github, google, google_directory},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     entra::rules as entra,
     framework_packs::catalogue,
@@ -65,6 +65,9 @@ pub const SHIPPED: &[CatalogRule] = &[
             },
         ],
     },
+    google_directory::ALL_USERS_2SV_CATALOG,
+    google_directory::SUPER_ADMIN_COUNT_CATALOG,
+    google_directory::ENFORCEMENT_POLICY_CATALOG,
     CatalogRule {
         rule: gcp::BASIC_ROLES,
         resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
@@ -260,14 +263,21 @@ pub const SHIPPED: &[CatalogRule] = &[
 
 /// Rules whose recorded checks can be replayed offline.
 pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
-    [github::RULE, google::RULE, google::ADMIN_RULE]
-        .into_iter()
-        .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
-        .chain(crate::azure::rules::RULES)
-        .chain([crate::entra::rules::RULE])
-        .chain([crate::okta_connector::rules::RULE])
-        .chain(github_tests::rules::REPOSITORY_RULES)
-        .chain(github_tests::rules::ORGANIZATION_RULES)
+    [
+        github::RULE,
+        google::RULE,
+        google::ADMIN_RULE,
+        google_directory::ALL_USERS_2SV,
+        google_directory::SUPER_ADMIN_COUNT,
+        google_directory::ENFORCEMENT_POLICY,
+    ]
+    .into_iter()
+    .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
+    .chain(crate::azure::rules::RULES)
+    .chain([crate::entra::rules::RULE])
+    .chain([crate::okta_connector::rules::RULE])
+    .chain(github_tests::rules::REPOSITORY_RULES)
+    .chain(github_tests::rules::ORGANIZATION_RULES)
 }
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

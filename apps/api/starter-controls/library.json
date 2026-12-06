@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 11,
+  "version": 12,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -473,7 +473,8 @@
         "aws-root-mfa@1",
         "aws-root-no-access-keys@1",
         "microsoft-entra-id-admin-mfa@1",
-        "okta.admin-mfa@1"
+        "okta.admin-mfa@1",
+        "google-workspace.super-admin-count@1"
       ],
       "mappings": [
         {
@@ -506,7 +507,8 @@
         "slack.admins-2fa-or-sso@1",
         "aws-root-mfa@1",
         "microsoft-entra-id-admin-mfa@1",
-        "okta.admin-mfa@1"
+        "okta.admin-mfa@1",
+        "google-workspace.2sv-enforced-policy@1"
       ],
       "mappings": [
         {
@@ -547,7 +549,9 @@
         "github.members-without-2fa@1",
         "github.outside-collaborators-without-2fa@1",
         "aws-root-no-access-keys@1",
-        "aws-iam-password-policy@1"
+        "aws-iam-password-policy@1",
+        "google-workspace.all-users-2sv@1",
+        "google-workspace.2sv-enforced-policy@1"
       ],
       "mappings": [
         {
