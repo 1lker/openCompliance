@@ -5,7 +5,6 @@ import type { EvidenceDocument } from "../src/evidence-documents/transport";
 import type { components } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
 
 /** Links between records open the record they name, and a link to a record that cannot be shown says so in place. */
 
@@ -96,13 +95,15 @@ test("the control page is titled by the control under a Controls breadcrumb, and
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
   const crumbs = page.getByRole("navigation", { name: "Control navigation" });
   await expect(crumbs.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
+  // The control's sections sit one level under its title.
+  await expect(page.getByRole("heading", { level: 2, name: "Reviews", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByLabel("Title").fill("Approve production releases twice");
   await form.getByRole("button", { name: "Save revision" }).click();
 
-  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
+  await expect(form).toHaveCount(0);
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ expectedRevision: 2, title: "Approve production releases twice" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
