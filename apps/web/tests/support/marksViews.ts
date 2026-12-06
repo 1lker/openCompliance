@@ -105,6 +105,15 @@ function mapping(framework: string, packName: string, edition: string, identifie
 /** One control, mapped to a requirement of a shipped pack and of a custom one. */
 export async function mockControlMappings(page: Page) {
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [control, approvalControl], nextBefore: null } }));
+  await page.route("**/api/controls/12/revisions*", (route) => route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/4/revisions*", (route) => route.fulfill({ json: { access: operator, revisions: [approvalControl], nextBefore: null } }));
+  await page.route("**/api/controls/*/policies*", (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/scope-links*", (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/reviews*", (route) => route.fulfill({ json: {
+    access: operator, reviews: [], nextBefore: null,
+    schedule: { intervalMonths: 12, dueOn: "2027-02-01", state: null, revision: 2, intervalMonthsMax: 95_676 },
+  } }));
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
   await page.route(/\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/, (route) => route.fulfill({
     json: {
       access: operator, nextBefore: null,

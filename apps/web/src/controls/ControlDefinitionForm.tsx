@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -14,6 +13,7 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
+import { DateField } from "../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
@@ -129,6 +129,7 @@ export default function ControlDefinitionForm({
   const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
+  const [reviewDateRejected, setReviewDateRejected] = useState(false);
   const [cadence, setCadence] = useState<EvidenceType | null>(initial?.evidenceCadence ?? null);
   const [rule, setRule] = useState<string | null>(initial?.automatedRule ?? null);
   const [interval, setEvidenceInterval] = useState<EvidenceInterval | null>(initial?.evidenceInterval ?? null);
@@ -142,6 +143,7 @@ export default function ControlDefinitionForm({
   const pending = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const prior = useRef<{ key: string; id: string } | undefined>(undefined);
+  const formRef = useRef<HTMLFormElement>(null);
   const locked = busy || conflict;
 
   useEffect(() => {
@@ -149,6 +151,11 @@ export default function ControlDefinitionForm({
     lifetime.current = controller;
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!problem) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [problem]);
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -159,7 +166,7 @@ export default function ControlDefinitionForm({
       scope: scope.trim(),
       ownerMemberId,
       applicability,
-      applicabilityRationale: rationale.trim() || null,
+      applicabilityRationale: applicability === "excluded" ? (rationale.trim() || null) : null,
       nextReviewOn: reviewDate ?? "",
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
@@ -187,7 +194,7 @@ export default function ControlDefinitionForm({
       setProblem({ field: "rationale", message: "Use up to 2,000 characters for the rationale." });
       return;
     }
-    if (!isControlDate(definition.nextReviewOn)) {
+    if (reviewDateRejected || !isControlDate(definition.nextReviewOn)) {
       setProblem({ field: "reviewDate", message: "Enter a valid next review date." });
       return;
     }
@@ -255,15 +262,19 @@ export default function ControlDefinitionForm({
     }
   }
 
+  const initialRationale = initial?.applicability === "excluded" ? (initial.applicabilityRationale ?? "") : "";
+  const currentRationale = applicability === "excluded" ? rationale : "";
   const isDirty = title !== (initial?.title ?? "") || objective !== (initial?.objective ?? "") || scope !== (initial?.scope ?? "")
     || ownerMemberId !== (initial?.ownerActive ? initial.ownerMemberId : "")
-    || applicability !== (initial?.applicability ?? "applicable") || rationale !== (initial?.applicabilityRationale ?? "")
-    || reviewDate !== initial?.nextReviewOn || cadence !== (initial?.evidenceCadence ?? null)
+    || applicability !== (initial?.applicability ?? "applicable") || currentRationale !== initialRationale
+    || reviewDateRejected || reviewDate !== initial?.nextReviewOn || cadence !== (initial?.evidenceCadence ?? null)
     || rule !== (initial?.automatedRule ?? null) || interval !== (initial?.evidenceInterval ?? null)
     || graceDays !== (initial?.evidenceGraceDays ?? null) || assigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
   const heading = initial ? "Edit control definition" : "New control definition";
+  const subtitle = initial ? `Saves revision ${initial.revision + 1} of ${initial.title}` : undefined;
   return (
-    <FormDrawer title={heading} onClose={onCancel} onSubmit={() => void (conflict ? loadLatest() : submit())}
+    <FormDrawer title={heading} subtitle={subtitle} formRef={formRef} onClose={onCancel}
+      onSubmit={() => void (conflict ? loadLatest() : submit())}
       submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy} isDirty={isDirty}
       error={error && !problem ? error : undefined} onFormChange={() => setError("")}>
       <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
@@ -287,24 +298,38 @@ export default function ControlDefinitionForm({
       <RadioList
         label="Applicability"
         value={applicability}
-        onChange={(value) => { if (value === "applicable" || value === "excluded") setApplicability(value); }}
+        onChange={(value) => {
+          if (value === "applicable" || value === "excluded") {
+            setApplicability(value);
+            if (value === "applicable" && problem?.field === "rationale") setProblem(null);
+          }
+        }}
         isDisabled={locked}
       >
         <RadioListItem value="applicable" label="Applicable" />
         <RadioListItem value="excluded" label="Excluded" />
       </RadioList>
-      <TextArea
-        label="Applicability rationale"
-        description="Required when the control is excluded."
-        value={rationale}
-        onChange={setRationale}
-        rows={3}
-        isRequired={applicability === "excluded"}
-        status={fieldStatus(problem, "rationale")}
+      {applicability === "excluded" && (
+        <TextArea
+          label="Applicability rationale"
+          description="State why this control is excluded."
+          value={rationale}
+          onChange={setRationale}
+          rows={3}
+          isRequired
+          status={fieldStatus(problem, "rationale")}
+          isDisabled={locked}
+        />
+      )}
+      <DateField
+        label="Next review date"
+        value={reviewDate}
+        onChange={(value) => setReviewDate(value ?? undefined)}
+        onEntryErrorChange={(entry) => setReviewDateRejected(entry !== null)}
+        isRequired
         isDisabled={locked}
+        status={fieldStatus(problem, "reviewDate")}
       />
-      <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked}
-        status={fieldStatus(problem, "reviewDate")} />
       <Selector
         label="Evidence type"
         description="How this control is evidenced. Changing it records a new revision."

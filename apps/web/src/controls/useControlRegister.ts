@@ -1,34 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { matchesEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
-import type { ReviewFilter } from "./reviewFilter";
+import { sessionScopeKey } from "../data/queryClient";
+import { isProgramRecordId } from "../program-scope/transport";
+import type { PersonRecord } from "../ui/Person";
+import { matchesEvidenceTypeFilter } from "./evidenceType";
 import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
 import {
   CONTROL_REQUEST_TIMEOUT_MS,
   ControlScopeError,
   createControl,
   listControlRevisions,
-  listControls,
+  listControlsPage,
   reviseControl,
   type Control,
   type ControlDefinition,
+  type ControlListFilters,
   type ControlWriteResult,
 } from "./transport";
 
+type ReadyState = {
+  kind: "ready";
+  controls: Control[];
+  /** Latest known revisions written or read in this view, so an open peek stays current even when off-page. */
+  remembered: ReadonlyMap<string, Control>;
+  nextBefore: string | null;
+  hasMore: boolean;
+  owners: PersonRecord[];
+  /** The revisions the server listed under the current filters, as `listedKey`. */
+  listed: ReadonlySet<string>;
+  /**
+   * The revisions kept since the server last listed the register, as `listedKey`: written or read here,
+   * and not yet known to match the filters. Kept visible while relisting or on a failed refresh, and cleared
+   * once a server read of the list succeeds.
+   */
+  awaiting: ReadonlySet<string>;
+};
+
 type State =
   | { kind: "loading" | "error" | "unavailable" }
-  | {
-    kind: "ready";
-    controls: Control[];
-    nextBefore: string | null;
-    /** The revisions the server listed under the current filters, as `listedKey`. */
-    listed: ReadonlySet<string>;
-    /**
-     * The revisions kept since the server last listed the register, as `listedKey`: written or read here,
-     * and not yet known to match the filters. A read of the list that succeeds settles every one of them.
-     */
-    awaiting: ReadonlySet<string>;
-  };
+  | ReadyState;
 
 /** A control at one revision: a revision written after the list was read has not been listed. */
 function listedKey(control: Control) {
@@ -39,43 +49,70 @@ function listedKeys(controls: readonly Control[]) {
   return new Set(controls.map(listedKey));
 }
 
+function mergeOwners(baseOwners: readonly PersonRecord[], controls: readonly Control[]): PersonRecord[] {
+  const byId = new Map<string, PersonRecord>();
+  for (const person of baseOwners) byId.set(person.id, person);
+  for (const control of controls) {
+    if (control.owner) byId.set(control.owner.id, control.owner);
+  }
+  return [...byId.values()].sort((left, right) => left.displayName.localeCompare(right.displayName) || left.id.localeCompare(right.id));
+}
+
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
 export function useControlRegister(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
-  evidenceType?: EvidenceTypeFilter,
-  reviewFilter?: ReviewFilter,
+  filters: ControlListFilters | null,
 ) {
-  const reviewOwner = reviewFilter?.owner;
-  const reviewState = reviewFilter?.review;
+  const { q, owner, review, applicability, evidenceCadence, sort, page } = filters ?? {};
+  const enabled = filters !== null;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
-  /** Whether a read of the list after a write is in flight. */
+  /** Whether a read of the list after a write or a retry is in flight. */
   const [relisting, setRelisting] = useState(false);
   const [filtering, setFiltering] = useState(false);
-  /** When the list was last read, once a re-read after a write has failed: the time the list on screen stands for. */
+  /** When the list was last read, once a refresh/page read failed: keeps the last loaded rows visible with Retry. */
   const [staleSince, setStaleSince] = useState<string>();
+  const staleMode = useRef<"relist" | "page">("relist");
   const readAt = useRef(new Date().toISOString());
-  const loadedScope = useRef<{ access: WorkspaceAccess; attempt: number }>(undefined);
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const stateKindRef = useRef(state.kind);
+  stateKindRef.current = state.kind;
+  const loadedScope = useRef<{ scopeKey: string; attempt: number }>(undefined);
   const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
-  const pendingPage = useRef(false);
   const pendingReceipt = useRef(false);
   /** The latest read of the list after a write; a newer one ends it, and only the newest sets what the list shows. */
   const pendingRelist = useRef<AbortController | null>(null);
+
+  const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
+    ...(q ? { q } : {}),
+    ...(owner ? { owner } : {}),
+    ...(review ? { review } : {}),
+    ...(applicability ? { applicability } : {}),
+    ...(evidenceCadence ? { evidenceCadence } : {}),
+    ...(sort ? { sort } : {}),
+    ...(page && page > 1 ? { page } : {}),
+  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
+
+  // Only filters the server must evaluate (review time state, text search, sort order, later pages) need a server relist after writes.
+  const needsServerRelist = Boolean(review || q || (sort && sort !== "newest") || (page && page > 1));
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {
       lifetime.current?.abort();
       setReceiptRefresh(undefined);
+      setStaleSince(undefined);
       setState({ kind: "error" });
       return true;
     }
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       lifetime.current?.abort();
       setReceiptRefresh(undefined);
+      setStaleSince(undefined);
       setState({ kind: "unavailable" });
       onAccessChange(failure);
       return true;
@@ -84,69 +121,68 @@ export function useControlRegister(
   }, [onAccessChange]);
 
   useEffect(() => {
+    if (!activeFilters) {
+      lifetime.current = null;
+      pendingReceipt.current = false;
+      pendingRelist.current?.abort();
+      pendingRelist.current = null;
+      setRelisting(false);
+      setFiltering(false);
+      setReceiptRefresh(undefined);
+      setStaleSince(undefined);
+      setState({ kind: "loading" });
+      return;
+    }
     const controller = new AbortController();
     lifetime.current = controller;
-    pendingPage.current = false;
     pendingReceipt.current = false;
+    pendingRelist.current?.abort();
+    pendingRelist.current = null;
+    setRelisting(false);
     setReceiptRefresh(undefined);
-    // A new filter keeps the register around it; a new scope or a retry starts from nothing.
-    const sameScope = loadedScope.current?.access === access && loadedScope.current.attempt === attempt;
-    loadedScope.current = { access, attempt };
+    // A new filter/sort/page keeps the register around it; a new scope or a hard retry starts from nothing.
+    const currentAccess = accessRef.current;
+    const sameScope = loadedScope.current?.scopeKey === scopeKey && loadedScope.current.attempt === attempt;
+    loadedScope.current = { scopeKey, attempt };
     setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
     setFiltering(sameScope);
-    setPaging("idle");
     setStaleSince(undefined);
-    const review = reviewOwner && reviewState ? { owner: reviewOwner, review: reviewState } : undefined;
-    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), evidenceType, review).then(
-      (page) => {
+    void listControlsPage(currentAccess, activeFilters, AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])).then(
+      (result) => {
         if (controller.signal.aborted) return;
         readAt.current = new Date().toISOString();
-        setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore, listed: listedKeys(page.controls), awaiting: new Set() });
+        setStaleSince(undefined);
+        setState({
+          kind: "ready",
+          controls: result.controls,
+          remembered: new Map(),
+          nextBefore: result.nextBefore,
+          hasMore: result.hasMore,
+          owners: mergeOwners(result.owners, result.controls),
+          listed: listedKeys(result.controls),
+          awaiting: new Set(),
+        });
         setFiltering(false);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         setFiltering(false);
         if (handleAccessError(failure)) return;
-        setState({ kind: failure instanceof ApiError && failure.status === 404 ? "unavailable" : "error" });
+        if (failure instanceof ApiError && failure.status === 404) {
+          setState({ kind: "unavailable" });
+          return;
+        }
+        // When we already had loaded rows (filter/sort/page refresh failed), keep those rows under the warning banner.
+        if (sameScope && stateKindRef.current === "ready") {
+          staleMode.current = "page";
+          setStaleSince(readAt.current);
+          return;
+        }
+        setState({ kind: "error" });
       },
     );
     return () => controller.abort();
-  }, [access, attempt, evidenceType, reviewOwner, reviewState, handleAccessError]);
-
-  async function loadOlder() {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pendingPage.current || state.kind !== "ready" || !state.nextBefore) return;
-    pendingPage.current = true;
-    setPaging("loading");
-    try {
-      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType, reviewFilter);
-      if (signal.aborted) return;
-      readAt.current = new Date().toISOString();
-      setState((current) => {
-        if (current.kind !== "ready") return current;
-        const ids = new Set(current.controls.map(({ id }) => id));
-        return {
-          kind: "ready",
-          controls: [...current.controls, ...page.controls.filter(({ id }) => !ids.has(id))],
-          nextBefore: page.nextBefore,
-          listed: new Set([...current.listed, ...listedKeys(page.controls)]),
-          awaiting: current.awaiting,
-        };
-      });
-      setPaging("idle");
-    } catch (failure) {
-      if (signal.aborted || handleAccessError(failure)) return;
-      if (failure instanceof ApiError && failure.status === 404) {
-        lifetime.current?.abort();
-        setState({ kind: "unavailable" });
-      } else {
-        setPaging("error");
-      }
-    } finally {
-      if (!signal.aborted) pendingPage.current = false;
-    }
-  }
+  }, [scopeKey, attempt, activeFilters, handleAccessError]);
 
   function operationSignal(callerSignal: AbortSignal) {
     const scopeSignal = lifetime.current?.signal;
@@ -154,56 +190,93 @@ export function useControlRegister(
   }
 
   /**
-   * Keeps the latest revision of a control the register wrote or read, so its detail stays open;
-   * the list shows it only while it matches the evidence type filter and, under the review filter,
+   * Keeps the latest revision of a control the register wrote or read, so its peek stays open;
+   * the list shows it only while it matches the active filters and, under server-evaluated filters,
    * once the server lists that revision, which `relist` asks for after every revision it keeps.
    */
-  function rememberControl(control: Control) {
+  function rememberControl(control: Control, { insert = false }: { insert?: boolean } = {}) {
     setState((current) => {
       if (current.kind !== "ready") return current;
+      const priorRemembered = current.remembered.get(control.id);
+      const nextRemembered = new Map(current.remembered);
+      if (!priorRemembered || control.revision >= priorRemembered.revision) {
+        nextRemembered.set(control.id, control);
+      }
       const existing = current.controls.find(({ id }) => id === control.id);
       const awaiting = new Set([...current.awaiting, listedKey(control)]);
-      if (!existing) return { ...current, controls: [control, ...current.controls], awaiting };
-      if (existing.revision > control.revision) return current;
-      return { ...current, controls: current.controls.map((item) => item.id === control.id ? control : item), awaiting };
+      const nextControls = existing
+        ? (existing.revision > control.revision
+          ? current.controls
+          : current.controls.map((item) => (item.id === control.id ? control : item)))
+        : (insert ? [control, ...current.controls] : current.controls);
+      return {
+        ...current,
+        controls: nextControls,
+        remembered: nextRemembered,
+        owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
+        awaiting,
+      };
     });
-    void relist();
+    if (needsServerRelist) void relist("relist", true);
   }
 
   /**
-   * Under the review filter, reads the first page again after a write: only the server knows
-   * whether the written control still has a review in the filtered time state. The controls it
-   * lists are shown at the revision it lists; a control it no longer lists stays for its open
-   * detail but leaves the list. When the read fails, the list stays as it was shown, with the
-   * time it was read, until a retry reads it again; only the revisions kept since that read, which
-   * the server has not yet ruled on, join it. A read that a newer one has replaced changes nothing.
+   * Reads the current register page again from the server.
+   * - `mode === "relist"`: adopts the server's sorted order and page membership while retaining remembered
+   *   off-page controls separately so an open peek stays current without corrupting row order or page length.
+   * - `mode === "page"`: replaces the page cleanly after a failed page/filter refresh retry.
    */
-  async function relist() {
+  async function relist(mode: "relist" | "page", supersede: boolean) {
     const scope = lifetime.current?.signal;
-    if (!scope || scope.aborted || !reviewFilter) return;
+    if (!scope || scope.aborted || !activeFilters) return;
+    if (!supersede && pendingRelist.current) return;
     pendingRelist.current?.abort();
     const run = new AbortController();
     pendingRelist.current = run;
     setRelisting(true);
     const signal = AbortSignal.any([scope, run.signal]);
     try {
-      const page = await listControls(access, null, AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
-        evidenceType, reviewFilter);
+      const result = await listControlsPage(
+        access,
+        activeFilters,
+        AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
+      );
       if (signal.aborted) return;
       readAt.current = new Date().toISOString();
       setStaleSince(undefined);
       setState((current) => {
         if (current.kind !== "ready") return current;
-        const listed = new Map(page.controls.map((control) => [control.id, control]));
-        const controls = current.controls.map((control) => {
-          const read = listed.get(control.id);
-          return read && read.revision >= control.revision ? read : control;
+        if (mode === "page") {
+          return {
+            kind: "ready",
+            controls: result.controls,
+            remembered: new Map(),
+            nextBefore: result.nextBefore,
+            hasMore: result.hasMore,
+            owners: mergeOwners(result.owners, result.controls),
+            listed: listedKeys(result.controls),
+            awaiting: new Set(),
+          };
+        }
+        const nextRemembered = new Map(current.remembered);
+        for (const control of result.controls) {
+          const prior = nextRemembered.get(control.id);
+          if (!prior || control.revision >= prior.revision) {
+            nextRemembered.set(control.id, control);
+          }
+        }
+        const controls = result.controls.map((control) => {
+          const prior = nextRemembered.get(control.id);
+          return prior && prior.revision > control.revision ? prior : control;
         });
-        const known = new Set(current.controls.map(({ id }) => id));
         return {
-          ...current,
-          controls: [...controls, ...page.controls.filter(({ id }) => !known.has(id))],
-          listed: new Set([...current.listed, ...listedKeys(page.controls)]),
+          kind: "ready",
+          controls,
+          remembered: nextRemembered,
+          nextBefore: result.nextBefore,
+          hasMore: result.hasMore,
+          owners: mergeOwners(result.owners.length > 0 ? result.owners : current.owners, controls),
+          listed: listedKeys(controls),
           awaiting: new Set(),
         };
       });
@@ -213,6 +286,7 @@ export function useControlRegister(
         lifetime.current?.abort();
         setState({ kind: "unavailable" });
       } else {
+        staleMode.current = mode;
         setStaleSince(readAt.current);
       }
     } finally {
@@ -226,6 +300,7 @@ export function useControlRegister(
   const recheckScope = useCallback(() => {
     lifetime.current?.abort();
     setReceiptRefresh(undefined);
+    setStaleSince(undefined);
     setState({ kind: "unavailable" });
     onAccessChange();
   }, [onAccessChange]);
@@ -240,8 +315,8 @@ export function useControlRegister(
   }, [handleAccessError, recheckScope]);
 
   async function readLatest(controlId: string, signal: AbortSignal): Promise<Control> {
-    const page = await listControlRevisions(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
-    const latest = page.revisions[0];
+    const result = await listControlRevisions(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
+    const latest = result.revisions[0];
     if (!latest) throw new Error("Latest revision unavailable");
     return latest;
   }
@@ -250,7 +325,7 @@ export function useControlRegister(
     const onLost = (failure: unknown) => { if (!handleHistoryError(failure)) recheckScope(); };
     return controlId
       ? confirmWriteScope((readSignal) => readLatest(controlId, readSignal), signal, { onRead: rememberControl, onLost })
-      : confirmWriteScope((readSignal) => listControls(access, null, AbortSignal.any([readSignal, AbortSignal.timeout(10_000)])), signal, { onLost });
+      : confirmWriteScope((readSignal) => listControlsPage(access, {}, AbortSignal.any([readSignal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])), signal, { onLost });
   }
 
   async function persist(
@@ -261,9 +336,9 @@ export function useControlRegister(
     const signal = operationSignal(callerSignal);
     if (!signal || signal.aborted) return;
     try {
-      const result = await operation(AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const result = await operation(AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
       if (signal.aborted) return;
-      if (result.status === 201) rememberControl(result.control);
+      if (result.status === 201) rememberControl(result.control, { insert: controlId === undefined });
       return result;
     } catch (failure) {
       if (signal.aborted || handleAccessError(failure)) return;
@@ -280,7 +355,7 @@ export function useControlRegister(
     try {
       const latest = await readAfterReplay((readSignal) => readLatest(receipt.id, readSignal), receipt, signal);
       if (signal.aborted) return;
-      rememberControl(latest);
+      rememberControl(latest, { insert: receipt.revision === 1 });
       onCurrent(latest);
       setReceiptRefresh(undefined);
     } catch (failure) {
@@ -305,27 +380,30 @@ export function useControlRegister(
     }
   }
 
-  const reviewing = Boolean(reviewOwner && reviewState);
   const shown = useMemo<State>(() => (state.kind === "ready"
     ? {
       ...state,
-      controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceType)
-        && (!reviewing || state.listed.has(listedKey(control)) || (staleSince !== undefined && state.awaiting.has(listedKey(control))))),
+      controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceCadence)
+        && (!applicability || control.applicability === applicability)
+        && (!owner || control.ownerMemberId === owner)
+        && (!needsServerRelist || state.listed.has(listedKey(control)) || state.awaiting.has(listedKey(control)))),
     }
-    : state), [state, evidenceType, reviewing, staleSince]);
+    : state), [state, evidenceCadence, applicability, owner, needsServerRelist]);
+
   const findControl = useCallback(
-    (id: string | undefined) => (state.kind === "ready" ? state.controls.find((control) => control.id === id) : undefined),
+    (id: string | undefined) => {
+      if (!id || state.kind !== "ready") return undefined;
+      return state.controls.find((control) => control.id === id) ?? state.remembered.get(id);
+    },
     [state],
   );
 
   return {
     state: shown,
     findControl,
-    paging,
     filtering,
     receiptRefresh,
     refreshReplayed,
-    loadOlder,
     save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
       persist((requestSignal) => createControl(access, definition, requestId, requestSignal), signal),
     revise: (control: Control, definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
@@ -335,7 +413,78 @@ export function useControlRegister(
     handleHistoryError,
     staleSince,
     relisting,
-    retryRelist: () => void relist(),
+    retryRelist: () => void relist(staleMode.current, false),
     retry: () => setAttempt((value) => value + 1),
   };
+}
+
+export type PeekedControlState =
+  | { kind: "closed" }
+  | { kind: "invalid" }
+  | { kind: "loading" }
+  | { kind: "unavailable" }
+  | { kind: "error"; onRetry: () => void }
+  | { kind: "ready"; control: Control };
+
+/**
+ * Resolves the control named by `peek=control:<id>`: uses the loaded register row immediately when present,
+ * and falls back to reading its latest revision when the URL names a control outside the current page.
+ */
+export function usePeekedControl(
+  access: WorkspaceAccess,
+  peek: { kind: "valid"; id: string } | { kind: "invalid" } | undefined,
+  inList: Control | undefined,
+  listReady: boolean,
+  onAccessChange: (error?: ApiError) => void,
+): PeekedControlState {
+  const [fetched, setFetched] = useState<{ id: string; status: "loading" | "ready" | "unavailable" | "error"; control?: Control }>();
+  const [attempt, setAttempt] = useState(0);
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const peekId = peek?.kind === "valid" ? peek.id : undefined;
+
+  useEffect(() => {
+    if (!peekId || inList || !listReady) return;
+    if (!isProgramRecordId(peekId)) return;
+    const controller = new AbortController();
+    setFetched({ id: peekId, status: "loading" });
+    void listControlRevisions(
+      accessRef.current,
+      peekId,
+      null,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
+    ).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        const latest = result.revisions[0];
+        if (!latest || latest.id !== peekId) {
+          setFetched({ id: peekId, status: "unavailable" });
+          return;
+        }
+        setFetched({ id: peekId, status: "ready", control: latest });
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          setFetched({ id: peekId, status: "unavailable" });
+          onAccessChange(failure);
+          return;
+        }
+        const unavailable = failure instanceof ControlScopeError
+          || (failure instanceof ApiError && (failure.status === 400 || failure.status === 404));
+        setFetched({ id: peekId, status: unavailable ? "unavailable" : "error" });
+      },
+    );
+    return () => controller.abort();
+  }, [scopeKey, peekId, inList, listReady, attempt, onAccessChange]);
+
+  if (!peek) return { kind: "closed" };
+  if (peek.kind === "invalid") return { kind: "invalid" };
+  if (inList) return { kind: "ready", control: inList };
+  if (!listReady) return { kind: "loading" };
+  if (!fetched || fetched.id !== peek.id || fetched.status === "loading") return { kind: "loading" };
+  if (fetched.status === "ready" && fetched.control) return { kind: "ready", control: fetched.control };
+  if (fetched.status === "error") return { kind: "error", onRetry: () => setAttempt((value) => value + 1) };
+  return { kind: "unavailable" };
 }

@@ -1,0 +1,86 @@
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { riskAcceptanceStateLabels } from "./acceptance";
+import { riskLevels, treatmentStrategies, type Risk } from "./transport";
+
+/** Concise likelihood and impact pair for a table cell whose header names both. */
+export function riskRatingPair(risk: Pick<Risk, "likelihood" | "impact">): string | null {
+  if (!risk.likelihood && !risk.impact) return null;
+  const likelihood = risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed";
+  const impact = risk.impact ? riskLevels[risk.impact] : "Not assessed";
+  return `${likelihood} / ${impact}`;
+}
+
+/** Concise rating phrase without embedded middle dots for single-fact slots. */
+export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
+  if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} / ${riskLevels[risk.impact]}`;
+  if (risk.likelihood) return `Likelihood ${riskLevels[risk.likelihood]}`;
+  if (risk.impact) return `Impact ${riskLevels[risk.impact]}`;
+  return null;
+}
+
+/** Treatment strategy label, or null when no plan is recorded. */
+export function riskTreatmentLabel(risk: Pick<Risk, "treatment">): string | null {
+  return risk.treatment ? treatmentStrategies[risk.treatment.strategy] : null;
+}
+
+/** Concise summary of acceptance state for peek navigation rows. */
+export function riskAcceptanceSummary(risk: Risk): string | undefined {
+  if (risk.treatment?.strategy !== "accept") return undefined;
+  if (risk.acceptance) return riskAcceptanceStateLabels[risk.acceptance.state];
+  if (risk.ownerAcceptance) return "Accepted by owner";
+  return "Needs acceptance";
+}
+
+/**
+ * Quiet status mark for a risk: uses the acceptance lifecycle when the risk is treated by accepting it
+ * (keeping independent governance acceptance and owner residual-risk sign-off explicitly distinguished),
+ * and the neutral active record mark otherwise. Never draws a Badge.
+ */
+export function RiskStatusCell({ risk }: { risk: Risk }) {
+  if (risk.treatment?.strategy === "accept") {
+    const ownerAccepted = risk.ownerAcceptance ?? null;
+    if (risk.acceptance) {
+      const { state, decision } = risk.acceptance;
+      const decisionLine = (state === "approved" || state === "rejected") && decision ? (
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact>
+            {decision.decision === "approved" ? "Approved by" : "Rejected by"}{" "}
+            {personInSentence(decision.decidedBy ?? decision.decidedByMemberId)}
+          </Fact>
+          <Fact><DateText value={decision.decidedAt} /></Fact>
+        </Text>
+      ) : null;
+      const ownerLine = ownerAccepted ? (
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact>Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
+          <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
+        </Text>
+      ) : null;
+      return (
+        <VStack gap={0.5}>
+          <LifecycleText kind="risk_acceptance" state={state} />
+          {decisionLine}
+          {ownerLine}
+        </VStack>
+      );
+    }
+    if (ownerAccepted) {
+      return (
+        <VStack gap={0.5}>
+          <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />
+          <Text type="supporting" color="secondary" className="oc-facts-line">
+            <Fact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
+            <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
+          </Text>
+        </VStack>
+      );
+    }
+    return <Text type="body" color="secondary">Needs acceptance</Text>;
+  }
+  return <LifecycleText kind="record" state="active" />;
+}
