@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 14,
+  "version": 15,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -811,6 +811,9 @@
       "scope": "Laptops, phones and other devices used for work.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "rippling.device-disk-encryption@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1038,7 +1041,8 @@
         "azure-keyvault-recoverable@1",
         "aws-ec2-ebs-default-encryption@1",
         "aws-ec2-ebs-volumes-encrypted@1",
-        "aws-kms-keys-not-public@1"
+        "aws-kms-keys-not-public@1",
+        "rippling.device-disk-encryption@1"
       ],
       "mappings": [
         {

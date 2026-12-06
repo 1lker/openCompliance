@@ -1,0 +1,1078 @@
+//! The Rippling collection and rule against a synthetic company. No test calls Rippling.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::http::StatusCode;
+use chrono::{Duration, NaiveDate, TimeZone, Utc};
+use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+use serde_json::json;
+
+use super::{
+    Config, Failure,
+    client::{Rippling, Token, retry_after},
+    observe,
+    rules::{
+        self, DEPARTMENTS_SCOPE, DEVICES_SCOPE, Device, Inputs, Outcome, PLATFORMS_PARAMETER,
+        Parameters, Platform, Receipt, SYNC_WINDOW_PARAMETER, SourceError, Standing, WORKERS_SCOPE,
+        assess,
+    },
+    test_support::{
+        ANA, BEN, CLEO, ENCRYPTED, FakeRippling, NULL_STATE, PHONE, Page, STALE_SYNC, TOKEN,
+        UNENCRYPTED, UNMANAGED, device, listing, parameters, token_file, worker,
+    },
+};
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{CoverageReason, CoverageState, health::HealthState, portable},
+    hr_roster::Status,
+};
+
+const WORKSPACE: &str = "northwind";
+
+async fn collect(fake: &FakeRippling, parameters: Parameters) -> super::Collected {
+    let (_directory, file) = token_file();
+    let config = Config::fixture(WORKSPACE, fake.origin.clone(), file, parameters);
+    observe(&config, super::deadline()).await
+}
+
+fn standings(receipt: &Receipt) -> BTreeMap<String, Standing> {
+    receipt
+        .assessment
+        .devices
+        .iter()
+        .map(|device| (device.device_id.clone(), device.standing))
+        .collect()
+}
+
+#[tokio::test]
+async fn each_device_case_gives_its_stated_standing_and_an_unencrypted_computer_fails_the_check() {
+    let fake = FakeRippling::start().await;
+    let collected = collect(&fake, parameters()).await;
+    let receipt = &collected.receipt;
+    assert_eq!(
+        standings(receipt),
+        BTreeMap::from([
+            (ENCRYPTED.to_owned(), Standing::Encrypted),
+            (UNENCRYPTED.to_owned(), Standing::NotEncrypted),
+            (NULL_STATE.to_owned(), Standing::EncryptionUnknown),
+            (STALE_SYNC.to_owned(), Standing::SyncStale),
+            (UNMANAGED.to_owned(), Standing::OutOfScope),
+            (PHONE.to_owned(), Standing::OutOfScope),
+        ])
+    );
+    assert_eq!(receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        (
+            receipt.assessment.in_scope,
+            receipt.assessment.encrypted,
+            receipt.assessment.not_encrypted,
+            receipt.assessment.undecided
+        ),
+        (4, 1, 1, 2)
+    );
+    assert_eq!(collected.health.state, HealthState::Verified);
+    let unencrypted = receipt
+        .assessment
+        .devices
+        .iter()
+        .find(|device| device.device_id == UNENCRYPTED)
+        .unwrap();
+    assert_eq!(
+        unencrypted.worker_email.as_deref(),
+        Some("ben@northwind.example")
+    );
+}
+
+#[tokio::test]
+async fn every_computer_in_scope_encrypted_and_recently_synced_passes() {
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(receipt.assessment.coverage, CoverageState::Complete);
+}
+
+#[tokio::test]
+async fn a_null_state_or_a_stale_sync_alone_is_insufficient_evidence() {
+    for (id, encrypted, days) in [(NULL_STATE, None, 1), (STALE_SYNC, Some(true), 30)] {
+        let fake = FakeRippling::start().await;
+        fake.set(
+            "/devices/?limit=100",
+            vec![Page::ok(listing(
+                vec![
+                    device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA),
+                    device(id, "MACOS", encrypted, Some(days), ANA),
+                ],
+                None,
+            ))],
+        );
+        let receipt = collect(&fake, parameters()).await.receipt;
+        assert_eq!(
+            receipt.assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{id}"
+        );
+        assert_eq!(receipt.assessment.undecided, 1, "{id}");
+    }
+}
+
+#[tokio::test]
+async fn an_unset_parameter_leaves_the_check_undecided_and_names_the_parameter() {
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let no_platforms = Parameters {
+        platforms: None,
+        ..parameters()
+    };
+    let receipt = collect(&fake, no_platforms).await.receipt;
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(receipt.assessment.missing_parameters, [PLATFORMS_PARAMETER]);
+    assert_eq!(standings(&receipt)[ENCRYPTED], Standing::NotDecided);
+
+    let no_window = Parameters {
+        max_days_since_mdm_sync: None,
+        ..parameters()
+    };
+    let receipt = collect(&fake, no_window).await.receipt;
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt.assessment.missing_parameters,
+        [SYNC_WINDOW_PARAMETER]
+    );
+}
+
+#[tokio::test]
+async fn a_worker_listing_that_ends_early_is_insufficient_evidence_never_a_pass_on_those_seen() {
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    fake.set(
+        "/workers/?limit=100&cursor=page-2",
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
+    );
+    let collected = collect(&fake, parameters()).await;
+    let receipt = &collected.receipt;
+    assert_eq!(
+        receipt.inputs.workers_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(receipt.inputs.workers.len(), 2);
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert!(rules::roster(&receipt.inputs).people.is_empty());
+    assert_eq!(receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        [CoverageReason::PaginationGap]
+    );
+    let roster = rules::roster(&receipt.inputs);
+    assert!(!roster.complete);
+    let day = |value: &str| value.parse::<NaiveDate>().unwrap();
+    assert_eq!(
+        roster.joiners_and_leavers(day("2026-01-01"), day("2026-12-31")),
+        None
+    );
+    assert_eq!(collected.health.state, HealthState::Degraded);
+}
+
+#[tokio::test]
+async fn a_device_listing_with_a_next_link_to_another_origin_is_not_followed() {
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(listing(
+            vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+            Some("https://elsewhere.example/devices/?cursor=2".to_owned()),
+        ))],
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(
+        receipt.inputs.devices_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn a_denied_scope_is_named_and_leaves_the_check_insufficient() {
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake.set(
+        "/departments/?limit=100",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let collected = collect(&fake, parameters()).await;
+    let receipt = &collected.receipt;
+    assert_eq!(
+        receipt.inputs.missing_scopes,
+        [DEPARTMENTS_SCOPE, DEVICES_SCOPE]
+    );
+    assert!(
+        !receipt
+            .inputs
+            .missing_scopes
+            .contains(&WORKERS_SCOPE.to_owned())
+    );
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        [CoverageReason::MissingPermission]
+    );
+    assert!(!rules::roster(&receipt.inputs).complete);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+}
+
+#[tokio::test]
+async fn a_revoked_token_reads_nothing_and_revokes_the_connection_health() {
+    let fake = FakeRippling::start().await;
+    fake.revoke();
+    let collected = collect(&fake, parameters()).await;
+    assert_eq!(collected.failure, Some(Failure::TokenRefused));
+    assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(fake.hits("/devices/?limit=100"), 0);
+}
+
+#[tokio::test]
+async fn an_unreadable_token_file_reads_nothing() {
+    let fake = FakeRippling::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let config = Config::fixture(
+        WORKSPACE,
+        fake.origin.clone(),
+        directory.path().join("missing"),
+        parameters(),
+    );
+    let collected = observe(&config, super::deadline()).await;
+    assert_eq!(collected.failure, Some(Failure::TokenUnreadable));
+    assert_eq!(fake.hits("/workers/?limit=100"), 0);
+}
+
+#[tokio::test]
+async fn a_rate_limit_is_waited_out_for_retry_after_and_one_without_it_stops_the_listing() {
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let devices = vec![
+        Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", "0"),
+        Page::ok(listing(
+            vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+            None,
+        )),
+    ];
+    fake.set("/devices/?limit=100", devices);
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake.hits("/devices/?limit=100"), 2);
+
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(receipt.inputs.devices_error, Some(SourceError::RateLimited));
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        [CoverageReason::RateLimit]
+    );
+}
+
+#[tokio::test]
+async fn the_roster_holds_every_worker_with_status_dates_and_department_and_no_personal_data() {
+    let fake = FakeRippling::start().await;
+    let receipt = collect(&fake, parameters()).await.receipt;
+    let roster = rules::roster(&receipt.inputs);
+    assert!(roster.complete);
+    assert_eq!(roster.people.len(), 4);
+    let cleo = roster
+        .people
+        .iter()
+        .find(|person| person.id == CLEO)
+        .unwrap();
+    assert_eq!(cleo.status, Status::Leaver);
+    assert_eq!(cleo.end_date, Some("2026-02-27".parse().unwrap()));
+    assert_eq!(cleo.department.as_deref(), Some("Engineering"));
+    let day = |value: &str| value.parse::<NaiveDate>().unwrap();
+    let listed = roster
+        .joiners_and_leavers(day("2026-01-01"), day("2026-03-31"))
+        .unwrap();
+    assert_eq!(listed.joiners.len(), 1);
+    assert_eq!(listed.leavers[0].id, CLEO);
+    let stored = serde_json::to_string(&receipt).unwrap();
+    for secret in [
+        TOKEN,
+        "never-read@example.com",
+        "1990-01-01",
+        "must-never-be-read",
+    ] {
+        assert!(!stored.contains(secret), "{secret}");
+    }
+}
+
+#[tokio::test]
+async fn a_stored_receipt_replays_offline_to_the_outcome_it_recorded() {
+    let fake = FakeRippling::start().await;
+    let passing = FakeRippling::start().await;
+    passing.only_encrypted();
+    let mut recorded = BTreeSet::new();
+    for (fake, parameters) in [
+        (&fake, parameters()),
+        (&fake, Parameters::default()),
+        (&passing, parameters()),
+    ] {
+        let receipt = collect(fake, parameters).await.receipt;
+        recorded.insert(receipt.assessment.outcome.as_str());
+        let mut stored: Receipt =
+            serde_json::from_value(serde_json::to_value(&receipt).unwrap()).unwrap();
+        // Replay decides from the inputs, never from the outcome the receipt states.
+        stored.assessment.outcome = match receipt.assessment.outcome {
+            Outcome::Passed => Outcome::Failed,
+            Outcome::Failed | Outcome::InsufficientEvidence => Outcome::Passed,
+        };
+        assert_eq!(stored.replay(), Some(receipt.assessment.outcome));
+        stored.assessment.outcome = receipt.assessment.outcome;
+        let started = receipt.inputs.observed_at;
+        let check = rules::result(WORKSPACE, &stored.inputs, &stored.assessment, started);
+        assert_eq!(
+            rules::Outcome::from_contract(check.outcome()),
+            receipt.assessment.outcome
+        );
+    }
+    assert_eq!(
+        recorded,
+        BTreeSet::from(["passed", "failed", "insufficient_evidence"])
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    let mut unknown = receipt.clone();
+    unknown.rule_version = "rippling.device-disk-encryption@0".to_owned();
+    assert_eq!(unknown.replay(), None);
+}
+
+fn settings(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let values: Vec<(String, String)> = values
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+    move |key| {
+        values
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+    }
+}
+
+#[test]
+fn the_settings_leave_unset_parameters_undecided_and_refuse_bad_values() {
+    let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let base = [
+        ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+            "/run/secrets/rippling",
+        ),
+    ];
+    assert!(
+        Config::from_settings(&policy, true, settings(&[]))
+            .unwrap()
+            .is_none()
+    );
+    let config = Config::from_settings(&policy, true, settings(&base))
+        .unwrap()
+        .unwrap();
+    assert_eq!(config.parameters(), &Parameters::default());
+    let mut set = base.to_vec();
+    set.push(("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", "windows, MACOS,macos"));
+    set.push(("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "14"));
+    let config = Config::from_settings(&policy, true, settings(&set))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        config.parameters(),
+        &Parameters {
+            platforms: Some(vec![Platform::Macos, Platform::Windows]),
+            max_days_since_mdm_sync: Some(14),
+        }
+    );
+    for (key, value) in [
+        ("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", "LINUX"),
+        ("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", " , "),
+        ("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "0"),
+        ("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "a week"),
+    ] {
+        let mut bad = base.to_vec();
+        bad.push((key, value));
+        assert!(
+            Config::from_settings(&policy, true, settings(&bad)).is_err(),
+            "{key}={value}"
+        );
+    }
+    assert!(Config::from_settings(&policy, false, settings(&base)).is_err());
+    let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
+    assert!(Config::from_settings(&demo, true, settings(&base)).is_err());
+    let debug = format!("{config:?}");
+    assert!(!debug.contains("/run/secrets"));
+}
+
+/// A managed, active macOS computer that reports its disk encrypted and synced a day ago.
+fn computer(id: &str) -> Device {
+    Device {
+        id: id.to_owned(),
+        serial_number: Some(format!("SN-{id}")),
+        platform: Some("MACOS".to_owned()),
+        os_name: Some("macOS".to_owned()),
+        os_version: Some("15.1".to_owned()),
+        worker_id: None,
+        mdm_provider: Some("RIPPLING".to_owned()),
+        lifecycle_state: Some("ACTIVE".to_owned()),
+        is_managed: Some(true),
+        is_encrypted: Some(true),
+        last_mdm_sync_at: Some(Utc::now() - Duration::days(1)),
+        last_checkin_at: None,
+    }
+}
+
+fn read(devices: Vec<Device>, parameters: Parameters) -> Inputs {
+    Inputs {
+        observed_at: Utc::now(),
+        parameters,
+        missing_scopes: Vec::new(),
+        workers: Vec::new(),
+        workers_error: None,
+        departments: Vec::new(),
+        departments_error: None,
+        devices,
+        devices_error: None,
+    }
+}
+
+fn standings_of(inputs: &Inputs) -> BTreeMap<String, Standing> {
+    assess(inputs)
+        .devices
+        .iter()
+        .map(|device| (device.device_id.clone(), device.standing))
+        .collect()
+}
+
+#[test]
+fn only_what_rippling_states_excludes_a_device_and_an_empty_field_leaves_it_undecided() {
+    let with = |id: &str, change: fn(&mut Device)| {
+        let mut device = computer(id);
+        change(&mut device);
+        device
+    };
+    let undecided = vec![
+        computer("encrypted"),
+        with("no-lifecycle", |device| {
+            device.lifecycle_state = None;
+            device.is_encrypted = Some(false);
+        }),
+        with("no-platform", |device| device.platform = None),
+        with("unknown-platform", |device| {
+            device.platform = Some("CHROMEOS".to_owned());
+        }),
+        with("no-management", |device| device.is_managed = None),
+        with("never-synced", |device| device.last_mdm_sync_at = None),
+    ];
+    let excluded = vec![
+        with("retired", |device| {
+            device.lifecycle_state = Some("DECOMMISSIONED".to_owned());
+            device.is_managed = None;
+        }),
+        with("phone", |device| {
+            device.platform = Some("IOS".to_owned());
+            device.is_managed = None;
+        }),
+        with("unmanaged", |device| {
+            device.is_managed = Some(false);
+            device.lifecycle_state = None;
+            device.platform = None;
+        }),
+    ];
+    let mut all = undecided.clone();
+    all.extend(excluded.clone());
+    let inputs = read(all, parameters());
+    assert_eq!(
+        standings_of(&inputs),
+        BTreeMap::from([
+            ("encrypted".to_owned(), Standing::Encrypted),
+            ("no-lifecycle".to_owned(), Standing::LifecycleUnknown),
+            ("no-platform".to_owned(), Standing::PlatformUnknown),
+            ("unknown-platform".to_owned(), Standing::PlatformUnknown),
+            ("no-management".to_owned(), Standing::ManagementUnknown),
+            ("never-synced".to_owned(), Standing::SyncStale),
+            ("retired".to_owned(), Standing::OutOfScope),
+            ("phone".to_owned(), Standing::OutOfScope),
+            ("unmanaged".to_owned(), Standing::OutOfScope),
+        ])
+    );
+    let assessment = assess(&inputs);
+    assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        (
+            assessment.in_scope,
+            assessment.encrypted,
+            assessment.undecided
+        ),
+        (6, 1, 5)
+    );
+
+    let mut passing = vec![computer("encrypted")];
+    passing.extend(excluded);
+    let assessment = assess(&read(passing, parameters()));
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(assessment.in_scope, 1);
+}
+
+#[test]
+fn an_unset_parameter_decides_no_device_even_one_that_reports_its_disk_not_encrypted() {
+    let mut unencrypted = computer("unencrypted");
+    unencrypted.is_encrypted = Some(false);
+    for parameters in [
+        Parameters {
+            platforms: None,
+            ..parameters()
+        },
+        Parameters {
+            max_days_since_mdm_sync: None,
+            ..parameters()
+        },
+        Parameters::default(),
+    ] {
+        let inputs = read(
+            vec![computer("encrypted"), unencrypted.clone()],
+            parameters.clone(),
+        );
+        let assessment = assess(&inputs);
+        assert_eq!(
+            assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{parameters:?}"
+        );
+        assert_eq!(assessment.not_encrypted, 0, "{parameters:?}");
+        assert!(
+            standings_of(&inputs)
+                .values()
+                .all(|standing| *standing == Standing::NotDecided),
+            "{parameters:?}"
+        );
+    }
+}
+
+#[test]
+fn a_device_that_reports_no_encryption_with_an_old_sync_is_undecided() {
+    let mut stale = computer("stale");
+    stale.is_encrypted = Some(false);
+    stale.last_mdm_sync_at = Some(Utc::now() - Duration::days(30));
+    let inputs = read(vec![computer("encrypted"), stale], parameters());
+    assert_eq!(standings_of(&inputs)["stale"], Standing::SyncStale);
+    assert_eq!(assess(&inputs).outcome, Outcome::InsufficientEvidence);
+}
+
+#[test]
+fn no_device_in_scope_is_insufficient_evidence() {
+    let mut phone = computer("phone");
+    phone.platform = Some("IOS".to_owned());
+    let assessment = assess(&read(vec![phone], parameters()));
+    assert_eq!(assessment.in_scope, 0);
+    assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn a_field_the_token_owner_cannot_see_stops_its_listing_and_an_unread_one_does_not() {
+    let hiding = |fields: serde_json::Value| {
+        let mut page = listing(
+            vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+            None,
+        );
+        page["__meta"]["redacted_fields"] = fields;
+        page
+    };
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(hiding(json!(["is_encrypted"])))],
+    );
+    let collected = collect(&fake, parameters()).await;
+    let receipt = &collected.receipt;
+    assert_eq!(
+        receipt.inputs.devices_error,
+        Some(SourceError::FieldsRedacted)
+    );
+    assert!(receipt.inputs.devices.is_empty());
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        [CoverageReason::MissingPermission]
+    );
+    assert_eq!(collected.health.state, HealthState::Degraded);
+
+    // A path that ends in a field the roster reads hides it too, on a later page as well.
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let mut later = listing(
+        vec![worker(
+            CLEO,
+            "TERMINATED",
+            "2024-06-01",
+            Some("2026-02-27"),
+            "cleo@northwind.example",
+        )],
+        None,
+    );
+    later["__meta"]["redacted_fields"] = json!(["results.end_date"]);
+    fake.set("/workers/?limit=100&cursor=page-2", vec![Page::ok(later)]);
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(
+        receipt.inputs.workers_error,
+        Some(SourceError::FieldsRedacted)
+    );
+    assert_eq!(receipt.inputs.workers.len(), 2);
+    let roster = rules::roster(&receipt.inputs);
+    assert!(!roster.complete);
+    assert!(roster.people.is_empty());
+
+    // A hidden field the connector never reads leaves the listing whole.
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(hiding(json!(["recovery_key", "compensation"])))],
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(receipt.inputs.devices_error, None);
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+}
+
+const WORKERS_PATH: &str = "/workers/?limit=100";
+const DEPARTMENTS_PATH: &str = "/departments/?limit=100";
+const DEVICES_PATH: &str = "/devices/?limit=100";
+
+/// A hidden field the record cannot be decoded without, or with a placeholder of another type,
+/// still ends its listing as hidden: the page names it, so it is read before any record is.
+#[tokio::test]
+async fn a_hidden_field_ends_its_listing_as_hidden_whatever_shape_its_record_gives_it() {
+    let cases = [
+        (
+            DEPARTMENTS_PATH,
+            json!({"id": "dep-eng", "name": null}),
+            "name",
+        ),
+        (WORKERS_PATH, json!({"id": ANA, "status": null}), "status"),
+        (
+            WORKERS_PATH,
+            json!({"id": ANA, "status": "ACTIVE", "start_date": ""}),
+            "start_date",
+        ),
+        (
+            DEVICES_PATH,
+            json!({"id": ENCRYPTED, "is_encrypted": ""}),
+            "is_encrypted",
+        ),
+        (
+            DEVICES_PATH,
+            json!({"id": ENCRYPTED, "last_mdm_sync_at": ""}),
+            "last_mdm_sync_at",
+        ),
+    ];
+    for (path, record, field) in cases {
+        let error = |inputs: &Inputs| match path {
+            WORKERS_PATH => inputs.workers_error,
+            DEPARTMENTS_PATH => inputs.departments_error,
+            _ => inputs.devices_error,
+        };
+        let mut hiding = listing(vec![record.clone()], None);
+        hiding["__meta"]["redacted_fields"] = json!([field]);
+        let fake = FakeRippling::start().await;
+        fake.set(path, vec![Page::ok(hiding)]);
+        let collected = collect(&fake, parameters()).await;
+        assert_eq!(
+            error(&collected.receipt.inputs),
+            Some(SourceError::FieldsRedacted),
+            "{path} {field}"
+        );
+        assert_eq!(collected.health.state, HealthState::Degraded);
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::MissingPermission)
+        );
+        assert!(
+            rules::granted(&collected.receipt.inputs)
+                .iter()
+                .all(|(_, granted)| *granted == Some(true)),
+            "{path} {field}"
+        );
+
+        // The same record with nothing named as hidden is an answer that is not a page.
+        fake.set(path, vec![Page::ok(listing(vec![record], None))]);
+        let collected = collect(&fake, parameters()).await;
+        assert_eq!(
+            error(&collected.receipt.inputs),
+            Some(SourceError::InvalidResponse),
+            "{path} {field}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_token_refused_before_anything_was_read_is_revoked_and_a_failed_listing_grants_nothing() {
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/workers/?limit=100",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    for path in ["/departments/?limit=100", "/devices/?limit=100"] {
+        fake.set(path, vec![Page::status(StatusCode::UNAUTHORIZED)]);
+    }
+    let collected = collect(&fake, parameters()).await;
+    assert_eq!(collected.failure, Some(Failure::TokenRefused));
+    assert_eq!(collected.health.state, HealthState::Revoked);
+
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/workers/?limit=100&cursor=page-2",
+        vec![Page::status(StatusCode::BAD_GATEWAY)],
+    );
+    fake.set(
+        "/departments/?limit=100",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
+    );
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::status(StatusCode::UNAUTHORIZED)],
+    );
+    let collected = collect(&fake, parameters()).await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        rules::granted(&collected.receipt.inputs),
+        [
+            (WORKERS_SCOPE, Some(true)),
+            (DEPARTMENTS_SCOPE, None),
+            (DEVICES_SCOPE, None),
+        ]
+    );
+
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake.set(
+        "/departments/?limit=100",
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE)],
+    );
+    let collected = collect(&fake, parameters()).await;
+    assert_eq!(
+        rules::granted(&collected.receipt.inputs),
+        [
+            (WORKERS_SCOPE, Some(true)),
+            (DEPARTMENTS_SCOPE, None),
+            (DEVICES_SCOPE, Some(false)),
+        ]
+    );
+}
+
+/// A listing that answered, even with no record, read the company: a refusal on another listing
+/// is not a refused token, and a run that read in full is never recorded as one that read
+/// nothing.
+#[tokio::test]
+async fn a_listing_that_answered_with_no_records_is_not_a_refusal_whatever_another_listing_says() {
+    let all = [WORKERS_PATH, DEPARTMENTS_PATH, DEVICES_PATH];
+    for refused in [
+        vec![DEPARTMENTS_PATH],
+        vec![DEVICES_PATH],
+        vec![DEPARTMENTS_PATH, DEVICES_PATH],
+    ] {
+        let fake = FakeRippling::start().await;
+        for path in all {
+            let page = if refused.contains(&path) {
+                Page::status(StatusCode::UNAUTHORIZED)
+            } else {
+                Page::ok(listing(Vec::new(), None))
+            };
+            fake.set(path, vec![page]);
+        }
+        let collected = collect(&fake, parameters()).await;
+        assert_eq!(collected.failure, None, "{refused:?}");
+        assert_eq!(collected.health.state, HealthState::Degraded, "{refused:?}");
+        // The run read every listing it was allowed to, and records it as it read.
+        let inputs = &collected.receipt.inputs;
+        assert_eq!(
+            rules::roster(inputs).complete,
+            !refused.contains(&WORKERS_PATH) && !refused.contains(&DEPARTMENTS_PATH),
+            "{refused:?}"
+        );
+    }
+
+    // Every listing failed and one was refused for the token: nothing was read, and no run that
+    // read in full is stored as one.
+    let fake = FakeRippling::start().await;
+    fake.set(WORKERS_PATH, vec![Page::status(StatusCode::FORBIDDEN)]);
+    for path in [DEPARTMENTS_PATH, DEVICES_PATH] {
+        fake.set(path, vec![Page::status(StatusCode::UNAUTHORIZED)]);
+    }
+    let collected = collect(&fake, parameters()).await;
+    assert_eq!(collected.failure, Some(Failure::TokenRefused));
+    assert!(!rules::roster(&collected.receipt.inputs).complete);
+    assert_ne!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+}
+
+#[tokio::test]
+async fn a_record_served_on_two_pages_counts_once_as_last_read() {
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(listing(
+            vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+            Some(fake.link("/devices/?limit=100&cursor=2")),
+        ))],
+    );
+    fake.set(
+        "/devices/?limit=100&cursor=2",
+        vec![Page::ok(listing(
+            vec![
+                device(ENCRYPTED, "MACOS", Some(false), Some(1), ANA),
+                device("dev-second", "MACOS", Some(true), Some(1), BEN),
+            ],
+            None,
+        ))],
+    );
+    fake.set(
+        "/workers/?limit=100&cursor=page-2",
+        vec![Page::ok(listing(
+            vec![
+                worker(ANA, "ACTIVE", "2023-02-01", None, "ana@northwind.example"),
+                worker(
+                    CLEO,
+                    "TERMINATED",
+                    "2024-06-01",
+                    Some("2026-02-27"),
+                    "cleo@northwind.example",
+                ),
+            ],
+            None,
+        ))],
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(receipt.inputs.devices.len(), 3);
+    assert_eq!(
+        standings(&receipt),
+        BTreeMap::from([
+            (ENCRYPTED.to_owned(), Standing::NotEncrypted),
+            ("dev-second".to_owned(), Standing::Encrypted),
+        ])
+    );
+    assert_eq!(receipt.assessment.in_scope, 2);
+    assert_eq!(receipt.assessment.outcome, Outcome::Failed);
+    let check = rules::result(
+        WORKSPACE,
+        &receipt.inputs,
+        &receipt.assessment,
+        receipt.inputs.observed_at,
+    );
+    let keys: Vec<&str> = check
+        .observations()
+        .iter()
+        .map(|observation| observation.key.as_str())
+        .collect();
+    assert_eq!(
+        keys.iter().collect::<BTreeSet<_>>().len(),
+        keys.len(),
+        "{keys:?}"
+    );
+    let roster = rules::roster(&receipt.inputs);
+    assert_eq!(
+        roster
+            .people
+            .iter()
+            .filter(|person| person.id == ANA)
+            .count(),
+        1
+    );
+    assert_eq!(roster.people.len(), 3);
+}
+
+#[test]
+fn a_company_with_many_devices_records_a_result_that_still_exports() {
+    let mut devices: Vec<Device> = (0..800)
+        .map(|n| computer(&format!("computer-{n:04}")))
+        .collect();
+    devices[700].is_encrypted = Some(false);
+    devices[701].is_encrypted = None;
+    let inputs = read(devices, parameters());
+    let assessment = assess(&inputs);
+    assert_eq!(assessment.in_scope, 800);
+    let check = rules::result(WORKSPACE, &inputs, &assessment, inputs.observed_at);
+    assert!(portable::fits(WORKSPACE, &check));
+    let keys: Vec<&str> = check
+        .observations()
+        .iter()
+        .map(|observation| observation.key.as_str())
+        .filter(|key| key.starts_with("device-"))
+        .collect();
+    // The device not encrypted and the undecided one are listed before any encrypted device.
+    for listed in ["device-computer-0700", "device-computer-0701"] {
+        assert!(keys.contains(&listed), "{listed}");
+    }
+    assert!(keys.len() < 800);
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|observation| observation.key == "devices-not-listed")
+    );
+}
+
+#[test]
+fn retry_after_reads_delay_seconds_and_every_http_date_form() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 6, 3, 0, 0).unwrap();
+    let five_minutes = std::time::Duration::from_secs(300);
+    assert_eq!(retry_after("300", now), Some(five_minutes));
+    assert_eq!(
+        retry_after("Sun, 06 Dec 2026 03:05:00 GMT", now),
+        Some(five_minutes)
+    );
+    assert_eq!(
+        retry_after("Sunday, 06-Dec-26 03:05:00 GMT", now),
+        Some(five_minutes)
+    );
+    assert_eq!(
+        retry_after("Sun Dec  6 03:05:00 2026", now),
+        Some(five_minutes)
+    );
+    assert_eq!(
+        retry_after("Sun, 06 Dec 2026 02:00:00 GMT", now),
+        Some(std::time::Duration::ZERO)
+    );
+    for unreadable in ["soon", "-5", "", "1.5"] {
+        assert_eq!(retry_after(unreadable, now), None, "{unreadable}");
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limit_waits_until_its_http_date_and_a_wait_past_the_deadline_stops_at_once() {
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let at = (Utc::now() + Duration::seconds(2))
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    fake.set(
+        DEVICES_PATH,
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", &at),
+            Page::ok(listing(
+                vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+                None,
+            )),
+        ],
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake.hits(DEVICES_PATH), 2);
+
+    for wait in ["86400", "18446744073709551615"] {
+        let fake = FakeRippling::start().await;
+        fake.set(
+            DEVICES_PATH,
+            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", wait)],
+        );
+        let receipt = collect(&fake, parameters()).await.receipt;
+        assert_eq!(receipt.inputs.devices_error, Some(SourceError::RateLimited));
+        assert_eq!(fake.hits(DEVICES_PATH), 1, "{wait}");
+    }
+}
+
+/// A Rippling client against `fake` whose backoff counts `unit` instead of seconds.
+fn client(fake: &FakeRippling, unit: std::time::Duration) -> Rippling {
+    Rippling::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(unit)
+}
+
+#[tokio::test]
+async fn a_retry_after_that_asks_for_no_wait_is_retried_on_the_backoff_and_stops_at_the_cap() {
+    let unit = std::time::Duration::from_millis(5);
+    let past = (Utc::now() - Duration::hours(1))
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    for value in ["0", "000", past.as_str()] {
+        let fake = FakeRippling::start().await;
+        fake.set(
+            DEVICES_PATH,
+            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", value)],
+        );
+        let token = Token::new(TOKEN).unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let started = std::time::Instant::now();
+        let read = client(&fake, unit).devices(&token, deadline).await;
+        let waited = started.elapsed();
+        assert_eq!(read.error, Some(SourceError::RateLimited), "{value}");
+        // The read and every retry the cap allows, then it stops.
+        assert_eq!(
+            fake.hits(DEVICES_PATH),
+            BACKOFF_DOUBLINGS as usize + 2,
+            "{value}"
+        );
+        // Each retry waited its step of the backoff: one unit, then double the one before.
+        let steps: u32 = (0..=BACKOFF_DOUBLINGS).map(|step| 2u32.pow(step)).sum();
+        assert!(waited >= unit * steps, "{value}: waited {waited:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_retry_after_that_cannot_be_read_stops_the_read_as_rate_limited_at_once() {
+    let unit = std::time::Duration::from_millis(5);
+    for value in [
+        "soon",
+        "-5",
+        "1.5",
+        "",
+        "99999999999999999999",
+        "Sun, 31 Feb 2026 03:05:00 GMT",
+    ] {
+        let fake = FakeRippling::start().await;
+        fake.set(
+            DEVICES_PATH,
+            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", value)],
+        );
+        let token = Token::new(TOKEN).unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let read = client(&fake, unit).devices(&token, deadline).await;
+        assert_eq!(read.error, Some(SourceError::RateLimited), "{value:?}");
+        assert_eq!(fake.hits(DEVICES_PATH), 1, "{value:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_device_listing_whose_next_link_returns_to_a_page_already_read_stops() {
+    let fake = FakeRippling::start().await;
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(listing(
+            vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+            Some(fake.link("/devices/?limit=100&cursor=2")),
+        ))],
+    );
+    fake.set(
+        "/devices/?limit=100&cursor=2",
+        vec![Page::ok(listing(
+            vec![device(UNENCRYPTED, "MACOS", Some(true), Some(1), BEN)],
+            Some(fake.link("/devices/?limit=100")),
+        ))],
+    );
+    let receipt = collect(&fake, parameters()).await.receipt;
+    assert_eq!(
+        receipt.inputs.devices_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(receipt.inputs.devices.len(), 2);
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(fake.hits("/devices/?limit=100"), 1);
+}
