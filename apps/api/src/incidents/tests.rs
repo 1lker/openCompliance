@@ -251,7 +251,106 @@ impl Fixture {
         .to_string()
     }
 
-    async fn create_released_engagement(&self, req: &str, reviewer_member_id: &str) -> String {
+    async fn seed_restricted_evidence_document(&self, title: &str) -> String {
+        sqlx::query_scalar::<_, i64>(
+            "INSERT INTO evidence_documents
+                (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+             VALUES ($1, $2, 'restricted', 'priya', 'priya', $3)
+             RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(title)
+        .bind(format!("doc-{}", access::random_token().unwrap()[..8].to_owned()))
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+        .to_string()
+    }
+
+    async fn pin_document_to_engagement(
+        &self,
+        engagement_id: &str,
+        control_id: &str,
+        document_id: &str,
+        digest_hex: &str,
+        withdrawn: bool,
+    ) {
+        let control_num: i64 = control_id.parse().unwrap();
+        let doc_num: i64 = document_id.parse().unwrap();
+        sqlx::query(
+            "INSERT INTO evidence_document_versions
+                (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+                 file_name, uploaded_by_member_id, request_id)
+             VALUES ($1, $2, 1, $3, 128, 'application/pdf', 'evidence.pdf', 'priya', $4)",
+        )
+        .bind(&self.workspace)
+        .bind(doc_num)
+        .bind(digest_hex)
+        .bind(format!("ver-{doc_num}"))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+
+        let pin_id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO control_document_pins
+                (workspace_id, control_id, control_revision, document_id, document_version,
+                 content_digest, evidence_on, pinned_by_member_id, request_id)
+             VALUES ($1, $2, 1, $3, 1, $4, DATE '2026-06-01', 'priya', $5)
+             RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(control_num)
+        .bind(doc_num)
+        .bind(digest_hex)
+        .bind(format!("pin-{doc_num}"))
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO audit_engagement_document_versions
+                (workspace_id, engagement_id, control_id, pin_id, document_id, document_version,
+                 content_digest, evidence_on, withdrawn_by_member_id, withdrawn_at)
+             VALUES (
+                $1, $2, $3, $4, $5, 1, $6, DATE '2026-06-01',
+                CASE WHEN $7 THEN 'priya' ELSE NULL END,
+                CASE WHEN $7 THEN statement_timestamp() ELSE NULL END
+             )",
+        )
+        .bind(&self.workspace)
+        .bind(engagement_id)
+        .bind(control_num)
+        .bind(pin_id)
+        .bind(doc_num)
+        .bind(digest_hex)
+        .bind(withdrawn)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn pin_risk_to_engagement(&self, engagement_id: &str, risk_id: &str) {
+        let risk_num: i64 = risk_id.parse().unwrap();
+        sqlx::query(
+            "INSERT INTO audit_engagement_risks
+                (workspace_id, engagement_id, risk_id, risk_revision)
+             VALUES ($1, $2, $3, 1)",
+        )
+        .bind(&self.workspace)
+        .bind(engagement_id)
+        .bind(risk_num)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn create_engagement(
+        &self,
+        req: &str,
+        title: &str,
+        reviewer_member_id: &str,
+        release: bool,
+    ) -> String {
         let (v_status, vendor) = call(
             &self.app,
             "/api/vendors",
@@ -280,7 +379,7 @@ impl Fixture {
                 "workspaceId": self.workspace,
                 "memberId": "priya",
                 "requestId": req,
-                "title": "SOC 2 Type II Audit",
+                "title": title,
                 "periodFrom": "2026-01-01",
                 "periodUntil": "2026-12-31",
                 "reviewerMemberId": reviewer_member_id,
@@ -293,18 +392,25 @@ impl Fixture {
         .await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
         let engagement_id = created["id"].as_str().unwrap().to_owned();
-        let (rel_status, rel_body) = call(
-            &self.app,
-            &format!("/api/audit-engagements/{engagement_id}/release"),
-            Some(&self.operator),
-            Some(json!({
-                "workspaceId": self.workspace,
-                "memberId": "priya"
-            })),
-        )
-        .await;
-        assert_eq!(rel_status, StatusCode::OK, "{rel_body}");
+        if release {
+            let (rel_status, rel_body) = call(
+                &self.app,
+                &format!("/api/audit-engagements/{engagement_id}/release"),
+                Some(&self.operator),
+                Some(json!({
+                    "workspaceId": self.workspace,
+                    "memberId": "priya"
+                })),
+            )
+            .await;
+            assert_eq!(rel_status, StatusCode::OK, "{rel_body}");
+        }
         engagement_id
+    }
+
+    async fn create_released_engagement(&self, req: &str, reviewer_member_id: &str) -> String {
+        self.create_engagement(req, "SOC 2 Type II Audit", reviewer_member_id, true)
+            .await
     }
 }
 
@@ -1479,7 +1585,7 @@ async fn editable_severity_tiers_and_idempotency_replay_vs_conflict() {
             .len(),
         4
     );
-    assert_eq!(initial["settings"]["breachDueSoonHours"], 24);
+    assert!(initial["settings"]["breachDueSoonHours"].is_null());
 
     let (st, updated) = send_json(
         &f.app,
@@ -1715,4 +1821,1287 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     assert_eq!(st, StatusCode::OK, "{reopened}");
     assert_eq!(reopened["incident"]["state"], "investigating");
     assert!(reopened["incident"]["closedAt"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
+    let f = fixture().await;
+    let reviewer = f
+        .add_member("alex", "Alex Auditor", Role::Reviewer, &[])
+        .await;
+    let control_id = f.create_control("ctrl-308-1", "Incident evidence control").await;
+    let eng_id = f.create_released_engagement("eng-308-1", "alex").await;
+
+    let doc_unpinned_id = f
+        .seed_restricted_evidence_document("Restricted unpinned forensic report")
+        .await;
+    let doc_pinned_id = f
+        .seed_restricted_evidence_document("Restricted pinned active report")
+        .await;
+    let doc_withdrawn_id = f
+        .seed_restricted_evidence_document("Restricted pinned withdrawn report")
+        .await;
+
+    f.pin_document_to_engagement(
+        &eng_id,
+        &control_id,
+        &doc_pinned_id,
+        &"a".repeat(64),
+        false,
+    )
+    .await;
+    f.pin_document_to_engagement(
+        &eng_id,
+        &control_id,
+        &doc_withdrawn_id,
+        &"b".repeat(64),
+        true,
+    )
+    .await;
+
+    let risk_unpinned_id = f.create_risk("risk-unpinned-308-1", "Unpinned internal risk").await;
+    let risk_pinned_id = f.create_risk("risk-pinned-308-1", "Pinned audit risk").await;
+    f.pin_risk_to_engagement(&eng_id, &risk_pinned_id).await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-1",
+            "title": "Linked evidence and risk scoping incident",
+            "description": "Incident linking restricted documents and risks.",
+            "kind": "security",
+            "severity": "high",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "ownerMemberId": "priya",
+            "linkedDocumentIds": [doc_unpinned_id, doc_pinned_id, doc_withdrawn_id],
+            "linkedRiskIds": [risk_unpinned_id, risk_pinned_id]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+
+    let (st, pinned) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/engagements"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "pin-308-1",
+            "engagementId": eng_id
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{pinned}");
+
+    // Operator sees all 3 linked documents and both linked risks.
+    let (st, op_detail) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{op_detail}");
+    let op_doc_ids: Vec<&str> = op_detail["incident"]["linkedDocuments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(op_doc_ids.len(), 3, "{op_doc_ids:?}");
+    assert!(op_doc_ids.contains(&doc_unpinned_id.as_str()));
+    assert!(op_doc_ids.contains(&doc_pinned_id.as_str()));
+    assert!(op_doc_ids.contains(&doc_withdrawn_id.as_str()));
+
+    let op_risk_ids: Vec<&str> = op_detail["incident"]["linkedRisks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(op_risk_ids.len(), 2, "{op_risk_ids:?}");
+    assert!(op_risk_ids.contains(&risk_unpinned_id.as_str()));
+    assert!(op_risk_ids.contains(&risk_pinned_id.as_str()));
+
+    // Reviewer sees ONLY the 1 non-withdrawn pinned document and ONLY the 1 pinned risk.
+    let (st, rev_detail) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_detail}");
+    let rev_doc_ids: Vec<&str> = rev_detail["incident"]["linkedDocuments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(rev_doc_ids, vec![doc_pinned_id.as_str()]);
+
+    let rev_risk_ids: Vec<&str> = rev_detail["incident"]["linkedRisks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(rev_risk_ids, vec![risk_pinned_id.as_str()]);
+
+    let rev_json = rev_detail.to_string();
+    for secret in [
+        "Restricted unpinned forensic report",
+        "Restricted pinned withdrawn report",
+        "Unpinned internal risk",
+    ] {
+        assert!(
+            !rev_json.contains(secret),
+            "reviewer incident detail leaked `{secret}`: {rev_json}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_redacts_breach_notification_and_correction_timeline_summaries_and_bodies() {
+    let f = fixture().await;
+    let reviewer = f
+        .add_member("alex", "Alex Auditor", Role::Reviewer, &[])
+        .await;
+    let eng_id = f.create_released_engagement("eng-308-2", "alex").await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-2",
+            "title": "Customer storage exposure",
+            "description": "External storage bucket alert triggered.",
+            "kind": "personal_data_breach",
+            "severity": "critical",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "ownerMemberId": "priya",
+            "awareAt": "2026-12-01T09:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+
+    let (st, pinned) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/engagements"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "pin-308-2",
+            "engagementId": eng_id,
+            "redactRestrictedFields": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{pinned}");
+
+    let append = |req: &str, kind: &str, summary: &str, body: &str, target: Option<&str>| {
+        let mut payload = json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": req,
+            "entryKind": kind,
+            "summary": summary,
+            "body": body
+        });
+        if let Some(target_id) = target {
+            payload["correctionOfEntryId"] = json!(target_id);
+        }
+        payload
+    };
+
+    let (st, breach_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-breach",
+            "breach_assessment",
+            "Exposed 1,420 EU customer billing CSVs",
+            "Full dump details",
+            None,
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{breach_res}");
+    let breach_entry_id = breach_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (st, notif_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-notif",
+            "notification",
+            "Filed DPA case REF-SECRET-42",
+            "Secret submission payload",
+            None,
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{notif_res}");
+    let notif_entry_id = notif_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (st, corr_breach_1_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-corr-breach-1",
+            "correction",
+            "Updated count to 2,100 EU customers",
+            "Corrected sensitive payload",
+            Some(&breach_entry_id),
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{corr_breach_1_res}");
+    let corr_breach_1_id = corr_breach_1_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (st, corr_breach_2_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-corr-breach-2",
+            "correction",
+            "Second sensitive correction",
+            "Transitive secret",
+            Some(&corr_breach_1_id),
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{corr_breach_2_res}");
+    let corr_breach_2_id = corr_breach_2_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (st, corr_notif_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-corr-notif",
+            "correction",
+            "Amended DPA filing REF-SECRET-43",
+            "Amended filing secret",
+            Some(&notif_entry_id),
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{corr_notif_res}");
+    let corr_notif_id = corr_notif_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (st, detect_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-detect",
+            "detection",
+            "Storage monitor alert",
+            "Public bucket alert",
+            None,
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{detect_res}");
+    let detect_entry_id = detect_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (st, corr_detect_res) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        Some(append(
+            "tl-308-2-corr-detect",
+            "correction",
+            "Clarified alert source",
+            "Confirmed monitor rule ID",
+            Some(&detect_entry_id),
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{corr_detect_res}");
+    let corr_detect_id = corr_detect_res["entry"]["id"].as_str().unwrap().to_owned();
+
+    let assert_reviewer_entries = |label: &str, entries: &[Value], raw_json: &str| {
+        let find = |id: &str| {
+            entries
+                .iter()
+                .find(|e| e["id"].as_str() == Some(id))
+                .unwrap_or_else(|| panic!("{label}: missing timeline entry {id}"))
+        };
+
+        for (id, expected_summary) in [
+            (breach_entry_id.as_str(), "Breach assessment entry redacted"),
+            (notif_entry_id.as_str(), "Notification entry redacted"),
+            (
+                corr_breach_1_id.as_str(),
+                "Breach assessment correction redacted",
+            ),
+            (
+                corr_breach_2_id.as_str(),
+                "Breach assessment correction redacted",
+            ),
+            (corr_notif_id.as_str(), "Notification correction redacted"),
+        ] {
+            let entry = find(id);
+            assert_eq!(entry["redacted"], true, "{label}: entry {id} should be redacted");
+            assert!(
+                entry["body"].is_null(),
+                "{label}: entry {id} body should be null, got {}",
+                entry["body"]
+            );
+            assert_eq!(
+                entry["summary"], expected_summary,
+                "{label}: entry {id} summary mismatch"
+            );
+        }
+
+        for secret in [
+            "1,420",
+            "Full dump details",
+            "REF-SECRET",
+            "Secret submission payload",
+            "2,100",
+            "Corrected sensitive payload",
+            "Second sensitive",
+            "Transitive secret",
+            "Amended DPA",
+            "Amended filing secret",
+        ] {
+            assert!(
+                !raw_json.contains(secret),
+                "{label}: reviewer response leaked `{secret}`: {raw_json}"
+            );
+        }
+
+        let detect_entry = find(&detect_entry_id);
+        assert_eq!(detect_entry["redacted"], false, "{label}");
+        assert_eq!(detect_entry["summary"], "Storage monitor alert", "{label}");
+        assert_eq!(detect_entry["body"], "Public bucket alert", "{label}");
+
+        let corr_detect = find(&corr_detect_id);
+        assert_eq!(corr_detect["redacted"], false, "{label}");
+        assert_eq!(corr_detect["summary"], "Clarified alert source", "{label}");
+        assert_eq!(corr_detect["body"], "Confirmed monitor rule ID", "{label}");
+    };
+
+    let (st, rev_detail) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_detail}");
+    assert_reviewer_entries(
+        "GET /api/incidents/{id}",
+        rev_detail["incident"]["timeline"].as_array().unwrap(),
+        &rev_detail.to_string(),
+    );
+
+    let (st, rev_timeline) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_timeline}");
+    assert_reviewer_entries(
+        "GET /api/incidents/{id}/timeline",
+        rev_timeline["entries"].as_array().unwrap(),
+        &rev_timeline.to_string(),
+    );
+
+    // Operator still sees every original summary and body unredacted.
+    let (st, op_timeline) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}/timeline"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{op_timeline}");
+    let op_entries = op_timeline["entries"].as_array().unwrap();
+    for (id, expected_summary, expected_body) in [
+        (
+            breach_entry_id.as_str(),
+            "Exposed 1,420 EU customer billing CSVs",
+            "Full dump details",
+        ),
+        (
+            notif_entry_id.as_str(),
+            "Filed DPA case REF-SECRET-42",
+            "Secret submission payload",
+        ),
+        (
+            corr_breach_1_id.as_str(),
+            "Updated count to 2,100 EU customers",
+            "Corrected sensitive payload",
+        ),
+        (
+            corr_breach_2_id.as_str(),
+            "Second sensitive correction",
+            "Transitive secret",
+        ),
+        (
+            corr_notif_id.as_str(),
+            "Amended DPA filing REF-SECRET-43",
+            "Amended filing secret",
+        ),
+        (
+            detect_entry_id.as_str(),
+            "Storage monitor alert",
+            "Public bucket alert",
+        ),
+        (
+            corr_detect_id.as_str(),
+            "Clarified alert source",
+            "Confirmed monitor rule ID",
+        ),
+    ] {
+        let entry = op_entries
+            .iter()
+            .find(|e| e["id"].as_str() == Some(id))
+            .unwrap();
+        assert_eq!(entry["redacted"], false);
+        assert_eq!(entry["summary"], expected_summary);
+        assert_eq!(entry["body"], expected_body);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn update_incident_refuses_null_reporter_and_reported_at_and_keeps_valid_values() {
+    let f = fixture().await;
+    let _sam = f
+        .add_member("sam", "Sam Patel", Role::Operator, &[Preset::ControlOwner])
+        .await;
+
+    let explicit_reported_at = Utc.with_ymd_and_hms(2026, 12, 1, 8, 15, 0).unwrap();
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-3-create",
+            "title": "Initial security alert",
+            "description": "Initial alert description.",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": explicit_reported_at.to_rfc3339(),
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(created["incident"]["reporterMemberId"], "sam");
+    assert_eq!(
+        created["incident"]["reportedAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        explicit_reported_at
+    );
+
+    // PUT with reportedAt: null -> 400 invalid_request.
+    let (st, err) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-3-null-reported",
+            "title": "Updated title",
+            "description": "Updated description.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": null,
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"], "invalid_request");
+
+    // PUT with reporterMemberId: null -> 400 invalid_request.
+    let (st, err) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-3-null-reporter",
+            "title": "Updated title",
+            "description": "Updated description.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": explicit_reported_at.to_rfc3339(),
+            "ownerMemberId": "priya",
+            "reporterMemberId": null
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"], "invalid_request");
+
+    // PUT with reporterMemberId: "" -> 400 invalid_request.
+    let (st, err) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-3-empty-reporter",
+            "title": "Updated title",
+            "description": "Updated description.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": explicit_reported_at.to_rfc3339(),
+            "ownerMemberId": "priya",
+            "reporterMemberId": ""
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"], "invalid_request");
+
+    // Valid PUT preserving reportedAt and reporterMemberId succeeds and keeps both intact.
+    let (st, updated) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-3-valid-update",
+            "title": "Updated security alert title",
+            "description": "Updated alert description with more context.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "high",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": explicit_reported_at.to_rfc3339(),
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{updated}");
+    assert_eq!(updated["incident"]["title"], "Updated security alert title");
+    assert_eq!(
+        updated["incident"]["description"],
+        "Updated alert description with more context."
+    );
+    assert_eq!(updated["incident"]["reporterMemberId"], "sam");
+    assert_eq!(updated["incident"]["reporter"]["displayName"], "Sam Patel");
+    assert_eq!(
+        updated["incident"]["reportedAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        explicit_reported_at
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn breach_due_soon_defaults_to_unset_and_activates_only_when_configured() {
+    let f = fixture().await;
+
+    let (st, initial) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/settings"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{initial}");
+    assert!(
+        initial["settings"]["breachDueSoonHours"].is_null(),
+        "expected breachDueSoonHours to default to null, got {}",
+        initial["settings"]["breachDueSoonHours"]
+    );
+
+    let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    let aware_60h = now - Duration::hours(60);
+    let expected_deadline_60h = aware_60h + Duration::hours(72);
+    let aware_73h = now - Duration::hours(73);
+
+    let (st, b60) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "br-308-4-60h",
+            "title": "Breach 60 hours after awareness",
+            "description": "12 hours before 72h deadline.",
+            "kind": "personal_data_breach",
+            "severity": "high",
+            "detectedAt": (now - Duration::hours(61)).to_rfc3339(),
+            "ownerMemberId": "priya",
+            "awareAt": aware_60h.to_rfc3339(),
+            "processingRole": "controller"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{b60}");
+    let b60_id = b60["incident"]["id"].as_str().unwrap().to_owned();
+
+    let (st, b73) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "br-308-4-73h",
+            "title": "Breach 73 hours after awareness",
+            "description": "Past 72h deadline.",
+            "kind": "personal_data_breach",
+            "severity": "critical",
+            "detectedAt": (now - Duration::hours(74)).to_rfc3339(),
+            "ownerMemberId": "priya",
+            "awareAt": aware_73h.to_rfc3339(),
+            "processingRole": "controller"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{b73}");
+
+    // With breachDueSoonHours unset, 60h breach is `pending` (not `due_soon`), deadline is still set.
+    let (st, detail_unset) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{b60_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail_unset}");
+    assert_eq!(
+        detail_unset["incident"]["breachAssessment"]["clockState"],
+        "pending"
+    );
+    assert_eq!(
+        detail_unset["incident"]["breachAssessment"]["notificationDeadlineAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        expected_deadline_60h
+    );
+
+    let (st, list_unset) = send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
+    assert_eq!(st, StatusCode::OK, "{list_unset}");
+    assert_eq!(list_unset["summary"]["breachesDueSoon"], 0);
+    assert_eq!(list_unset["summary"]["breachesPastDeadline"], 1);
+
+    let severity_tiers = json!([
+        {"severity": "critical", "label": "Critical", "criteria": "Critical incident.", "initialResponseSlaMinutes": null},
+        {"severity": "high", "label": "High", "criteria": "High incident.", "initialResponseSlaMinutes": null},
+        {"severity": "medium", "label": "Medium", "criteria": "Medium incident.", "initialResponseSlaMinutes": null},
+        {"severity": "low", "label": "Low", "criteria": "Low incident.", "initialResponseSlaMinutes": null}
+    ]);
+
+    // Configure breachDueSoonHours = 24 -> 60h breach transitions to `due_soon`.
+    let (st, cfg_24) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/settings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "set-308-4-24h",
+            "breachDueSoonHours": 24,
+            "severityTiers": severity_tiers
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{cfg_24}");
+    assert_eq!(cfg_24["settings"]["breachDueSoonHours"], 24);
+
+    let (st, detail_24) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{b60_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail_24}");
+    assert_eq!(
+        detail_24["incident"]["breachAssessment"]["clockState"],
+        "due_soon"
+    );
+
+    let (st, list_24) = send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
+    assert_eq!(st, StatusCode::OK, "{list_24}");
+    assert_eq!(list_24["summary"]["breachesDueSoon"], 1);
+    assert_eq!(list_24["summary"]["breachesPastDeadline"], 1);
+
+    // Clear breachDueSoonHours back to null -> 60h breach returns to `pending`.
+    let (st, cfg_null) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/settings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "set-308-4-null",
+            "breachDueSoonHours": null,
+            "severityTiers": severity_tiers
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{cfg_null}");
+    assert!(cfg_null["settings"]["breachDueSoonHours"].is_null());
+
+    let (st, detail_cleared) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{b60_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail_cleared}");
+    assert_eq!(
+        detail_cleared["incident"]["breachAssessment"]["clockState"],
+        "pending"
+    );
+
+    let (st, list_cleared) =
+        send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
+    assert_eq!(st, StatusCode::OK, "{list_cleared}");
+    assert_eq!(list_cleared["summary"]["breachesDueSoon"], 0);
+
+    // Out-of-range breachDueSoonHours (0 and 72) are rejected with 400.
+    for (req, bad_hours) in [("set-308-4-zero", 0), ("set-308-4-72", 72)] {
+        let (st, err) = send_json(
+            &f.app,
+            Method::PUT,
+            &format!("{INCIDENTS}/settings"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": req,
+                "breachDueSoonHours": bad_hours,
+                "severityTiers": severity_tiers
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "hours={bad_hours}: {err}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_activity_hides_draft_revoked_and_completed_engagements() {
+    let f = fixture().await;
+    let reviewer = f
+        .add_member("alex", "Alex Auditor", Role::Reviewer, &[])
+        .await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-9",
+            "title": "Engagement visibility activity incident",
+            "description": "Verifying reviewer activity filtering.",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+
+    // A: Open, B: Draft (unreleased), C: Completed, D: Revoked — all listing reviewer "alex".
+    let eng_a = f
+        .create_engagement("eng-308-9-a", "Open SOC 2 Audit", "alex", true)
+        .await;
+    let eng_b = f
+        .create_engagement("eng-308-9-b", "Draft Internal Dry Run Audit", "alex", false)
+        .await;
+    let eng_c = f
+        .create_engagement("eng-308-9-c", "Completed 2025 Audit", "alex", true)
+        .await;
+    let eng_d = f
+        .create_engagement("eng-308-9-d", "Revoked Preliminary Audit", "alex", true)
+        .await;
+
+    for (req, eng_id) in [
+        ("pin-308-9-a", &eng_a),
+        ("pin-308-9-b", &eng_b),
+        ("pin-308-9-c", &eng_c),
+        ("pin-308-9-d", &eng_d),
+    ] {
+        let (st, pinned) = send_json(
+            &f.app,
+            Method::POST,
+            &format!("{INCIDENTS}/{inc_id}/engagements"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": req,
+                "engagementId": eng_id
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "{req}: {pinned}");
+    }
+
+    // Complete engagement C and revoke engagement D (A remains open so alex's session stays valid).
+    let (st, comp_body) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_c}/complete"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{comp_body}");
+
+    let (st, rev_body) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_d}/revoke"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_body}");
+
+    let (st, rev_act) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}/activity"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_act}");
+
+    let engagement_ids: Vec<&str> = rev_act["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["auditEngagementId"].as_str())
+        .collect();
+    assert!(
+        engagement_ids.contains(&eng_a.as_str()),
+        "expected open engagement {eng_a} in reviewer activity: {rev_act}"
+    );
+    for hidden_id in [&eng_b, &eng_c, &eng_d] {
+        assert!(
+            !engagement_ids.contains(&hidden_id.as_str()),
+            "hidden engagement {hidden_id} leaked in reviewer activity: {rev_act}"
+        );
+    }
+
+    let rev_act_json = rev_act.to_string();
+    for hidden_title in [
+        "Draft Internal Dry Run Audit",
+        "Completed 2025 Audit",
+        "Revoked Preliminary Audit",
+    ] {
+        assert!(
+            !rev_act_json.contains(hidden_title),
+            "hidden engagement title `{hidden_title}` leaked in reviewer activity: {rev_act_json}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn kind_downgrade_refuses_when_any_breach_field_is_populated() {
+    let f = fixture().await;
+
+    // Incident 1: populated processor breach fields while awareAt is null and decisions are pending.
+    let (st, created1) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-12-1",
+            "title": "Processor data exposure",
+            "description": "Potential customer dataset exposure in processor environment.",
+            "kind": "personal_data_breach",
+            "severity": "high",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created1}");
+    let inc1_id = created1["incident"]["id"].as_str().unwrap().to_owned();
+
+    let informed_at = Utc.with_ymd_and_hms(2026, 12, 1, 11, 30, 0).unwrap();
+    let (st, saved) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc1_id}/breach"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "br-308-12-1",
+            "processingRole": "processor",
+            "awareAt": null,
+            "processorControllerInformedAt": informed_at.to_rfc3339(),
+            "breachTypes": ["confidentiality"],
+            "dataSubjectCategories": ["Customers"],
+            "likelyConsequences": "Phishing",
+            "authorityNotificationDecision": "pending",
+            "dataSubjectsNotificationDecision": "pending"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+
+    let (st, downgrade_err) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc1_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "upd-308-12-downgrade",
+            "title": "Processor data exposure",
+            "description": "Potential customer dataset exposure in processor environment.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "high",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": "2026-12-01T08:05:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{downgrade_err}");
+    assert_eq!(downgrade_err["error"], "breach_assessment_exists");
+
+    let (st, after_refusal) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{after_refusal}");
+    assert_eq!(after_refusal["incident"]["kind"], "personal_data_breach");
+    assert_eq!(
+        after_refusal["incident"]["breachAssessment"]["processorControllerInformedAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        informed_at
+    );
+    assert_eq!(
+        after_refusal["incident"]["breachAssessment"]["likelyConsequences"],
+        "Phishing"
+    );
+
+    // Incident 2: completely empty default breach assessment CAN downgrade cleanly to security.
+    let (st, created2) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-12-2",
+            "title": "Misclassified false alarm",
+            "description": "No personal data actually involved.",
+            "kind": "personal_data_breach",
+            "severity": "low",
+            "detectedAt": "2026-12-01T09:00:00Z",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created2}");
+    let inc2_id = created2["incident"]["id"].as_str().unwrap().to_owned();
+
+    let (st, downgraded) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc2_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "upd-308-12-clean",
+            "title": "Misclassified false alarm",
+            "description": "No personal data actually involved.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "low",
+            "detectedAt": "2026-12-01T09:00:00Z",
+            "reportedAt": "2026-12-01T09:05:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{downgraded}");
+    assert_eq!(downgraded["incident"]["kind"], "security");
+    assert!(downgraded["incident"]["breachAssessment"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reopen_clears_resolved_at_so_reclose_records_new_resolved_time() {
+    let f = fixture().await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-13-create",
+            "title": "Recurring ingress misconfiguration",
+            "description": "Unexpected port exposed.",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+
+    let first_resolved = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+    let (st, closed1) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/close"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-13-close-1",
+            "rootCause": "Manual firewall rule edit.",
+            "correctiveActions": "Removed rule.",
+            "resolvedAt": first_resolved.to_rfc3339()
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{closed1}");
+    assert_eq!(
+        closed1["incident"]["resolvedAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        first_resolved
+    );
+
+    let (st, reopened) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-13-reopen",
+            "state": "investigating",
+            "reason": "Follow-up investigation"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["incident"]["state"], "investigating");
+    assert!(reopened["incident"]["closedAt"].is_null());
+    assert!(
+        reopened["incident"]["resolvedAt"].is_null(),
+        "expected reopen to clear resolvedAt, got {}",
+        reopened["incident"]["resolvedAt"]
+    );
+
+    let (st, closed2) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/close"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-13-close-2",
+            "rootCause": "Automated sync re-applied stale firewall rule.",
+            "correctiveActions": "Fixed Terraform state and locked console changes."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{closed2}");
+    let reclosed_at = closed2["incident"]["closedAt"]
+        .as_str()
+        .unwrap()
+        .parse::<DateTime<Utc>>()
+        .unwrap();
+    let reresolved_at = closed2["incident"]["resolvedAt"]
+        .as_str()
+        .unwrap()
+        .parse::<DateTime<Utc>>()
+        .unwrap();
+    assert_ne!(reresolved_at, first_resolved);
+    assert_eq!(reresolved_at, reclosed_at);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reused_create_request_id_is_refused_on_subsequent_mutation() {
+    let f = fixture().await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "req-shared-308-16",
+            "title": "Shared request ID check",
+            "description": "Ensuring create requestId cannot collide with subsequent mutations.",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    assert_eq!(created["incident"]["timelineCount"], 1);
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+
+    // Reusing the create requestId on /state MUST return 409 request_id_conflict.
+    let (st, conflict) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "req-shared-308-16",
+            "state": "investigating"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "request_id_conflict");
+
+    // A fresh requestId succeeds and appends the state-change timeline entry.
+    let (st, ok_state) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "req-state-308-16",
+            "state": "investigating"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{ok_state}");
+    assert_eq!(ok_state["incident"]["state"], "investigating");
+    assert_eq!(ok_state["incident"]["timelineCount"], 2);
 }

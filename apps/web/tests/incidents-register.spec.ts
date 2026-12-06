@@ -672,3 +672,73 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   await page.goto("/incidents");
   await expect(page.getByRole("heading", { name: "Sign in to view incidents", exact: true })).toBeVisible();
 });
+
+test("breach assessment tab renders phased update references and breach type for processor role", async ({ page }) => {
+  const processorBreachDetail: IncidentDetail = {
+    ...breachDetail,
+    breach: breachDetail.breach
+      ? {
+        ...breachDetail.breach,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        restrictedFieldsRedacted: false,
+      }
+      : null,
+    breachAssessment: breachDetail.breachAssessment
+      ? {
+        ...breachDetail.breachAssessment,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        breachTypes: ["confidentiality", "integrity"],
+        phasedUpdateRefs: ["DPA-PHASE-2", "DPA-PHASE-3"],
+        restrictedFieldsRedacted: false,
+      }
+      : null,
+  };
+
+  const redactedProcessorBreachDetail: IncidentDetail = {
+    ...redactedBreachDetail,
+    breach: redactedBreachDetail.breach
+      ? {
+        ...redactedBreachDetail.breach,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        restrictedFieldsRedacted: true,
+      }
+      : null,
+    breachAssessment: redactedBreachDetail.breachAssessment
+      ? {
+        ...redactedBreachDetail.breachAssessment,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        breachTypes: ["confidentiality", "integrity"],
+        phasedUpdateRefs: [],
+        restrictedFieldsRedacted: true,
+      }
+      : null,
+  };
+
+  await mockSession(page, () => operator);
+  await page.route("**/api/incidents/101", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: processorBreachDetail } }));
+
+  await page.goto("/incidents/101?tab=breach");
+  const panel = page.getByRole("tabpanel", { name: "Breach assessment" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('time[datetime="2026-12-01T11:00:00Z"]')).toBeVisible();
+  await expect(panel.getByText("Confidentiality, Integrity")).toBeVisible();
+  await expect(panel.getByText(/DPA-PHASE-2/)).toBeVisible();
+  await expect(panel.getByText(/DPA-PHASE-3/)).toBeVisible();
+
+  await page.unrouteAll();
+  await mockSession(page, () => reviewer);
+  await page.route("**/api/incidents/101", (route) =>
+    route.fulfill({ json: { access: reviewer, asOf: "2026-12-04T12:00:00Z", settings, incident: redactedProcessorBreachDetail } }));
+
+  await page.goto("/incidents/101?tab=breach");
+  const redactedPanel = page.getByRole("tabpanel", { name: "Breach assessment" });
+  await expect(redactedPanel).toBeVisible();
+  await expect(redactedPanel.getByText("Confidentiality, Integrity")).toBeVisible();
+  await expect(redactedPanel.getByText(/DPA-PHASE-2/)).toHaveCount(0);
+  await expect(redactedPanel.getByText(/DPA-PHASE-3/)).toHaveCount(0);
+});

@@ -946,3 +946,136 @@ test("record incident form drawer meets WCAG 2.2 AA accessibility across viewpor
   );
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
+
+test("edit incident keeps reporter and reported time required and preserves them on save", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail({
+    reporterMemberId: "priya-shah",
+    reporter: priya,
+    reportedAt: "2026-12-05T10:15:00Z",
+  });
+  const putBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+    }
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      putBodies.push(body);
+      const nextReporterId = typeof body.reporterMemberId === "string" ? body.reporterMemberId : null;
+      current = {
+        ...current,
+        title: String(body.title),
+        description: String(body.description),
+        reportedAt: typeof body.reportedAt === "string" ? body.reportedAt : null,
+        reporterMemberId: nextReporterId,
+        reporter: nextReporterId === "priya-shah"
+          ? priya
+          : nextReporterId === "omar-haddad"
+            ? omar
+            : null,
+      };
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:05:00Z", settings, incident: current } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Edit incident" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Edit incident", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+  await expect(chosenPerson(drawer, "Reporter")).toHaveText("Priya Shah");
+
+  // Clearing Reporter refuses submission without sending PUT.
+  await drawer.getByRole("button", { name: "Clear selection" }).nth(1).click();
+  await expect(chosenPerson(drawer, "Reporter")).toHaveCount(0);
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+  const reporterInput = drawer.getByRole("combobox", { name: /^Reporter/ });
+  await expect(reporterInput).toHaveAttribute("aria-invalid", "true");
+  expect(putBodies).toHaveLength(0);
+
+  // Restore Reporter to Priya Shah.
+  await reporterInput.fill("Priya");
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await expect(chosenPerson(drawer, "Reporter")).toHaveText("Priya Shah");
+
+  // Clearing Reported date and time refuses submission without sending PUT.
+  const reportedDate = drawer.getByLabel("Reported date (UTC)");
+  const reportedTime = drawer.getByLabel("Reported time (UTC)");
+  await reportedDate.fill("");
+  await reportedTime.fill("");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(reportedDate).toHaveAttribute("aria-invalid", "true");
+  expect(putBodies).toHaveLength(0);
+
+  // Restore Reported date and time, update Title, and save.
+  await reportedDate.fill("2026-12-05");
+  await reportedTime.fill("10:15");
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Updated build token incident");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+
+  await expect(toast(page, "INC-0010 updated.")).toBeVisible();
+  expect(putBodies).toHaveLength(1);
+  expect(putBodies[0]).toMatchObject({
+    title: "Updated build token incident",
+    reportedAt: "2026-12-05T10:15:00Z",
+    reporterMemberId: "priya-shah",
+  });
+  await expect(page.getByRole("heading", { name: "Updated build token incident", level: 1 })).toBeVisible();
+});
+
+test("closing a past-deadline breach without authority notification recorded is not blocked for a missing delay reason", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeBreachDetail({
+    clockState: "past_deadline",
+    isLate: true,
+    authorityNotifiedAt: null,
+    delayReason: null,
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Personal data exposed.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Low risk after key rotation.",
+  });
+  const closeBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/202\/close$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    closeBodies.push(body);
+    current = {
+      ...current,
+      state: "closed",
+      closedAt: "2026-12-06T12:30:00Z",
+      rootCause: String(body.rootCause),
+      correctiveActions: String(body.correctiveActions),
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/202");
+  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
+  await page.getByRole("menuitem", { name: "Close incident" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Overly permissive export bucket policy.");
+  await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Restricted bucket ACL and rotated export keys.");
+  await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0011 closed.")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  expect(closeBodies).toHaveLength(1);
+  expect(closeBodies[0]).toMatchObject({
+    rootCause: "Overly permissive export bucket policy.",
+    correctiveActions: "Restricted bucket ACL and rotated export keys.",
+  });
+});
