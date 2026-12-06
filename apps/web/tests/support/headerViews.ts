@@ -27,14 +27,14 @@ const notAvailable = (key: SetupStep["key"]): SetupStep => ({ key, state: "not_a
 const freshChecklist = {
   access: operator, asOf: "2026-12-03T09:00:00Z", complete: false, stages: [
     { key: "frameworks_and_scope", steps: [toDo("frameworks_active", 3), toDo("scope_recorded", 3), toDo("applicability_recorded")] },
-    { key: "controls_and_owners", steps: [waiting("requirements_mapped"), toDo("owners_assigned")] },
+    { key: "controls_and_owners", steps: [waiting("requirements_mapped"), toDo("owners_assigned"), toDo("reviews_scheduled")] },
     { key: "policies", steps: [waiting("policies_in_force")] },
     { key: "evidence", steps: [waiting("evidence_collected")] },
     { key: "people", steps: [toDo("policies_acknowledged"), notAvailable("training_completed")] },
     { key: "systems", steps: [toDo("connectors_working")] },
     { key: "vendors", steps: [toDo("vendors_tiered")] },
     { key: "risks", steps: [toDo("risks_assessed"), notAvailable("risks_approved")] },
-    { key: "audit", steps: [toDo("auditor_invited")] },
+    { key: "audit", steps: [toDo("auditor_invited"), notAvailable("auditor_request_list_ready")] },
   ],
 } satisfies components["schemas"]["SetupChecklist"];
 
