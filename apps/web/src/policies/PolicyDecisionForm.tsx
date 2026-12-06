@@ -47,7 +47,7 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
       submitLabel="Record review" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}
       isDirty={decision !== undefined || reason !== "" || effectiveFrom !== undefined || nextReviewOn !== undefined || singleOperator}>
       {refusal && (
-        <PlaceholderRefusal placeholders={refusal} subject="revision"
+        <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
           description="It cannot be approved until each one is replaced in a new draft revision. A request for changes can still be recorded." />
       )}
       <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"

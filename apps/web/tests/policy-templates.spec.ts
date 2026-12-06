@@ -393,7 +393,8 @@ test("approving a draft that still has placeholders is refused, the server's lis
   await form.getByLabel("Approve without an independent approver").check();
   await form.getByRole("button", { name: "Record review", exact: true }).click();
   await expect.poll(() => reviews.length).toBe(1);
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await form.getByRole("button", { name: "Expand" }).click();
   await expect(form.getByRole("list", { name: "Placeholders still in the revision" }).getByRole("listitem"))
     .toHaveText(["[Policy Owner]", "[Security Contact]"]);
   await expect(form.getByRole("button", { name: "Record review", exact: true })).toBeEnabled();

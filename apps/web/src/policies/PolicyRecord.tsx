@@ -110,7 +110,7 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
       {error && !action && <Banner status="error" role="alert" title={error} />}
       {notice && !error && !vm.refusal && !action && notice}
       {vm.refusal && !action && (
-        <PlaceholderRefusal placeholders={vm.refusal} subject="draft"
+        <PlaceholderRefusal placeholders={vm.refusal} subject="draft" isOpen
           description="It cannot be submitted for review until each one is replaced in a new draft revision."
           endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />} />
       )}
