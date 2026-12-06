@@ -416,8 +416,9 @@ test("displays record details, DPIA tab, and append-only revision history with r
   await expect(page.locator(`time[datetime="${billingRevision1.revisedAt}"]`)).toBeVisible();
 
   // Expanding earlier revision reveals its full snapshot.
-  await page.getByRole("button", { name: "Show full revision 1", exact: true }).click();
-  await expect(page.getByText("EU Standard Contractual Clauses (2021)")).toBeVisible();
+  const rev1Item = page.getByRole("listitem").filter({ hasText: /^Revision 1/ });
+  await rev1Item.getByRole("button", { name: "Show full revision 1", exact: true }).click();
+  await expect(rev1Item.getByText("EU Standard Contractual Clauses (2021)")).toBeVisible();
 
   // Reloading keeps the active tab from the URL.
   await page.reload();
