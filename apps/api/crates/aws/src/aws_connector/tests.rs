@@ -2129,6 +2129,21 @@ async fn rds_encryption_reads_the_encryption_type_before_the_flag() {
     );
     assert_eq!(outcome(&fake, rules::RDS_ENCRYPTED).await, Outcome::Failed);
 
+    // `none` fails whatever the flag says or leaves out.
+    for state in [stored(Some("none"), None), stored(Some("none"), Some(true))] {
+        let mut fake = healthy();
+        fake.db_clusters.insert(
+            (US.to_owned(), None, None),
+            page(vec![db_resource("audit", "aurora-postgresql", state)]),
+        );
+        let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+        assert_eq!(evaluation.outcome, Outcome::Failed);
+        assert!(
+            region_fact(&evaluation, US)
+                .contains("Not encrypted at rest: DB cluster audit (aurora-postgresql)")
+        );
+    }
+
     for (state, why) in [
         (
             stored(Some("sse-future"), Some(true)),
@@ -2208,6 +2223,7 @@ async fn a_manual_snapshot_every_account_may_restore_fails() {
         "{us}"
     );
     assert!(!us.contains(MANUAL_SNAPSHOT), "{us}");
+    assert!(!us.contains(PARTNER_ACCOUNT), "{us}");
 
     let mut fake = healthy();
     fake.db_snapshot_restore.insert(
@@ -2316,6 +2332,82 @@ async fn an_rds_listing_is_read_to_its_last_page() {
             rule.id
         );
     }
+
+    let mut fake = healthy();
+    fake.db_clusters.insert(
+        (EU.to_owned(), None, None),
+        Ok(Page {
+            items: vec![db_resource("billing", "aurora-postgresql", kms())],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.db_clusters.insert(
+        (EU.to_owned(), None, Some("page-2".to_owned())),
+        page(vec![db_resource(
+            "audit",
+            "aurora-postgresql",
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, EU).contains("DB cluster audit (aurora-postgresql)"));
+    fake.db_clusters.insert(
+        (EU.to_owned(), None, Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    let mut fake = healthy();
+    fake.db_snapshots.insert(
+        (US.to_owned(), Snapshots::AutomatedAndManual, None),
+        Ok(Page {
+            items: vec![db_resource(
+                "rds:orders-db-2026-12-05-03-10",
+                "postgres",
+                kms(),
+            )],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.db_snapshots.insert(
+        (
+            US.to_owned(),
+            Snapshots::AutomatedAndManual,
+            Some("page-2".to_owned()),
+        ),
+        page(vec![db_resource(
+            "rds:legacy-db-2026-12-05-03-10",
+            "mysql",
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, US).contains("DB snapshot rds:legacy-db-2026-12-05-03-10"));
+    fake.db_snapshots.insert(
+        (
+            US.to_owned(),
+            Snapshots::AutomatedAndManual,
+            Some("page-2".to_owned()),
+        ),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
 
     let mut fake = healthy();
     fake.db_cluster_snapshots.insert(
@@ -2749,6 +2841,177 @@ async fn an_instance_of_a_cluster_managed_engine_is_judged_by_its_cluster() {
         assert!(eu.contains(shown), "{eu}");
         assert!(!eu.contains("of DB cluster"), "{eu}");
     }
+}
+
+/// The snapshot encryption test judges DB cluster snapshots, automated and manual, as it
+/// judges DB snapshots: one not encrypted at rest fails and is named, one RDS did not say about
+/// is a gap that names the call, and a listing that failed is its own gap, next to a failure
+/// the other listing found and without hiding the Regions that answered.
+#[tokio::test]
+async fn rds_snapshot_encryption_judges_db_cluster_snapshots() {
+    let automated = "rds:audit-2026-12-05-03-10";
+    let listing = |state: AtRest| {
+        page(vec![
+            db_resource("rds:billing-2026-12-05-03-10", "aurora-postgresql", kms()),
+            db_resource(automated, "aurora-postgresql", state),
+        ])
+    };
+
+    for (id, state) in [
+        (automated, stored(Some("none"), Some(false))),
+        (automated, stored(None, Some(false))),
+        (MANUAL_CLUSTER_SNAPSHOT, stored(Some("none"), None)),
+    ] {
+        let mut fake = healthy();
+        fake.db_cluster_snapshots.insert(
+            (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+            page(vec![
+                db_resource("rds:billing-2026-12-05-03-10", "aurora-postgresql", kms()),
+                db_resource(id, "aurora-postgresql", state),
+            ]),
+        );
+        assert_eq!(
+            settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+            (Outcome::Failed, CoverageState::Complete, Vec::new()),
+            "{id}"
+        );
+        let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+        let eu = region_fact(&evaluation, EU);
+        let named = format!("Not encrypted at rest: DB cluster snapshot {id} (aurora-postgresql).");
+        assert!(eu.contains(&named), "{eu}");
+        assert!(!eu.contains("rds:billing"), "{eu}");
+    }
+
+    for (state, why) in [
+        (stored(None, None), "no encryption state"),
+        (
+            stored(Some("sse-future"), Some(true)),
+            "an encryption type RDS does not document: sse-future",
+        ),
+    ] {
+        let mut fake = healthy();
+        fake.db_cluster_snapshots.insert(
+            (US.to_owned(), Snapshots::AutomatedAndManual, None),
+            listing(state),
+        );
+        assert_eq!(
+            settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{why}"
+        );
+        let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+        assert_eq!(evaluation.unread, vec![US.to_owned()], "{why}");
+        let named = format!(
+            "RDS DescribeDBClusterSnapshots did not say whether these are encrypted at rest: \
+             DB cluster snapshot {automated} (aurora-postgresql), {why}."
+        );
+        assert!(region_fact(&evaluation, US).contains(&named), "{why}");
+    }
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshots.insert(
+        (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+    let eu = region_fact(&evaluation, EU);
+    assert!(
+        eu.contains("RDS DescribeDBClusterSnapshots was denied"),
+        "{eu}"
+    );
+    assert!(!eu.contains("RDS DescribeDBSnapshots"), "{eu}");
+
+    let mut fake = healthy();
+    fake.db_snapshots.insert(
+        (US.to_owned(), Snapshots::AutomatedAndManual, None),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("RDS DescribeDBSnapshots was rate limited"),
+        "{us}"
+    );
+    assert!(!us.contains("RDS DescribeDBClusterSnapshots"), "{us}");
+
+    let mut fake = healthy();
+    fake.db_snapshots.insert(
+        (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+        page(vec![db_resource(
+            "rds:legacy-db-2026-12-05-03-10",
+            "mysql",
+            stored(None, Some(false)),
+        )]),
+    );
+    fake.db_cluster_snapshots.insert(
+        (EU.to_owned(), Snapshots::AutomatedAndManual, None),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+    let eu = region_fact(&evaluation, EU);
+    assert!(
+        eu.contains("DB snapshot rds:legacy-db-2026-12-05-03-10 (mysql)"),
+        "{eu}"
+    );
+    assert!(
+        eu.contains("RDS DescribeDBClusterSnapshots was rate limited"),
+        "{eu}"
+    );
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshots.insert(
+        (US.to_owned(), Snapshots::AutomatedAndManual, None),
+        listing(stored(Some("none"), Some(false))),
+    );
+    fake.db_snapshots.insert(
+        (US.to_owned(), Snapshots::AutomatedAndManual, None),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains(&format!("DB cluster snapshot {automated} (aurora-postgresql)")),
+        "{us}"
+    );
+    assert!(us.contains("RDS DescribeDBSnapshots was denied"), "{us}");
 }
 
 /// A run reads each RDS listing of a Region once, and the restore attribute of each manual
