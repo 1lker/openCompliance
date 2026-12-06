@@ -212,18 +212,19 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
   await expect(page.getByRole("link", { name: billingActivity.name })).toHaveCount(0);
 
-  await page.getByLabel("Search processing activities").fill("Clinical");
+  const searchBox = page.getByRole("searchbox", { name: "Search processing activities" });
+  await searchBox.fill("Clinical");
   await expect(page).toHaveURL(/q=Clinical/);
   await expect(page).toHaveURL(/role=processor/);
 
   await page.reload();
   await expect(page).toHaveURL(/q=Clinical/);
   await expect(page).toHaveURL(/role=processor/);
-  await expect(page.getByLabel("Search processing activities")).toHaveValue("Clinical");
+  await expect(searchBox).toHaveValue("Clinical");
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
 
   // Searching for a non-matching term offers Clear filters.
-  await page.getByLabel("Search processing activities").fill("Nonexistent");
+  await searchBox.fill("Nonexistent");
   await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/processing-activities$/);

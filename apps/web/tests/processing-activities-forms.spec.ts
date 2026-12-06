@@ -837,6 +837,7 @@ test("DPIA drawers refuse self-approval and block approval in a single-operator 
   await expect(selfOption).toHaveAttribute("aria-disabled", "true");
   const otherOption = page.getByRole("option", { name: /Daniel Okafor/ });
   await expect(otherOption).not.toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
   await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(screenDrawer).toBeHidden();
