@@ -192,9 +192,27 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
         );
         earlier.run(&pool).await.unwrap();
 
-        assert!(
-            !PRE_MIGRATION_PACKS.is_empty(),
-            "expected pre-migration packs to test"
+        assert_eq!(
+            PRE_MIGRATION_PACKS.len(),
+            8,
+            "official pack headings migration must cover all eight packs"
+        );
+        let covered_frameworks: Vec<&str> = PRE_MIGRATION_PACKS
+            .iter()
+            .map(|pack| pack.framework)
+            .collect();
+        assert_eq!(
+            covered_frameworks,
+            [
+                "tr-kvkk",
+                "au-essential-eight",
+                "eu-nis2",
+                "eu-dora",
+                "eu-ai-act",
+                "eu-cra",
+                "uk-gdpr",
+                "uk-cyber-essentials",
+            ]
         );
 
         let token = access::random_token().unwrap();
