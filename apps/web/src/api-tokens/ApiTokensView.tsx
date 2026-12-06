@@ -50,8 +50,9 @@ function scopeLabels(token: ApiTokenRow) {
   return token.scopes.map((scope) => apiTokenScopes[scope].label).join(", ");
 }
 
-function LastUsed({ token }: { token: ApiTokenRow }) {
-  return token.lastUsedAt ? <DateText value={token.lastUsedAt} withTime /> : <>Not used yet</>;
+/** A token never used: an active one may still be, a revoked or expired one never will be. */
+function neverUsed(token: ApiTokenRow) {
+  return token.state === "active" ? "Not used yet" : "Never used";
 }
 
 /**
@@ -59,7 +60,7 @@ function LastUsed({ token }: { token: ApiTokenRow }) {
  * when an active token expires, or when it stopped, then its last use.
  */
 function TokenState({ token }: { token: ApiTokenRow }) {
-  const lastUse = token.lastUsedAt ? <>Last used <LastUsed token={token} /></> : token.state === "active" ? "Not used yet" : "Never used";
+  const lastUse = token.lastUsedAt ? <>Last used <DateText value={token.lastUsedAt} withTime /></> : neverUsed(token);
   if (token.state === "active") {
     return <LifecycleText kind="api_token" state="active" detail={<>Expires <DateText value={token.expiresAt} /> · {lastUse}</>} />;
   }
@@ -153,8 +154,8 @@ function TokenTable({ tokens, layout, onRevoke }: {
         header: "Last used",
         width: pixel(140),
         renderCell: (token) => token.lastUsedAt
-          ? <Text><LastUsed token={token} /></Text>
-          : <Text color="secondary">Not used yet</Text>,
+          ? <Text><DateText value={token.lastUsedAt} withTime /></Text>
+          : <Text color="secondary">{neverUsed(token)}</Text>,
       },
       actions,
     ];
