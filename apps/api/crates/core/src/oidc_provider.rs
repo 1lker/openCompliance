@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Maximum byte length of a post-sign-in return address, matching the `/api/oidc/start` form limit.
+const MAX_RETURN_TO_BYTES: usize = 1024;
 
 type DiscoveredClient = CoreClient<
     EndpointSet,
@@ -88,12 +90,118 @@ pub struct PendingLogin {
     state: CsrfToken,
     nonce: Nonce,
     pkce_verifier: PkceCodeVerifier,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    return_to: Option<String>,
 }
 
 impl PendingLogin {
     pub fn state(&self) -> &str {
         self.state.secret()
     }
+
+    pub fn set_return_to(&mut self, return_to: Option<String>) {
+        self.return_to = return_to;
+    }
+
+    pub fn return_to(&self) -> Option<&str> {
+        self.return_to.as_deref()
+    }
+}
+
+/// Validates a post-sign-in return address so only a same-origin workspace path is accepted.
+///
+/// Rejects external URLs, protocol-relative URLs, backslashes, whitespace or control characters,
+/// non-ASCII bytes, fragments, dot-segments, encoded path separators or control characters,
+/// `/api` and `/assets` routes, and bare home or sign-in notice addresses (so callers fall back
+/// to the member's start screen).
+pub fn safe_return_to(raw: &str) -> Option<String> {
+    if raw.is_empty()
+        || raw.len() > MAX_RETURN_TO_BYTES
+        || !raw.starts_with('/')
+        || raw.starts_with("//")
+        || raw.contains('\\')
+        || raw.contains('#')
+        || !raw.bytes().all(|byte| byte.is_ascii_graphic())
+    {
+        return None;
+    }
+
+    let path = raw.split_once('?').map_or(raw, |(path, _)| path);
+    if path.contains("//")
+        || path.contains(':')
+        || path.split('/').any(|s| s == "." || s == "..")
+        || has_encoded_path_special(path)
+    {
+        return None;
+    }
+
+    let base = Url::parse("https://open-compliance.invalid").ok()?;
+    let parsed = base.join(raw).ok()?;
+    if parsed.origin() != base.origin()
+        || parsed.host_str() != Some("open-compliance.invalid")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.fragment().is_some()
+        || parsed.path() != path
+    {
+        return None;
+    }
+
+    if is_reserved_prefix(path, "/api") || is_reserved_prefix(path, "/assets") {
+        return None;
+    }
+
+    if path == "/" {
+        parsed.query().filter(|query| !query.is_empty())?;
+        if parsed.query_pairs().any(|(key, _)| key == "signIn") {
+            return None;
+        }
+        let view = parsed
+            .query_pairs()
+            .find_map(|(key, value)| (key == "view").then_some(value))?;
+        if view.is_empty() || view == "overview" {
+            return None;
+        }
+    }
+
+    let mut normalized = parsed.path().to_owned();
+    if let Some(query) = parsed.query().filter(|query| !query.is_empty()) {
+        normalized.push('?');
+        normalized.push_str(query);
+    }
+    (normalized.len() <= MAX_RETURN_TO_BYTES).then_some(normalized)
+}
+
+fn is_reserved_prefix(path: &str, prefix: &str) -> bool {
+    path.len() >= prefix.len()
+        && path.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+        && (path.len() == prefix.len() || path.as_bytes()[prefix.len()] == b'/')
+}
+
+fn has_encoded_path_special(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let Some(hex) = path.get(index + 1..index + 3) else {
+                return true;
+            };
+            if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return true;
+            }
+            let Ok(decoded) = u8::from_str_radix(hex, 16) else {
+                return true;
+            };
+            if !decoded.is_ascii_graphic() || matches!(decoded, b'/' | b'\\' | b'.' | b':') {
+                return true;
+            }
+            index += 3;
+        } else {
+            index += 1;
+        }
+    }
+    false
 }
 
 pub struct Identity {
@@ -210,6 +318,7 @@ impl Provider {
                 state,
                 nonce,
                 pkce_verifier,
+                return_to: None,
             },
         }
     }
@@ -738,5 +847,23 @@ mod tests {
                 .http
                 .allows(&Url::parse("https://user:pass@example.invalid/keys").unwrap())
         );
+    }
+
+    #[tokio::test]
+    async fn pending_login_round_trips_return_to_and_deserializes_legacy_records() {
+        let fixture = Fixture::start(Discovery::Valid).await;
+        let provider = Provider::discover(fixture.config(None)).await.unwrap();
+
+        let mut attempt = provider.begin();
+        assert_eq!(attempt.pending.return_to(), None);
+        let without_return = serde_json::to_string(&attempt.pending).unwrap();
+        assert!(!without_return.contains("return_to"));
+        let decoded_without: PendingLogin = serde_json::from_str(&without_return).unwrap();
+        assert_eq!(decoded_without.return_to(), None);
+
+        attempt.pending.set_return_to(safe_return_to("/controls?control=ctrl-1"));
+        let with_return = serde_json::to_string(&attempt.pending).unwrap();
+        let decoded_with: PendingLogin = serde_json::from_str(&with_return).unwrap();
+        assert_eq!(decoded_with.return_to(), Some("/controls?control=ctrl-1"));
     }
 }

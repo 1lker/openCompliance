@@ -1,7 +1,40 @@
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, Mutex as StdMutex},
+};
+
+use axum::{
+    Router,
+    body::Body,
+    http::{HeaderMap, Request, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use chrono::Utc;
+use openidconnect::{
+    Audience, AuthenticationContextClass, EmptyAdditionalClaims, IssuerUrl, Nonce,
+    PkceCodeChallenge, PkceCodeVerifier, StandardClaims, SubjectIdentifier,
+    core::{CoreHmacKey, CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm},
+    url::{Url, form_urlencoded},
+};
+use sha2::{Digest, Sha256};
 use sqlx::{PgPool, types::Json};
+use tokio::sync::Mutex;
+use tower::ServiceExt;
 
 use super::*;
-use crate::oidc_provider::PendingLogin;
+use crate::oidc_provider::{Config, PendingLogin, Provider};
+
+/// Serializes tests that share `OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL`.
+static PURGE_POLICY_DB: Mutex<()> = Mutex::const_new(());
+
+const OIDC_POLICY_FINGERPRINT: [u8; 32] = [7; 32];
+const OIDC_ORIGIN: &str = "http://127.0.0.1:3000";
+const OIDC_REDIRECT: &str = "http://127.0.0.1:3000/api/oidc/callback";
+const OIDC_CLIENT_ID: &str = "fixture-client";
+const OIDC_CLIENT_SECRET: &str = "synthetic-client-secret-for-test-only";
+const OIDC_ACR: &str = "fixture-high-assurance";
 
 /// Insert a session and an access code for a member of a fixture workspace; each lives
 /// for `lifetime`, a Postgres interval that may be negative.
@@ -65,6 +98,7 @@ async fn stored(pool: &PgPool, table: &str, digest: &[u8]) -> bool {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
+    let _serial = PURGE_POLICY_DB.lock().await;
     let pool =
         PgPool::connect(&std::env::var("OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL").unwrap())
             .await
@@ -73,7 +107,7 @@ async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
         .run(&pool)
         .await
         .unwrap();
-    let generation = activate_policy(&pool, Some(&[7; 32]), false)
+    let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
         .await
         .unwrap()
         .unwrap();
@@ -114,12 +148,6 @@ async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn signing_in_with_an_access_code_purges_the_members_expired_credentials() {
-    use axum::{
-        body::Body,
-        http::{Request, StatusCode, header},
-    };
-    use tower::ServiceExt;
-
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
@@ -154,7 +182,7 @@ async fn signing_in_with_an_access_code_purges_the_members_expired_credentials()
             oidc: None,
             github: None,
         },
-        std::path::Path::new("unused"),
+        Path::new("unused"),
     );
 
     let response = router
@@ -176,4 +204,345 @@ async fn signing_in_with_an_access_code_purges_the_members_expired_credentials()
     // Another member's expired credentials wait for that member's own sign-in.
     assert!(stored(&pool, "sessions", &other_session).await);
     assert!(stored(&pool, "access_codes", &other_code).await);
+}
+
+struct ExpectedTokenExchange {
+    challenge: String,
+    response: String,
+}
+
+struct OidcIdpFixture {
+    issuer: String,
+    exchange: Arc<StdMutex<Option<ExpectedTokenExchange>>>,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for OidcIdpFixture {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+impl OidcIdpFixture {
+    async fn start() -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let issuer = format!("http://{}/realms/fixture", listener.local_addr().unwrap());
+        let discovery_issuer = issuer.clone();
+        let exchange: Arc<StdMutex<Option<ExpectedTokenExchange>>> = Arc::new(StdMutex::new(None));
+        let expected = exchange.clone();
+        let app = Router::new()
+            .route(
+                "/realms/fixture/.well-known/openid-configuration",
+                get(move || async move {
+                    json_response(format!(
+                        r#"{{
+                            "issuer":"{discovery_issuer}",
+                            "authorization_endpoint":"{discovery_issuer}/authorization",
+                            "token_endpoint":"{discovery_issuer}/token",
+                            "jwks_uri":"{discovery_issuer}/keys",
+                            "response_types_supported":["code"],
+                            "subject_types_supported":["public"],
+                            "id_token_signing_alg_values_supported":["HS256"]
+                        }}"#
+                    ))
+                }),
+            )
+            .route(
+                "/realms/fixture/keys",
+                get(|| async { json_response(r#"{"keys":[]}"#.to_owned()) }),
+            )
+            .route(
+                "/realms/fixture/token",
+                post(move |headers: HeaderMap, body: String| async move {
+                    let Some(ExpectedTokenExchange {
+                        challenge,
+                        response,
+                    }) = expected.lock().unwrap().take()
+                    else {
+                        return StatusCode::BAD_REQUEST.into_response();
+                    };
+                    let fields =
+                        form_urlencoded::parse(body.as_bytes()).collect::<BTreeMap<_, _>>();
+                    let Some(proof) = fields.get("code_verifier") else {
+                        return StatusCode::BAD_REQUEST.into_response();
+                    };
+                    if PkceCodeChallenge::from_code_verifier_sha256(&PkceCodeVerifier::new(
+                        proof.to_string(),
+                    ))
+                    .as_str()
+                        != challenge
+                        || fields.get("redirect_uri").map(|value| value.as_ref())
+                            != Some(OIDC_REDIRECT)
+                        || fields.get("code").map(|value| value.as_ref()) != Some("fixture-code")
+                        || !headers.contains_key(header::AUTHORIZATION)
+                    {
+                        return StatusCode::BAD_REQUEST.into_response();
+                    }
+                    json_response(response)
+                }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Self {
+            issuer,
+            exchange,
+            server,
+        }
+    }
+
+    fn config(&self) -> Config<'_> {
+        Config {
+            issuer: &self.issuer,
+            client_id: OIDC_CLIENT_ID,
+            client_secret: Some(OIDC_CLIENT_SECRET),
+            redirect_uri: OIDC_REDIRECT,
+            required_acr: Some(OIDC_ACR),
+            allow_loopback_http: true,
+        }
+    }
+
+    fn prepare(&self, challenge: &str, nonce: &str, subject: &str) {
+        let now = Utc::now();
+        let claims = CoreIdTokenClaims::new(
+            IssuerUrl::new(self.issuer.clone()).unwrap(),
+            vec![Audience::new(OIDC_CLIENT_ID.to_owned())],
+            now + chrono::Duration::seconds(300),
+            now - chrono::Duration::seconds(90),
+            StandardClaims::new(SubjectIdentifier::new(subject.to_owned())),
+            EmptyAdditionalClaims {},
+        )
+        .set_nonce(Some(Nonce::new(nonce.to_owned())))
+        .set_auth_context_ref(Some(AuthenticationContextClass::new(OIDC_ACR.to_owned())));
+        let token = CoreIdToken::new(
+            claims,
+            &CoreHmacKey::new(OIDC_CLIENT_SECRET.as_bytes().to_vec()),
+            CoreJwsSigningAlgorithm::HmacSha256,
+            None,
+            None,
+        )
+        .unwrap();
+        let response =
+            format!(r#"{{"access_token":"synthetic","token_type":"Bearer","id_token":"{token}"}}"#);
+        *self.exchange.lock().unwrap() = Some(ExpectedTokenExchange {
+            challenge: challenge.to_owned(),
+            response,
+        });
+    }
+}
+
+fn json_response(body: String) -> Response {
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+}
+
+struct OidcTestEnv {
+    router: Router,
+    pool: PgPool,
+    fixture: OidcIdpFixture,
+    workspace: String,
+}
+
+impl OidcTestEnv {
+    async fn seed_member(&self, member_id: &str, role: crate::access::Role, subject: &str) {
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(&self.workspace)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(&self.workspace)
+        .bind(member_id)
+        .bind(role)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let mut conn = self.pool.acquire().await.unwrap();
+        link(&mut conn, &self.workspace, member_id, &self.fixture.issuer, subject)
+            .await
+            .unwrap();
+    }
+
+    async fn complete(
+        &self,
+        subject: &str,
+        return_to: Option<&str>,
+        tampered_stored_return_to: Option<&str>,
+    ) -> String {
+        let mut form = form_urlencoded::Serializer::new(String::new());
+        form.append_pair("workspaceId", &self.workspace);
+        if let Some(target) = return_to {
+            form.append_pair("returnTo", target);
+        }
+        let start_response = self
+            .router
+            .clone()
+            .oneshot(
+                Request::post("/api/oidc/start")
+                    .header(header::ORIGIN, OIDC_ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(form.finish()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(start_response.status(), StatusCode::SEE_OTHER);
+
+        let start_headers = start_response.headers();
+        let auth_location = start_headers[header::LOCATION].to_str().unwrap();
+        let authorization = Url::parse(auth_location).unwrap();
+        let params: BTreeMap<_, _> = authorization.query_pairs().collect();
+        let state = params["state"].to_string();
+        let nonce = params["nonce"].to_string();
+        let challenge = params["code_challenge"].to_string();
+        let flow_cookie = start_headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find_map(|cookie| {
+                let pair = cookie.split(';').next()?;
+                pair.starts_with("oc_loopback_oidc_flow=")
+                    .then(|| pair.to_owned())
+            })
+            .expect("OIDC start must set a flow cookie");
+
+        if let Some(tampered) = tampered_stored_return_to {
+            let digest: [u8; 32] = Sha256::digest(state.as_bytes()).into();
+            let updated = sqlx::query(
+                "UPDATE oidc_login_attempts
+                 SET pending = jsonb_set(pending, '{return_to}', to_jsonb($2::text))
+                 WHERE state_digest = $1",
+            )
+            .bind(digest.as_slice())
+            .bind(tampered)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+            assert_eq!(updated.rows_affected(), 1);
+        }
+
+        self.fixture.prepare(&challenge, &nonce, subject);
+        let mut callback_query = form_urlencoded::Serializer::new(String::new());
+        callback_query.append_pair("state", &state);
+        callback_query.append_pair("code", "fixture-code");
+        let callback_response = self
+            .router
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/oidc/callback?{}", callback_query.finish()))
+                    .header(header::COOKIE, flow_cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(callback_response.status(), StatusCode::SEE_OTHER);
+        let cookies: Vec<&str> = callback_response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect();
+        let has_cookie = |prefix: &str| cookies.iter().any(|c| c.starts_with(prefix));
+        assert!(has_cookie("oc_loopback_session="));
+        assert!(has_cookie("oc_loopback_oidc_flow=;"));
+        callback_response.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_unsafe_ones() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool =
+        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
+        .await
+        .unwrap()
+        .unwrap();
+    let fixture = OidcIdpFixture::start().await;
+    let provider = Provider::discover(fixture.config()).await.unwrap();
+    let mut access = crate::access::AccessPolicy::new(OIDC_ORIGIN, false, false).unwrap();
+    access.oidc = Some(crate::access::OidcSessionPolicy {
+        issuer: fixture.issuer.clone(),
+        acr: OIDC_ACR.to_owned(),
+        generation,
+    });
+    let router = crate::app(
+        crate::AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access,
+            oidc: Some(Arc::new(provider)),
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let env = OidcTestEnv {
+        router,
+        pool,
+        fixture,
+        workspace: format!("oidc-{}", &crate::access::random_token().unwrap()[..24]),
+    };
+    env.seed_member("operator", crate::access::Role::Operator, "operator-subject")
+        .await;
+    env.seed_member("reviewer", crate::access::Role::Reviewer, "reviewer-subject")
+        .await;
+
+    // Accepted same-origin workspace deep links survive the full OIDC round trip.
+    for (subject, path) in [
+        ("operator-subject", "/controls?control=ctrl-1"),
+        ("operator-subject", "/evidence?check=chk-1&revision=rev-2"),
+        ("reviewer-subject", "/audit-engagements?engagement=eng-1&item=item-1"),
+        ("reviewer-subject", "/controls?control=ctrl-1"),
+    ] {
+        let location = env.complete(subject, Some(path), None).await;
+        assert_eq!(location, path, "{subject} {path}");
+    }
+
+    // Omitted and bare-root return paths preserve role start-screen defaults.
+    for (subject, return_to, expected) in [
+        ("operator-subject", None, "/"),
+        ("operator-subject", Some("/"), "/"),
+        ("reviewer-subject", None, "/my-work"),
+        ("reviewer-subject", Some("/"), "/my-work"),
+    ] {
+        let location = env.complete(subject, return_to, None).await;
+        assert_eq!(location, expected, "{subject} {return_to:?}");
+    }
+
+    // External, protocol-relative, malformed, and API return paths fall back to the start screen.
+    for refused in [
+        "https://evil.example/controls",
+        "//evil.example/controls",
+        "/\\evil.example/controls",
+        "javascript:alert(1)",
+        "/api/oidc/callback",
+        "/controls/../api/oidc/callback",
+        "/controls\r\nLocation: https://evil.example",
+        "/?signIn=access_ended",
+    ] {
+        for (subject, expected) in [("operator-subject", "/"), ("reviewer-subject", "/my-work")] {
+            let location = env.complete(subject, Some(refused), None).await;
+            assert_eq!(location, expected, "{subject} {refused:?}");
+        }
+    }
+
+    // Callback re-validates on return even if the stored pending state holds an unsafe address.
+    for (subject, tampered, expected) in [
+        ("operator-subject", "https://evil.example/tampered", "/"),
+        ("reviewer-subject", "//evil.example/tampered", "/my-work"),
+    ] {
+        let location = env.complete(subject, None, Some(tampered)).await;
+        assert_eq!(location, expected, "tampered {subject} {tampered:?}");
+    }
 }
