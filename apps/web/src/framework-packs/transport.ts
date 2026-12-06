@@ -1,6 +1,6 @@
 import { isOptionalSelfReported, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 
 export type PackSummary = components["schemas"]["PackSummary"];
@@ -14,6 +14,11 @@ export type RequirementControlTest = components["schemas"]["RequirementControlTe
 export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
 export type MappedControl = components["schemas"]["MappedControl"];
+export type AuditPeriod = components["schemas"]["AuditPeriod"];
+export type ControlPeriods = components["schemas"]["ControlPeriods"];
+type ReadinessView = components["schemas"]["ReadinessView"];
+/** One reading of a framework's readiness: today's, or a closed audit period's with the periods it had evidence for. */
+export type ReadinessReading = Pick<ReadinessView, "pack" | "readiness" | "period" | "periods" | "evidencePeriods">;
 type ImportSource =
   | { format: "json"; content: string }
   | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
@@ -122,11 +127,14 @@ function isControlGap(value: unknown) {
     && (value.owner == null || isPerson(value.owner)) && isTexts(value.requirements);
 }
 
-/** A check not passing; one a script reported names its custom rule and token, as every check read does. */
+/**
+ * A check not passing; one a script reported names its custom rule and token, as every check read does. A passed
+ * check whose custom rule is not reported says so.
+ */
 function isCheckGap(value: unknown) {
   return isRecord(value) && isText(value.checkId) && isText(value.title) && isText(value.checkedAt) && isText(value.result)
     && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements)
-    && isOptionalSelfReported(value.selfReported);
+    && isOptionalSelfReported(value.selfReported) && typeof value.notReported === "boolean";
 }
 
 function isPolicyGap(value: unknown) {
@@ -145,17 +153,44 @@ function isRequirementGap(value: unknown) {
   return isRecord(value) && isText(value.identifier) && isText(value.title) && isText(value.state);
 }
 
-/** An active framework's readiness: the figure, its parts and what each part is missing. */
-export async function readReadiness(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal): Promise<FrameworkReadiness> {
-  const { payload, status } = await requestControlResponse(packPath(pack, "readiness"), access, { signal });
-  const readiness = payload.readiness;
-  if (status !== 200 || !isRecord(readiness) || typeof readiness.asOf !== "string" || !isReadinessFigure(readiness.figure)
-    || !isReadinessPart(readiness.controls, isControlGap) || !isReadinessPart(readiness.checks, isCheckGap)
-    || !isReadinessPart(readiness.policies, isPolicyGap) || !isReadinessPart(readiness.evidenceDocuments, isDocumentGap)
-    || !Array.isArray(readiness.requirements) || !readiness.requirements.every(isRequirementGap)) {
+function isAuditPeriod(value: unknown): value is AuditPeriod {
+  return isRecord(value) && isText(value.engagementId) && isText(value.title) && isControlDate(value.lastDay)
+    && (value.startsOn === null || isControlDate(value.startsOn));
+}
+
+const PERIOD_EVIDENCE: readonly string[] = ["covered", "gap", "open", "not_required"];
+
+function isControlPeriods(value: unknown) {
+  return isRecord(value) && isText(value.controlId) && isText(value.title) && Array.isArray(value.periods)
+    && value.periods.every((period) => isRecord(period) && isControlDate(period.start) && isControlDate(period.end)
+      && isText(period.state) && PERIOD_EVIDENCE.includes(period.state));
+}
+
+function isFrameworkReadiness(readiness: unknown) {
+  return isRecord(readiness) && typeof readiness.asOf === "string" && isControlDate(readiness.judgedOn)
+    && isReadinessFigure(readiness.figure)
+    && isReadinessPart(readiness.controls, isControlGap) && isReadinessPart(readiness.checks, isCheckGap)
+    && isReadinessPart(readiness.policies, isPolicyGap) && isReadinessPart(readiness.evidenceDocuments, isDocumentGap)
+    && Array.isArray(readiness.requirements) && readiness.requirements.every(isRequirementGap);
+}
+
+/**
+ * An active framework's readiness: the figure, its parts and what each part is missing. Today's without `period`;
+ * with a closed audit period's engagement ID, as of that period's last day.
+ */
+export async function readReadiness(
+  access: WorkspaceAccess, pack: PackKey, period: string | null, signal: AbortSignal,
+): Promise<ReadinessReading> {
+  const query = period === null ? "" : `?${new URLSearchParams({ period })}`;
+  const { payload, status } = await requestControlResponse(packPath(pack, `readiness${query}`), access, { signal });
+  if (status !== 200 || !isPack(payload.pack) || !isFrameworkReadiness(payload.readiness)
+    || !(payload.period === null || isAuditPeriod(payload.period))
+    || (isAuditPeriod(payload.period) ? payload.period.engagementId : null) !== period
+    || !Array.isArray(payload.periods) || !payload.periods.every(isAuditPeriod)
+    || !Array.isArray(payload.evidencePeriods) || !payload.evidencePeriods.every(isControlPeriods)) {
     throw new ControlScopeError();
   }
-  return readiness as unknown as FrameworkReadiness;
+  return payload as unknown as ReadinessReading;
 }
 
 export async function mapControl(

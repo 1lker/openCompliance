@@ -49,6 +49,7 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   if (selected) {
     return (
       <GapView access={access} pack={selected} requirement={params.get("requirement")} missing={parseMissingPart(params.get("missing"))}
+        period={params.get("period")}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
     );
   }

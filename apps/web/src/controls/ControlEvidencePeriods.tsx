@@ -1,8 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,9 +9,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
-import type { OcIconName } from "../ui/icons";
 import { Person, personName } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
+import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
 import { evidenceTypeLabel } from "./evidenceType";
 import type { Control } from "./transport";
@@ -22,13 +20,6 @@ import { useControlSectionLevel } from "./outline";
 
 /** Placeholder rows while the first page loads: the latest period and the two before it. */
 const PENDING_ROWS = ["current", "previous", "earlier"] as const;
-
-const COVERAGE: Record<EvidencePeriod["state"], { label: string; icon: OcIconName; tone: "secondary" | "warning" }> = {
-  covered: { label: "Covered", icon: "oc:periodCovered", tone: "secondary" },
-  gap: { label: "Not covered", icon: "oc:periodNotCovered", tone: "warning" },
-  open: { label: "Not covered yet", icon: "oc:periodOpen", tone: "secondary" },
-  not_required: { label: "Not required", icon: "oc:notApplicable", tone: "secondary" },
-};
 
 /** A record count kept on one line when the text wraps. */
 function records(count: number) {
@@ -51,16 +42,11 @@ function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number
  * revisions: a later revision counts, an earlier one never.
  */
 function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
-  const form = COVERAGE[period.state];
   return (
     <VStack gap={0.5}>
-      <HStack gap={1.5} vAlign="center" className="oc-status-text">
-        <Icon icon={form.icon} size="sm" color={form.tone} />
-        <Text type="body">
-          {form.label}
-          {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
-        </Text>
-      </HStack>
+      <PeriodCoverageText state={period.state}>
+        {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
+      </PeriodCoverageText>
       {period.state === "not_required"
         ? <Text type="supporting" color="secondary">Under revision {period.revision}</Text>
         : period.revision !== revision && (
