@@ -68,6 +68,7 @@ const actionLabels: Record<WorkAction, string> = {
   review_policy: "Review policy",
   assign_owner: "Assign owner",
   open_connection: "Open connection",
+  verify_fix: "Verify fix",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -107,6 +108,7 @@ function recordItemLabel(item: WorkItem): string | undefined {
 }
 
 function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
+  if (item.primaryAction === "verify_fix") return actionLabels.verify_fix;
   if (opensTaskInPlace(item, access)) return "Open task";
   return isGroupedRow(item)
     ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
@@ -162,20 +164,21 @@ function hasReason(item: WorkItem) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
-/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
-  if (item.checkId) return "evidence";
-  if (!item.parentId) return "findings";
+/** The view a control review's or a vendor finding's task opens in: its control's (it names a revision) or its vendor's. */
+function taskRecordView(item: WorkItem): "controls" | "vendors" {
   return item.revision !== null ? "controls" : "vendors";
 }
 
 /**
- * A remediation task whose check, control, vendor or finding the member cannot open is done in a drawer over the queue: it shows
- * the check and takes the fix, so the row never leads to a view that would refuse them. A task with no check and no parent
- * is an external finding's.
+ * A remediation task is done in a drawer over the queue when it may close by a fix document: one that names a check (a
+ * review disposition's task does, and the row does not say which source a check's task has) or no record at all (an
+ * external finding's). The drawer shows the check and links to it, takes the assignee's fix, and takes program management's
+ * verification of it. A control review's or a vendor finding's task opens its record, unless the member cannot open it.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
-  return item.kind === "remediation_task" && !isGroupedRow(item) && lacksViewCapability(access, taskRecordView(item));
+  if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
+  return item.primaryAction === "verify_fix" || item.checkId !== null || item.parentId === null
+    || lacksViewCapability(access, taskRecordView(item));
 }
 
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {

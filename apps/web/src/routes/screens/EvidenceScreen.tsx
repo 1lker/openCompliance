@@ -16,8 +16,10 @@ import OverviewFallback from "./OverviewFallback";
 export default function EvidenceScreen() {
   const session = useWorkspaceRoute();
   const { access, sessionKey, search, verifyingNavigation, onNavigateSearch, onAccessChange } = session;
-  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
-  if (session.evidenceDocuments && access?.role === "operator") {
+  // A member whose work is only what is assigned to them reads the checks their tasks name, and no documents.
+  const readsDocuments = access?.role === "operator" && reachesSection(access, "evidenceDocuments");
+  const documentsAvailable = readsDocuments && access.workspaceId !== "demo";
+  if (session.evidenceDocuments && readsDocuments) {
     return (
       <EvidenceDocuments key={sessionKey} access={access} search={search}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />

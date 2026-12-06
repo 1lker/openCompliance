@@ -22,7 +22,20 @@ import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationHistoryEntry, RemediationTask } from "./transport";
 import { useConnectorRemediation } from "./useConnectorRemediation";
 
-/** How the task closed: the later complete passing run (linked), or the evidence document of a manual source. */
+/** Who did a step of the task, with when they did it beneath. */
+function Actor({ person, at }: { person: RemediationTask["fixedBy"]; at: string | null }) {
+  return (
+    <VStack gap={0.5}>
+      <Person person={person} emptyLabel="Former member" />
+      {at && <Text type="supporting" color="secondary"><DateText value={at} withTime /></Text>}
+    </VStack>
+  );
+}
+
+/**
+ * How the task closed: the later complete passing run (linked), the member who verified the fix document of a manual
+ * source, or the evidence document alone on a task closed before fixes were verified.
+ */
 function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
@@ -32,10 +45,17 @@ function Closure({ task }: { task: RemediationTask }) {
       </VStack>
     );
   }
+  if (task.closedBy === "evidence" && task.verifiedBy) return <Actor person={task.verifiedBy} at={task.verifiedAt} />;
   if (task.closedBy === "evidence" && task.fixDocument) {
     return <Text type="body">{task.fixDocument.title} · version {task.fixDocument.version}</Text>;
   }
   return <Text type="body" color="secondary">Not available</Text>;
+}
+
+function historyAction(entry: RemediationHistoryEntry, first: boolean) {
+  if (entry.kind === "fixed") return "recorded the fix";
+  if (entry.kind === "verified") return "closed the task";
+  return first ? "assigned the task to" : "changed the owner to";
 }
 
 function HistoryItem({ entry, first }: { entry: RemediationHistoryEntry; first: boolean }) {
@@ -48,9 +68,7 @@ function HistoryItem({ entry, first }: { entry: RemediationHistoryEntry; first: 
           ) : (
             <>
               <Person person={entry.actor} emptyLabel="Former member" />
-              <Text type="body">
-                {entry.kind === "verified" ? "closed the task" : first ? "assigned the task to" : "changed the owner to"}
-              </Text>
+              <Text type="body">{historyAction(entry, first)}</Text>
               {entry.kind === "assigned" && <Person person={entry.owner} />}
             </>
           )}
@@ -64,20 +82,27 @@ function HistoryItem({ entry, first }: { entry: RemediationHistoryEntry; first: 
 /**
  * Remediation of a failed connector check. The task belongs to the check's subject (rule and
  * target), so every failing run of it shows the same task; the server marks it fixed as soon as a
- * later complete run of the subject passes.
+ * later complete run of the subject passes. A task that closes by a fix document (a review
+ * disposition's) is fixed once its assignee records the document, and closes when a member with
+ * program management verifies the fix here.
  */
 export default function ConnectorRemediation({ check, access, onAccessChange }: {
   check: Check;
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, reload, assign, dueDates } = useConnectorRemediation({ access, checkId: check.id, onAccessChange });
+  const { state, reload, assign, dueDates, verify, verifying } = useConnectorRemediation({
+    access, checkId: check.id, onAccessChange,
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const mayAssign = access.role === "operator" && reachesSection(access, "assignRemediation");
   const tasks = state.phase === "loading" ? undefined : state.tasks;
-  const task = tasks ? tasks.find((item) => item.status === "open") ?? tasks[0] ?? null : undefined;
+  const task = tasks ? tasks.find((item) => item.status !== "verified") ?? tasks[0] ?? null : undefined;
+  // A fixed task still counts as open: it waits for its fix to be verified, and its owner no longer changes.
+  const fixed = task?.status === "fixed";
   const open = task?.status === "open";
+  const mayVerify = fixed && access.role === "operator" && reachesSection(access, "verifyRemediation");
   // A run that failed after the fix was verified needs a new task.
   const failedAgain = task?.status === "verified" && task.proofCheckedAt !== null
     && Date.parse(check.checkedAt) > Date.parse(task.proofCheckedAt);
@@ -104,6 +129,9 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
         {mayAssign && tasks !== undefined && assignable && (
           <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
             onClick={() => setDrawerOpen(true)} />
+        )}
+        {mayVerify && task && (
+          <Button label="Verify fix" variant="secondary" isLoading={verifying} onClick={() => void verify(task.id)} />
         )}
       </HStack>
 
@@ -133,7 +161,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <MetadataListItem label="Owner">
             <VStack gap={1}>
               <Person person={task.owner} operator={!task.unowned} />
-              {task.unowned && task.owner && open && <LifecycleText kind="remediation" state="needs_owner" />}
+              {task.unowned && task.owner && (open || fixed) && <LifecycleText kind="remediation" state="needs_owner" />}
             </VStack>
           </MetadataListItem>
           {task.severity && (
@@ -141,7 +169,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           )}
           <MetadataListItem label="Due">
             <VStack gap={0.5}>
-              <DueText date={task.dueOn} state={open && task.overdue ? "overdue" : "none"} />
+              <DueText date={task.dueOn} state={(open || fixed) && task.overdue ? "overdue" : "none"} />
               {task.dueReason && task.defaultDueOn && (
                 <Text type="supporting" color="secondary">
                   Default <DateText value={task.defaultDueOn} />. {task.dueReason}
@@ -150,7 +178,10 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
             </VStack>
           </MetadataListItem>
           <MetadataListItem label="First failed run"><DateText value={task.failedAt} withTime /></MetadataListItem>
-          {!open && <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>}
+          {fixed && (
+            <MetadataListItem label="Fixed by"><Actor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+          )}
+          {task.status === "verified" && <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>}
         </MetadataList>
       )}
 

@@ -1,18 +1,29 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
+import type { PersonRecord } from "../ui/Person";
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
 
-/** A remediation task as its assignee reads it: what to fix, by when, and the check it names. */
+/**
+ * A remediation task as its assignee or its verifier reads it: what to fix, by when, the check it names, and, once the
+ * assignee has recorded the fix ("fixed"), who recorded it and, once program management has verified it, who verified it.
+ */
 export type AssignedTask = {
   id: string;
   title: string;
   sourceKind: string;
-  status: "open" | "verified";
+  status: "open" | "fixed" | "verified";
+  checkId: string | null;
+  /** The assignee, who records the fix. */
+  owner: PersonRecord | null;
   dueOn: string | null;
   fixDocument: { id: string; version: number; title: string } | null;
+  fixedAt: string | null;
+  fixedBy: PersonRecord | null;
+  verifiedAt: string | null;
+  verifiedBy: PersonRecord | null;
   checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
 };
 
@@ -49,6 +60,18 @@ function decodeCheck(value: unknown): AssignedTask["checkDetail"] {
   };
 }
 
+function optionalText(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return text(value);
+}
+
+function decodePerson(value: unknown): PersonRecord | null {
+  if (value === null || value === undefined) return null;
+  const person = record(value);
+  if (typeof person.active !== "boolean") throw new TaskShapeError();
+  return { id: text(person.id), displayName: text(person.displayName), active: person.active };
+}
+
 function decodeFixDocument(value: unknown): AssignedTask["fixDocument"] {
   if (value === null || value === undefined) return null;
   const document = record(value);
@@ -58,14 +81,22 @@ function decodeFixDocument(value: unknown): AssignedTask["fixDocument"] {
 
 export function decodeTask(value: unknown, id: string): AssignedTask {
   const task = record(value);
-  if (task.id !== id || (task.status !== "open" && task.status !== "verified")) throw new TaskShapeError();
+  if (task.id !== id || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified")) {
+    throw new TaskShapeError();
+  }
   return {
     id,
     title: text(task.title),
     sourceKind: text(task.sourceKind),
     status: task.status,
+    checkId: optionalText(task.checkId),
+    owner: decodePerson(task.owner),
     dueOn: typeof task.dueOn === "string" ? task.dueOn : null,
     fixDocument: decodeFixDocument(task.fixDocument),
+    fixedAt: optionalText(task.fixedAt),
+    fixedBy: decodePerson(task.fixedBy),
+    verifiedAt: optionalText(task.verifiedAt),
+    verifiedBy: decodePerson(task.verifiedBy),
     checkDetail: decodeCheck(task.checkDetail),
   };
 }
@@ -108,4 +139,18 @@ export async function recordTaskFix(access: WorkspaceAccess, task: AssignedTask,
     signal,
   }));
   return decodeTask(fixed, task.id);
+}
+
+/**
+ * Verifies the fix the assignee recorded, which closes the task. Program management does this; a replay on a verified task
+ * answers with the same task.
+ */
+export async function verifyTaskFix(access: WorkspaceAccess, taskId: string, signal: AbortSignal): Promise<AssignedTask> {
+  const verified = await answer(await fetch(taskPath(taskId, "verify"), {
+    method: "POST", cache: "no-store", credentials: "same-origin", mode: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
+    signal,
+  }));
+  return decodeTask(verified, taskId);
 }

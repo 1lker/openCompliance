@@ -24,7 +24,7 @@ const task: RemediationTask = {
   targetName: check.repository, provider: "google_workspace", failedAt: check.checkedAt, owner, unowned: false,
   severity: "high", defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year.",
   overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
-  fixDocument: null, closureNote: null, vendor: null, verifiedAt: null, verifiedBy: null,
+  fixDocument: null, fixedAt: null, fixedBy: null, closureNote: null, vendor: null, verifiedAt: null, verifiedBy: null,
   history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high",
     defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year." }],
 };
@@ -248,4 +248,56 @@ test("a reviewer sees no connector remediation actions", async ({ page }) => {
   await expect(section(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Assign owner|Change owner/ })).toHaveCount(0);
   expect(reads).toEqual([]);
+});
+
+const complianceManager: WorkspaceAccess = {
+  ...operator, presets: ["compliance_manager"],
+  capabilities: [{ capability: "program_management", reach: "workspace" }, { capability: "contribution", reach: "workspace" }],
+};
+const controlOwner: WorkspaceAccess = {
+  ...operator, memberId: "operator-control-owner", presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+const verifier = { id: complianceManager.memberId, displayName: "Mia Chen", active: true };
+
+/** A review disposition's task on the check whose assignee recorded the fix document, waiting for verification. */
+function fixedTask(): RemediationTask {
+  const fixedAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  return {
+    ...task, id: "51", sourceKind: "review_disposition", status: "fixed", fixedAt, fixedBy: owner,
+    fixDocument: { id: "81", version: 1, title: "Super admin enforcement settings" },
+    history: [...task.history, { kind: "fixed", actor: owner, owner: null, recordedAt: fixedAt }],
+  };
+}
+
+test("program management verifies a fixed task's fix on the check, which closes it naming the verifier", async ({ page }) => {
+  let current = fixedTask();
+  await workspace(page, complianceManager, () => current);
+  const verifications: unknown[] = [];
+  await page.route("**/api/remediations/51/verify", (request) => {
+    verifications.push(request.request().postDataJSON());
+    current = { ...current, status: "verified", closedBy: "evidence", verifiedAt: new Date().toISOString(), verifiedBy: verifier,
+      history: [...current.history, { kind: "verified", actor: verifier, owner: null, recordedAt: new Date().toISOString() }] };
+    return request.fulfill({ json: current });
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.locator(`time[datetime="${current.fixedAt}"]`).first()).toBeVisible();
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+  await remediation.getByRole("button", { name: "Verify fix", exact: true }).click();
+
+  await expect(remediation.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+  await expect(remediation.getByText(verifier.displayName, { exact: true }).first()).toBeVisible();
+  expect(verifications).toEqual([{ workspaceId: complianceManager.workspaceId, memberId: complianceManager.memberId }]);
+});
+
+test("only program management is offered to verify a fixed task's fix on the check", async ({ page }) => {
+  for (const [access, offered] of [[controlOwner, 0], [complianceManager, 1]] as const) {
+    await page.unrouteAll();
+    await workspace(page, access, fixedTask);
+    await page.goto(route);
+    const remediation = section(page);
+    await expect(remediation.getByText(owner.displayName, { exact: true }).first(), access.memberId).toBeVisible();
+    await expect(remediation.getByRole("button", { name: "Verify fix", exact: true }), access.memberId).toHaveCount(offered);
+  }
 });

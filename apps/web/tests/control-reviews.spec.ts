@@ -174,8 +174,8 @@ function remediationTask(overrides: Partial<RemediationTask> = {}): RemediationT
     id: "31", sourceKind: "control_review", sourceId: "9", checkId: null, title: control.title, targetName: null,
     provider: null, failedAt: "2026-12-01T10:00:00Z", owner: person("tomas-reyes", "Tomás Reyes"), unowned: false,
     severity: "high", defaultDueOn: "2026-12-31", dueOn: "2026-12-31", dueReason: null, overdue: false, status: "open",
-    closedBy: null, proofCheckId: null, proofCheckedAt: null, fixDocument: null, closureNote: null, vendor: null,
-    verifiedAt: null, verifiedBy: null, history: [],
+    closedBy: null, proofCheckId: null, proofCheckedAt: null, fixDocument: null, fixedAt: null, fixedBy: null, closureNote: null,
+    vendor: null, verifiedAt: null, verifiedBy: null, history: [],
     ...overrides,
   };
 }
