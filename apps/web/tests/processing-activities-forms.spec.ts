@@ -788,3 +788,159 @@ test("single-fact dialogs from MoreMenu mark an overdue activity reviewed, chang
   expect(intervalBodies).toHaveLength(1);
   expect(intervalBodies[0]).toMatchObject({ expectedRevision: 3, reviewIntervalDays: 90 });
 });
+
+test("DPIA drawers refuse self-approval and block approval in a single-operator workspace", async ({ page }) => {
+  await routeCommon(page);
+  const activity = makeActivity({
+    id: "81",
+    name: "Biometric access control",
+    specialCategories: true,
+    largeScale: true,
+    dpiaStatus: "required",
+  });
+  const screening: DpiaScreening = {
+    id: "scr-81",
+    activityId: "81",
+    activityRevision: 1,
+    answers: { ...emptyAnswers, specialCategories: true, largeScale: true },
+    outcome: "required",
+    reason: "Large-scale biometric screening.",
+    approverMemberId: null,
+    approver: null,
+    screenedByMemberId: "priya",
+    screenedBy: priya,
+    screenedAt: "2026-12-06T10:00:00Z",
+  };
+
+  await page.route("**/api/processing-activities/81", (route) =>
+    route.fulfill({
+      json: { access: operator, activity, latestScreening: screening, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/81/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [screening], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/81/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  // Two-operator workspace: signed-in operator is disabled in Approver picker; second operator is selectable.
+  await page.goto("/processing-activities/81?tab=dpia");
+  await page.getByRole("button", { name: "Update screening", exact: true }).click();
+  const screenDrawer = page.getByRole("dialog", { name: "Screen for DPIA" });
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  await screenDrawer.getByRole("radio", { name: /No DPIA needed/ }).check();
+  await screenDrawer.getByRole("combobox", { name: /^Approver/ }).click();
+  const selfOption = page.getByRole("option", { name: /Priya Shah/ });
+  await expect(selfOption).toHaveAttribute("aria-disabled", "true");
+  const otherOption = page.getByRole("option", { name: /Daniel Okafor/ });
+  await expect(otherOption).not.toHaveAttribute("aria-disabled", "true");
+  await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+
+  // Single-operator workspace: override approval and DPIA record approval are disabled until another active operator exists.
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [["priya", "Priya Shah"]]) }),
+  );
+  await page.goto("/processing-activities/81?tab=dpia");
+  await page.getByRole("button", { name: "Update screening", exact: true }).click();
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await screenDrawer.getByRole("radio", { name: /No DPIA needed/ }).check();
+  await expect(screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true })).toBeDisabled();
+  await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+
+  await page.getByRole("button", { name: "Record DPIA", exact: true }).click();
+  const dpiaDrawer = page.getByRole("dialog", { name: "Record DPIA" });
+  await expect(dpiaDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await expect(dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true })).toBeDisabled();
+});
+
+test("processing activity form accepts review interval above 3650 up to 65535 and rejects 65536", async ({ page }) => {
+  await routeCommon(page);
+  const createBodies: Array<Record<string, unknown>> = [];
+  const activities: ProcessingActivity[] = [];
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: { access: operator, summary: makeSummary(activities), activities, nextBefore: null },
+      });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    createBodies.push(body);
+    const created = makeActivity({
+      id: "82",
+      name: String(body.name),
+      purpose: String(body.purpose),
+      reviewIntervalDays: Number(body.reviewIntervalDays),
+    });
+    activities.unshift(created);
+    return route.fulfill({ status: 201, json: { access: operator, activity: created } });
+  });
+  await page.route("**/api/processing-activities/82", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: activities[0], latestScreening: null, latestDpia: null },
+    }),
+  );
+
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "New processing activity" });
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  await drawer.getByRole("textbox", { name: /^Name/ }).fill("Archival ledger");
+  await drawer.getByRole("textbox", { name: /^Purpose/ }).fill("Statutory long-term financial archive.");
+  await drawer.getByRole("radio", { name: /Controller \(Art\. 30\(1\)\)/ }).check();
+
+  const daysInput = drawer.getByRole("spinbutton", { name: /^Review interval/ });
+  await daysInput.fill("65536");
+  await drawer.getByRole("button", { name: "Add processing activity", exact: true }).click();
+  await expect(daysInput).toHaveAttribute("aria-invalid", "true");
+  expect(createBodies).toHaveLength(0);
+
+  await daysInput.fill("4000");
+  await drawer.getByRole("button", { name: "Add processing activity", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({ reviewIntervalDays: 4000 });
+});
+
+test("export dialog blocks submission and fires zero export requests when As-of date is invalid", async ({ page }) => {
+  await routeCommon(page);
+  const activity = makeActivity({ id: "83", name: "Customer onboarding" });
+  let exportCalls = 0;
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, summary: makeSummary([activity]), activities: [activity], nextBefore: null },
+    }),
+  );
+  await page.route("**/api/audit-engagements*", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/export*", (route) => {
+    exportCalls += 1;
+    return route.fulfill({ status: 200, contentType: "text/csv", body: "activity_id\n83\n" });
+  });
+
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "Export register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export processing register" });
+  await expect(dialog).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  const dateInput = dialog.getByLabel("As-of date (UTC)");
+  await dateInput.fill("2026-02-30");
+  await dialog.getByRole("button", { name: "Download export", exact: true }).click();
+
+  await expect(dateInput).toHaveAttribute("aria-invalid", "true");
+  expect(exportCalls).toBe(0);
+});

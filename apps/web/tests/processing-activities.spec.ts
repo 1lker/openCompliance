@@ -627,3 +627,64 @@ test("shows not-found state when opening a missing or cross-workspace processing
     "/processing-activities",
   );
 });
+
+test("DPIA tab prompts for a new DPIA and marks an earlier DPIA as superseded after re-screening", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const rescreenedActivity = makeActivity({
+    id: "104",
+    name: "Customer biometric checkout",
+    dpiaStatus: "required",
+    specialCategories: true,
+    largeScale: true,
+  });
+  const latestScreening: DpiaScreening = {
+    ...sampleScreening,
+    id: "scr-2",
+    activityId: "104",
+    activityRevision: 2,
+    outcome: "required",
+    reason: "Expanded processing scope requires a fresh DPIA.",
+    screenedAt: "2026-12-06T12:00:00Z",
+  };
+  const earlierDpia: DpiaRecord = {
+    ...sampleDpia,
+    id: "dpia-1",
+    activityId: "104",
+    screeningId: "scr-1",
+    version: 1,
+    description: "Earlier assessment from the previous screening cycle.",
+  };
+
+  await page.route("**/api/processing-activities/104", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        activity: rescreenedActivity,
+        latestScreening,
+        latestDpia: null,
+      },
+    }),
+  );
+  await page.route("**/api/processing-activities/104/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [rescreenedActivity], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/104/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [latestScreening], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/104/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [earlierDpia], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/104?tab=dpia");
+  await expect(page.getByRole("heading", { level: 1, name: rescreenedActivity.name })).toBeVisible();
+
+  // Assessment section must prompt to record a new DPIA (not Update DPIA) and must not present the superseded DPIA as active.
+  await expect(page.getByRole("button", { name: "Record DPIA", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update DPIA", exact: true })).toHaveCount(0);
+  await expect(page.getByText(earlierDpia.description)).toBeHidden();
+
+  // Historical superseded DPIA remains inspectable on demand.
+  await page.getByRole("button", { name: /superseded DPIA/i }).click();
+  await expect(page.getByText(earlierDpia.description)).toBeVisible();
+});

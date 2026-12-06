@@ -1284,3 +1284,303 @@ async fn permission_and_cross_workspace_boundaries() {
     assert_eq!(st, StatusCode::CONFLICT, "{err}");
     assert_eq!(err["error"], "engagement_closed");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_succeeds() {
+    let f = fixture(None).await;
+    let _second = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'daniel', 'Daniel Okafor') ON CONFLICT DO NOTHING",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let mut body = f.activity_body("self-a1", "Employee health screening", "controller");
+    body["specialCategories"] = json!(true);
+    body["largeScale"] = json!(true);
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Self-approving a "not_required" override must be refused with 403 independent_approver_required.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "self-scr-1",
+            "answers": { "specialCategories": true, "largeScale": true },
+            "outcome": "not_required",
+            "reason": "Covered by existing national health registry assessment",
+            "approverMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    // 2. Self-approving a "required" screening with approverMemberId == actor must also be refused.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "self-scr-2",
+            "answers": { "specialCategories": true, "largeScale": true },
+            "outcome": "required",
+            "reason": "Requires full DPIA",
+            "approverMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    // 3. A different active operator succeeds as approver of the "not_required" override.
+    let (st, screened) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "self-scr-3",
+            "answers": { "specialCategories": true, "largeScale": true },
+            "outcome": "not_required",
+            "reason": "Covered by existing national health registry assessment",
+            "approverMemberId": "daniel"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{screened}");
+    assert_eq!(screened["screening"]["approverMemberId"], "daniel");
+    assert_eq!(screened["screening"]["screenedByMemberId"], "priya");
+
+    // 4. Re-screen as required, then test DPIA record self-approval refusal vs second operator.
+    let (st, req_scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "self-scr-4",
+            "answers": { "specialCategories": true, "largeScale": true },
+            "outcome": "required",
+            "reason": "Scope expanded to biometric entry"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{req_scr}");
+
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "self-dpia-1",
+            "description": "Biometric entry screening",
+            "necessityAndProportionality": "Restricted to high-security zones",
+            "riskIds": [],
+            "measures": "Local encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    let (st, dpia) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "self-dpia-2",
+            "description": "Biometric entry screening",
+            "necessityAndProportionality": "Restricted to high-security zones",
+            "riskIds": [],
+            "measures": "Local encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "daniel"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dpia}");
+    assert_eq!(dpia["record"]["approverMemberId"], "daniel");
+    assert_eq!(dpia["record"]["recordedByMemberId"], "priya");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn review_interval_days_follows_test_settings_day_bound() {
+    let f = fixture(None).await;
+
+    // 4000 days exceeds the old invented 3650 cap and must succeed under test settings' u16::MAX (65535) bound.
+    let mut body = f.activity_body("int-a1", "Long retention archive", "controller");
+    body["reviewIntervalDays"] = json!(4000);
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    assert_eq!(created["activity"]["reviewIntervalDays"], 4000);
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+    assert!(
+        NaiveDate::parse_from_str(
+            created["activity"]["nextReviewDueOn"].as_str().unwrap(),
+            "%Y-%m-%d"
+        )
+        .is_ok()
+    );
+
+    // Updating to the exact upper bound (65535) must succeed and produce a valid due date.
+    let (st, updated) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/review-interval"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "int-u1",
+            "expectedRevision": 1,
+            "reviewIntervalDays": 65535
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{updated}");
+    assert_eq!(updated["activity"]["reviewIntervalDays"], 65535);
+    assert!(
+        NaiveDate::parse_from_str(
+            updated["activity"]["nextReviewDueOn"].as_str().unwrap(),
+            "%Y-%m-%d"
+        )
+        .is_ok()
+    );
+
+    // 65536 exceeds u16::MAX and must fail with 400 invalid_request on both create and update.
+    let mut over = f.activity_body("int-a2", "Over bound interval", "controller");
+    over["reviewIntervalDays"] = json!(65536);
+    let (st, err) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(over)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/review-interval"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "int-u2",
+            "expectedRevision": 2,
+            "reviewIntervalDays": 65536
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn missing_legal_basis_and_missing_retention_filters_exclude_processors() {
+    let f = fixture(None).await;
+
+    // 1. Active controller WITH legal basis and retention.
+    let ctrl_complete = f.activity_body("filt-c1", "Complete controller", "controller");
+    let (st, _) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(ctrl_complete)).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // 2. Active controller WITHOUT legal basis or retention.
+    let mut ctrl_missing = f.activity_body("filt-c2", "Incomplete controller", "controller");
+    ctrl_missing["legalBasis"] = Value::Null;
+    ctrl_missing["retentionPeriod"] = Value::Null;
+    let (st, created_ctrl) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(ctrl_missing)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_ctrl}");
+    let ctrl_missing_id = created_ctrl["activity"]["id"].as_str().unwrap().to_owned();
+
+    // 3. Active processor WITHOUT legal basis or retention (legitimate under Art. 30(2)).
+    let mut proc_activity = f.activity_body("filt-p1", "Hosted processor service", "processor");
+    proc_activity["legalBasis"] = Value::Null;
+    proc_activity["retentionPeriod"] = Value::Null;
+    proc_activity["controllerDetails"] = json!("Customer organisations acting as controllers");
+    let (st, created_proc) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(proc_activity)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_proc}");
+
+    let (st, missing_basis) = call(
+        &f.app,
+        &format!("{ACTIVITIES}?missingLegalBasis=true"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{missing_basis}");
+    assert_eq!(missing_basis["summary"]["withoutLegalBasis"], 1);
+    let basis_rows = missing_basis["activities"].as_array().unwrap();
+    assert_eq!(basis_rows.len(), 1, "{missing_basis}");
+    assert_eq!(basis_rows[0]["id"], ctrl_missing_id);
+
+    let (st, missing_retention) = call(
+        &f.app,
+        &format!("{ACTIVITIES}?missingRetention=true"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{missing_retention}");
+    assert_eq!(missing_retention["summary"]["withoutRetention"], 1);
+    let ret_rows = missing_retention["activities"].as_array().unwrap();
+    assert_eq!(ret_rows.len(), 1, "{missing_retention}");
+    assert_eq!(ret_rows[0]["id"], ctrl_missing_id);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn direct_export_records_processing_register_exported_access_event() {
+    let f = fixture(None).await;
+    let body = f.activity_body("dexp-a1", "Customer onboarding", "controller");
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+
+    let before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'processing_register_exported'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(before, 0);
+
+    let (st, _, bytes) = raw_request(
+        &f.app,
+        Method::GET,
+        "/api/processing-activities/export?role=controller&format=csv",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!bytes.is_empty());
+
+    let after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1
+           AND member_id = 'priya'
+           AND kind = 'processing_register_exported'
+           AND audit_engagement_id IS NULL",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(after, 1);
+}
