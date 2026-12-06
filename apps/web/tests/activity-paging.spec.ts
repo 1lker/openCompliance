@@ -205,3 +205,64 @@ test("an empty later page keeps Pagination so the previous page stays reachable,
   await expect(activityRows(page)).toHaveCount(2);
   await expect(activityPagination(page)).toHaveCount(0);
 });
+
+test("multi-detail activity events and numbered audit items keep all details readable without horizontal overflow", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  const events = [
+    activityEvent("60", "audit_feedback_recorded", "2026-12-06T17:37:00Z", priya, {
+      auditEngagementId: "eng-2026",
+      auditEngagementTitle: "Example change approval review (synthetic)",
+      auditItemId: "4",
+    }),
+    activityEvent("59", "control_evidence_request_due_date_changed", "2026-12-06T17:35:00Z", priya, {
+      auditItemId: "17",
+      controlId: "12",
+      controlRevision: 2,
+      controlTitle: "Access reviews",
+      evidenceRequestPrompt: "Export the quarterly access review",
+      previousDueOn: "2026-12-07",
+      dueOn: "2026-12-21",
+      dueChangeReason: "The reviewer is away until the 18th",
+    }),
+    activityEvent("58", "google_roster_changed", "2026-12-06T17:30:00Z", omar, {
+      auditItemId: "41",
+      googleAdministrator: "it-helpdesk@northwind.example",
+      googleRosterDecision: "excluded",
+      googleRosterReason: "Break-glass account kept offline",
+    }),
+    activityEvent("57", "audit_access_extended", "2026-12-06T17:20:00Z", priya, {
+      auditEngagementId: "eng-2026",
+      auditEngagementTitle: "FY2026 SOC 2 Type II",
+      auditItemId: "7",
+      accessEndsOn: "2027-04-30",
+      accessChangeReason: "Fieldwork moved by two weeks at the auditor's request.",
+    }),
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+
+  const feedback = rows.nth(0);
+  await expect(feedback).toContainText("Audit feedback recorded");
+  await expect(feedback).toContainText("Audit engagement: Example change approval review (synthetic)");
+  await expect(feedback).toContainText("Audit item 4");
+  await expect(feedback.getByRole("button", { name: /^Copy audit item/ })).toHaveCount(0);
+
+  const dueDate = rows.nth(1);
+  await expect(dueDate).toContainText("Export the quarterly access review");
+  await expect(dueDate).toContainText("Access reviews, revision 2");
+  await expect(dueDate).toContainText("The reviewer is away until the 18th");
+
+  const roster = rows.nth(2);
+  await expect(roster).toContainText("it-helpdesk@northwind.example");
+  await expect(roster).toContainText("Break-glass account kept offline");
+
+  const extended = rows.nth(3);
+  await expect(extended).toContainText("FY2026 SOC 2 Type II");
+  await expect(extended).toContainText("Access until 30 Apr 2027");
+  await expect(extended).toContainText("Fieldwork moved by two weeks at the auditor's request.");
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

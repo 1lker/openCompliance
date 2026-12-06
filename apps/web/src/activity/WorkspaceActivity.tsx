@@ -24,9 +24,11 @@ const NARROW_QUERY = "(width < 40rem)";
 function NarrowActivityRow({
   event,
   renderPerson,
+  selfMemberId,
 }: {
   event: ActivityEvent;
   renderPerson: InlinePersonRenderer;
+  selfMemberId: string;
 }) {
   return (
     <VStack gap={1}>
@@ -37,7 +39,12 @@ function NarrowActivityRow({
           <CheckTimestamp value={event.recordedAt} />
         </Text>
       </HStack>
-      <ActivityRecordDetails event={event} renderPerson={renderPerson} />
+      <ActivityRecordDetails
+        event={event}
+        renderPerson={renderPerson}
+        selfMemberId={selfMemberId}
+        compact
+      />
     </VStack>
   );
 }
@@ -109,7 +116,13 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
         key: "event",
         header: "Activity",
         width: proportional(1),
-        renderCell: (event) => <NarrowActivityRow event={event} renderPerson={renderPerson} />,
+        renderCell: (event) => (
+          <NarrowActivityRow
+            event={event}
+            renderPerson={renderPerson}
+            selfMemberId={access.memberId}
+          />
+        ),
       },
     ]
     : [
