@@ -311,6 +311,15 @@ impl ThrottleScope {
     }
 }
 
+/// Source-limit details preserved when one failed attempt simultaneously trips both the per-member
+/// and per-source thresholds, so persistence can fall through to a `source`-scoped Activity event
+/// if the targeted member does not exist in a real private workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SourceThrottleFallback {
+    attempts: u32,
+    window_seconds: u64,
+}
+
 /// One summarized burst emitted at most once per throttle window when repeated failures reach the
 /// configured limit. Carries no access codes or credentials.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -320,6 +329,7 @@ pub struct ThrottledSummary {
     pub window_seconds: u64,
     pub source: IpAddr,
     pub target: Option<MemberTarget>,
+    source_fallback: Option<SourceThrottleFallback>,
 }
 
 type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
@@ -546,15 +556,24 @@ impl SignInThrottle {
             {
                 bucket.activity_recorded = true;
             }
-            if source_tripped && let Some(bucket) = state.sources.buckets.get_mut(&source) {
-                bucket.activity_recorded = true;
-            }
+            let source_fallback = if source_tripped {
+                if let Some(bucket) = state.sources.buckets.get_mut(&source) {
+                    bucket.activity_recorded = true;
+                }
+                Some(SourceThrottleFallback {
+                    attempts: source_failures,
+                    window_seconds: self.settings.source_window_seconds,
+                })
+            } else {
+                None
+            };
             return Some(ThrottledSummary {
                 scope: ThrottleScope::Member,
                 attempts: member_failures,
                 window_seconds: self.settings.member_window_seconds,
                 source,
                 target: target.cloned(),
+                source_fallback,
             });
         }
 
@@ -568,6 +587,7 @@ impl SignInThrottle {
                 window_seconds: self.settings.source_window_seconds,
                 source,
                 target: target.cloned(),
+                source_fallback: None,
             });
         }
 
@@ -688,10 +708,23 @@ async fn persist_throttled_event(
         .bind(EXAMPLE_WORKSPACE)
         .execute(pool)
         .await?;
-        if inserted.rows_affected() > 0 || summary.scope == ThrottleScope::Member {
+        if inserted.rows_affected() > 0 {
             return Ok(());
         }
     }
+
+    let (fallback_attempts, fallback_window_seconds) = match summary.scope {
+        ThrottleScope::Source => (attempts, window_seconds),
+        ThrottleScope::Member => {
+            let Some(fallback) = summary.source_fallback else {
+                return Ok(());
+            };
+            (
+                i32::try_from(fallback.attempts).unwrap_or(i32::MAX),
+                i32::try_from(fallback.window_seconds).unwrap_or(i32::MAX),
+            )
+        }
+    };
 
     // Per-source burst with no known valid private workspace member: attribute to the single
     // active private workspace when there is one, otherwise fall back to 'default' (verified
@@ -710,9 +743,9 @@ async fn persist_throttled_event(
     .bind(workspace_id)
     .bind(SYSTEM_MEMBER_ID)
     .bind(THROTTLED_EVENT_KIND)
-    .bind(summary.scope.as_str())
-    .bind(attempts)
-    .bind(window_seconds)
+    .bind(ThrottleScope::Source.as_str())
+    .bind(fallback_attempts)
+    .bind(fallback_window_seconds)
     .bind(&source)
     .execute(pool)
     .await?;
@@ -989,6 +1022,7 @@ mod tests {
         assert_eq!(summary.attempts, 3);
         assert_eq!(summary.window_seconds, 90);
         assert_eq!(summary.target.as_ref(), Some(&alice));
+        assert!(summary.source_fallback.is_none());
 
         assert!(throttle.check_member(&alice).is_some());
         assert!(throttle.check_member(&bob).is_none());
@@ -1009,8 +1043,10 @@ mod tests {
             .expect("source counter was preserved across member clear");
         assert_eq!(source_summary.scope, ThrottleScope::Source);
         assert_eq!(source_summary.attempts, 5);
+        assert!(source_summary.source_fallback.is_none());
 
-        // When both limits equal 2 and trip on the exact same attempt, only ONE summary fires.
+        // When both limits equal 2 and trip on the exact same attempt, only ONE summary fires,
+        // carrying the source fallback details if the targeted member insert writes no row.
         let both = SignInThrottle::with_clock(
             Settings {
                 source_max_attempts: 2,
@@ -1027,6 +1063,13 @@ mod tests {
             .record_failure(ip, Some(&bob))
             .expect("simultaneous trip emits one summary");
         assert_eq!(first.scope, ThrottleScope::Member);
+        assert_eq!(
+            first.source_fallback,
+            Some(SourceThrottleFallback {
+                attempts: 2,
+                window_seconds: 60,
+            })
+        );
         assert!(both.record_failure(ip, Some(&bob)).is_none());
         assert!(both.record_failure(ip, None).is_none());
     }
