@@ -592,6 +592,32 @@ async fn finish(
         .into_response())
 }
 
+/// Ensures a shipped framework pack is recorded and active in the workspace, returning its pack ID.
+pub async fn ensure_shipped_pack_active(
+    connection: &mut PgConnection,
+    member: &Member,
+    framework: &str,
+    edition: &str,
+    request_id: &str,
+) -> Result<i64, ApiFailure> {
+    let path = PackPath {
+        origin: Origin::Shipped,
+        framework: framework.to_owned(),
+        edition: edition.to_owned(),
+    };
+    let mut pack = recorded_pack(connection, member, &path, true).await?;
+    if pack.is_none() {
+        let shipped = catalogue::find(framework, edition).ok_or_else(not_found)?;
+        insert_pack(connection, member, &path, shipped, request_id).await?;
+        pack = recorded_pack(connection, member, &path, true).await?;
+    }
+    let pack = pack.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    if !pack.active {
+        record_activation(connection, member, pack.id, true, request_id).await?;
+    }
+    Ok(pack.id)
+}
+
 /// Records a pack and its requirements. Returns false when the workspace already holds
 /// this origin, framework and edition.
 async fn insert_pack(
