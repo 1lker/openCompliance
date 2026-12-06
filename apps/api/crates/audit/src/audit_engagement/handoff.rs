@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
-    event, feedback, github_window_sample, invalid, manual_evidence, policies, prowler,
+    event, feedback, github_window_sample, invalid, manual_evidence, policies, prowler, risks,
     selected_check, selected_report, selections, team,
 };
 use crate::{
@@ -74,6 +74,11 @@ pub struct Handoff {
     /// Policy revisions in force on the as-of date or during the period, with their text.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policies: Vec<policies::SelectedPolicy>,
+    /// Selected risks at their pinned revisions with their acceptance: proposer, reason code,
+    /// rationale and review date, and once decided the approver and whether they approved it
+    /// without an independent approver. People are named without their membership status.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    risks: Vec<risks::SelectedRisk>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -152,6 +157,8 @@ pub async fn export(
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     let document_selections = document_versions::selections(&mut tx, &engagement).await?;
     let policies = policies::selected(&mut tx, &engagement, true).await?;
+    let mut risks = risks::selected(&mut tx, &engagement).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
     if selected.len()
         + manual_selections.len()
         + prowler_evidence.len()
@@ -159,6 +166,7 @@ pub async fn export(
         + usize::from(github_window_sample.is_some())
         + document_selections.len()
         + policies::count(&policies)
+        + risks.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
@@ -348,6 +356,7 @@ pub async fn export(
         github_repositories,
         document_versions,
         policies,
+        risks,
     };
     // Everything but the selected documents' bytes shares the serialized JSON limit. Each
     // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the

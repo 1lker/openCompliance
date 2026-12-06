@@ -522,6 +522,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_risks::revisions::append,
         control_register::program_risks::treatment_controls::list,
         control_register::program_risks::treatment_controls::attach,
+        control_register::program_risks::acceptances::propose,
+        control_register::program_risks::acceptances::decide,
         control_register::scope_links::list,
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
@@ -2175,6 +2177,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::program_risks::revisions::append,
             )
             .layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/program/risks/{id}/acceptances",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::acceptances::propose,
+            )
+            .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/risks/{id}/acceptances/{acceptance_id}/decision",
+            route_guard::post(
+                Members(APPROVE),
+                control_register::program_risks::acceptances::decide,
+            )
+            .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/program/risks/{id}/treatment-controls",

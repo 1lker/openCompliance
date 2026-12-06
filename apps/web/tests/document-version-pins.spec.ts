@@ -48,6 +48,7 @@ async function mockSession(page: Page, access: typeof operator | typeof reviewer
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
     (route) => route.fulfill({ json: { access, checks: [], nextCursor: null } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => route.fulfill({ json: { access, risks: [], nextBefore: null } }));
 }
 
 test("a control keeps its pinned version, notes the newer one and pins an exact version with its evidence date", { tag: "@matrix" }, async ({ page }) => {

@@ -35,6 +35,7 @@ import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
+import PinnedRisks from "./PinnedRisks";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
@@ -558,6 +559,17 @@ export function EngagementDetailSheet({
         <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
       )}
 
+      {detail.risks && detail.risks.length > 0 && (
+        <>
+          <Divider />
+          <PinnedRisks items={detail.risks} />
+          {((engagement.assuranceChanges && engagement.assuranceChanges.length > 0)
+            || (canReadPinned && !isPointInTime(engagement.assuranceType))
+            || Boolean(pinnedStatement)
+            || (canReadPinned && (access.role === "operator" || Boolean(detail.githubWindowSample)))) && <Divider />}
+        </>
+      )}
+
       {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
         <AssuranceChanges items={engagement.assuranceChanges} />
       )}
@@ -668,10 +680,11 @@ export function EngagementDetailSheet({
           access={access}
           engagement={engagement}
           heldPolicyIds={heldPolicyIds}
+          heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
           heldCount={selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length
-            + heldPolicyIds.length + (engagement.scopeEntries?.length ?? 0) + (detail.vendorIds?.length ?? 0)
-            + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
+            + heldPolicyIds.length + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
+            + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
           onAdded={(added) => {
             setAddingEvidence(false);
             refreshDetail();

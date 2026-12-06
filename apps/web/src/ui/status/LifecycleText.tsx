@@ -103,6 +103,14 @@ export const LIFECYCLES = {
     lapsed: plain("Not decided in time"),
     undecidable: plain("Can no longer be decided"),
   },
+  risk_acceptance: {
+    pending: progress("Awaiting approval"),
+    approved: done("Accepted"),
+    review_due: attention("Review due"),
+    rejected: plain("Not accepted"),
+    lapsed: plain("Not decided in time"),
+    superseded: plain("Earlier revision"),
+  },
   follow_up: {
     open: progress("Open"),
     responded: progress("Responded"),
