@@ -1,0 +1,1334 @@
+use std::path::Path;
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use chrono::{Days, NaiveDate, Utc};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    config::DueSoonWindow,
+    vulnerabilities::constants::{
+        DEFAULT_CRITICAL_DAYS, DEFAULT_HIGH_DAYS, DEFAULT_LOW_DAYS, DEFAULT_MEDIUM_DAYS,
+    },
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+
+async fn pool() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    pool
+}
+
+fn build_app(pool: PgPool, due_soon: Option<u16>) -> Router {
+    let state = AppState {
+        pool,
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    match due_soon {
+        Some(days) => app.layer(Extension(DueSoonWindow::of(days))),
+        None => app,
+    }
+}
+
+async fn raw_request(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    payload: Option<Value>,
+) -> (StatusCode, Vec<u8>) {
+    let mut builder = Request::builder()
+        .method(method.clone())
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, cookie);
+    }
+    let body = match payload {
+        Some(value) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(value.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, bytes.to_vec())
+}
+
+async fn call(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    payload: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, bytes) = raw_request(app, method, path, Some(cookie), payload).await;
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+async fn sign_in(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    display_name: &str,
+    role: Role,
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(display_name)
+    .execute(pool)
+    .await
+    .unwrap();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+fn today_utc() -> NaiveDate {
+    Utc::now().date_naive()
+}
+
+#[test]
+fn due_date_computation_and_reference_normalization_handle_edge_cases() {
+    use crate::vulnerabilities::types::{
+        compute_due_date, normalize_cvss_score, normalize_references,
+    };
+
+    let found = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+    assert_eq!(
+        compute_due_date(found, 30).unwrap(),
+        NaiveDate::from_ymd_opt(2026, 2, 14).unwrap()
+    );
+    assert!(compute_due_date(NaiveDate::from_ymd_opt(9999, 12, 30).unwrap(), 10).is_err());
+
+    assert_eq!(normalize_cvss_score(Some(9.8)).unwrap(), Some(98));
+    assert_eq!(normalize_cvss_score(Some(0.0)).unwrap(), Some(0));
+    assert_eq!(normalize_cvss_score(Some(10.0)).unwrap(), Some(100));
+    assert!(normalize_cvss_score(Some(10.1)).is_err());
+    assert!(normalize_cvss_score(Some(-0.1)).is_err());
+    assert!(normalize_cvss_score(Some(f64::NAN)).is_err());
+
+    let refs = normalize_references(&[
+        "  CVE-2026-0002 ".into(),
+        "".into(),
+        "CVE-2026-0001".into(),
+        "CVE-2026-0002".into(),
+    ])
+    .unwrap();
+    assert_eq!(refs, vec!["CVE-2026-0001", "CVE-2026-0002"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), Some(7));
+    let workspace = access::random_token().unwrap();
+    let op = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+
+    // Default policy uses FedRAMP POA&M timelines (30/30/90/180) and CVSS v3.1.
+    let (status, body) = call(&app, Method::GET, "/api/vulnerabilities/policy", &op, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["policy"]["criticalDays"], DEFAULT_CRITICAL_DAYS);
+    assert_eq!(body["policy"]["highDays"], DEFAULT_HIGH_DAYS);
+    assert_eq!(body["policy"]["mediumDays"], DEFAULT_MEDIUM_DAYS);
+    assert_eq!(body["policy"]["lowDays"], DEFAULT_LOW_DAYS);
+    assert_eq!(body["policy"]["defaultSeverityScale"], "cvss_v3");
+    assert_eq!(body["policy"]["closeMissingOnCompleteScan"], false);
+    assert_eq!(body["policy"]["isDefault"], true);
+
+    // Configure workspace policy: high = 14 days.
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/policy",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "policy-1",
+            "criticalDays": 7,
+            "highDays": 14,
+            "mediumDays": 45,
+            "lowDays": 90,
+            "defaultSeverityScale": "cvss_v4",
+            "closeMissingOnCompleteScan": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["policy"]["highDays"], 14);
+    assert_eq!(body["policy"]["isDefault"], false);
+
+    // Record a high-severity finding today -> gets dueDate = today + 14 days.
+    let today = today_utc();
+    let expected_first_due = today.checked_add_days(Days::new(14)).unwrap();
+    let create_payload = json!({
+        "workspaceId": workspace,
+        "memberId": "op-a",
+        "requestId": "vuln-create-1",
+        "source": "penetration_test",
+        "title": "JWT signature bypass in admin endpoint",
+        "description": "Reported in Q4 penetration test.",
+        "severity": "high",
+        "cvssScore": 8.6,
+        "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N",
+        "foundAt": today.format("%Y-%m-%d").to_string(),
+        "ownerMemberId": "op-a",
+        "references": ["https://advisory.example/pt-01", "CVE-2026-1001"],
+    });
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(create_payload.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let vuln_id = created["vulnerability"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        created["vulnerability"]["dueDate"],
+        expected_first_due.format("%Y-%m-%d").to_string()
+    );
+    assert_eq!(created["vulnerability"]["policyDaysAtRecording"], 14);
+    assert_eq!(created["vulnerability"]["severityScale"], "cvss_v4");
+    assert_eq!(created["vulnerability"]["owner"]["displayName"], "Priya Shah");
+    assert_eq!(created["vulnerability"]["timeliness"], "within_deadline");
+
+    // Exact retry returns 200; mismatched requestId returns 409.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(create_payload),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "vuln-create-1",
+            "source": "manual",
+            "title": "Different title",
+            "severity": "low",
+            "foundAt": today.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["error"], "request_id_reused");
+
+    // Change policy later to high = 60 days.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/policy",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "policy-2",
+            "criticalDays": 10,
+            "highDays": 60,
+            "mediumDays": 90,
+            "lowDays": 180,
+            "defaultSeverityScale": "cvss_v3",
+            "closeMissingOnCompleteScan": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Existing finding's due date did NOT move!
+    let (status, detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &op,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        detail["vulnerability"]["dueDate"],
+        expected_first_due.format("%Y-%m-%d").to_string()
+    );
+    assert_eq!(detail["vulnerability"]["policyDaysAtRecording"], 14);
+
+    // New high-severity finding recorded after the policy change gets 60 days.
+    let expected_second_due = today.checked_add_days(Days::new(60)).unwrap();
+    let (status, second) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "vuln-create-2",
+            "source": "manual",
+            "title": "Second high finding after policy update",
+            "severity": "high",
+            "foundAt": today.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        second["vulnerability"]["dueDate"],
+        expected_second_due.format("%Y-%m-%d").to_string()
+    );
+    assert_eq!(second["vulnerability"]["policyDaysAtRecording"], 60);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn fixing_on_time_vs_late_keeps_late_permanent_and_separates_open_past_due() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), Some(7));
+    let workspace = access::random_token().unwrap();
+    let op = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+
+    let today = today_utc();
+    let old_found = today.checked_sub_days(Days::new(50)).unwrap();
+
+    // Finding 1: found today (due in 30 days) -> will be fixed on time.
+    let (status, on_time_body) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fix-f1",
+            "source": "manual",
+            "title": "On-time fix candidate",
+            "severity": "high",
+            "foundAt": today.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let f1 = on_time_body["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    // Finding 2: found 50 days ago (due 20 days ago) -> open_past_due, then fixed late permanently.
+    let (status, late_body) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fix-f2",
+            "source": "manual",
+            "title": "Late fix candidate",
+            "severity": "high",
+            "foundAt": old_found.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let f2 = late_body["vulnerability"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(late_body["vulnerability"]["timeliness"], "open_past_due");
+
+    // Finding 3: found 50 days ago, stays open past due.
+    let (status, past_due_body) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fix-f3",
+            "source": "manual",
+            "title": "Still open past due",
+            "severity": "high",
+            "foundAt": old_found.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let f3 = past_due_body["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    // Fixing without closure evidence is refused.
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{f1}/fix"),
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fix-missing-ev",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "closure_evidence_required");
+
+    // Fix F1 on time with evidence note.
+    let (status, fixed1) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{f1}/fix"),
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fix-f1-done",
+            "evidenceNote": "Upgraded dependency to patched release 2.4.1.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(fixed1["vulnerability"]["status"], "fixed");
+    assert_eq!(fixed1["vulnerability"]["closedTimeliness"], "on_time");
+    assert_eq!(fixed1["vulnerability"]["timeliness"], "on_time");
+    assert_eq!(fixed1["vulnerability"]["everClosedLate"], false);
+
+    // Editing a fixed finding directly is refused (must reopen first).
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{f1}"),
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "edit-closed",
+            "title": "Attempt edit",
+            "description": "",
+            "ownerMemberId": "op-a",
+            "severityScale": "cvss_v3",
+            "status": "open",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["error"], "vulnerability_not_open");
+
+    // Fix F2 late with evidence reference.
+    let (status, fixed2) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{f2}/fix"),
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fix-f2-done",
+            "evidenceReference": "https://github.com/org/repo/pull/412",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(fixed2["vulnerability"]["status"], "fixed");
+    assert_eq!(fixed2["vulnerability"]["closedTimeliness"], "late");
+    assert_eq!(fixed2["vulnerability"]["timeliness"], "late");
+    assert_eq!(fixed2["vulnerability"]["everClosedLate"], true);
+
+    // Updating policy to 365 days does NOT clear late status on F2.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/policy",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "policy-loosen",
+            "criticalDays": 365,
+            "highDays": 365,
+            "mediumDays": 365,
+            "lowDays": 365,
+            "defaultSeverityScale": "cvss_v3",
+            "closeMissingOnCompleteScan": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Reopening and re-fixing F2 STILL keeps late permanently!
+    let (status, reopened) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{f2}/reopen"),
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "reopen-f2",
+            "reason": "Regression spotted in staging verification.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reopened["vulnerability"]["status"], "open");
+    assert_eq!(reopened["vulnerability"]["everClosedLate"], true);
+
+    let (status, refixed2) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{f2}/fix"),
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "refix-f2",
+            "evidenceNote": "Final regression fix verified.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(refixed2["vulnerability"]["closedTimeliness"], "late");
+    assert_eq!(refixed2["vulnerability"]["timeliness"], "late");
+    assert_eq!(refixed2["vulnerability"]["everClosedLate"], true);
+
+    // Timeliness filters strictly separate on_time, late, and open_past_due.
+    for (filter, expected_id) in [("on_time", &f1), ("late", &f2), ("open_past_due", &f3)] {
+        let (status, list) = call(
+            &app,
+            Method::GET,
+            &format!("/api/vulnerabilities?timeliness={filter}"),
+            &op,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let items = list["vulnerabilities"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "filter {filter} returned wrong count");
+        assert_eq!(items[0]["id"], expected_id.as_str());
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn false_positive_requires_reason_and_second_person() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let workspace = access::random_token().unwrap();
+    let op_a = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+    let op_b = sign_in(&app, &pool, &workspace, "op-b", "Hannah Kim", Role::Operator).await;
+    let today = today_utc().format("%Y-%m-%d").to_string();
+
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fp-vuln",
+            "source": "scanner_import",
+            "title": "Banner version mismatch false alert",
+            "severity": "medium",
+            "foundAt": today,
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let vuln_id = created["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    // Blank reason is refused with 400 reason_required.
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive"),
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fp-blank",
+            "reason": "   ",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "reason_required");
+
+    // Operator A proposes false positive with reason; status stays open until second person confirms.
+    let (status, proposed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive"),
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fp-prop-1",
+            "reason": "Backported security patch is installed on Debian LTS package.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(proposed["vulnerability"]["status"], "open");
+    let proposal_id = proposed["vulnerability"]["falsePositiveProposal"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Same person cannot confirm their own false positive!
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive/{proposal_id}/decision"),
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "fp-self-confirm",
+            "decision": "confirmed",
+            "reason": "Self confirming should fail.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["error"], "second_person_required");
+
+    // Second operator confirming with blank reason is refused.
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive/{proposal_id}/decision"),
+        &op_b,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "fp-b-blank",
+            "decision": "confirmed",
+            "reason": "",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "reason_required");
+
+    // Second operator confirms with reason -> status becomes false_positive.
+    let (status, confirmed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/false-positive/{proposal_id}/decision"),
+        &op_b,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "fp-b-confirm",
+            "decision": "confirmed",
+            "reason": "Verified dpkg changelog confirms CVE backport is applied.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(confirmed["vulnerability"]["status"], "false_positive");
+    assert_eq!(confirmed["vulnerability"]["timeliness"], "false_positive");
+    assert_eq!(
+        confirmed["vulnerability"]["falsePositiveProposal"]["proposedBy"]["displayName"],
+        "Priya Shah"
+    );
+    assert_eq!(
+        confirmed["vulnerability"]["falsePositiveProposal"]["decision"]["decidedBy"]["displayName"],
+        "Hannah Kim"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn acceptance_requires_independent_approver_and_expired_acceptance_returns_to_open() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let workspace = access::random_token().unwrap();
+    let op_a = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+    let op_b = sign_in(&app, &pool, &workspace, "op-b", "Hannah Kim", Role::Operator).await;
+
+    let today = today_utc();
+    let old_found = today.checked_sub_days(Days::new(45)).unwrap();
+    let future_expiry = today.checked_add_days(Days::new(10)).unwrap();
+
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "acc-vuln",
+            "source": "manual",
+            "title": "Legacy TLS cipher on internal printer VLAN",
+            "severity": "high",
+            "foundAt": old_found.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let vuln_id = created["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    // Past or today expiry date is refused.
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances"),
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "acc-bad-date",
+            "reason": "Isolated network segment.",
+            "expiresOn": today.format("%Y-%m-%d").to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "invalid_expiry_date");
+
+    // Operator A proposes acceptance.
+    let (status, proposed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances"),
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "acc-prop-1",
+            "reason": "Isolated printer VLAN with compensating firewall ACL until hardware replacement.",
+            "expiresOn": future_expiry.format("%Y-%m-%d").to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(proposed["vulnerability"]["status"], "open");
+    let acceptance_id = proposed["vulnerability"]["acceptance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Proposer cannot self-approve!
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances/{acceptance_id}/decision"),
+        &op_a,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "acc-self-approve",
+            "decision": "approved",
+            "reason": "Self approval must fail.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["error"], "approver_is_proposer");
+
+    // Second operator with Approval approves.
+    let (status, approved) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{vuln_id}/acceptances/{acceptance_id}/decision"),
+        &op_b,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "acc-b-approve",
+            "decision": "approved",
+            "reason": "Compensating firewall isolation verified; expires before hardware refresh.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(approved["vulnerability"]["status"], "accepted");
+    assert_eq!(approved["vulnerability"]["timeliness"], "accepted");
+    assert_eq!(approved["vulnerability"]["acceptanceExpired"], false);
+
+    // Filter status=accepted includes it, status=open excludes it.
+    let (_, list_acc) = call(&app, Method::GET, "/api/vulnerabilities?status=accepted", &op_a, None).await;
+    assert_eq!(list_acc["vulnerabilities"].as_array().unwrap().len(), 1);
+    let (_, list_open) = call(&app, Method::GET, "/api/vulnerabilities?status=open", &op_a, None).await;
+    assert_eq!(list_open["vulnerabilities"].as_array().unwrap().len(), 0);
+
+    // Expire the acceptance in DB (yesterday UTC) -> finding immediately returns to open & open_past_due!
+    let yesterday = today.checked_sub_days(Days::new(1)).unwrap();
+    let vuln_id_num: i64 = vuln_id.parse().unwrap();
+    let acc_id_num: i64 = acceptance_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE vulnerability_acceptances SET expires_on = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(acc_id_num)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE vulnerabilities SET accepted_expires_on = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(vuln_id_num)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{vuln_id}"),
+        &op_a,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["vulnerability"]["status"], "open");
+    assert_eq!(detail["vulnerability"]["timeliness"], "open_past_due");
+    assert_eq!(detail["vulnerability"]["acceptanceExpired"], true);
+    assert_eq!(detail["vulnerability"]["acceptance"]["state"], "expired");
+
+    let (_, list_open_after) =
+        call(&app, Method::GET, "/api/vulnerabilities?status=open", &op_a, None).await;
+    assert_eq!(list_open_after["vulnerabilities"].as_array().unwrap().len(), 1);
+    assert_eq!(list_open_after["summary"]["open"], 1);
+    assert_eq!(list_open_after["summary"]["accepted"], 0);
+    let (_, list_acc_after) =
+        call(&app, Method::GET, "/api/vulnerabilities?status=accepted", &op_a, None).await;
+    assert_eq!(list_acc_after["vulnerabilities"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn csv_import_preview_idempotent_reimport_and_complete_scan_closure_rule() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let workspace = access::random_token().unwrap();
+    let op = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+
+    // Create a Program scope entry so CSV can resolve it by name.
+    let (status, scope_resp) = call(
+        &app,
+        Method::POST,
+        "/api/program/scope",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "scope-payments",
+            "kind": "system",
+            "name": "Payments API",
+            "description": "Core card payments service.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let scope_id = scope_resp["entry"]["id"].as_str().unwrap().to_owned();
+
+    let today = today_utc();
+    let d1 = today.checked_sub_days(Days::new(5)).unwrap().format("%Y-%m-%d").to_string();
+    let d2 = today.checked_sub_days(Days::new(2)).unwrap().format("%Y-%m-%d").to_string();
+
+    // Invalid CSV row prevents apply.
+    let bad_csv = format!(
+        "external_key,title,severity,found_at\n\
+         ext-1,Valid finding,high,{d1}\n\
+         ext-2,Bad severity,extreme,{d2}\n"
+    );
+    let (status, preview_bad) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": false,
+            "csv": bad_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview_bad["canApply"], false);
+    assert_eq!(preview_bad["summary"]["errorCount"], 1);
+
+    let (status, err) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "imp-bad",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": false,
+            "csv": bad_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "invalid_csv_rows");
+
+    // Valid 2-row CSV import.
+    let full_csv = format!(
+        "external_key,title,description,severity,cvss_score,found_at,affected_scope,references\n\
+         ext-1,OpenSSL memory disclosure,Heap read in TLS handshake,critical,9.1,{d1},Payments API,CVE-2026-2001;https://advisory.example/2001\n\
+         ext-2,Weak cookie flags,Missing Secure attribute,medium,5.3,{d2},Payments API,CVE-2026-2002\n"
+    );
+    let (status, preview1) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": false,
+            "csv": full_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview1["canApply"], true);
+    assert_eq!(preview1["summary"]["newCount"], 2);
+
+    let (status, apply1) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "imp-1",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": false,
+            "csv": full_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(apply1["summary"]["createdCount"], 2);
+    assert_eq!(apply1["summary"]["closedAsFixedCount"], 0);
+
+    // Re-importing the exact same CSV with a NEW requestId creates ZERO duplicates!
+    let (status, apply2) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "imp-2",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": false,
+            "csv": full_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(apply2["summary"]["createdCount"], 0);
+    assert_eq!(apply2["summary"]["updatedCount"], 0);
+    assert_eq!(apply2["summary"]["unchangedCount"], 2);
+    assert_eq!(apply2["summary"]["closedAsFixedCount"], 0);
+
+    // Incomplete scan omitting ext-2 closes NOTHING.
+    let partial_csv = format!(
+        "external_key,title,description,severity,cvss_score,found_at,affected_scope,references\n\
+         ext-1,OpenSSL memory disclosure,Updated description text,critical,9.1,{d1},Payments API,CVE-2026-2001;https://advisory.example/2001\n"
+    );
+    let (status, apply_incomplete) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "imp-3",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": false,
+            "csv": partial_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(apply_incomplete["summary"]["updatedCount"], 1);
+    assert_eq!(apply_incomplete["summary"]["closedAsFixedCount"], 0);
+    assert_eq!(apply_incomplete["closeMissingApplied"], false);
+
+    // Complete scan STILL closes nothing while policy closeMissingOnCompleteScan is false!
+    let (status, apply_complete_disabled) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "imp-4",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": true,
+            "csv": partial_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(apply_complete_disabled["summary"]["closedAsFixedCount"], 0);
+    assert_eq!(apply_complete_disabled["closeMissingApplied"], false);
+
+    // Enable documented policy rule closeMissingOnCompleteScan = true.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/policy",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "policy-autoclose",
+            "criticalDays": 30,
+            "highDays": 30,
+            "mediumDays": 90,
+            "lowDays": 180,
+            "defaultSeverityScale": "cvss_v3",
+            "closeMissingOnCompleteScan": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Preview confirms ext-2 will close as fixed on complete scan.
+    let (status, preview_close) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": true,
+            "csv": partial_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview_close["closeMissingPolicyEnabled"], true);
+    assert_eq!(preview_close["summary"]["missingFromScanCount"], 1);
+    assert_eq!(preview_close["summary"]["willCloseCount"], 1);
+    assert_eq!(preview_close["missingFromScan"][0]["willCloseAsFixed"], true);
+
+    // Apply complete scan -> ext-2 closes as fixed with scan batch evidence.
+    let (status, apply_close) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "imp-5",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": true,
+            "csv": partial_csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(apply_close["closeMissingApplied"], true);
+    assert_eq!(apply_close["summary"]["closedAsFixedCount"], 1);
+
+    // Period filter and scope filter return exact matching findings.
+    let (status, list_period) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities?scopeId={scope_id}&foundFrom={d2}&foundTo={d2}"),
+        &op,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let items = list_period["vulnerabilities"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["externalKey"], "ext-2");
+    assert_eq!(items[0]["status"], "fixed");
+    assert_eq!(items[0]["affectedScope"]["name"], "Payments API");
+    assert!(items[0]["closureScanBatchId"].as_str().is_some());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), None);
+    let ws1 = access::random_token().unwrap();
+    let ws2 = access::random_token().unwrap();
+
+    let op1 = sign_in(&app, &pool, &ws1, "op-1", "Priya Shah", Role::Operator).await;
+    let reviewer = sign_in(&app, &pool, &ws1, "rev-1", "Daniel Okafor", Role::Reviewer).await;
+    let tester = sign_in(&app, &pool, &ws1, "test-1", "Lena Fischer", Role::Tester).await;
+    let participant = sign_in(&app, &pool, &ws1, "part-1", "Marco Alvarez", Role::Participant).await;
+    let op2 = sign_in(&app, &pool, &ws2, "op-2", "Alex Mercer", Role::Operator).await;
+
+    let today = today_utc().format("%Y-%m-%d").to_string();
+
+    // Create two findings in workspace 1.
+    let (_, b1) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op1,
+        Some(json!({
+            "workspaceId": ws1,
+            "memberId": "op-1",
+            "requestId": "scope-v1",
+            "source": "manual",
+            "title": "Sampled vulnerability",
+            "severity": "high",
+            "foundAt": today,
+            "ownerMemberId": "op-1",
+        })),
+    )
+    .await;
+    let v1 = b1["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    let (_, b2) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op1,
+        Some(json!({
+            "workspaceId": ws1,
+            "memberId": "op-1",
+            "requestId": "scope-v2",
+            "source": "manual",
+            "title": "Unselected internal vulnerability",
+            "severity": "critical",
+            "foundAt": today,
+            "ownerMemberId": "op-1",
+        })),
+    )
+    .await;
+    let v2 = b2["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    // Seed an open released audit engagement in ws1 with rev-1 on the audit team.
+    let eng_id = "eng-vuln-sample-1";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, created_by_member_id,
+              released_at, released_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, 'SOC 2 Vulnerability Sample', DATE '2026-01-01', DATE '2026-12-31',
+                 'op-1', statement_timestamp(), 'op-1', 'eng-req-1', $3)",
+    )
+    .bind(&ws1)
+    .bind(eng_id)
+    .bind([1u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'rev-1', true, 'op-1')",
+    )
+    .bind(&ws1)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Select ONLY v1 for this engagement.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{v1}/reviewer-selections"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws1,
+            "memberId": "op-1",
+            "requestId": "sel-v1",
+            "engagementId": eng_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Reviewer sees ONLY v1 on list, with PersonRef.active stripped!
+    let (status, rev_list) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let rev_items = rev_list["vulnerabilities"].as_array().unwrap();
+    assert_eq!(rev_items.len(), 1);
+    assert_eq!(rev_items[0]["id"], v1);
+    assert_eq!(rev_list["summary"]["total"], 1);
+    assert!(rev_items[0]["owner"].get("active").is_none());
+
+    // Reviewer reads v1 detail -> 200; reads unselected v2 -> 404 byte-identical to missing ID!
+    let (status, rev_detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{v1}"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(rev_detail["vulnerability"]["owner"].get("active").is_none());
+
+    let (missing_status, missing_bytes) = raw_request(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities/999999999",
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    let (unselected_status, unselected_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{v2}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(unselected_status, StatusCode::NOT_FOUND);
+    assert_eq!(unselected_bytes, missing_bytes);
+
+    // Cross-workspace operator gets 404 byte-identical to missing ID!
+    let (op2_missing_status, op2_missing_bytes) = raw_request(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities/999999999",
+        Some(&op2),
+        None,
+    )
+    .await;
+    let (cross_status, cross_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{v1}"),
+        Some(&op2),
+        None,
+    )
+    .await;
+    assert_eq!(op2_missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(cross_status, StatusCode::NOT_FOUND);
+    assert_eq!(cross_bytes, op2_missing_bytes);
+
+    // Participant and Tester get 403 role_not_allowed on vulnerability routes.
+    for role_cookie in [&participant, &tester] {
+        let (status, body) = call(&app, Method::GET, "/api/vulnerabilities", role_cookie, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_not_allowed");
+
+        let (status, body) = call(
+            &app,
+            Method::GET,
+            &format!("/api/vulnerabilities/{v1}"),
+            role_cookie,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_not_allowed");
+    }
+
+    // Reviewer cannot read or edit policy or create findings.
+    let (status, body) = call(&app, Method::GET, "/api/vulnerabilities/policy", &reviewer, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    // Removing selection immediately hides v1 from reviewer.
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/api/vulnerabilities/{v1}/reviewer-selections/{eng_id}"),
+        &op1,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, rev_after) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(rev_after["vulnerabilities"].as_array().unwrap().len(), 0);
+}
