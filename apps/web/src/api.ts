@@ -132,6 +132,9 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
     ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
   };
 }
 
@@ -217,6 +220,17 @@ export function decodeSelfReported(value: unknown): SelfReportedSource {
     coverage: value.coverage,
     coverageReason: value.coverageReason,
   };
+}
+
+/** Whether a payload's self-reported source is absent, as on a connector check, or well formed. */
+export function isOptionalSelfReported(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  try {
+    decodeSelfReported(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function decodeCheck(value: unknown): Check {

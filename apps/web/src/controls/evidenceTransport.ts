@@ -1,4 +1,4 @@
-import { isCheckStatus, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { isCheckStatus, isOptionalSelfReported, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
 import { ReviewApiError, type ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
@@ -39,7 +39,7 @@ function timestamp(value: unknown): value is string {
 function isCheckSummary(value: unknown): value is CheckSummary {
   return record(value) && id(value.id) && typeof value.title === "string"
     && typeof value.repository === "string" && timestamp(value.checkedAt)
-    && isCheckStatus(value.status);
+    && isCheckStatus(value.status) && isOptionalSelfReported(value.selfReported);
 }
 
 function isLink(value: unknown): value is EvidenceLink {
@@ -48,7 +48,7 @@ function isLink(value: unknown): value is EvidenceLink {
     && value.controlRevision > 0 && timestamp(value.checkedAt) && timestamp(value.linkedAt)
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
     && isCheckStatus(value.result) && id(value.linkedByMemberId)
-    && isPersonOf(value.linkedBy, value.linkedByMemberId);
+    && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported);
 }
 
 function evidencePath(controlId: string) {
