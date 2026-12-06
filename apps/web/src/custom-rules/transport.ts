@@ -103,7 +103,7 @@ export async function listCustomRules(access: WorkspaceAccess, after: string | n
   signal: AbortSignal): Promise<{ rules: CustomRuleDefinition[]; nextAfter: string | null }> {
   const query = after ? `?${new URLSearchParams({ after })}` : "";
   const { rules, nextAfter } = await requestControlPayload(`${rulesPath}${query}`, access, { signal });
-  if (!Array.isArray(rules) || !rules.every(isDefinition) || (nextAfter !== null && typeof nextAfter !== "string")) {
+  if (!Array.isArray(rules) || !rules.every(isDefinition) || !isCursor(nextAfter)) {
     throw new Error("Invalid custom rules");
   }
   return { rules, nextAfter };

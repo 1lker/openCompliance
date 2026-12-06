@@ -149,6 +149,39 @@ test("a failed read of the next custom rules keeps those shown and a Retry loads
   expect(reads).toEqual([null, backups.id, backups.id]);
 });
 
+test("custom rules the member can no longer read are withdrawn from the form, and no token is sent for them", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, [backups, rotation]);
+  await mockRules(page, (after) => after ? { status: 404 } : { rules: [backups], nextAfter: backups.id });
+  const drawer = await openPushForm(page, "Backup script");
+  await ruleBox(drawer, backups).check();
+  await drawer.getByRole("button", { name: "Load more custom rules" }).click();
+  await expect(ruleBox(drawer, backups)).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await drawer.getByRole("textbox", { name: /Name/ }).press("Enter");
+  await expect(drawer).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
+test("custom rules read for another session are withdrawn from the form, and the session is read again", async ({ page }) => {
+  await signIn(page);
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await mockTokens(page, [backups, rotation]);
+  await mockRules(page, () => ({ rules: [backups], nextAfter: backups.id }));
+  await page.route(/\/api\/custom-rules\?after=/, (route) =>
+    route.fulfill({ json: { access: { ...operator, memberId: "someone-else" }, rules: [rotation], nextAfter: null } }));
+  const drawer = await openPushForm(page, "Backup script");
+  await ruleBox(drawer, backups).check();
+  const before = sessionReads;
+  await drawer.getByRole("button", { name: "Load more custom rules" }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(before);
+  await expect(ruleBox(drawer, rotation)).toHaveCount(0);
+});
+
 test("a token the server cannot take for its size is refused in the form, which keeps its input", async ({ page }) => {
   await signIn(page);
   const writes = await mockTokens(page, [backups, rotation], 413);

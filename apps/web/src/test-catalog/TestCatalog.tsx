@@ -92,7 +92,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
   const narrow = useIsNarrow();
   const [query, setQuery] = useState("");
-  const custom = useCustomCatalog(access, query);
+  const custom = useCustomCatalog(access, query, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -127,10 +127,9 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
       { key: "requirements", header: "Supports", renderCell: (entry: TestCatalogEntry) => <Requirements entry={entry} /> },
     ];
   const reviewer = access.role === "reviewer";
-  // The custom rules count only once their first page has answered for the search shown.
-  const customTotal = custom.searchable && custom.query.data && !custom.query.isPlaceholderData
-    ? custom.query.data.total
-    : undefined;
+  // The custom rules count once their first page has answered for the search shown, or a page read before stays shown
+  // under a failed read.
+  const customTotal = custom.searchable && custom.data && (custom.current || custom.failure) ? custom.data.total : undefined;
   const noTests = entries.length === 0 && !custom.searching && customTotal === 0;
   const searchable = entries.length > 0 || custom.searching || (customTotal ?? 0) > 0;
 
@@ -188,6 +187,6 @@ export default function TestCatalog({ access, search, onAccessChange }: {
   const ruleId = params.get("rule");
   if (ruleId) return <TestRecord key={ruleId} access={access} ruleId={ruleId} onAccessChange={onAccessChange} />;
   const customId = params.get("custom");
-  if (customId) return <CustomRuleRecord key={customId} access={access} ruleId={customId} />;
+  if (customId) return <CustomRuleRecord key={customId} access={access} ruleId={customId} onAccessChange={onAccessChange} />;
   return <CatalogList access={access} onAccessChange={onAccessChange} />;
 }

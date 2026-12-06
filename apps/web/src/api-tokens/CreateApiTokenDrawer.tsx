@@ -6,12 +6,13 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { listCustomRules } from "../custom-rules/transport";
 import { sessionScopeKey } from "../data/queryClient";
-import { bounded } from "../program-scope/useScopeRecords";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -47,7 +48,7 @@ function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry:
 }
 
 /** DESIGN.md pattern 2: the form that creates an API token. Its value is shown once, after it is created. */
-export default function CreateApiTokenDrawer({ access, expiry, busy, error, onClose, onSubmit }: {
+export default function CreateApiTokenDrawer({ access, expiry, busy, error, onClose, onSubmit, onAccessChange }: {
   access: WorkspaceAccess;
   expiry: ExpiryChoice;
   busy: boolean;
@@ -55,21 +56,39 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   error: { message: string; field?: "expiresOn" } | undefined;
   onClose: () => void;
   onSubmit: (input: NewApiToken) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(DEFAULT_SCOPES);
   const [customRules, setCustomRules] = useState<string[]>([]);
   const pushes = scopes.includes("push_results");
+  const queryClient = useQueryClient();
+  const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
+  // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
+  // before are withdrawn, and none is read again.
+  const [rulesUnavailable, setRulesUnavailable] = useState(false);
   const rules = useInfiniteQuery({
-    queryKey: ["custom-rules", ...sessionScopeKey(access)],
+    queryKey: rulesKey,
     queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, bounded(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
-    enabled: pushes,
+    enabled: pushes && !rulesUnavailable,
   });
-  const ruleChoices = rules.data?.pages.flatMap((page) => page.rules) ?? [];
+  const rulesFailure = rules.error;
+  const rulesOutOfScope = rulesUnavailable || (rulesFailure !== null && isScopeFailure(rulesFailure));
+  useLayoutEffect(() => {
+    if (rulesUnavailable || !rulesFailure || !isScopeFailure(rulesFailure)) return;
+    setRulesUnavailable(true);
+    setCustomRules([]);
+    void queryClient.cancelQueries({ queryKey: rulesKey, exact: true });
+    queryClient.removeQueries({ queryKey: rulesKey, exact: true });
+    if (rulesFailure instanceof ControlScopeError) onAccessChange();
+    // rulesKey is derived from access, which this drawer's lifetime does not change.
+  }, [rulesFailure, rulesUnavailable]);
+  const ruleChoices = rulesOutOfScope ? [] : rules.data?.pages.flatMap((page) => page.rules) ?? [];
   // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
   const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
+    : rulesOutOfScope ? "The custom rules cannot be read for this token."
     : rules.isPending ? "Wait for the custom rules to load."
       : !rules.data ? "Retry loading the custom rules to choose one."
         : "A token that pushes results needs at least one custom rule.";
@@ -122,7 +141,10 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
             description={<>{apiTokenScopes[scope].description}</>} />
         ))}
       </CheckboxList>
-      {pushes && (rules.isPending ? (
+      {pushes && (rulesOutOfScope ? (
+        <Banner status="warning" role="status" title="The custom rules cannot be read."
+          description="Reload the page to read them again." />
+      ) : rules.isPending ? (
         <VStack gap={2} role="status" aria-label="Loading custom rules">
           {LOADING_RULE_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
         </VStack>

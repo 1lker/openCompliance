@@ -301,6 +301,132 @@ test("the catalog reads custom rules a page at a time, and the search reads them
   await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
 });
 
+test("a failed read of the next page or of a search keeps the page shown, and clearing a search starts at page 1", async ({ page }) => {
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  let failing = true;
+  // A read with a query string: a later page or a search.
+  await page.route(/\/api\/test-catalog\/custom-rules\?/, (route) =>
+    failing ? route.fulfill({ status: 500, json: { error: "access_unavailable" } }) : route.fallback());
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  const search = page.getByRole("textbox", { name: "Search tests" });
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  await expect(region.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(search).toBeVisible();
+  failing = false;
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(titles).toHaveText([firewall.title]);
+
+  failing = true;
+  await search.fill("KEY");
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(titles).toHaveText([firewall.title]);
+  await expect(search).toBeVisible();
+  failing = false;
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(titles).toHaveText([rotation.title]);
+
+  await search.fill("");
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+});
+
+test("a later page that comes back empty keeps Pagination, so the first page stays in reach", async ({ page }) => {
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  await page.route(/\/api\/test-catalog\/custom-rules\?after=/, (route) =>
+    route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 2 } }));
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(titles).toHaveCount(0);
+  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+});
+
+test("custom rules read for another session are not shown, and the session is read again", async ({ page }) => {
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  let foreign = 0;
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => {
+    if (foreign !== 1) return route.fallback();
+    foreign += 1;
+    return route.fulfill({ json: { access: { ...operator, memberId: "someone-else" }, rules: [reported], nextAfter: null, total: 1 } });
+  });
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(titles).toHaveText([firewall.title]);
+  const before = sessionReads;
+  foreign = 1;
+  // Page 1 is read again on the way back, and answers for another member.
+  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(before);
+  await expect(page.getByText("Could not refresh custom rules.")).toHaveCount(0);
+});
+
+test("a failed read of a rule's next results keeps the record and its first results, and Retry reads them", async ({ page }) => {
+  await signIn(page, operator);
+  const results: Result[] = ["alpha", "beta", "gamma"].map((subject, index) => ({
+    ...restoreResults[0]!, subject: `${subject}-db`, checkId: `custom-${index + 1}`,
+  }));
+  await mockCatalog(page, operator, [reported], { results, resultPageSize: 2 });
+  let failing = true;
+  await page.route(/\/api\/custom-rules\/[^/?]+\?after=/, (route) =>
+    failing ? route.fulfill({ status: 500, json: { error: "access_unavailable" } }) : route.fallback());
+  await page.goto(`/?view=tests&custom=${restore.id}`);
+  const region = page.getByRole("region", { name: "Results" });
+  const rows = region.getByRole("row").filter({ hasText: /-db/ });
+  await expect(rows).toHaveCount(2);
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: restore.title })).toBeVisible();
+  await expect(rows.first()).toContainText("alpha-db");
+  await expect(page.getByRole("region", { name: "Definition" })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  failing = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("gamma-db");
+});
+
+test("a rule's record that stops answering for the viewer withdraws what it showed", async ({ page }) => {
+  await signIn(page, operator);
+  const results: Result[] = ["alpha", "beta", "gamma"].map((subject, index) => ({
+    ...restoreResults[0]!, subject: `${subject}-db`, checkId: `custom-${index + 1}`,
+  }));
+  let gone = false;
+  await mockCatalog(page, operator, [reported], {
+    results, resultPageSize: 2, record: () => gone ? { status: 404, json: { error: "not_found" } } : undefined,
+  });
+  await page.goto(`/?view=tests&custom=${restore.id}`);
+  const region = page.getByRole("region", { name: "Results" });
+  const rows = region.getByRole("row").filter({ hasText: /-db/ });
+  await expect(rows).toHaveCount(2);
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(rows.first()).toContainText("gamma-db");
+  gone = true;
+  // Page 1 is read again on the way back, and the rule is no longer there.
+  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Custom rule unavailable" })).toBeVisible();
+  await expect(page.getByText(/-db/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: restore.title })).toHaveCount(0);
+});
+
 test("a custom rule with a coverage this release does not know shows an error, and Retry reads it again", async ({ page }) => {
   await signIn(page, operator);
   let malformed = true;

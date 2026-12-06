@@ -10,18 +10,15 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
+import { useLayoutEffect, useRef } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { controlHref } from "../controls/links";
 import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
-import { withRequestTimeout } from "../requestTimeout";
-import { workspaceHref } from "../routes/paths";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Panel } from "../ui/Panel";
@@ -31,7 +28,8 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportStateText, ResultCounts } from "./CustomRules";
-import { cadenceLabel, COVERAGE_LABELS, readCustomRule, type CustomRuleResult } from "./transport";
+import { useCustomRule } from "./queries";
+import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transport";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
@@ -53,23 +51,21 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
 function SourceLine({ result, links }: { result: CustomRuleResult; links: boolean }) {
   const time = <DateText value={result.checkedAt} withTime />;
   return (
-    <Text type="supporting" color="secondary">
-      {links ? <Link href={evidenceHref(result.checkId)} hasUnderline>{time}</Link> : time}
-      {" · Self-reported · "}<bdi>{result.tokenName}</bdi>
+    <Text type="supporting" color="secondary" className="oc-facts-line">
+      <Fact>{links ? <Link href={evidenceHref(result.checkId)} hasUnderline>{time}</Link> : time}</Fact>
+      <Fact>Self-reported</Fact>
+      <Fact><bdi>{result.tokenName}</bdi></Fact>
     </Text>
   );
 }
 
 /** DESIGN.md pattern 1 (record detail): a custom rule, whether it is reported, and its self-reported results. */
-export default function CustomRuleRecord({ access, ruleId }: { access: WorkspaceAccess; ruleId: string }) {
-  // Page n of the results reads after the cursor that ended page n - 1.
-  const [cursors, setCursors] = useState<string[]>([]);
-  const after = cursors.at(-1) ?? null;
-  const detail = useQuery({
-    queryKey: ["custom-rule", ...sessionScopeKey(access), ruleId, after],
-    queryFn: ({ signal }) => readCustomRule(access, ruleId, after, withRequestTimeout(signal)),
-    placeholderData: keepPreviousData,
-  });
+export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
+  access: WorkspaceAccess;
+  ruleId: string;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const detail = useCustomRule(access, ruleId, onAccessChange);
   const narrow = useIsNarrow();
   const stacked = useNarrowViewport();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -87,8 +83,8 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
     </Breadcrumbs>
   );
 
-  const failure = detail.error;
-  if (!loaded && (failure instanceof ControlScopeError || (failure instanceof ApiError && [401, 403, 404].includes(failure.status)))) {
+  // Out of scope (the rule is gone or hidden, or the session changed): nothing read before stays shown.
+  if (detail.unavailable) {
     return (
       <VStack gap={4} className="test-catalog">
         {crumbs("Custom rule")}
@@ -97,12 +93,12 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
       </VStack>
     );
   }
-  const retry = <Button label="Retry" variant="secondary" onClick={() => void detail.refetch()} />;
+  const retry = <Button label="Retry" variant="secondary" onClick={detail.retry} />;
   if (!loaded) {
     return (
       <VStack gap={4} className="test-catalog">
         {crumbs("Custom rule")}
-        {detail.isError
+        {detail.failure
           ? <Banner status="error" role="alert" title="Could not load this rule." endContent={retry} />
           : <WorkspacePending view="tests" />}
       </VStack>
@@ -112,12 +108,7 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
   const { entry, results } = loaded;
   const { rule } = entry;
   const links = access.role === "operator";
-  const page = cursors.length + 1;
-  const goTo = (target: number) => {
-    if (detail.isPlaceholderData) return;
-    if (target > page && loaded.nextAfter) setCursors([...cursors, loaded.nextAfter]);
-    else if (target < page) setCursors(cursors.slice(0, target - 1));
-  };
+  const { page } = detail;
   const columns = narrow
     ? [{
       key: "subject", header: "Result",
@@ -142,9 +133,9 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
         <Heading level={2} ref={heading} tabIndex={-1}>{rule.title}</Heading>
         <Text type="body" color="secondary">{rule.description}</Text>
       </VStack>
-      {detail.isError && (
+      {detail.failure && (
         <Banner status="warning" role="status" title="Could not refresh this rule."
-          description={<>Showing results loaded <CheckTimestamp value={new Date(detail.dataUpdatedAt).toISOString()} />.</>}
+          description={<>Showing results loaded <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} />.</>}
           endContent={retry} />
       )}
       <Panel>
@@ -166,9 +157,9 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
         ) : (
           <VStack gap={3}>
             <Table data={results} idKey="checkId" columns={columns} />
-            {(page > 1 || loaded.nextAfter) && (
-              <Pagination variant="none" page={page} hasMore={Boolean(loaded.nextAfter)} onChange={goTo}
-                isDisabled={detail.isPlaceholderData} label="Result pages" />
+            {(page > 1 || detail.hasMore) && (
+              <Pagination variant="none" page={page} hasMore={detail.hasMore} onChange={detail.goTo}
+                isDisabled={!detail.settled} label="Result pages" />
             )}
           </VStack>
         )}
@@ -194,9 +185,7 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
           ) : (
             <VStack gap={1}>
               {loaded.controls.map((control) => (
-                <Link key={control.controlId}
-                  href={workspaceHref("controls", { control: control.controlId, revision: String(control.controlRevision) })}
-                  hasUnderline>{control.title}</Link>
+                <Link key={control.controlId} href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
               ))}
             </VStack>
           )}

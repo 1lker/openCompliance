@@ -297,7 +297,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
       {creating && (
         <CreateApiTokenDrawer access={access} expiry={register.expiry} busy={vm.busy} error={createError}
           onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget({ kind: "create" }); }}
-          onSubmit={(input) => void create(input)} />
+          onSubmit={(input) => void create(input)} onAccessChange={onAccessChange} />
       )}
       {task?.kind === "revoke" && (
         <AlertDialog isOpen

@@ -14,6 +14,7 @@ import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { withRequestTimeout } from "../requestTimeout";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -44,13 +45,16 @@ const WORST_FIRST = [
   ["not_applicable", "notApplicable"],
 ] as const;
 
-/** Each subject's latest result, summed up by the worst of them and how many subjects have it. */
-export function ResultCounts({ results }: { results: CustomResultCounts }) {
+/**
+ * Each subject's latest result, summed up by the worst of them and how many subjects have it. `inline`: one fact of a
+ * supporting line.
+ */
+export function ResultCounts({ results, inline }: { results: CustomResultCounts; inline?: boolean }) {
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
   if (!worst) return <Text type="supporting" color="secondary">No result yet</Text>;
   const [result, count] = worst;
   return (
-    <HStack gap={2} vAlign="center" wrap="wrap">
+    <HStack as={inline ? "span" : undefined} gap={2} vAlign="center" wrap="wrap">
       <CheckResultBadge result={result} />
       <Text type="supporting" color="secondary" hasTabularNumbers>
         {results[count]} of {results.subjects} {results.subjects === 1 ? "subject" : "subjects"}
@@ -100,10 +104,11 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
     return () => controller.abort();
   }, []);
 
-  const { query } = catalog;
-  const page: Pick<CustomCatalogPage, "rules" | "nextAfter" | "total"> | undefined = catalog.searchable
-    ? query.data
-    : { rules: [], nextAfter: null, total: 0 };
+  const page: Pick<CustomCatalogPage, "rules" | "total"> | undefined = catalog.searchable
+    ? catalog.data
+    : { rules: [], total: 0 };
+  // Out of scope: the session changed under the read, so the region shows nothing it read.
+  if (catalog.unavailable) return null;
   if (access.role === "reviewer" && !catalog.searching && page?.total === 0) return null;
 
   async function define(input: NewCustomRule) {
@@ -139,14 +144,14 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
   const ruleCell = (entry: CustomCatalogEntry) => narrow ? (
     <VStack gap={1}>
       <Link href={customRuleHref(entry.rule.id)} hasUnderline>{entry.rule.title}</Link>
-      <HStack gap={1} vAlign="center" wrap="wrap">
-        <ReportStateText entry={entry} />
-        <Text type="supporting" color="secondary">· <LastReported entry={entry} /></Text>
-      </HStack>
-      <HStack gap={1} vAlign="center" wrap="wrap">
-        <ResultCounts results={entry.results} />
-        <Text type="supporting" color="secondary">· Self-reported</Text>
-      </HStack>
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact><ReportStateText entry={entry} /></Fact>
+        <Fact><LastReported entry={entry} /></Fact>
+      </Text>
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact><ResultCounts results={entry.results} inline /></Fact>
+        <Fact>Self-reported</Fact>
+      </Text>
     </VStack>
   ) : (
     <VStack gap={1}>
@@ -168,7 +173,7 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
       },
       { key: "cadence", header: "Expected", renderCell: (entry: CustomCatalogEntry) => <Text type="body">{cadenceLabel(entry.rule.cadenceHours)}</Text> },
     ];
-  const retry = <Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />;
+  const retry = <Button label="Retry" variant="secondary" onClick={catalog.retry} />;
   const meta = page
     ? `${page.total} ${page.total === 1 ? "rule" : "rules"}${catalog.searching ? " match" : ""}`
     : undefined;
@@ -177,18 +182,18 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
     <Region title="Custom rules" headingId="custom-rules-heading" meta={meta}
       description="Checks no connector covers. Your own scripts report their results through an API token, so every result is self-reported."
       actions={defines ? <Button label="Define custom rule" variant="secondary" onClick={() => { setError(undefined); setDrawer(true); }} /> : undefined}>
-      {page && query.isError && (
+      {page && catalog.failure && (
         <Banner status="warning" role="status" title="Could not refresh custom rules." endContent={retry} />
       )}
       {!page ? (
-        query.isError
+        catalog.failure
           ? <Banner status="error" role="alert" title="Could not load custom rules." endContent={retry} />
           : (
             <VStack gap={2}>
               {PENDING_ROWS.map((row) => <Skeleton key={row} height="var(--spacing-10)" />)}
             </VStack>
           )
-      ) : page.rules.length === 0 ? (
+      ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searching
           ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
           : (
@@ -200,8 +205,8 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
       ) : (
         <VStack gap={3}>
           <Table data={page.rules.map((entry) => ({ ...entry, id: entry.rule.id }))} idKey="id" columns={columns} />
-          {(catalog.page > 1 || page.nextAfter) && (
-            <Pagination variant="none" page={catalog.page} hasMore={Boolean(page.nextAfter)} onChange={catalog.goTo}
+          {(catalog.page > 1 || catalog.hasMore) && (
+            <Pagination variant="none" page={catalog.page} hasMore={catalog.hasMore} onChange={catalog.goTo}
               isDisabled={!catalog.settled} label="Custom rules pages" />
           )}
         </VStack>
