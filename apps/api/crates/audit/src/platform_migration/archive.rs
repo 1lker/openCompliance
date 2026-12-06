@@ -1,28 +1,35 @@
-//! Safe bounded parser for CISO Assistant `clica.py backup-full` `.tar.gz` archives:
+//! Safe streaming bounded parser for CISO Assistant `clica.py backup-full` `.tar.gz` archives:
 //! - `backup.json.gz`: Django `dumpdata` JSON array
 //! - `backup-manifest.jsonl` (optional): per-attachment metadata lines
 //! - `attachments/evidence-revisions/{evidence_id}_v{version}_{filename}`: raw attachment payloads
+//!
+//! Also exposes shared streaming gzip/tar helpers reused by the Drata snapshot parser so both
+//! platforms enforce identical decompression bounds, path-traversal/symlink checks, and full-stream
+//! SHA-256 hashing without buffering the compressed archive or raw tar stream in RAM.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Read},
+    fs::File,
+    io::{self, BufReader, Cursor, Read},
     path::{Component, Path},
 };
 
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use crate::{evidence_documents::unsafe_file_name_char, evidence_store};
 
 use super::constants::{
-    DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
+    DEFAULT_SOURCE_WORKSPACE_ID, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
+    max_tar_bytes_for_compressed,
 };
 
-const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 const ATTACHMENTS_PREFIX: &str = "attachments/evidence-revisions/";
 
-/// Failure parsing a CISO Assistant backup archive.
+/// Failure parsing a migration archive or snapshot.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ArchiveError {
     Empty,
@@ -40,7 +47,7 @@ impl ArchiveError {
     }
 }
 
-/// Raw attachment payload read from `attachments/evidence-revisions/...`.
+/// Raw attachment payload read from an archive entry.
 #[derive(Clone, Debug)]
 pub enum AttachmentPayload {
     /// Bytes within `evidence_store::MAX_OBJECT_BYTES` (8 MiB).
@@ -102,26 +109,149 @@ struct RawDjangoObject {
     fields: Map<String, Value>,
 }
 
-struct RawTarMember {
-    segments: Vec<String>,
-    payload: AttachmentPayload,
+/// One regular file entry extracted from a streamed gzipped tar archive.
+pub(crate) struct RawTarMember {
+    pub(crate) segments: Vec<String>,
+    pub(crate) payload: AttachmentPayload,
 }
 
-/// Parses a gzipped tar archive containing a CISO Assistant `backup-full` export.
+/// Streaming reader that computes SHA-256 and counts bytes over an underlying stream.
+pub(crate) struct HashingReader<R> {
+    inner: R,
+    hasher: Sha256,
+    bytes_read: u64,
+}
+
+impl<R: Read> HashingReader<R> {
+    pub(crate) fn new(inner: R) -> Self {
+        Self {
+            inner,
+            hasher: Sha256::new(),
+            bytes_read: 0,
+        }
+    }
+
+    pub(crate) fn bytes_read(&self) -> u64 {
+        self.bytes_read
+    }
+
+    /// Drains any unread trailing bytes (such as gzip trailer or padding after tar EOF) into the
+    /// digest, ensuring the SHA-256 covers the entire underlying byte stream.
+    pub(crate) fn finish_digest(mut self) -> io::Result<String> {
+        let mut sink = io::sink();
+        io::copy(&mut self, &mut sink)?;
+        Ok(format!("{:x}", self.hasher.finalize()))
+    }
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buf)?;
+        if count > 0 {
+            self.hasher.update(&buf[..count]);
+            self.bytes_read = self.bytes_read.saturating_add(count as u64);
+        }
+        Ok(count)
+    }
+}
+
+/// Streaming reader enforcing a strict maximum number of decompressed bytes.
+struct BoundedReader<R> {
+    inner: R,
+    remaining: u64,
+    exceeded: bool,
+}
+
+impl<R: Read> BoundedReader<R> {
+    fn new(inner: R, max_bytes: u64) -> Self {
+        Self {
+            inner,
+            remaining: max_bytes,
+            exceeded: false,
+        }
+    }
+
+    fn drain_remaining(&mut self) -> Result<(), ArchiveError> {
+        let mut buf = [0_u8; 8192];
+        loop {
+            match self.read(&mut buf) {
+                Ok(0) => return Ok(()),
+                Ok(_) => {}
+                Err(_) if self.exceeded => return Err(ArchiveError::TooLarge),
+                Err(_) => return Err(ArchiveError::Invalid("corrupt gzip stream")),
+            }
+        }
+    }
+}
+
+impl<R: Read> Read for BoundedReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.remaining == 0 {
+            let mut probe = [0_u8; 1];
+            match self.inner.read(&mut probe) {
+                Ok(0) => return Ok(0),
+                Ok(_) => {
+                    self.exceeded = true;
+                    return Err(io::Error::other("decompressed_limit_exceeded"));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let max_len = usize::try_from(self.remaining)
+            .unwrap_or(usize::MAX)
+            .min(buf.len());
+        let count = self.inner.read(&mut buf[..max_len])?;
+        self.remaining = self.remaining.saturating_sub(count as u64);
+        Ok(count)
+    }
+}
+
+/// Parses an in-memory gzipped tar archive containing a CISO Assistant `backup-full` export.
 /// Enforces strict decompression caps to refuse gzip/tar bombs and rejects unsafe paths or links.
 pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, ArchiveError> {
-    if archive_bytes.is_empty() {
+    parse_ciso_backup_reader(Cursor::new(archive_bytes), archive_bytes.len() as u64)
+}
+
+/// Parses a staged CISO Assistant `.tar.gz` archive directly from disk without buffering the
+/// compressed archive or raw tar stream in RAM.
+pub fn parse_ciso_backup_file(path: &Path) -> Result<ParsedArchive, ArchiveError> {
+    let file = File::open(path).map_err(|_| ArchiveError::Invalid("archive could not be read"))?;
+    let compressed_bytes = file
+        .metadata()
+        .map_err(|_| ArchiveError::Invalid("archive metadata could not be read"))?
+        .len();
+    parse_ciso_backup_reader(BufReader::new(file), compressed_bytes)
+}
+
+/// Streams a CISO Assistant `.tar.gz` archive from any `Read`, hashing the exact compressed byte
+/// stream while decompressing and extracting tar entries under the bounded tar stream cap.
+pub fn parse_ciso_backup_reader<R: Read>(
+    reader: R,
+    compressed_bytes: u64,
+) -> Result<ParsedArchive, ArchiveError> {
+    if compressed_bytes == 0 {
         return Err(ArchiveError::Empty);
     }
-    if !archive_bytes.starts_with(&GZIP_MAGIC) {
+    let mut hashing = HashingReader::new(reader);
+    let mut magic = [0_u8; 2];
+    let magic_len = read_up_to(&mut hashing, &mut magic)?;
+    if magic_len == 0 {
+        return Err(ArchiveError::Empty);
+    }
+    if magic_len < 2 || magic != GZIP_MAGIC {
         return Err(ArchiveError::Invalid(
             "archive must be gzip-compressed (.tar.gz)",
         ));
     }
 
-    let archive_digest = evidence_store::sha256(archive_bytes);
-    let tar_bytes = decompress_gzip_bounded(archive_bytes, MAX_ARCHIVE_TAR_BYTES)?;
-    let raw_members = read_tar_members(&tar_bytes)?;
+    let max_tar_bytes =
+        max_tar_bytes_for_compressed(compressed_bytes).ok_or(ArchiveError::TooLarge)?;
+    let raw_members =
+        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_tar_bytes)?;
+    let archive_digest = hashing
+        .finish_digest()
+        .map_err(|_| ArchiveError::Invalid("archive stream could not be read"))?;
+
     if raw_members.is_empty() {
         return Err(ArchiveError::Invalid("archive contains no files"));
     }
@@ -227,7 +357,23 @@ pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, 
     })
 }
 
-fn decompress_gzip_bounded(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, ArchiveError> {
+pub(crate) fn read_up_to<R: Read>(reader: &mut R, buf: &mut [u8]) -> Result<usize, ArchiveError> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match reader.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(ArchiveError::Invalid("archive stream could not be read")),
+        }
+    }
+    Ok(filled)
+}
+
+pub(crate) fn decompress_gzip_bounded(
+    input: &[u8],
+    max_bytes: usize,
+) -> Result<Vec<u8>, ArchiveError> {
     let limit = u64::try_from(max_bytes)
         .ok()
         .and_then(|v| v.checked_add(1))
@@ -244,53 +390,74 @@ fn decompress_gzip_bounded(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, Ar
     Ok(output)
 }
 
-fn read_tar_members(tar_bytes: &[u8]) -> Result<Vec<RawTarMember>, ArchiveError> {
-    let mut archive = tar::Archive::new(Cursor::new(tar_bytes));
-    let entries = archive
-        .entries()
-        .map_err(|_| ArchiveError::Invalid("corrupt tar archive"))?;
-
-    let mut members = Vec::new();
-    for entry_result in entries {
-        let mut entry = entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
-        let entry_type = entry.header().entry_type();
-        if entry_type.is_dir() {
-            continue;
-        }
-        if !entry_type.is_file() {
-            return Err(ArchiveError::Invalid(
-                "archive contains a symlink, hardlink, or non-regular entry",
-            ));
-        }
-        let path_bytes = entry.path_bytes().into_owned();
-        let raw_path = std::str::from_utf8(&path_bytes)
-            .map_err(|_| ArchiveError::Invalid("archive entry path is not valid UTF-8"))?;
-        let segments = normalize_tar_path(raw_path)?;
-        let declared_size = entry
-            .header()
-            .size()
-            .map_err(|_| ArchiveError::Invalid("invalid tar entry size"))?;
-
-        let payload = if declared_size > evidence_store::MAX_OBJECT_BYTES as u64 {
-            // Drain entry inside tar reader without buffering > 8 MiB into RAM.
-            let mut sink = std::io::sink();
-            std::io::copy(&mut entry, &mut sink)
-                .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
-            AttachmentPayload::Oversized { declared_size }
-        } else {
-            let capacity = usize::try_from(declared_size).map_err(|_| ArchiveError::TooLarge)?;
-            let mut bytes = Vec::with_capacity(capacity);
-            entry
-                .read_to_end(&mut bytes)
-                .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
-            if bytes.len() as u64 != declared_size {
-                return Err(ArchiveError::Invalid("tar entry truncated"));
+/// Streams regular file entries directly out of a gzipped tar stream, enforcing `max_tar_bytes`
+/// on the total decompressed tar byte stream (including trailing padding after tar EOF) and
+/// draining individual entries above `evidence_store::MAX_OBJECT_BYTES` without buffering them.
+pub(crate) fn read_gzipped_tar_members<R: Read>(
+    reader: R,
+    max_tar_bytes: u64,
+) -> Result<Vec<RawTarMember>, ArchiveError> {
+    let decoder = GzDecoder::new(reader);
+    let mut bounded = BoundedReader::new(decoder, max_tar_bytes);
+    let members = {
+        let mut archive = tar::Archive::new(&mut bounded);
+        let mut members = Vec::new();
+        let entries = archive
+            .entries()
+            .map_err(|_| ArchiveError::Invalid("corrupt tar archive"))?;
+        for entry_result in entries {
+            let mut entry = match entry_result {
+                Ok(entry) => entry,
+                Err(_) => return Err(ArchiveError::Invalid("corrupt tar entry")),
+            };
+            let entry_type = entry.header().entry_type();
+            if entry_type.is_dir() {
+                continue;
             }
-            AttachmentPayload::Bytes(bytes)
-        };
+            if !entry_type.is_file() {
+                return Err(ArchiveError::Invalid(
+                    "archive contains a symlink, hardlink, or non-regular entry",
+                ));
+            }
+            let path_bytes = entry.path_bytes().into_owned();
+            let raw_path = std::str::from_utf8(&path_bytes)
+                .map_err(|_| ArchiveError::Invalid("archive entry path is not valid UTF-8"))?;
+            let segments = normalize_tar_path(raw_path)?;
+            let declared_size = entry
+                .header()
+                .size()
+                .map_err(|_| ArchiveError::Invalid("invalid tar entry size"))?;
 
-        members.push(RawTarMember { segments, payload });
+            let payload = if declared_size > evidence_store::MAX_OBJECT_BYTES as u64 {
+                // Drain entry inside tar reader without buffering > 8 MiB into RAM.
+                let mut sink = io::sink();
+                io::copy(&mut entry, &mut sink)
+                    .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
+                AttachmentPayload::Oversized { declared_size }
+            } else {
+                let capacity =
+                    usize::try_from(declared_size).map_err(|_| ArchiveError::TooLarge)?;
+                let mut bytes = Vec::with_capacity(capacity);
+                entry
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
+                if bytes.len() as u64 != declared_size {
+                    return Err(ArchiveError::Invalid("tar entry truncated"));
+                }
+                AttachmentPayload::Bytes(bytes)
+            };
+
+            members.push(RawTarMember { segments, payload });
+        }
+        Ok::<Vec<RawTarMember>, ArchiveError>(members)
+    };
+
+    if bounded.exceeded {
+        return Err(ArchiveError::TooLarge);
     }
+    let members = members?;
+    // Drain any remaining tar EOF padding and force GzDecoder to validate the gzip CRC32 trailer.
+    bounded.drain_remaining()?;
     Ok(members)
 }
 
@@ -330,7 +497,7 @@ fn normalize_tar_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
     Ok(segments)
 }
 
-fn common_single_root_prefix(members: &[RawTarMember]) -> bool {
+pub(crate) fn common_single_root_prefix(members: &[RawTarMember]) -> bool {
     let Some(first) = members.first() else {
         return false;
     };
@@ -338,7 +505,7 @@ fn common_single_root_prefix(members: &[RawTarMember]) -> bool {
         return false;
     }
     let root = &first.segments[0];
-    if root == "attachments" {
+    if root == "attachments" || root == "files" {
         return false;
     }
     members

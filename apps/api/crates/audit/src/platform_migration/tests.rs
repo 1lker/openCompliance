@@ -494,3 +494,115 @@ fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_s
         }
     }
 }
+
+#[test]
+fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed() {
+    use super::{
+        archive::parse_ciso_backup_file,
+        constants::{MAX_ARCHIVE_TAR_BYTES, MAX_ARCHIVE_UPLOAD_BYTES},
+        test_support::{build_tar_gz, incompressible_pdf_bytes},
+    };
+
+    // Three 6 MiB high-entropy PDFs -> > 18 MiB compressed (exceeds 8 MiB upload limit) AND
+    // > 18 MiB decompressed (exceeds 16 MiB single-request tar cap).
+    let pdf1 = incompressible_pdf_bytes(6 * 1024 * 1024, 101);
+    let pdf2 = incompressible_pdf_bytes(6 * 1024 * 1024, 202);
+    let pdf3 = incompressible_pdf_bytes(6 * 1024 * 1024, 303);
+    let dump = gzip_bytes(
+        &serde_json::to_vec(&json!([
+            {
+                "model": "core.folder",
+                "pk": "aaaaaaaa-0000-4000-8000-000000000099",
+                "fields": { "name": "Large Archive Program" }
+            }
+        ]))
+        .unwrap(),
+    );
+    let archive = build_tar_gz(&[
+        ("backup.json.gz", &dump),
+        ("attachments/evidence-revisions/ev1_v1_part1.pdf", &pdf1),
+        ("attachments/evidence-revisions/ev2_v1_part2.pdf", &pdf2),
+        ("attachments/evidence-revisions/ev3_v1_part3.pdf", &pdf3),
+    ]);
+    assert!(
+        archive.len() > MAX_ARCHIVE_UPLOAD_BYTES,
+        "expected compressed archive > 8 MiB, got {} bytes",
+        archive.len()
+    );
+    assert!(
+        archive.len() > MAX_ARCHIVE_TAR_BYTES,
+        "expected archive > 16 MiB, got {} bytes",
+        archive.len()
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("large-backup.tar.gz");
+    std::fs::write(&path, &archive).unwrap();
+
+    let from_file = parse_ciso_backup_file(&path).unwrap();
+    let from_mem = parse_ciso_backup_archive(&archive).unwrap();
+    assert_eq!(from_file.archive_digest, from_mem.archive_digest);
+    assert_eq!(
+        from_file.archive_digest,
+        crate::evidence_store::sha256(&archive)
+    );
+    assert_eq!(
+        from_file.source_workspace_name.as_deref(),
+        Some("Large Archive Program")
+    );
+    assert_eq!(from_file.attachments_by_path.len(), 3);
+    for (name, expected_len) in [
+        ("attachments/evidence-revisions/ev1_v1_part1.pdf", pdf1.len()),
+        ("attachments/evidence-revisions/ev2_v1_part2.pdf", pdf2.len()),
+        ("attachments/evidence-revisions/ev3_v1_part3.pdf", pdf3.len()),
+    ] {
+        let attachment = from_file.attachments_by_path.get(name).unwrap();
+        assert!(matches!(
+            &attachment.payload,
+            AttachmentPayload::Bytes(bytes) if bytes.len() == expected_len
+        ));
+    }
+}
+
+#[test]
+fn migration_upload_config_validates_optional_limits_and_directory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::uploads::{MAX_ARCHIVE_BYTES_SETTING, UPLOAD_DIRECTORY_SETTING, configure_from};
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let dir_str = dir.path().to_str().unwrap().to_owned();
+
+    // Unset leaves total staged size unlimited (None).
+    let default_cfg = configure_from(&|_| None).unwrap();
+    assert_eq!(default_cfg.max_staged_archive_bytes(), None);
+
+    // Valid byte cap + private directory succeeds.
+    let valid_cfg = configure_from(&|key| match key {
+        MAX_ARCHIVE_BYTES_SETTING => Some("67108864".to_owned()),
+        UPLOAD_DIRECTORY_SETTING => Some(dir_str.clone()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(valid_cfg.max_staged_archive_bytes(), Some(67_108_864));
+    assert_eq!(valid_cfg.directory(), dir.path());
+
+    // Zero or non-numeric cap fails startup validation.
+    for bad in ["0", "-5", "64MiB"] {
+        assert!(
+            configure_from(&|key| (key == MAX_ARCHIVE_BYTES_SETTING).then(|| bad.to_owned()))
+                .is_err(),
+            "expected {bad} to fail"
+        );
+    }
+
+    // Group/world-readable upload directory fails startup validation.
+    let loose_dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(loose_dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let loose_str = loose_dir.path().to_str().unwrap().to_owned();
+    assert!(
+        configure_from(&|key| (key == UPLOAD_DIRECTORY_SETTING).then(|| loose_str.clone()))
+            .is_err()
+    );
+}

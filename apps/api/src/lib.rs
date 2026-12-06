@@ -743,6 +743,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
         platform_migration::routes::list,
+        platform_migration::routes::create_upload,
+        platform_migration::routes::append_upload_chunk,
+        platform_migration::routes::delete_upload,
         platform_migration::routes::preview,
         platform_migration::routes::run,
         platform_migration::routes::detail
@@ -905,6 +908,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     let document_limits = if command.is_none() {
         Some(evidence_documents::settings::configure()?)
+    } else {
+        None
+    };
+    let migration_uploads = if command.is_none() {
+        Some(platform_migration::uploads::configure()?)
     } else {
         None
     };
@@ -1114,6 +1122,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     if let Some(limits) = document_limits {
         router = router.layer(Extension(limits));
+    }
+    if let Some(config) = migration_uploads {
+        router = router.layer(Extension(config));
     }
     if let Some(window) = due_soon {
         router = router.layer(Extension(window));
@@ -3016,6 +3027,28 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::list)
                 .post(Members(MANAGE_PROGRAM), platform_migration::routes::run)
                 .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::create_upload,
+            ),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}/chunks",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::append_upload_chunk,
+            )
+            .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::delete_upload,
+            ),
         )
         .route(
             "/migrations/preview",

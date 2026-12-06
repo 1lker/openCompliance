@@ -14,21 +14,49 @@ use crate::{
 #[serde(rename_all = "snake_case")]
 pub enum MigrationSourcePlatform {
     CisoAssistant,
+    Drata,
 }
 
 impl MigrationSourcePlatform {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::CisoAssistant => super::constants::SOURCE_PLATFORM_CISO_ASSISTANT,
+            Self::Drata => super::constants::SOURCE_PLATFORM_DRATA,
         }
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "ciso_assistant" => Some(Self::CisoAssistant),
+            "drata" => Some(Self::Drata),
             _ => None,
         }
     }
+}
+
+/// Request body to open a staged chunked upload session (`POST /api/migrations/uploads`).
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateMigrationUploadRequest {
+    pub source_platform: MigrationSourcePlatform,
+    pub file_name: Option<String>,
+}
+
+/// State of a staged chunked migration upload (`POST /api/migrations/uploads` and
+/// `PUT /api/migrations/uploads/{uploadId}/chunks`).
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationUploadSession {
+    pub access: Member,
+    pub upload_id: String,
+    pub source_platform: MigrationSourcePlatform,
+    #[schema(required = true)]
+    pub file_name: Option<String>,
+    pub uploaded_bytes: u64,
+    pub chunk_count: i32,
+    pub max_chunk_bytes: usize,
+    #[schema(required = true)]
+    pub max_staged_archive_bytes: Option<u64>,
 }
 
 /// Selected observation period applied to migrated evidence dates using `EvidenceWindow` semantics.
@@ -310,6 +338,9 @@ pub struct MigrationImportPage {
     pub access: Member,
     pub document_storage_available: bool,
     pub max_archive_bytes: usize,
+    pub max_chunk_bytes: usize,
+    #[schema(required = true)]
+    pub max_staged_archive_bytes: Option<u64>,
     pub max_evidence_file_bytes: usize,
     pub allowed_evidence_types: Vec<String>,
     pub imports: Vec<MigrationImportSummary>,

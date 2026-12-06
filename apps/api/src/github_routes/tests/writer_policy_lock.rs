@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 33] {
+fn writers() -> [Writer; 34] {
     [
         Writer {
             name: "record a remediation fix",
@@ -292,6 +292,13 @@ fn writers() -> [Writer; 33] {
                 })
             },
             event: Some("custom_rule_created"),
+        },
+        Writer {
+            name: "create a migration upload session",
+            method: Method::POST,
+            path: "/api/migrations/uploads",
+            body: |_, _| json!({"sourcePlatform": "ciso_assistant", "fileName": "lock.tar.gz"}),
+            event: None,
         },
     ]
 }
@@ -821,6 +828,107 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             failures.push("run a platform migration: did not reach its write".to_owned());
             hold.rollback().await.unwrap();
             request.await.unwrap();
+        }
+    }
+
+    // Staged migration upload chunk append (PUT /api/migrations/uploads/{id}/chunks) and delete
+    // (DELETE /api/migrations/uploads/{id}) hold the sign-in policy lock before changing state.
+    {
+        for (label, method, is_delete) in [
+            ("append a migration upload chunk", Method::PUT, false),
+            ("delete a migration upload session", Method::DELETE, true),
+        ] {
+            crate::oidc_store::activate_policy(&pool, None, true)
+                .await
+                .unwrap();
+            let (workspace, _member, cookie) =
+                signed_in_operator(&pool, &router(&pool, None)).await;
+            let app = router(&pool, None);
+            let (create_status, create_body) = request_fixture(
+                &app,
+                &cookie,
+                Method::POST,
+                "/api/migrations/uploads",
+                json!({"sourcePlatform": "ciso_assistant", "fileName": "chunk-lock.tar.gz"}),
+            )
+            .await;
+            assert_eq!(create_status, StatusCode::CREATED);
+            let upload_id = create_body["uploadId"].as_str().unwrap().to_owned();
+
+            let mut change = pool.begin().await.unwrap();
+            let change_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+
+            let uri = if is_delete {
+                format!("/api/migrations/uploads/{upload_id}")
+            } else {
+                format!("/api/migrations/uploads/{upload_id}/chunks?offset=0")
+            };
+            let request = tokio::spawn({
+                let (app, cookie) = (app.clone(), cookie.clone());
+                async move {
+                    let mut req = Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie);
+                    let body = if is_delete {
+                        Body::empty()
+                    } else {
+                        req = req.header(header::CONTENT_TYPE, "application/octet-stream");
+                        Body::from(b"chunk-bytes".to_vec())
+                    };
+                    app.oneshot(req.body(body).unwrap())
+                        .await
+                        .unwrap()
+                        .status()
+                }
+            });
+            let waiting = tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if request.is_finished() {
+                        return false;
+                    }
+                    if blocked_by(&pool, change_pid).await {
+                        return true;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .unwrap_or(false);
+            if !waiting {
+                failures.push(format!(
+                    "{label}: did not wait for the sign-in mode change in progress"
+                ));
+            }
+            finish_mode_change(change).await;
+            let status = request.await.unwrap();
+            if status != StatusCode::UNAUTHORIZED {
+                failures.push(format!(
+                    "{label}: answered {status} instead of refusing once the mode changed"
+                ));
+            }
+            let (total_bytes, remaining): (Option<i64>, i64) = sqlx::query_as(
+                "SELECT max(total_bytes), count(*) FROM migration_upload_sessions
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&workspace)
+            .bind(&upload_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if remaining != 1 || total_bytes != Some(0) {
+                failures.push(format!(
+                    "{label}: mutated migration_upload_sessions after mode change (remaining={remaining}, total_bytes={total_bytes:?})"
+                ));
+            }
         }
     }
 

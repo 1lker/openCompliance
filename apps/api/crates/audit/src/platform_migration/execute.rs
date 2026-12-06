@@ -304,6 +304,33 @@ pub(crate) async fn read_report(
     })
 }
 
+/// Parsed migration archive/snapshot dispatched to the platform-specific planner.
+pub(crate) enum ParsedMigrationSource {
+    CisoAssistant(ParsedArchive),
+}
+
+impl ParsedMigrationSource {
+    pub(crate) fn archive_digest(&self) -> &str {
+        match self {
+            Self::CisoAssistant(archive) => &archive.archive_digest,
+        }
+    }
+
+    pub(crate) async fn build_plan(
+        &self,
+        connection: &mut PgConnection,
+        member: &Member,
+        limits: &DocumentLimits,
+        options: &MigrationOptions,
+    ) -> Result<MigrationPlan, ApiFailure> {
+        match self {
+            Self::CisoAssistant(archive) => {
+                build_plan(connection, member, limits, archive, options).await
+            }
+        }
+    }
+}
+
 /// Executes a confirmed migration atomically inside the guarded write transaction.
 /// Returns `(200 OK, report)` on exact `requestId` replay or exact archive+window replay, or
 /// `(201 Created, report)` for a new persisted import run.
@@ -312,7 +339,7 @@ pub(crate) async fn execute_import(
     mut tx: Transaction<'static, Postgres>,
     member: Member,
     limits: &DocumentLimits,
-    archive: &ParsedArchive,
+    source: &ParsedMigrationSource,
     options: &MigrationOptions,
     request_id: &str,
 ) -> Result<(StatusCode, MigrationReportResponse), ApiFailure> {
@@ -345,7 +372,7 @@ pub(crate) async fn execute_import(
 
     if let Some(row) = replay {
         let same = row.source_platform == options.source_platform.as_str()
-            && row.archive_digest == archive.archive_digest
+            && row.archive_digest == source.archive_digest()
             && row.observation_period_from == period_from
             && row.observation_period_until == period_until
             && row.observation_as_of_on == as_of_on
@@ -370,7 +397,7 @@ pub(crate) async fn execute_import(
     }
 
     // 2. Build the live plan under the workspace lock.
-    let plan = build_plan(&mut tx, &member, limits, archive, options).await?;
+    let plan = source.build_plan(&mut tx, &member, limits, options).await?;
 
     // 3. Exact archive + options idempotency short-circuit: zero writes.
     if let Some(existing_id) = plan.existing_import_id {

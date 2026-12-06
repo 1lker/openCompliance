@@ -1,4 +1,5 @@
-//! Rehearse and run platform migrations from CISO Assistant `clica.py backup-full` archives.
+//! Rehearse and run platform migrations from CISO Assistant `clica.py backup-full` archives
+//! (single-request and chunked uploads) and Drata API v2 snapshots.
 
 pub mod archive;
 pub mod constants;
@@ -7,17 +8,20 @@ pub mod html;
 pub mod plan;
 pub mod routes;
 pub mod types;
+pub mod uploads;
 
-pub use routes::{detail, list, preview, run};
+pub use routes::{
+    append_upload_chunk, create_upload, delete_upload, detail, list, preview, run,
+};
 pub use types::{
-    MigrationCounts, MigrationFindingCategory, MigrationFindingItem, MigrationImportPage,
-    MigrationImportStatus, MigrationImportSummary, MigrationLinkDisposition,
+    CreateMigrationUploadRequest, MigrationCounts, MigrationFindingCategory, MigrationFindingItem,
+    MigrationImportPage, MigrationImportStatus, MigrationImportSummary, MigrationLinkDisposition,
     MigrationObservationPeriod, MigrationPreviewPreservedItem, MigrationPreviewResponse,
     MigrationRecordAction, MigrationReportResponse, MigrationSourceLink, MigrationSourcePlatform,
-    MigrationUnresolvedItem,
+    MigrationUnresolvedItem, MigrationUploadSession,
 };
 
-/// Test helpers for constructing gzipped CISO Assistant backup archives in unit and router tests.
+/// Test helpers for constructing gzipped migration archives in unit and router tests.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support {
     use std::io::Write;
@@ -45,6 +49,27 @@ pub mod test_support {
         }
         let tar_bytes = tar_builder.into_inner().expect("finish tar");
         gzip_bytes(&tar_bytes)
+    }
+
+    /// Generates deterministic high-entropy (nearly incompressible) PDF bytes of `size` bytes
+    /// (at least 16 bytes) so large-archive tests genuinely exceed compressed size thresholds.
+    pub fn incompressible_pdf_bytes(size: usize, seed: u64) -> Vec<u8> {
+        const HEADER: &[u8] = b"%PDF-1.7\n%";
+        assert!(size >= HEADER.len() + 6);
+        let mut out = Vec::with_capacity(size);
+        out.extend_from_slice(HEADER);
+        let mut state = seed ^ 0x9e37_79b9_7f4a_7c15;
+        let payload_len = size - HEADER.len() - 6;
+        for _ in 0..payload_len {
+            // SplitMix64 step produces high-entropy bytes that deflate cannot meaningfully shrink.
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            out.push(((z ^ (z >> 31)) & 0xff) as u8);
+        }
+        out.extend_from_slice(b"\n%%EOF");
+        out
     }
 }
 
