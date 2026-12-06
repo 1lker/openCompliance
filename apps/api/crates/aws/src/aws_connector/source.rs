@@ -1,8 +1,9 @@
 //! What the AWS tests read, one provider call at a time. The SDK implements it for live
 //! runs and the tests implement it with hand-written responses.
 
-use std::{future::Future, time::Duration};
+use std::{collections::BTreeMap, future::Future, time::Duration};
 
+use chrono::{DateTime, Utc};
 use tokio::time::Instant;
 
 use crate::connector_contract::CoverageReason;
@@ -454,6 +455,242 @@ pub(crate) struct FunctionUrl {
     pub(crate) auth: UrlAuth,
 }
 
+/// An EC2 instance summary from `ec2:DescribeInstances` for exposure and SSM coverage checks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Ec2Instance {
+    pub(crate) id: String,
+    pub(crate) running: bool,
+    pub(crate) public_ip: bool,
+    pub(crate) is_windows: bool,
+}
+
+/// Amazon Inspector v2 activation state for one account in one Region (`BatchGetAccountStatus`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorAccountStatus {
+    /// Account-level status such as `ENABLED`, `DISABLED`, `ENABLING`, `DISABLING`, `SUSPENDED`.
+    pub(crate) account_status: Option<String>,
+    pub(crate) ec2_status: Option<String>,
+    pub(crate) ecr_status: Option<String>,
+    pub(crate) lambda_status: Option<String>,
+    pub(crate) lambda_code_status: Option<String>,
+}
+
+/// One active vulnerability finding from Amazon Inspector v2 (`inspector2:ListFindings`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorFinding {
+    /// Short identifier (last ARN segment or finding ID, never holding an account ID).
+    pub(crate) id: String,
+    /// `ACTIVE`, `SUPPRESSED`, `CLOSED`.
+    pub(crate) status: Option<String>,
+    /// `PACKAGE_VULNERABILITY`, `CODE_VULNERABILITY`, `NETWORK_REACHABILITY`.
+    pub(crate) finding_type: Option<String>,
+    /// `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFORMATIONAL`, `UNTRIAGED`.
+    pub(crate) severity: Option<String>,
+    /// `YES`, `NO`.
+    pub(crate) exploit_available: Option<String>,
+    /// `YES`, `PARTIAL`, `NO`.
+    pub(crate) fix_available: Option<String>,
+    pub(crate) first_observed_at: Option<DateTime<Utc>>,
+    pub(crate) vendor_created_at: Option<DateTime<Utc>>,
+    pub(crate) vendor_severity: Option<String>,
+    pub(crate) vulnerability_id: Option<String>,
+    /// Resource type (`AWS_EC2_INSTANCE`, `AWS_ECR_CONTAINER_IMAGE`, `AWS_LAMBDA_FUNCTION`, ...).
+    pub(crate) resource_type: Option<String>,
+    pub(crate) resource_id: Option<String>,
+}
+
+/// One resource coverage row from Amazon Inspector v2 (`inspector2:ListCoverage`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorCoveredResource {
+    pub(crate) resource_id: String,
+    pub(crate) resource_type: Option<String>,
+    pub(crate) scan_type: Option<String>,
+    /// `ACTIVE` or `INACTIVE`.
+    pub(crate) status_code: Option<String>,
+    pub(crate) status_reason: Option<String>,
+    pub(crate) last_scanned_at: Option<DateTime<Utc>>,
+}
+
+/// Amazon Inspector v2 scanning configuration (`inspector2:GetConfiguration`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorConfiguration {
+    /// ECR rescan duration such as `LIFETIME`, `DAYS_180`, `DAYS_30`, `DAYS_14`, `DAYS_7`, or
+    /// `SCAN_ON_PUSH` / `DISABLED`.
+    pub(crate) ecr_rescan_duration: Option<String>,
+}
+
+/// Metadata of one AWS Backup vault from `backup:DescribeBackupVault`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BackupVaultDetails {
+    pub(crate) name: String,
+    /// `BACKUP_VAULT`, `LOGICALLY_AIR_GAPPED_BACKUP_VAULT`, etc.
+    pub(crate) vault_type: Option<String>,
+    /// `AVAILABLE`, `CREATING`, `FAILED`, etc.
+    pub(crate) vault_state: Option<String>,
+    pub(crate) locked: Option<bool>,
+    pub(crate) lock_date: Option<DateTime<Utc>>,
+    pub(crate) min_retention_days: Option<i64>,
+    pub(crate) encryption_key_arn: Option<String>,
+    /// `AWS_OWNED_KMS_KEY` or `CUSTOMER_MANAGED_KMS_KEY`.
+    pub(crate) encryption_key_type: Option<String>,
+}
+
+/// One rule of an AWS Backup plan (`backup:GetBackupPlan`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BackupPlanRule {
+    pub(crate) name: String,
+    pub(crate) target_vault: String,
+    /// `Lifecycle.DeleteAfterDays`; `None` or `-1` means no expiry / indefinite retention.
+    pub(crate) delete_after_days: Option<i64>,
+    /// Destination vault ARNs from `CopyActions`.
+    pub(crate) copy_destinations: Vec<String>,
+}
+
+/// One AWS Backup plan (`backup:ListBackupPlans` + `backup:GetBackupPlan`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BackupPlan {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) rules: Vec<BackupPlanRule>,
+}
+
+/// One backup selection attached to an AWS Backup plan (`backup:GetBackupSelection`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BackupSelection {
+    pub(crate) id: String,
+    pub(crate) resources: Vec<String>,
+    pub(crate) not_resources: Vec<String>,
+    /// True when the selection uses tags or IAM-style conditions that require resource-tag
+    /// resolution outside AWS Backup.
+    pub(crate) uses_tags_or_conditions: bool,
+}
+
+/// One resource protected by AWS Backup (`backup:ListProtectedResources`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ProtectedResource {
+    pub(crate) arn: String,
+    pub(crate) resource_type: Option<String>,
+    pub(crate) last_backup_time: Option<DateTime<Utc>>,
+}
+
+/// One AWS Backup job (`backup:ListBackupJobs`, last 30 days).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BackupJob {
+    pub(crate) resource_arn: String,
+    /// `COMPLETED`, `FAILED`, `EXPIRED`, `ABORTED`, `PARTIAL`, `RUNNING`, etc.
+    pub(crate) state: Option<String>,
+    pub(crate) completion_date: Option<DateTime<Utc>>,
+    pub(crate) creation_date: Option<DateTime<Utc>>,
+}
+
+/// One AWS Backup restore job (`backup:ListRestoreJobs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RestoreJob {
+    pub(crate) id: String,
+    pub(crate) resource_type: Option<String>,
+    /// `COMPLETED`, `RUNNING`, `PENDING`, `FAILED`, `ABORTED`.
+    pub(crate) status: Option<String>,
+    /// `SUCCESSFUL`, `FAILED`, `TIMED_OUT`, `VALIDATING`.
+    pub(crate) validation_status: Option<String>,
+    pub(crate) creation_date: Option<DateTime<Utc>>,
+    pub(crate) completion_date: Option<DateTime<Utc>>,
+}
+
+/// One SSM managed instance (`ssm:DescribeInstanceInformation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ManagedInstance {
+    pub(crate) id: String,
+    pub(crate) platform_type: Option<String>,
+    pub(crate) platform_name: Option<String>,
+    pub(crate) platform_version: Option<String>,
+    /// `Online`, `ConnectionLost`, `Inactive`.
+    pub(crate) ping_status: Option<String>,
+}
+
+/// One SSM compliance item (`ssm:ListComplianceItems`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SsmComplianceItem {
+    pub(crate) compliance_type: String,
+    pub(crate) resource_id: String,
+    /// Item identifier: for `ComplianceType == "Association"`, the State Manager `AssociationId`.
+    pub(crate) id: Option<String>,
+    /// `COMPLIANT`, `NON_COMPLIANT`, etc.
+    pub(crate) status: Option<String>,
+}
+
+/// One SSM State Manager association (`ssm:ListAssociations` / `ssm:DescribeAssociation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SsmAssociation {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) overview_status: Option<String>,
+}
+
+/// One CloudWatch Logs group (`logs:DescribeLogGroups`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogGroup {
+    pub(crate) name: String,
+    pub(crate) retention_days: Option<i32>,
+}
+
+/// One page of CloudWatch Logs `FilterLogEvents` (`logs:FilterLogEvents`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogEventsPage {
+    pub(crate) has_events: bool,
+    pub(crate) next: Option<String>,
+}
+
+/// One S3 bucket listed by `s3:ListAllMyBuckets`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct S3Bucket {
+    pub(crate) name: String,
+    pub(crate) region: Option<String>,
+}
+
+/// Bucket Object Lock configuration returned by `s3:GetBucketObjectLockConfiguration`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct S3ObjectLock {
+    pub(crate) enabled: Option<String>,
+    pub(crate) mode: Option<String>,
+    pub(crate) days: Option<i32>,
+    pub(crate) years: Option<i32>,
+}
+
+/// Result of reading one S3 bucket's Object Lock configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3ObjectLockRead {
+    Configured(S3ObjectLock),
+    /// `ObjectLockConfigurationNotFoundError`: Object Lock is not enabled on the bucket.
+    NotConfigured,
+    /// `NoSuchBucket`: configured bucket does not exist in the account.
+    BucketNotFound,
+}
+
+/// One AWS Security Hub CSPM control finding for runtime support checks (`Lambda.2`, `EKS.2`,
+/// `EKS.9`) from `securityhub:GetFindings`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityHubRuntimeFinding {
+    pub(crate) control_id: String,
+    /// `PASSED`, `FAILED`, `WARNING`, `NOT_AVAILABLE`.
+    pub(crate) compliance_status: Option<String>,
+    /// `NEW`, `NOTIFIED`, `RESOLVED`, `SUPPRESSED`.
+    pub(crate) workflow_status: Option<String>,
+    /// `ACTIVE` or `ARCHIVED`.
+    pub(crate) record_state: Option<String>,
+    pub(crate) resource_id: Option<String>,
+}
+
+/// Enablement status of one AWS Security Hub CSPM security control (`Lambda.2`, `EKS.2`,
+/// `EKS.9`) from `securityhub:BatchGetSecurityControls`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityHubControlStatus {
+    pub(crate) control_id: String,
+    /// `ENABLED`, `DISABLED`, or `NOT_FOUND` (absent from enabled standards).
+    pub(crate) status: Option<String>,
+    /// `READY`, `UPDATING`, etc.
+    pub(crate) update_status: Option<String>,
+}
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -692,6 +929,180 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<Workgroup>, CallError>> + Send;
+    /// One page of EC2 instances in a Region (`ec2:DescribeInstances`).
+    fn ec2_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Ec2Instance>, CallError>> + Send;
+    /// Amazon Inspector v2 activation state for the connected account in a Region
+    /// (`inspector2:BatchGetAccountStatus`).
+    fn inspector_account_status(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<InspectorAccountStatus, CallError>> + Send;
+    /// One page of active Amazon Inspector v2 vulnerability findings (`inspector2:ListFindings`).
+    fn inspector_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<InspectorFinding>, CallError>> + Send;
+    /// One page of Amazon Inspector v2 covered resources (`inspector2:ListCoverage`).
+    fn inspector_coverage(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<InspectorCoveredResource>, CallError>> + Send;
+    /// Amazon Inspector v2 scanning configuration (`inspector2:GetConfiguration`).
+    fn inspector_configuration(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<InspectorConfiguration, CallError>> + Send;
+    /// Details of one AWS Backup vault (`backup:DescribeBackupVault`).
+    fn backup_vault_details(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> impl Future<Output = Result<BackupVaultDetails, CallError>> + Send;
+    /// Resource-based access policy of one AWS Backup vault (`backup:GetBackupVaultAccessPolicy`);
+    /// `Ok(None)` when no policy is attached (`ResourceNotFoundException`).
+    fn backup_vault_access_policy(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
+    /// One page of AWS Backup plan IDs in a Region (`backup:ListBackupPlans`).
+    fn backup_plan_ids(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Full definition of one AWS Backup plan (`backup:GetBackupPlan`).
+    fn backup_plan(
+        &self,
+        region: &str,
+        plan_id: &str,
+    ) -> impl Future<Output = Result<BackupPlan, CallError>> + Send;
+    /// One page of selection IDs for one AWS Backup plan (`backup:ListBackupSelections`).
+    fn backup_selection_ids(
+        &self,
+        region: &str,
+        plan_id: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Full definition of one AWS Backup selection (`backup:GetBackupSelection`).
+    fn backup_selection(
+        &self,
+        region: &str,
+        plan_id: &str,
+        selection_id: &str,
+    ) -> impl Future<Output = Result<BackupSelection, CallError>> + Send;
+    /// One page of resources protected by AWS Backup (`backup:ListProtectedResources`).
+    fn protected_resources(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ProtectedResource>, CallError>> + Send;
+    /// One page of AWS Backup jobs from the last 30 days (`backup:ListBackupJobs`).
+    fn backup_jobs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<BackupJob>, CallError>> + Send;
+    /// One page of AWS Backup restore jobs (`backup:ListRestoreJobs`).
+    fn restore_jobs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<RestoreJob>, CallError>> + Send;
+    /// One page of SSM managed instances (`ssm:DescribeInstanceInformation`).
+    fn managed_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ManagedInstance>, CallError>> + Send;
+    /// One page of SSM inventory entries of `type_name` for one managed instance
+    /// (`ssm:ListInventoryEntries`).
+    fn inventory_entries(
+        &self,
+        region: &str,
+        instance_id: &str,
+        type_name: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<BTreeMap<String, String>>, CallError>> + Send;
+    /// One page of SSM compliance items for ManagedInstance resources
+    /// (`ssm:ListComplianceItems`).
+    fn compliance_items(
+        &self,
+        region: &str,
+        compliance_type: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SsmComplianceItem>, CallError>> + Send;
+    /// One page of SSM State Manager associations (`ssm:ListAssociations`).
+    fn ssm_associations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SsmAssociation>, CallError>> + Send;
+    /// Details of one SSM State Manager association (`ssm:DescribeAssociation`).
+    fn describe_ssm_association(
+        &self,
+        region: &str,
+        association_id: &str,
+    ) -> impl Future<Output = Result<SsmAssociation, CallError>> + Send;
+    /// Reads one SSM Parameter Store value (`ssm:GetParameter`; opt-in permission).
+    /// `Ok(None)` when the parameter does not exist (`ParameterNotFound`).
+    fn ssm_parameter(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
+    /// One page of CloudWatch Logs log groups (`logs:DescribeLogGroups`).
+    fn log_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<LogGroup>, CallError>> + Send;
+    /// Reads one page of CloudWatch Logs `FilterLogEvents` for a log group in
+    /// `[start_ms, end_ms]` (`logs:FilterLogEvents`; opt-in permission).
+    fn has_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+        start_ms: i64,
+        end_ms: i64,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<LogEventsPage, CallError>> + Send;
+    /// One page of S3 buckets owned by the account (`s3:ListAllMyBuckets`).
+    fn s3_buckets(
+        &self,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<S3Bucket>, CallError>> + Send;
+    /// Object Lock configuration of one S3 bucket (`s3:GetBucketObjectLockConfiguration`).
+    fn s3_object_lock(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3ObjectLockRead, CallError>> + Send;
+    /// Enablement state of runtime controls (`Lambda.2`, `EKS.2`, `EKS.9`) in a Region
+    /// (`securityhub:BatchGetSecurityControls`).
+    fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<Vec<SecurityHubControlStatus>, CallError>> + Send;
+    /// One page of AWS Security Hub CSPM runtime support findings (`Lambda.2`, `EKS.2`, `EKS.9`)
+    /// from `securityhub:GetFindings`.
+    fn security_hub_runtime_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SecurityHubRuntimeFinding>, CallError>> + Send;
+    /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
+    fn account_id(&self) -> &str;
+    /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.
+    fn utc_now(&self) -> DateTime<Utc> {
+        Utc::now()
+    }
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)
