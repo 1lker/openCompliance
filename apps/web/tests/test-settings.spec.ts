@@ -157,12 +157,12 @@ async function mockTest(page: Page, access: WorkspaceAccess, options: { entries?
 
 async function openTest(page: Page, entry: Entry = superAdmins) {
   await page.goto(`/?view=tests&rule=${entry.ruleId}`);
-  await expect(page.getByRole("heading", { name: entry.title, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: entry.title, level: 1 })).toBeVisible();
 }
 
 async function openSettings(page: Page, entry: Entry = superAdmins) {
   await openTest(page, entry);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: /^Settings\b/ }).click();
   return page.getByRole("region", { name: "Settings" });
 }
 
@@ -237,8 +237,11 @@ for (const [who, access] of [["an administrator", administrator], ["a compliance
     await expect(navigation.getByRole("link", { name: "Tests", exact: true })).toBeVisible();
     if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
     await page.getByRole("link", { name: superAdmins.title, exact: true }).click();
-    await expect(page.getByRole("heading", { name: superAdmins.title, level: 2 })).toBeVisible();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    if ((page.viewportSize()?.width ?? 1440) >= 640) {
+      await page.getByRole("dialog", { name: superAdmins.title }).getByRole("link", { name: "Open full record" }).click();
+    }
+    await expect(page.getByRole("heading", { name: superAdmins.title, level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: /^Settings\b/ }).click();
     const section = page.getByRole("region", { name: "Settings" });
     await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
     const dialog = page.getByRole("dialog");
@@ -253,8 +256,8 @@ for (const [who, access] of [["an administrator", administrator], ["a compliance
 test("a reviewer whose test carries no settings sees no Settings section and no error", async ({ page }) => {
   await mockTest(page, reviewer, { withSettings: false });
   await openTest(page);
-  await expect(page.getByRole("button", { name: "Mappings", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Mappings\b/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Settings\b/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
@@ -418,8 +421,8 @@ test("settings the API sends malformed fail the read with Retry, never the whole
     await expect(page.getByRole("navigation", { name: "Test navigation" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Could not load this view" })).toHaveCount(0);
     await retry.click();
-    await expect(page.getByRole("heading", { name: superAdmins.title, level: 2 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: superAdmins.title, level: 1 })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Settings\b/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   }
 });
@@ -432,10 +435,10 @@ test("a change still in flight when the settings close is cancelled, and its out
   await expect.poll(() => api.changes.length).toBe(1);
   const sessionReads = api.sessionReads();
   const cancelled = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
-  await page.getByRole("button", { name: "Runs", exact: true }).click();
+  await page.getByRole("button", { name: /^Runs\b/ }).click();
   await cancelled;
 
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: /^Settings\b/ }).click();
   await menu(page, section, "Break-glass accounts", "Confirm none");
   await expect(row(section, "Break-glass accounts").getByText("None", { exact: true })).toBeVisible();
   expect(api.changes).toEqual([put("break_glass_accounts", { state: "none" }), put("break_glass_accounts", { state: "none" })]);
@@ -462,7 +465,7 @@ test("a change the API never answers gives up after the request timeout and leav
 test("a test with no settings has no Settings section", async ({ page }) => {
   await mockTest(page, complianceManager, { entries: [superAdmins, changeApproval] });
   await page.goto("/?view=tests&rule=github.change-approval");
-  await expect(page.getByRole("heading", { name: "Change approval", level: 2 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mappings", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Mappings\b/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Settings\b/ })).toHaveCount(0);
 });
