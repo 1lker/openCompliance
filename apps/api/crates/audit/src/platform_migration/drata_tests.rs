@@ -1956,19 +1956,20 @@ async fn run_cli_enforces_help_exit_code_mutual_exclusion_and_owner_only_output(
     }
 
     // Confirm `--no-artifacts` skipped signed S3 downloads on its run.
-    let guard = state.lock().unwrap();
-    let s3_hits = guard
-        .hit_paths
-        .iter()
-        .filter(|p| p.starts_with("/signed-s3/"))
-        .count();
+    let s3_hits = {
+        let guard = state.lock().unwrap();
+        guard
+            .hit_paths
+            .iter()
+            .filter(|p| p.starts_with("/signed-s3/"))
+            .count()
+    };
     #[cfg(unix)]
     assert_eq!(s3_hits, 2);
     #[cfg(not(unix))]
     assert_eq!(s3_hits, 1);
-    drop(guard);
 
-    // Direct `run_cli_with_io` assertions for stdout/stderr separation and `DRATA_API_TOKEN` lookup.
+    // Direct `run_cli_with_io` assertions for stdout/stderr separation and `DRATA_API_TOKEN`.
     let mut help_out = Vec::new();
     let mut help_err = Vec::new();
     let help_code = run_cli_with_io(
