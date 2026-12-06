@@ -7,6 +7,15 @@ import {
 } from "./transport";
 import { beyondMaximumText } from "./ExceptionForm";
 import { useActionToast } from "../ui/feedback";
+import { reachesSection } from "../workspace-session/capabilities";
+
+/** Why a member is not an independent approver of an exception: what the server's refusal names. */
+export type NotIndependent = "proposer" | "owner" | "control_owner";
+const approverRefusals: Record<string, NotIndependent> = {
+  approver_is_proposer: "proposer",
+  approver_is_exception_owner: "owner",
+  approver_owns_control: "control_owner",
+};
 
 export const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 const expiryRecheckInterval = 5_000;
@@ -26,6 +35,8 @@ export function useCheckException(
   const [error, setError] = useState("");
   const toast = useActionToast();
   const [conflict, setConflict] = useState<"revision" | "proposal">();
+  /** The exception the server refused this member as approver of, and why. */
+  const [refusedApprover, setRefusedApprover] = useState<{ exceptionId: string; reason: NotIndependent }>();
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef<AbortController | null>(null);
   const scopeProbe = useRef<AbortSignal | null>(null);
@@ -126,8 +137,12 @@ export function useCheckException(
   const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)
     && !pendingElsewhere && !coveredInForce && scope.followsUp === true && !conflict;
   const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
-    && scope.access.role === "reviewer" && scope.access.memberId !== proposal.ownerMemberId
-    && scope.access.memberId !== proposal.proposedByMemberId && !conflict;
+    && reachesSection(scope.access, "decideException") && !conflict;
+  // The proposer and the exception owner are known from the proposal; a control owner only from the server's refusal.
+  const notIndependent: NotIndependent | undefined = !proposal ? undefined
+    : scope.access.memberId === proposal.proposedByMemberId ? "proposer"
+    : scope.access.memberId === proposal.ownerMemberId ? "owner"
+    : refusedApprover?.exceptionId === proposal.id ? refusedApprover.reason : undefined;
   const canLinkRetest = status === "ready" && !!proposal && !proposal.verifiedRetest && scope.followsUp === true && !conflict;
 
   async function save(input: ExceptionDraft) {
@@ -157,7 +172,15 @@ export function useCheckException(
         : "Exception decision recorded.");
       if (input.kind !== "retest" && !result.eligible) setConflict("revision");
     } catch (failure) {
-      if (signal.aborted || await rejectScope(failure, signal)) return;
+      if (signal.aborted) return;
+      const refusal = input.kind === "decision" && failure instanceof ExceptionApiError && failure.status === 403 && failure.code
+        ? approverRefusals[failure.code] : undefined;
+      if (refusal && input.kind === "decision") {
+        setRefusedApprover({ exceptionId: input.exceptionId, reason: refusal });
+        setError(notIndependentText(refusal, input.decision));
+        return;
+      }
+      if (await rejectScope(failure, signal)) return;
       if (failure instanceof ExceptionApiError && failure.status === 409) {
         if (failure.code === "request_id_reused") {
           requests.current.delete(key);
@@ -185,6 +208,7 @@ export function useCheckException(
 
   return {
     data, status, formOpen, saving, rechecking, error, conflict, canPropose, canDecide, canLinkRetest, reload, save,
+    notIndependent,
     pendingElsewhere,
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
     /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
@@ -193,4 +217,17 @@ export function useCheckException(
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,
   };
+}
+
+const notIndependentReasons: Record<NotIndependent, string> = {
+  proposer: "You proposed this exception.",
+  owner: "You own this exception.",
+  control_owner: "You own a control this check is evidence for.",
+};
+
+/** Why the member cannot decide the exception alone, and what they can do instead. */
+export function notIndependentText(reason: NotIndependent, decision: "approved" | "rejected") {
+  return decision === "approved"
+    ? `${notIndependentReasons[reason]} Ask another approver to decide it, or confirm an approval without an independent approver.`
+    : `${notIndependentReasons[reason]} Ask another approver to reject it.`;
 }

@@ -22,6 +22,7 @@ import {
   reviewerEventKinds,
   statementExported,
   type ActivityEvent,
+  type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
@@ -201,9 +202,16 @@ function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
+    if (field === "auditItemId" && checkExceptionEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
     return [{ field, label, value: String(value) }];
   });
+}
+
+/** The rule that let the member decide a check exception. */
+function exceptionDecisionRule({ decidedAs, singleOperator }: ExceptionDecisionDetail): string {
+  if (singleOperator) return "No independent approver";
+  return decidedAs === "reviewer" ? "External reviewer" : "Independent approver";
 }
 
 /** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
@@ -242,6 +250,12 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
                 {people(eventPerson(event.previousMember, event.previousMemberId))}
               </HStack>
             )}
+            {event.exceptionDecision !== null && (
+              <HStack gap={1} vAlign="center">
+                <Text type="supporting">Proposed by</Text>
+                {people(event.exceptionDecision.proposedBy)}
+              </HStack>
+            )}
             {event.auditItemId !== null && reviewerEventKinds.has(event.kind) && (
               <HStack gap={1} vAlign="center" className="oc-person">
                 <Text type="supporting">Reviewer</Text>
@@ -264,6 +278,9 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
           )}
           {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
+          {event.exceptionDecision !== null && (
+            <ActivityText label="Rule" value={exceptionDecisionRule(event.exceptionDecision)} />
+          )}
         </VStack>
       )}
     />

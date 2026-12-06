@@ -8,7 +8,9 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle> & {
+export type ActivityEvent = Omit<
+  components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle
+> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -40,6 +42,15 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   statementTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
+  /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
+  exceptionDecision: ExceptionDecisionDetail | null;
+};
+export type ExceptionDecisionDetail = {
+  proposedBy: PersonRef;
+  /** The role the decider held: decisions from before internal approval were made by an external reviewer. */
+  decidedAs: "operator" | "reviewer";
+  /** The proposer or owner approved without an independent approver. */
+  singleOperator: boolean;
 };
 /** What an operator decided about a Google Workspace administrator. */
 export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
@@ -216,9 +227,11 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
-    || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
+    || externalFindingId !== null || auditEngagementId !== null
+    || (auditItemId !== null && !(exceptionDecisionKinds.has(kind) && isPositiveId(auditItemId))))) {
     throw new Error("Invalid activity exception target");
   }
+  const exceptionDecision = decodeExceptionDecision(kind, value);
   if (kind === statementExported || kind === auditStatementRead) {
     const engagementValid = kind === auditStatementRead
       ? auditEngagementId !== null && !auditEngagementId.startsWith("sha256:")
@@ -245,7 +258,24 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeAuditDetails(value),
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
+    exceptionDecision,
   };
+}
+
+/** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */
+const exceptionDecisionKinds: ReadonlySet<string> = new Set(["check_exception_approved", "check_exception_rejected"]);
+
+function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId }: Record<string, unknown>): ExceptionDecisionDetail | null {
+  if (exceptionDecision === undefined || exceptionDecision === null) return null;
+  if (exceptionDecisionKinds.has(kind) && auditItemId !== null && isRecord(exceptionDecision)) {
+    const { proposedBy, decidedAs, singleOperator } = exceptionDecision;
+    const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
+    if (proposer && (decidedAs === "operator" || decidedAs === "reviewer") && typeof singleOperator === "boolean"
+      && (!singleOperator || (kind === "check_exception_approved" && decidedAs === "operator"))) {
+      return { proposedBy: proposer, decidedAs, singleOperator };
+    }
+  }
+  throw new Error("Invalid activity exception decision");
 }
 
 /** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */

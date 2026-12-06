@@ -55,7 +55,10 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
         {decision && (
           <>
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
-            <MetadataListItem label="Decided by"><MemberPerson person={decision.decidedBy} /></MetadataListItem>
+            <MetadataListItem label="Decided by">
+              <MemberPerson person={decision.decidedBy} secondary={decision.decidedAs === "reviewer" ? "External reviewer" : undefined} />
+            </MetadataListItem>
+            {decision.singleOperator && <MetadataListItem label="Independent approver">None</MetadataListItem>}
             <MetadataListItem label="Decided"><DateText value={decision.decidedAt} withTime /></MetadataListItem>
             <MetadataListItem label="Decision rationale"><Text className="auditor-prose">{decision.reason}</Text></MetadataListItem>
           </>
@@ -126,7 +129,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Heading level={5} id={headingId}>Exception waiting for a decision</Heading>
       <Text as="p">
-        An exception for this rule and target, proposed on another run, is waiting for a reviewer&apos;s decision.
+        An exception for this rule and target, proposed on another run, is waiting for an approver&apos;s decision.
         {canProposeLater && " You can propose or renew one after it is decided."}
       </Text>
       <HStack gap={3} wrap="wrap" vAlign="center">
@@ -272,7 +275,7 @@ export default function ExceptionGovernance({
       {showingForm && mode !== "retest" && (
         <ExceptionForm access={access} proposal={proposal} renewsExceptionId={mode === "proposal" ? vm.renewsExceptionId : undefined}
           latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths}
-          busy={vm.saving} error={vm.error}
+          notIndependent={mode === "decision" ? vm.notIndependent : undefined} busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       )}
     </VStack>

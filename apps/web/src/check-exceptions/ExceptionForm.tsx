@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Field } from "@astryxdesign/core/Field";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -15,6 +16,7 @@ import { formatDateTime } from "../ui/format";
 import CompensatingControlPicker from "./CompensatingControlPicker";
 import RiskPicker, { type RiskChoice } from "./RiskPicker";
 import { normalizeReason, parseUtcExpiry, type CheckException, type Decision, type ExceptionDraft } from "./transport";
+import { notIndependentText, type NotIndependent } from "./useCheckException";
 
 /** What to choose when an expiry is past the server's limit of `months`. */
 export function beyondMaximumText(months: number | null) {
@@ -24,7 +26,7 @@ export function beyondMaximumText(months: number | null) {
 }
 
 export default function ExceptionForm({
-  access, proposal, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, onOwnerAccessError, save, cancel,
+  access, proposal, renewsExceptionId, latestExpiresAt, maximumMonths, notIndependent, busy, error, onOwnerAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
   proposal?: CheckException | null;
@@ -34,6 +36,8 @@ export default function ExceptionForm({
   latestExpiresAt?: string | null;
   /** The maximum exception length in months that `latestExpiresAt` comes from. */
   maximumMonths?: number | null;
+  /** Why the member deciding is not an independent approver, when they are not. */
+  notIndependent?: NotIndependent;
   busy: boolean;
   error: string;
   onOwnerAccessError: (failure?: ApiError) => void;
@@ -47,7 +51,8 @@ export default function ExceptionForm({
   const [control, setControl] = useState<Control>();
   const [risk, setRisk] = useState<RiskChoice>();
   const [reason, setReason] = useState("");
-  const [problem, setProblem] = useState<FieldProblem<"rationale" | "decision" | "owner" | "expiry"> | null>(null);
+  const [singleOperator, setSingleOperator] = useState(false);
+  const [problem, setProblem] = useState<FieldProblem<"rationale" | "decision" | "owner" | "expiry" | "approver"> | null>(null);
   const serverError = useServerError(error, problem);
   const expiryId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -63,9 +68,17 @@ export default function ExceptionForm({
     if (!rationale) { setProblem({ field: "rationale", message: "Enter a rationale of up to 2,000 characters." }); return; }
     if (proposal && !renewsExceptionId) {
       if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
+      const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
+      if (notIndependent && !alone) {
+        setProblem({ field: decision === "approved" ? "approver" : "decision", message: notIndependentText(notIndependent, decision) });
+        return;
+      }
       setProblem(null);
       serverError.submitted();
-      save({ kind: "decision", exceptionId: proposal.id, decision, reason: rationale, compensatingControl: proposal.compensatingControl });
+      save({
+        kind: "decision", exceptionId: proposal.id, decision, reason: rationale, compensatingControl: proposal.compensatingControl,
+        ...(alone && { singleOperator: true }),
+      });
       return;
     }
     if (!members.has(ownerMemberId)) { setProblem({ field: "owner", message: "Choose an active operator as the exception owner." }); return; }
@@ -105,6 +118,11 @@ export default function ExceptionForm({
           )}
           <TextArea label={deciding ? "Decision rationale" : "Proposal rationale"} value={reason} onChange={setReason}
             rows={3} isRequired isDisabled={busy} status={fieldStatus(problem, "rationale")} />
+          {deciding && notIndependent && decision === "approved" && (
+            <CheckboxInput label="Approve without an independent approver"
+              description="The exception is marked as approved without an independent approver in every view and export."
+              value={singleOperator} onChange={setSingleOperator} isDisabled={busy} status={fieldStatus(problem, "approver")} />
+          )}
           {!deciding && (
             <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy} status={fieldStatus(problem, "expiry")}
               description={latestExpiresAt

@@ -12,8 +12,8 @@ const participant: WorkspaceAccess = { workspaceId: "northwind", memberId: "jona
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
 /** The kinds of work the API asks each role for; an internal member here holds every preset. */
 const askedOf: Record<WorkspaceAccess["role"], WorkKind[]> = {
-  operator: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
-  reviewer: ["exception_decision", "engagement"],
+  operator: ["control_review", "evidence_request", "remediation_task", "exception_decision", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
+  reviewer: ["engagement"],
   tester: ["finding"],
   participant: ["evidence_request", "policy_acknowledgement"],
 };
@@ -119,7 +119,7 @@ const operatorQueue = queue(operator, {
   ]),
 });
 
-const reviewerQueue = queue(reviewer, {
+const approverQueue = queue(operator, {
   waiting: group([
     item({
       kind: "exception_decision",
@@ -139,7 +139,7 @@ const reviewerQueue = queue(reviewer, {
       waitingSince: "2026-12-01",
     }),
   ]),
-  noDate: group([item({ kind: "engagement", id: "12", title: "FY2026 SOC 2 Type II audit" })]),
+  noDate: group([item({ kind: "remediation_task", id: "42", checkId: "chk-failed-203", title: "Rotate the deploy key" })]),
 });
 
 function reviewControls(from: number, count: number): WorkItem[] {
@@ -274,8 +274,8 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("lists decisions that wait on a reviewer by how long they have waited, never as overdue", { tag: "@matrix" }, async ({ page }) => {
-  await routeSession(page, reviewer, async () => ({ status: 200, json: reviewerQueue }));
+test("lists decisions that wait on an approver by how long they have waited, never as overdue", { tag: "@matrix" }, async ({ page }) => {
+  await routeSession(page, operator, async () => ({ status: 200, json: approverQueue }));
   await page.goto("/?view=my-work");
 
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Waiting for you", "No due date"]);
@@ -372,8 +372,8 @@ test("omits Due soon when the deployment sets no window and shows how many items
 });
 
 for (const [access, text] of [
-  [operator, "Control reviews, evidence requests, remediation tasks, expired exceptions, reviews of vendors you own, failed checks, checks with insufficient evidence, policy approvals, records without an owner and connections that need attention appear here."],
-  [reviewer, "Exception decisions and audit engagements appear here. An operator of this workspace invites you to an audit."],
+  [operator, "Control reviews, evidence requests, remediation tasks, exception decisions, expired exceptions, reviews of vendors you own, failed checks, checks with insufficient evidence, policy approvals, records without an owner and connections that need attention appear here."],
+  [reviewer, "Audit engagements appear here. An operator of this workspace invites you to an audit."],
   [tester, "Findings assigned to you appear here. An operator of this workspace assigns them to you."],
   [participant, "Evidence requests and policies to acknowledge appear here. Your compliance team assigns them."],
 ] as const) {
