@@ -1330,10 +1330,7 @@ async fn finish_window(
 ) -> Result<WindowReply, ApiFailure> {
     let reason = outcome.failure.map(|error| source_status(error).1);
     let mut health_change = github_inventory::run_health(outcome.complete, reason);
-    if !outcome.complete
-        && outcome.captured > 0
-        && health_change.state == HealthState::Revoked
-    {
+    if !outcome.complete && outcome.captured > 0 && health_change.state == HealthState::Revoked {
         health_change.state = HealthState::Degraded;
     }
     github_inventory::record_health(&mut tx, &member.workspace_id, health_change)

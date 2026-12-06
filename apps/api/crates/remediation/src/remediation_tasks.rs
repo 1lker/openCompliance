@@ -152,8 +152,7 @@ pub async fn list(
         _ => return Err(invalid_request()),
     };
     let member = access::current_member(&state, &headers).await?;
-    let github_installation =
-        github_inventory::current_installation(&state, &member.workspace_id);
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let (tasks, next_before) = store::list(
         &mut tx,
@@ -206,8 +205,7 @@ pub async fn assign(
         .transpose()?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let github_installation =
-        github_inventory::current_installation(&state, &member.workspace_id);
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let task = store::open(
         &mut tx,
         &member,
@@ -252,8 +250,7 @@ pub async fn due_dates(
         return Err(invalid_request());
     }
     let member = access::current_member(&state, &headers).await?;
-    let github_installation =
-        github_inventory::current_installation(&state, &member.workspace_id);
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let defaults = store::due_date_defaults(
         &mut tx,

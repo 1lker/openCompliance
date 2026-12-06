@@ -368,8 +368,7 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     let (status, marcus_work_a) = call(&app_a, MY_WORK, Some(&marcus), None).await;
     assert_eq!(status, StatusCode::OK, "{marcus_work_a}");
     assert!(
-        group_rows(&marcus_work_a, "waiting")
-            .contains(&pair("exception_decision", pending_exc_id)),
+        group_rows(&marcus_work_a, "waiting").contains(&pair("exception_decision", pending_exc_id)),
         "{marcus_work_a}"
     );
 
@@ -443,8 +442,14 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
 
     let (status, attention_b) = call(&app_b, NEEDS_ATTENTION, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{attention_b}");
-    assert_eq!(attention_ids(&attention_b, "overdueRemediations"), Vec::<String>::new());
-    assert_eq!(attention_ids(&attention_b, "expiredExceptions"), Vec::<String>::new());
+    assert_eq!(
+        attention_ids(&attention_b, "overdueRemediations"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        attention_ids(&attention_b, "expiredExceptions"),
+        Vec::<String>::new()
+    );
 
     let (status, remediations_b) = call(&app_b, REMEDIATIONS, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{remediations_b}");
@@ -485,12 +490,22 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
         "org-a-remediated",
         "org-pre-link",
     ] {
-        let (status, body) =
-            call(&app_b, &format!("/api/checks/{check_id}"), Some(&priya), None).await;
+        let (status, body) = call(
+            &app_b,
+            &format!("/api/checks/{check_id}"),
+            Some(&priya),
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{check_id}: {body}");
     }
-    let (status, task_history) =
-        call(&app_b, &format!("{REMEDIATIONS}/{task_a_id}"), Some(&priya), None).await;
+    let (status, task_history) = call(
+        &app_b,
+        &format!("{REMEDIATIONS}/{task_a_id}"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{task_history}");
     assert_eq!(task_history["id"], task_a_id);
 

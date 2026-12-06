@@ -252,12 +252,8 @@ async fn setup_without_legacy_repository() -> (
     let pool = scratch_pool(MAIN_DATABASE).await;
     let (source, api, server) = start_source().await;
     let workspace = access::random_token().unwrap();
-    let credentials = AppCredentials::new(
-        NonZeroU64::MIN,
-        NonZeroU64::new(2).unwrap(),
-        &fixture_key(),
-    )
-    .unwrap();
+    let credentials =
+        AppCredentials::new(NonZeroU64::MIN, NonZeroU64::new(2).unwrap(), &fixture_key()).unwrap();
     let transport = GitHubTransport::with_api(api).unwrap();
     let connection = Arc::new(Connection::fixture_without_repository(
         workspace.clone(),
@@ -531,7 +527,12 @@ async fn verify_repositories_capture_and_window_record_connection_health() {
 
     // 1. Verify repositories records failures and recovery.
     for (upstream, expected_status, health, reason) in [
-        (StatusCode::UNAUTHORIZED, StatusCode::BAD_GATEWAY, "failing", None),
+        (
+            StatusCode::UNAUTHORIZED,
+            StatusCode::BAD_GATEWAY,
+            "failing",
+            None,
+        ),
         (
             StatusCode::FORBIDDEN,
             StatusCode::BAD_GATEWAY,
@@ -575,7 +576,12 @@ async fn verify_repositories_capture_and_window_record_connection_health() {
             "failing",
             Some("missing_permission"),
         ),
-        (StatusCode::UNAUTHORIZED, StatusCode::BAD_GATEWAY, "failing", None),
+        (
+            StatusCode::UNAUTHORIZED,
+            StatusCode::BAD_GATEWAY,
+            "failing",
+            None,
+        ),
         (
             StatusCode::SERVICE_UNAVAILABLE,
             StatusCode::BAD_GATEWAY,

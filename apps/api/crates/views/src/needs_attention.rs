@@ -430,9 +430,8 @@ pub async fn list(
     let current_controls = current_control_definitions();
     let control_owner_may_own = CONTROL_OWNERS.member_sql("member");
     let organization_rules = github_inventory::organization_rule_ids();
-    let github_installation =
-        github_inventory::current_installation(&state, &member.workspace_id)
-            .map(|installation| installation.to_string());
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id)
+        .map(|installation| installation.to_string());
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH current_controls AS MATERIALIZED (
              SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,

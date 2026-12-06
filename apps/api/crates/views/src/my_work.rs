@@ -643,10 +643,8 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let github_installation =
-        github_inventory::current_installation(&state, &member.workspace_id);
-    let undecidable =
-        undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
+    let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
     let snapshot = read_queue(
         &mut tx,
         &member,
@@ -705,10 +703,8 @@ pub async fn list_group(
         .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
         .transpose()?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let github_installation =
-        github_inventory::current_installation(&state, &member.workspace_id);
-    let undecidable =
-        undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
+    let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
     let snapshot = read_queue(
         &mut tx,
         &member,

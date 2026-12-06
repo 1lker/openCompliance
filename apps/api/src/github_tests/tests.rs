@@ -3417,8 +3417,14 @@ async fn a_run_disconnected_while_github_was_read_records_nothing() {
 }
 
 async fn github_inventory_health(router: &Router, cookie: &str) -> (String, Value) {
-    let (status, inventory) =
-        call(router, cookie, Method::GET, "/api/connectors/inventory", None).await;
+    let (status, inventory) = call(
+        router,
+        cookie,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{inventory}");
     let github = inventory["connectors"]
         .as_array()

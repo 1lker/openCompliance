@@ -187,10 +187,7 @@ pub async fn read(
         .iter()
         .map(|repository| {
             let id = repository.id.to_string();
-            let mut tests = repositories_by_target
-                .get(&id)
-                .cloned()
-                .unwrap_or_default();
+            let mut tests = repositories_by_target.get(&id).cloned().unwrap_or_default();
             order(&mut tests, &every_repository_rule);
             TargetTests {
                 target_id: id,

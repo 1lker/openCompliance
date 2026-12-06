@@ -720,10 +720,7 @@ mod tests {
             }
         );
         assert_eq!(
-            probe_health(
-                &[SourceError::Unavailable, SourceError::RateLimited],
-                false
-            ),
+            probe_health(&[SourceError::Unavailable, SourceError::RateLimited], false),
             HealthChange {
                 state: HealthState::Degraded,
                 reason: Some(CoverageReason::RateLimit),

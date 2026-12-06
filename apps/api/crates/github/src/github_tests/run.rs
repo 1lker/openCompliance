@@ -267,7 +267,9 @@ pub async fn collect(
     repositories: &[SelectedRepository],
     settings: &RunSettings,
 ) -> Vec<CheckResult> {
-    collect_with_status(connection, repositories, settings).await.1
+    collect_with_status(connection, repositories, settings)
+        .await
+        .1
 }
 
 /// Every organization rule's result on the installation's organization, in

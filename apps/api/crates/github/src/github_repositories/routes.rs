@@ -15,8 +15,7 @@ use super::{Decision, Refusal, Report, decide, record_listing, report, select_at
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error,
-    github_inventory,
+    api_error, github_inventory,
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
 };
