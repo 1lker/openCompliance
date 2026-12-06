@@ -783,7 +783,13 @@ fn internet_facing_vm_ids(snapshot: &Snapshot) -> HashSet<String> {
 
 fn is_vm_va_extension_name(ext_name: &str) -> bool {
     let lower = ext_name.trim().to_ascii_lowercase();
-    lower == "agentlessvmscanning" || lower.contains("vulnerability")
+    lower == "agentlessvmscanning"
+        || (lower.contains("vulnerability") && !lower.contains("container"))
+}
+
+fn is_container_va_extension_name(ext_name: &str) -> bool {
+    let lower = ext_name.trim().to_ascii_lowercase();
+    lower.contains("container") && lower.contains("vulnerability")
 }
 
 fn assessment_target_resource_id(assessment: &Value) -> String {
@@ -805,7 +811,7 @@ struct DefenderVmCoverage {
     unhealthy_va_subscription: bool,
     healthy_va_vms: HashSet<String>,
     healthy_va_subscription: bool,
-    disabled_vm_va_extension: bool,
+    disabled_vm_extensions: Vec<(String, String)>,
     disabled_extensions: Vec<(String, String)>,
     unhealthy_assessments: Vec<(String, String)>,
     any_paid_defender_plan: bool,
@@ -821,7 +827,7 @@ impl DefenderVmCoverage {
             unhealthy_va_subscription: false,
             healthy_va_vms: HashSet::new(),
             healthy_va_subscription: false,
-            disabled_vm_va_extension: false,
+            disabled_vm_extensions: Vec::new(),
             disabled_extensions: Vec::new(),
             unhealthy_assessments: Vec::new(),
             any_paid_defender_plan: false,
@@ -866,6 +872,7 @@ impl DefenderVmCoverage {
             }
         }
 
+        let mut seen_disabled: HashSet<(String, String)> = HashSet::new();
         for pricing in &snapshot.pricings.items {
             let plan_name = pricing["name"].as_str().unwrap_or_default();
             if !constants::DEFENDER_VULNERABILITY_PLANS
@@ -878,52 +885,66 @@ impl DefenderVmCoverage {
             let is_standard = props["pricingTier"]
                 .as_str()
                 .is_some_and(|tier| tier.eq_ignore_ascii_case("Standard"));
+            if !is_standard {
+                continue;
+            }
+            cov.any_paid_defender_plan = true;
+
             let is_vm_plan = plan_name.eq_ignore_ascii_case("VirtualMachines");
             let is_cspm_plan = plan_name.eq_ignore_ascii_case("CloudPosture");
             let is_containers_plan = plan_name.eq_ignore_ascii_case("Containers");
 
-            let mut plan_ext_disabled = false;
+            let mut plan_vm_ext_disabled = false;
             let mut plan_vm_ext_enabled = false;
+            let mut plan_container_ext_disabled = false;
             if let Some(extensions) = props["extensions"].as_array() {
                 for ext in extensions {
                     let ext_name = ext["name"].as_str().unwrap_or_default();
-                    if !is_vm_va_extension_name(ext_name) {
+                    let is_vm_ext = is_vm_va_extension_name(ext_name);
+                    let is_container_ext = is_container_va_extension_name(ext_name);
+                    if !is_vm_ext && !is_container_ext {
                         continue;
                     }
                     let enabled = ext["isEnabled"].as_str().unwrap_or_default();
                     if enabled.eq_ignore_ascii_case("False") {
-                        plan_ext_disabled = true;
-                        if is_vm_plan || is_cspm_plan {
-                            cov.disabled_vm_va_extension = true;
+                        if is_vm_ext && (is_vm_plan || is_cspm_plan) {
+                            plan_vm_ext_disabled = true;
+                            if seen_disabled.insert((normalize(plan_name), normalize(ext_name))) {
+                                cov.disabled_vm_extensions
+                                    .push((plan_name.to_owned(), ext_name.to_owned()));
+                                cov.disabled_extensions
+                                    .push((plan_name.to_owned(), ext_name.to_owned()));
+                            }
+                        } else if is_containers_plan && (is_container_ext || is_vm_ext) {
+                            plan_container_ext_disabled = true;
+                            if seen_disabled.insert((normalize(plan_name), normalize(ext_name))) {
+                                cov.disabled_extensions
+                                    .push((plan_name.to_owned(), ext_name.to_owned()));
+                            }
                         }
-                        cov.disabled_extensions
-                            .push((plan_name.to_owned(), ext_name.to_owned()));
-                    } else if enabled.eq_ignore_ascii_case("True") && (is_vm_plan || is_cspm_plan) {
+                    } else if enabled.eq_ignore_ascii_case("True")
+                        && is_vm_ext
+                        && (is_vm_plan || is_cspm_plan)
+                    {
                         plan_vm_ext_enabled = true;
                     }
                 }
             }
 
-            if !is_standard {
-                continue;
-            }
-            cov.any_paid_defender_plan = true;
             if is_vm_plan {
                 let is_p2 = props["subPlan"]
                     .as_str()
                     .is_some_and(|sub| sub.eq_ignore_ascii_case("P2"));
-                if plan_vm_ext_enabled && !plan_ext_disabled {
+                if plan_vm_ext_enabled && !plan_vm_ext_disabled {
                     cov.vm_plan_capable = true;
                     cov.vm_agentless_explicitly_enabled = true;
-                } else if is_p2 && !plan_ext_disabled {
+                } else if is_p2 && !plan_vm_ext_disabled {
                     cov.vm_plan_capable = true;
                 }
-            } else if is_cspm_plan {
-                if plan_vm_ext_enabled && !plan_ext_disabled {
-                    cov.vm_plan_capable = true;
-                    cov.vm_agentless_explicitly_enabled = true;
-                }
-            } else if is_containers_plan && !plan_ext_disabled {
+            } else if is_cspm_plan && plan_vm_ext_enabled && !plan_vm_ext_disabled {
+                cov.vm_plan_capable = true;
+                cov.vm_agentless_explicitly_enabled = true;
+            } else if is_containers_plan && !plan_container_ext_disabled {
                 cov.any_non_vm_plan_enabled = true;
             }
         }
@@ -935,10 +956,7 @@ impl DefenderVmCoverage {
     }
 
     fn has_positive_vm_coverage(&self, vm_id: &str) -> bool {
-        if self.disabled_vm_va_extension
-            || self.unhealthy_va_subscription
-            || self.unhealthy_va_vms.contains(vm_id)
-        {
+        if self.unhealthy_va_subscription || self.unhealthy_va_vms.contains(vm_id) {
             return false;
         }
         if self.healthy_va_vms.contains(vm_id) || self.vm_agentless_explicitly_enabled {
@@ -1702,14 +1720,6 @@ fn defender_vulnerability_scanning_coverage(
             format!("{display}: Unhealthy."),
         );
     }
-    for (plan_name, ext_name) in &vm_coverage.disabled_extensions {
-        eval.fail();
-        eval.fact(
-            format!("extension-{}-{}", normalize(plan_name), normalize(ext_name)),
-            "Disabled scanner extension",
-            format!("{plan_name} extension {ext_name} is disabled."),
-        );
-    }
 
     let mut latest_patch_scan: HashMap<String, DateTime<Utc>> = HashMap::new();
     for record in &snapshot.patch_assessment_results.items {
@@ -1732,7 +1742,6 @@ fn defender_vulnerability_scanning_coverage(
 
     if !vm_coverage.any_paid_defender_plan
         && latest_patch_scan.is_empty()
-        && vm_coverage.disabled_extensions.is_empty()
         && vm_coverage.unhealthy_assessments.is_empty()
         && vm_coverage.healthy_va_vms.is_empty()
     {
@@ -1754,6 +1763,7 @@ fn defender_vulnerability_scanning_coverage(
     let daily = Duration::hours(constants::DAILY_SCAN_INTERVAL_HOURS);
     let fortnightly = Duration::days(constants::FORTNIGHTLY_SCAN_INTERVAL_DAYS);
 
+    let mut any_vm_failed = false;
     for (vm_idx, vm) in snapshot.virtual_machines.vms.items.iter().enumerate() {
         let vm_name = resource_name(vm);
         let vm_key = resource_key(vm, vm_idx);
@@ -1796,6 +1806,7 @@ fn defender_vulnerability_scanning_coverage(
                         ),
                     );
                 } else {
+                    any_vm_failed = true;
                     eval.fail();
                     eval.fact(
                         obs_key,
@@ -1825,6 +1836,7 @@ fn defender_vulnerability_scanning_coverage(
                 );
             }
             None => {
+                any_vm_failed = true;
                 eval.fail();
                 eval.fact(
                     obs_key,
@@ -1834,6 +1846,31 @@ fn defender_vulnerability_scanning_coverage(
                     ),
                 );
             }
+        }
+    }
+
+    if snapshot.virtual_machines.vms.items.is_empty() {
+        if !vm_coverage.any_active_plan()
+            && latest_patch_scan.is_empty()
+            && !scan_read_gap
+            && !vm_coverage.disabled_extensions.is_empty()
+        {
+            for (plan_name, ext_name) in &vm_coverage.disabled_extensions {
+                eval.fail();
+                eval.fact(
+                    format!("extension-{}-{}", normalize(plan_name), normalize(ext_name)),
+                    "Disabled scanner extension",
+                    format!("{plan_name} extension {ext_name} is disabled."),
+                );
+            }
+        }
+    } else if any_vm_failed && !vm_coverage.vm_agentless_explicitly_enabled {
+        for (plan_name, ext_name) in &vm_coverage.disabled_vm_extensions {
+            eval.fact(
+                format!("extension-{}-{}", normalize(plan_name), normalize(ext_name)),
+                "Disabled scanner extension",
+                format!("{plan_name} extension {ext_name} is disabled."),
+            );
         }
     }
     eval
