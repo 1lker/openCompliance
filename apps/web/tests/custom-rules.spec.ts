@@ -63,8 +63,10 @@ async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[])
     const body: Create = route.request().postDataJSON();
     writes.push(body);
     if (body.id === restore.id) return route.fulfill({ status: 409, json: { error: "rule_id_taken" } });
-    const { requestId: _, ...fields } = body;
-    const rule: Definition = { ...fields, createdBy: priya, createdAt: "2026-12-06T10:00:00Z" };
+    const rule: Definition = {
+      id: body.id, title: body.title, description: body.description, passesWhen: body.passesWhen,
+      failsWhen: body.failsWhen, cadenceHours: body.cadenceHours, createdBy: priya, createdAt: "2026-12-06T10:00:00Z",
+    };
     entries = [...entries, { rule, state: "not_reported", latestReportedAt: null, subjects: [] }];
     return route.fulfill({ json: { access, rule } });
   });

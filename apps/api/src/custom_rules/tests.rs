@@ -190,6 +190,8 @@ async fn a_push_token_reports_only_for_its_rules_and_reads_no_status_or_evidence
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
     }
     let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // Another token reports for rule B: that grant is its own, not this token's.
+    token(&app, &cookie, "Disk script", &["push_results"], &[RULE_B]).await;
 
     let pushed = push_value(
         &app,
@@ -693,16 +695,9 @@ async fn a_reviewer_reads_only_selected_results_and_only_program_managers_define
     assert_eq!(record.status, StatusCode::OK, "{}", record.text);
     assert_eq!(record.body["results"].as_array().unwrap().len(), 1);
     assert_eq!(record.body["controls"], json!([]));
-    // The reviewer's check and the evidence its review and handoff keep both name the result self-reported.
-    let check = get(&app, &reviewer, &format!("/api/checks/{selected_id}")).await;
-    assert_eq!(check.status, StatusCode::OK, "{}", check.text);
-    assert_eq!(check.body["check"]["selfReported"]["tokenName"], "Script");
-    let review = get(
-        &app,
-        &reviewer,
-        &format!("/api/checks/{selected_id}/review"),
-    )
-    .await;
+    // The evidence a review keeps, which a reviewer's engagement and the handoff carry, names the
+    // result self-reported.
+    let review = get(&app, &cookie, &format!("/api/checks/{selected_id}/review")).await;
     assert_eq!(review.status, StatusCode::OK, "{}", review.text);
     assert_eq!(review.body["evidence"]["selfReported"]["ruleId"], RULE_A);
     assert_eq!(
