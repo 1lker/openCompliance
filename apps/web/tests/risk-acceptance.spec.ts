@@ -450,12 +450,25 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
     await expect(section.getByRole("button", { name: "Decide acceptance", exact: true }), access.memberId).toHaveCount(offered);
     await expect(section.getByRole("button", { name: "Propose acceptance", exact: true }), access.memberId).toHaveCount(0);
   }
-  for (const [access, offered] of [[approverOnly, 0], [programManager, 1]] as const) {
-    await page.unrouteAll();
-    const section = await openRegister(page, access, () => risk);
-    await expect(section.getByRole("button", { name: "Propose acceptance", exact: true }), access.memberId).toHaveCount(offered);
-    await expect(section.getByRole("button", { name: "Decide acceptance", exact: true }), access.memberId).toHaveCount(0);
-  }
+  // Without program_management, the risk register and proposal action are withheld.
+  let riskReads = 0;
+  await page.unrouteAll();
+  await page.route("**/api/session", (route) => route.fulfill({ json: approverOnly }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(riskListPath, (route) => {
+    riskReads += 1;
+    return route.fulfill({ json: { access: approverOnly, risks: [risk], nextBefore: null } });
+  });
+  await page.goto("/?view=risk-register");
+  await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
+  expect(riskReads).toBe(0);
+
+  // With program_management (and no approval), proposing is offered on an open accept risk.
+  await page.unrouteAll();
+  const section = await openRegister(page, programManager, () => risk);
+  await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toHaveCount(1);
+  await expect(section.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(0);
 });
 
 test("a risk payload with an impossible calendar reviewOn date is rejected cleanly as a scope error", async ({ page }) => {

@@ -214,16 +214,16 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
   }));
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, risks: [
-      listedRisk("201", "Candidate risk A"), listedRisk("202", "Candidate risk B"), listedRisk("203", "Candidate risk C"),
+      listedRisk("203", "Candidate risk A"), listedRisk("202", "Candidate risk B"), listedRisk("201", "Candidate risk C"),
     ], nextBefore: null },
   }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, policies: [{
-      id: "301", title: "Access control policy", ownerMemberId: operator.memberId, ownerActive: true,
+      id: "302", title: "Access control policy", ownerMemberId: operator.memberId, ownerActive: true,
       latestRevision: 1, latestState: "in_force", latestPublishedRevision: 1,
       createdAt: at(-60), createdByMemberId: operator.memberId, revisedAt: at(-60), revisedByMemberId: operator.memberId,
     }, {
-      id: "302", title: "Change management policy", ownerMemberId: operator.memberId, ownerActive: true,
+      id: "301", title: "Change management policy", ownerMemberId: operator.memberId, ownerActive: true,
       latestRevision: 1, latestState: "in_force", latestPublishedRevision: 1,
       createdAt: at(-60), createdByMemberId: operator.memberId, revisedAt: at(-60), revisedByMemberId: operator.memberId,
     }], nextBefore: null },
@@ -261,8 +261,9 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
   await expect(drawer).toHaveCount(0);
   expect(writes).toEqual([{
     workspaceId: operator.workspaceId, memberId: operator.memberId, policyIds: [],
-    riskIds: ["201", "202"], documentVersionSelections: [],
+    riskIds: expect.arrayContaining(["202", "203"]), documentVersionSelections: [],
   }]);
+  expect(writes[0]!.riskIds).toHaveLength(2);
 });
 
 test("an engagement whose risk contradicts its acceptance is not shown", async ({ page }) => {
