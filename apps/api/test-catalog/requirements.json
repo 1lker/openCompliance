@@ -35,6 +35,44 @@
       ]
     },
     {
+      "rule": "aws-backup-recovery-points-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-recovery-points-encrypted"
+      },
+      "review": "Evidences that every AWS Backup recovery point is encrypted. The recovery points mix volumes, file systems and databases, so it supports neither the guide's database backup measures (3.2.7.14, 5.2.1.11) that the RDS snapshot encryption test supports, nor its personal data backup measure (4.1.5.5) or the Essential Eight backup controls, which ask for access control, logging and restores that encryption does not show.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-cloudtrail-all-regions",
       "source": {
         "file": "tests-aws.json",
@@ -94,6 +132,55 @@
           "requirements": [
             "A.5.9",
             "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-dax-encryption",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-dax-encryption"
+      },
+      "review": "Evidences that every DAX cluster, the DynamoDB cache that clients query in place of the table, is encrypted at rest and that its endpoint uses TLS. It supports the guide's measures for data at rest on database servers, as the RDS encryption test does, and for encrypted client connections, as the Cloud SQL TLS test does.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "4.3.1.3",
+            "5.2.1.20",
+            "5.2.1.21"
           ]
         }
       ]
@@ -453,6 +540,90 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-efs-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-efs-encrypted"
+      },
+      "review": "Evidences that every EFS file system is encrypted at rest. A shared network file system is not the disk of a machine, so unlike the EBS volume tests it supports no disk-level encryption measure of the guide (5.1.1.22).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-elasticache-replication-group-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-elasticache-replication-group-encrypted-at-rest"
+      },
+      "review": "Evidences that every ElastiCache replication group, a Valkey or Redis OSS key-value database, is encrypted at rest. It supports the guide's measures for data at rest on database servers, as the RDS, DocumentDB and Neptune encryption tests do.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
           ]
         }
       ]
@@ -837,6 +1008,52 @@
       ]
     },
     {
+      "rule": "aws-opensearch-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-opensearch-encrypted-at-rest"
+      },
+      "review": "Evidences that every OpenSearch and Elasticsearch domain, a document store that answers queries, is encrypted at rest. It supports the guide's measures for data at rest on database servers, as the RDS, DocumentDB and Neptune encryption tests do.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-rds-encrypted",
       "source": {
         "file": "tests-aws.json",
@@ -1017,6 +1234,193 @@
           "requirements": [
             "3.2.7.14",
             "5.2.1.11"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-redshift-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshift-encrypted-at-rest"
+      },
+      "review": "Evidences that every provisioned Redshift cluster, a data warehouse database, is encrypted at rest. It supports the guide's measures for data at rest on database servers, as the RDS encryption test does.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-redshift-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshift-not-public"
+      },
+      "review": "Evidences that no provisioned Redshift cluster has an endpoint that accepts connections from the internet. It supports the guide's measures on access from the internet and remote connections to databases, as the RDS public access test does.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-redshift-port-not-open-to-internet",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshift-port-not-open-to-internet"
+      },
+      "review": "Evidences that no security group of a provisioned Redshift cluster admits the cluster port from the whole internet. It supports the guide's measures on access from the internet, as the EC2 port tests do, and on remote connections to databases, as the RDS public access test does.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-redshiftserverless-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshiftserverless-not-public"
+      },
+      "review": "Evidences that no Redshift Serverless workgroup has an endpoint that accepts connections from the internet. It supports the guide's measures on access from the internet and remote connections to databases, as the RDS public access test does.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
           ]
         }
       ]

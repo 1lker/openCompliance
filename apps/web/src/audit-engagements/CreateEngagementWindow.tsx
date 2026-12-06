@@ -4,6 +4,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { Mark } from "../ui/marks/Mark";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import GitHubWindowPicker from "./GitHubWindowPicker";
 import { windowFits, type WindowSample } from "./githubWindowTransport";
@@ -27,7 +28,9 @@ export default function CreateEngagementWindow({
   }, [pinned]);
   return (
     <VStack as="section" aria-labelledby="create-engagement-window-heading" gap={2}>
-      <Heading level={3} id="create-engagement-window-heading">GitHub collection window</Heading>
+      <Mark kind="connector" id="github" size="lg">
+        <Heading level={3} id="create-engagement-window-heading">GitHub collection window</Heading>
+      </Mark>
       {pinned ? (
         <>
           <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />

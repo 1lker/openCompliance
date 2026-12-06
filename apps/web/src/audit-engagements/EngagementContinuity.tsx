@@ -10,6 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import type { CheckContinuity, ContinuityInterval, EngagementContinuity as Continuity } from "./continuityTransport";
 import type { PeriodState } from "./types";
@@ -98,14 +99,25 @@ export default function EngagementContinuity({ access, engagementId, periodState
   const unchecked = load.status === "ready" ? load.continuity.uncheckedConnectors : [];
   return (
     <VStack as="section" aria-labelledby="engagement-continuity-heading" gap={2}>
-      <Heading id="engagement-continuity-heading" level={3}>GitHub collection continuity</Heading>
+      <Mark kind="connector" id="github" size="lg">
+        <Heading id="engagement-continuity-heading" level={3}>GitHub collection continuity</Heading>
+      </Mark>
       <Text as="p" color="secondary">
         When GitHub collected each repository in scope during the period. Every interval without complete collection is a gap.
       </Text>
       {unchecked.length > 0 && (
-        <Text as="p" color="secondary">
-          Not checked here: {unchecked.map((provider) => providerDisplay[provider].label).join(", ")}.
-        </Text>
+        <VStack gap={1}>
+          <Text as="p" id="engagement-continuity-unchecked" color="secondary">Not checked here:</Text>
+          <VStack as="ul" gap={1} aria-labelledby="engagement-continuity-unchecked">
+            {unchecked.map((provider) => (
+              <li key={provider}>
+                <Mark kind="connector" id={provider}>
+                  <Text color="secondary">{providerDisplay[provider].label}</Text>
+                </Mark>
+              </li>
+            ))}
+          </VStack>
+        </VStack>
       )}
       {load.status === "loading" && <Spinner label="Loading collection continuity" />}
       {load.status === "error" && (
