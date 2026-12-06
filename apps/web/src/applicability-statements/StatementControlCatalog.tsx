@@ -1,125 +1,366 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControlChoices } from "../controls/controlChoices";
 import OlderControlRevisions from "../controls/OlderControlRevisions";
 import type { Control } from "../controls/transport";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { applicabilityLabels, statementLimit, type DraftEntry } from "./transport";
+import { DateText } from "../ui/DateText";
+import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
+import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
+import { WrittenText } from "../ui/WrittenText";
+import {
+  applicabilityLabels, implementationLabels, isImplementation, statementLimit,
+  type DraftEntry, type StatementField,
+} from "./transport";
 
-const plainText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
+type ControlApplicability = Control["applicability"];
 
-type CatalogProps = {
+const APPLICABILITY_FILTER: readonly { value: ControlApplicability; label: string }[] = [
+  { value: "applicable", label: applicabilityLabels.applicable },
+  { value: "excluded", label: applicabilityLabels.excluded },
+];
+
+const STATUS_OPTIONS = Object.entries(implementationLabels).map(([value, label]) => ({ value, label }));
+
+function isControlApplicability(value: string): value is ControlApplicability {
+  return value === "applicable" || value === "excluded";
+}
+
+function matchesSearch(control: Control, pinned: DraftEntry | undefined, query: string) {
+  if (!query) return true;
+  const needle = query.toLowerCase();
+  const candidates = pinned ? [control, pinned.control] : [control];
+  return candidates.some((candidate) =>
+    candidate.title.toLowerCase().includes(needle)
+    || candidate.scope.toLowerCase().includes(needle)
+    || candidate.objective.toLowerCase().includes(needle),
+  );
+}
+
+/** Loads available controls page by page and keeps search and filter state across drawer steps. */
+export function useStatementControlCatalog(
+  access: WorkspaceAccess,
+  active: boolean,
+  onAccessError: (failure: unknown) => void,
+) {
+  const read = useMemo(
+    () => active ? (before: string | null, signal: AbortSignal) => listControlChoices(access, before, signal) : null,
+    [access, active],
+  );
+  const catalog = useScopeRecords(read, onAccessError);
+  const [search, setSearch] = useState("");
+  const [applicabilities, setApplicabilities] = useState<ControlApplicability[]>([]);
+  const load = catalog.load;
+  const page = catalog.page;
+  const status = catalog.status;
+
+  const retry = useCallback(() => {
+    void load(page ? page.nextBefore : null);
+  }, [load, page]);
+
+  const loadMore = useCallback(() => {
+    if (page?.nextBefore) void load(page.nextBefore);
+  }, [load, page]);
+
+  return {
+    items: page?.items ?? [],
+    hasPage: page !== undefined,
+    hasMore: page?.nextBefore !== null && page?.nextBefore !== undefined,
+    status,
+    search,
+    setSearch,
+    applicabilities,
+    setApplicabilities,
+    retry,
+    loadMore,
+  };
+}
+
+export type StatementControlCatalogState = ReturnType<typeof useStatementControlCatalog>;
+
+function SelectedControlEditor({
+  access,
+  latestControl,
+  entry,
+  disabled,
+  problem,
+  onReplaceControl,
+  onEditEntry,
+  onBlurRationale,
+  onAccessError,
+}: {
   access: WorkspaceAccess;
-  selected: ReadonlyMap<string, DraftEntry>;
+  latestControl: Control;
+  entry: DraftEntry;
   disabled: boolean;
+  problem: FieldProblem<StatementField> | null;
+  onReplaceControl: (control: Control) => void;
+  onEditEntry: (id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => void;
+  onBlurRationale: (id: string) => void;
+  onAccessError: (failure: unknown) => void;
+}) {
+  const [showOlder, setShowOlder] = useState(entry.control.revision < latestControl.revision);
+  const canChooseEarlier = latestControl.revision > 1;
+
+  return (
+    <VStack gap={3}>
+      {canChooseEarlier && (
+        showOlder ? (
+          <VStack gap={3}>
+            <OlderControlRevisions
+              id="statement-control-revisions"
+              access={access}
+              control={latestControl}
+              selected={entry.control}
+              onSelect={onReplaceControl}
+              onAccessError={onAccessError}
+              disabled={disabled}
+            />
+            <MetadataList label={{ position: "top" }}>
+              <MetadataListItem label="Control title">
+                <WrittenText>{entry.control.title}</WrittenText>
+              </MetadataListItem>
+              <MetadataListItem label="Objective">
+                <WrittenText>{entry.control.objective}</WrittenText>
+              </MetadataListItem>
+              <MetadataListItem label="Scope">
+                <WrittenText>{entry.control.scope}</WrittenText>
+              </MetadataListItem>
+              <MetadataListItem label="Source applicability">
+                {applicabilityLabels[entry.control.applicability]}
+              </MetadataListItem>
+              {entry.control.applicabilityRationale && (
+                <MetadataListItem label="Control rationale">
+                  <WrittenText>{entry.control.applicabilityRationale}</WrittenText>
+                </MetadataListItem>
+              )}
+            </MetadataList>
+          </VStack>
+        ) : (
+          <HStack>
+            <Button
+              type="button"
+              label="Choose an earlier revision"
+              variant="ghost"
+              size="sm"
+              isDisabled={disabled}
+              onClick={() => setShowOlder(true)}
+            />
+          </HStack>
+        )
+      )}
+      <TextArea
+        label="Statement rationale"
+        description="Up to 1,000 characters."
+        value={entry.rationale}
+        onChange={(value) => onEditEntry(entry.control.id, { rationale: value })}
+        onBlur={() => onBlurRationale(entry.control.id)}
+        isOptional
+        isDisabled={disabled}
+        rows={3}
+        status={fieldStatus(problem, `rationale:${entry.control.id}`)}
+      />
+      <Selector
+        label="Implementation status"
+        value={entry.implementationStatus}
+        options={STATUS_OPTIONS}
+        hasClear
+        isOptional
+        isDisabled={disabled}
+        width="100%"
+        onChange={(value) => {
+          if (value === null || isImplementation(value)) {
+            onEditEntry(entry.control.id, { implementationStatus: value });
+          }
+        }}
+      />
+    </VStack>
+  );
+}
+
+export default function StatementControlCatalog({
+  access,
+  catalog,
+  selected,
+  editingId,
+  disabled,
+  problem,
+  onAccessError,
+  onPin,
+  onBulkPin,
+  onRemove,
+  onBulkRemove,
+  onEditEntry,
+  onBlurRationale,
+  onSelectEditing,
+}: {
+  access: WorkspaceAccess;
+  catalog: StatementControlCatalogState;
+  selected: ReadonlyMap<string, DraftEntry>;
+  editingId?: string;
+  disabled: boolean;
+  problem: FieldProblem<StatementField> | null;
   onAccessError: (failure: unknown) => void;
   onPin: (control: Control) => void;
   onBulkPin: (controls: Control[]) => void;
-};
-
-function ControlPreview({ current, already, disabled, access, onPin, onAccessError }: {
-  current: Control; already?: DraftEntry; disabled: boolean; access: WorkspaceAccess;
-  onPin: (control: Control) => void; onAccessError: (failure: unknown) => void;
+  onRemove: (id: string) => void;
+  onBulkRemove: (ids: string[]) => void;
+  onEditEntry: (id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => void;
+  onBlurRationale: (id: string) => void;
+  onSelectEditing: (id: string | undefined) => void;
 }) {
-  const [selected, setSelected] = useState(current);
-  const [older, setOlder] = useState(false);
-
-  return (
-    <VStack as="section" aria-label="Control preview" gap={2}>
-      {current.revision > 1 && (
-        <VStack hAlign="start">
-          <Button type="button" label={older ? "Hide older control revisions" : "View older control revisions"}
-            aria-expanded={older} aria-controls={older ? "statement-control-revisions" : undefined} variant="ghost"
-            isDisabled={disabled} onClick={() => setOlder((open) => !open)} />
-        </VStack>
-      )}
-      {older && (
-        <OlderControlRevisions id="statement-control-revisions" access={access} control={current} selected={selected}
-          onSelect={setSelected} onAccessError={onAccessError} disabled={disabled} />
-      )}
-      <Text weight="semibold">{selected.title}</Text>
-      <Text type="supporting">Control revision {selected.revision}</Text>
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Objective"><Text style={plainText}>{selected.objective}</Text></MetadataListItem>
-        <MetadataListItem label="Scope"><Text style={plainText}>{selected.scope}</Text></MetadataListItem>
-        <MetadataListItem label="Source applicability">{applicabilityLabels[selected.applicability]}</MetadataListItem>
-        {selected.applicabilityRationale && (
-          <MetadataListItem label="Control rationale"><Text style={plainText}>{selected.applicabilityRationale}</Text></MetadataListItem>
-        )}
-      </MetadataList>
-      <VStack hAlign="start">
-        <Button type="button" label={already ? "Replace control revision" : "Add control revision"}
-          isDisabled={disabled || already?.control.revision === selected.revision} onClick={() => onPin(selected)} />
-      </VStack>
-    </VStack>
+  const controlsById = useMemo(
+    () => new Map(catalog.items.map((control) => [control.id, control])),
+    [catalog.items],
   );
-}
+  const selectedKeys = useMemo(() => new Set(selected.keys()), [selected]);
 
-function ControlPage({ before, previous, next, access, selected, disabled, onAccessError, onPin, onBulkPin }: CatalogProps & {
-  before: string | null; previous?: () => void; next: (cursor: string) => void;
-}) {
-  const read = useCallback((_cursor: string | null, signal: AbortSignal) =>
-    listControlChoices(access, before, signal), [access, before]);
-  const catalog = useScopeRecords(read, onAccessError);
-  const [reviewId, setReviewId] = useState<string>();
-  const available = catalog.page?.items ?? [];
-  const unselected = available.filter((control) => !selected.has(control.id));
-  const nextBefore = catalog.page?.nextBefore;
+  const visibleControls = useMemo(() => catalog.items.filter((control) => {
+    const pinned = selected.get(control.id);
+    const active = pinned?.control ?? control;
+    if (catalog.applicabilities.length > 0 && !catalog.applicabilities.includes(active.applicability)) return false;
+    return matchesSearch(control, pinned, catalog.search.trim());
+  }), [catalog.applicabilities, catalog.items, catalog.search, selected]);
+
+  const records: PickerRecord[] = useMemo(() => visibleControls.map((control) => {
+    const pinned = selected.get(control.id);
+    const active = pinned?.control ?? control;
+    const revisionText = pinned && pinned.control.revision !== control.revision
+      ? `Revision ${pinned.control.revision} of ${control.revision}`
+      : `Revision ${active.revision}`;
+    return {
+      key: control.id,
+      title: active.title,
+      kind: revisionText,
+      result: <Text>{applicabilityLabels[active.applicability]}</Text>,
+      date: <DateText value={active.revisedAt} />,
+    };
+  }), [selected, visibleControls]);
+
+  const selectedEntries = useMemo(() => [...selected.values()], [selected]);
+  const trayItems: TrayItem[] = useMemo(() => selectedEntries.map(({ control }) => ({
+    key: control.id,
+    label: control.title,
+    onRemove: () => onRemove(control.id),
+  })), [onRemove, selectedEntries]);
+
+  const selectedOptions = useMemo(() => selectedEntries.map(({ control, rationale, implementationStatus }) => ({
+    value: control.id,
+    label: control.title,
+    description: [
+      `Revision ${control.revision}`,
+      applicabilityLabels[control.applicability],
+      implementationStatus ? implementationLabels[implementationStatus] : null,
+      rationale.trim() ? "Rationale added" : null,
+    ].filter(Boolean).join(" · "),
+  })), [selectedEntries]);
+
+  const editingEntry = editingId ? selected.get(editingId) : undefined;
+  const latestEditingControl = editingEntry ? (controlsById.get(editingEntry.control.id) ?? editingEntry.control) : undefined;
+  const loading = !catalog.hasPage && catalog.status === "loading";
+  const loadingMore = catalog.hasPage && catalog.status === "loading";
+  const loadError = catalog.status === "error"
+    ? (catalog.hasPage ? "Could not load more controls." : "Could not load controls.")
+    : undefined;
 
   return (
-    <VStack gap={2}>
-      <HStack gap={2} wrap="wrap">
-        <Button type="button" label="Add visible controls" variant="secondary" onClick={() => onBulkPin(unselected)}
-          isDisabled={disabled || !unselected.length || selected.size + unselected.length > statementLimit} />
-        {previous && <Button type="button" label="Previous control page" variant="ghost" isDisabled={disabled} onClick={previous} />}
-        {nextBefore && <Button type="button" label="Next control page" variant="ghost" isDisabled={disabled} onClick={() => next(nextBefore)} />}
-      </HStack>
-      <ScopePageActions label="controls" status={catalog.status} hasOlder={false} disabled={disabled} load={() => void catalog.load()} />
-      {catalog.page && !available.length && <Text as="p" color="secondary">No controls available.</Text>}
-      {available.length > 0 && (
-        <List aria-label="Available controls" density="compact" hasDividers>
-          {available.map((control) => {
-            const pinned = selected.get(control.id);
-            return (
-              <ListItem key={control.id} label={<Text weight="semibold">{control.title}</Text>} description={(
-                <VStack gap={2} hAlign="start">
-                  <Text type="supporting">Control {control.id} · Revision {control.revision}
-                    {pinned && ` · Selected revision ${pinned.control.revision}`}</Text>
-                  <Button type="button" label={`Review ${control.title} (control ${control.id})`} variant="ghost"
-                    aria-expanded={reviewId === control.id} isDisabled={disabled}
-                    onClick={() => setReviewId((active) => active === control.id ? undefined : control.id)} />
-                  {reviewId === control.id && (
-                    <ControlPreview access={access} current={control} already={pinned}
-                      disabled={disabled || (!pinned && selected.size >= statementLimit)} onAccessError={onAccessError}
-                      onPin={(snapshot) => { onPin(snapshot); setReviewId(undefined); }} />
-                  )}
-                </VStack>
-              )} />
-            );
-          })}
-        </List>
+    <>
+      <RecordPicker
+        label="Controls"
+        records={records}
+        selectedKeys={selectedKeys}
+        count={selected.size}
+        limit={statementLimit}
+        onToggle={(record, checked) => {
+          if (checked) {
+            const control = controlsById.get(record.key);
+            if (control) onPin(control);
+          } else {
+            onRemove(record.key);
+          }
+        }}
+        onToggleAll={(rows, checked) => {
+          if (checked) {
+            const controls = rows.flatMap((row) => controlsById.get(row.key) ?? []);
+            onBulkPin(controls);
+          } else {
+            onBulkRemove(rows.map((row) => row.key));
+          }
+        }}
+        search={catalog.search}
+        onSearch={catalog.setSearch}
+        searchLabel="Search controls"
+        searchDescription="Matches control title or scope. Press Enter to search."
+        filters={[{
+          label: "Applicability",
+          options: APPLICABILITY_FILTER,
+          value: catalog.applicabilities,
+          onChange: (values) => catalog.setApplicabilities(values.filter(isControlApplicability)),
+        }]}
+        loading={loading}
+        error={loadError}
+        onRetry={catalog.retry}
+        hasMore={catalog.hasMore}
+        loadingMore={loadingMore}
+        onLoadMore={catalog.loadMore}
+        isDisabled={disabled}
+        emptyText="No controls are available in this workspace yet."
+        noMatchText={catalog.hasMore
+          ? "No loaded controls match this search. Load more controls to search further."
+          : "No controls match this search."}
+      />
+      {selected.size > 0 && (
+        <>
+          <Divider />
+          <VStack as="section" aria-labelledby="statement-entry-details-heading" gap={3}>
+            <Heading id="statement-entry-details-heading" level={3} accessibilityLevel={2}>
+              Control notes and revisions
+            </Heading>
+            <Text type="supporting" color="secondary">
+              Add a statement rationale, implementation status, or pin an earlier revision for a selected control.
+            </Text>
+            <Selector
+              label="Selected control"
+              placeholder="Choose a selected control"
+              options={selectedOptions}
+              value={editingEntry ? editingEntry.control.id : null}
+              hasSearch
+              hasClear
+              isOptional
+              isDisabled={disabled}
+              width="100%"
+              onChange={(value) => onSelectEditing(value ?? undefined)}
+            />
+            {editingEntry && latestEditingControl && (
+              <SelectedControlEditor
+                key={editingEntry.control.id}
+                access={access}
+                latestControl={latestEditingControl}
+                entry={editingEntry}
+                disabled={disabled}
+                problem={problem}
+                onReplaceControl={onPin}
+                onEditEntry={onEditEntry}
+                onBlurRationale={onBlurRationale}
+                onAccessError={onAccessError}
+              />
+            )}
+          </VStack>
+        </>
       )}
-    </VStack>
-  );
-}
-
-export default function StatementControlCatalog(props: CatalogProps) {
-  const [pages, setPages] = useState<Array<string | null>>([null]);
-  const before = pages.at(-1) ?? null;
-  return (
-    <VStack as="section" aria-labelledby="statement-control-catalog-heading" gap={2}>
-      <Heading id="statement-control-catalog-heading" level={3}>Available controls</Heading>
-      <ControlPage key={before ?? "first"} {...props} before={before}
-        previous={pages.length > 1 ? () => setPages((current) => current.slice(0, -1)) : undefined}
-        next={(cursor) => setPages((current) => [...current, cursor])} />
-    </VStack>
+      <FormDrawerFooterContent>
+        <SelectionTray items={trayItems} count={selected.size} limit={statementLimit} isDisabled={disabled} />
+      </FormDrawerFooterContent>
+    </>
   );
 }
