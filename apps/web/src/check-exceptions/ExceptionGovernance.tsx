@@ -16,7 +16,9 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
+import { decidedAsLabel, NO_INDEPENDENT_APPROVER, singleOperatorText } from "./approvalMark";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
+import ExceptionDecisionForm from "./ExceptionDecisionForm";
 import ExceptionForm from "./ExceptionForm";
 import { renewalTarget } from "./route";
 import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transport";
@@ -30,7 +32,8 @@ const decisionLabels: Record<"approved" | "rejected", string> = { approved: "App
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
 const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception below to make a new proposal.";
 
-function ExceptionRecord({ proposal }: { proposal: CheckException }) {
+/** One exception's facts and its decision, read-only: the check's own exception, or the one an auditor reads in an engagement. */
+export function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const { decision } = proposal;
   const expiry = expiryLabel(proposal.state);
   return (
@@ -56,9 +59,11 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
           <>
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
             <MetadataListItem label="Decided by">
-              <MemberPerson person={decision.decidedBy} secondary={decision.decidedAs === "reviewer" ? "External reviewer" : undefined} />
+              <VStack gap={1}>
+                <MemberPerson person={decision.decidedBy} secondary={decidedAsLabel(decision.decidedAs)} inline />
+                {decision.singleOperator && <Text as="p" type="supporting" weight="semibold">{singleOperatorText(proposal)}</Text>}
+              </VStack>
             </MetadataListItem>
-            {decision.singleOperator && <MetadataListItem label="Independent approver">None</MetadataListItem>}
             <MetadataListItem label="Decided"><DateText value={decision.decidedAt} withTime /></MetadataListItem>
             <MetadataListItem label="Decision rationale"><Text className="auditor-prose">{decision.reason}</Text></MetadataListItem>
           </>
@@ -100,6 +105,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                     <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
                     {expiry && <Text type="supporting" color="secondary">{expiry} <DateText value={item.expiresAt} /></Text>}
                     {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
+                    {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
                   </HStack>
                   {item.state === "undecidable" && (
                     <Text type="supporting" color="secondary">
@@ -272,10 +278,13 @@ export default function ExceptionGovernance({
           onAccessError={vm.ownerAccessError} onCancel={vm.closeForm}
           onLink={(remediation) => void vm.save({ kind: "retest", exception: proposal, remediation })} />
       )}
-      {showingForm && mode !== "retest" && (
-        <ExceptionForm access={access} proposal={proposal} renewsExceptionId={mode === "proposal" ? vm.renewsExceptionId : undefined}
-          latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths}
-          notIndependent={mode === "decision" ? vm.notIndependent : undefined} busy={vm.saving} error={vm.error}
+      {showingForm && mode === "decision" && proposal && (
+        <ExceptionDecisionForm proposal={proposal} notIndependent={vm.notIndependent} busy={vm.saving} error={vm.error}
+          approverError={vm.approverError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
+      )}
+      {showingForm && mode === "proposal" && (
+        <ExceptionForm access={access} renewsExceptionId={vm.renewsExceptionId}
+          latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths} busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       )}
     </VStack>

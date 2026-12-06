@@ -7,6 +7,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -223,7 +225,7 @@ function idTargets(event: ActivityEvent) {
 
 /** The rule that let the member decide a check exception. */
 function exceptionDecisionRule({ decidedAs, singleOperator }: ExceptionDecisionDetail): string {
-  if (singleOperator) return "No independent approver";
+  if (singleOperator) return NO_INDEPENDENT_APPROVER;
   return decidedAs === "reviewer" ? "External reviewer" : "Independent approver";
 }
 
@@ -253,7 +255,12 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
       description={(
         <VStack gap={1}>
           <HStack gap={3} wrap="wrap" vAlign="center">
-            <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>
+            {event.exceptionDecision !== null ? (
+              <Text type="supporting" hasTabularNumbers>
+                <CheckTimestamp value={event.recordedAt} /> · Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi>
+                {" · "}{exceptionDecisionRule(event.exceptionDecision)}
+              </Text>
+            ) : <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>}
             {event.actorMemberId !== null && (
               <HStack gap={1} vAlign="center"><Text type="supporting">Member</Text>{people(eventPerson(event.member, event.memberId))}</HStack>
             )}
@@ -262,15 +269,6 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
                 <Text type="supporting">Switched from</Text>
                 {people(eventPerson(event.previousMember, event.previousMemberId))}
               </HStack>
-            )}
-            {event.exceptionDecision !== null && (
-              <>
-                <HStack gap={1} vAlign="center">
-                  <Text type="supporting">Proposed by</Text>
-                  {people(event.exceptionDecision.proposedBy)}
-                </HStack>
-                <ActivityText label="Rule" value={exceptionDecisionRule(event.exceptionDecision)} />
-              </>
             )}
             {event.auditItemId !== null && reviewerEventKinds.has(event.kind) && (
               <HStack gap={1} vAlign="center" className="oc-person">

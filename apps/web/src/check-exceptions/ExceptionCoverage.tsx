@@ -13,10 +13,14 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
 import { loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
 
-/** A failed run that an approved exception of an earlier run covered when it arrived. */
-export function CoveredBy({ covering }: { covering: CoveringException }) {
+/**
+ * A failed run that an approved exception of an earlier run covered when it arrived. `linked` offers
+ * the check the exception was decided on, which an engagement's auditor cannot open.
+ */
+export function CoveredBy({ covering, linked = true }: { covering: CoveringException; linked?: boolean }) {
   const headingId = useId();
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
@@ -34,7 +38,8 @@ export function CoveredBy({ covering }: { covering: CoveringException }) {
         <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
         <MetadataListItem label="Proposal rationale"><Text className="auditor-prose">{covering.reason}</Text></MetadataListItem>
       </MetadataList>
-      <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>
+      {covering.singleOperator && <Text as="p" type="supporting" weight="semibold">{NO_INDEPENDENT_APPROVER}</Text>}
+      {linked && <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>}
     </VStack>
   );
 }
