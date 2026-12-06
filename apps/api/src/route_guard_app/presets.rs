@@ -25,6 +25,8 @@ use crate::{
 const ORIGIN: &str = "http://127.0.0.1:3000";
 /// The migration that adds presets.
 const PRESETS_MIGRATION: i64 = 108;
+/// The migration that splits recording a remediation fix from verifying it.
+const FIX_VERIFICATION_MIGRATION: i64 = 136;
 
 fn state(pool: PgPool) -> AppState {
     AppState {
@@ -811,11 +813,14 @@ const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
 const VENDOR_CATALOG: &str = "/api/vendors/catalog";
+const VERIFY_FIX: &str = "/api/remediations/1/verify";
+const CHECK_SUMMARIES: &str = "/api/check-summaries";
+const CHECK_REVIEW: &str = "/api/checks/absent/review";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 43] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 51] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -982,6 +987,32 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 43] = [
     ),
     (Preset::ControlOwner, "GET", VENDOR_CATALOG, Pinned::Refused),
     (Preset::Contributor, "GET", VENDOR_CATALOG, Pinned::Refused),
+    // Program management verifies the fix an assignee recorded, which closes the task.
+    (Preset::Administrator, "POST", VERIFY_FIX, Pinned::Refused),
+    (
+        Preset::ComplianceManager,
+        "POST",
+        VERIFY_FIX,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "POST", VERIFY_FIX, Pinned::Refused),
+    (Preset::Contributor, "POST", VERIFY_FIX, Pinned::Refused),
+    // An assignee reads the checks their open tasks name; the route admits them and the check
+    // itself decides (an unnamed check reads as not found).
+    (
+        Preset::Administrator,
+        "GET",
+        CHECK_SUMMARIES,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        CHECK_SUMMARIES,
+        Pinned::Admitted,
+    ),
+    (Preset::Administrator, "GET", CHECK_REVIEW, Pinned::Refused),
+    (Preset::Contributor, "GET", CHECK_REVIEW, Pinned::Admitted),
 ];
 
 #[tokio::test]
@@ -1563,4 +1594,329 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
         [("ada".to_owned(), true), ("cara".to_owned(), false)],
         "{tasks}"
     );
+}
+
+/// The fix `member` recorded on `task` with the document version `document` they uploaded.
+async fn record_fix(
+    app: &Router,
+    workspace: &str,
+    task: &str,
+    member: (&str, &str),
+    document: i64,
+) -> (StatusCode, Value) {
+    call(
+        app,
+        Method::POST,
+        &format!("/api/remediations/{task}/fix"),
+        member.1,
+        Some(
+            json!({"workspaceId":workspace,"memberId":member.0,"documentId":document.to_string(),
+            "documentVersion":1}),
+        ),
+    )
+    .await
+}
+
+async fn verify_fix(
+    app: &Router,
+    workspace: &str,
+    task: &str,
+    member: (&str, &str),
+) -> (StatusCode, Value) {
+    call(
+        app,
+        Method::POST,
+        &format!("/api/remediations/{task}/verify"),
+        member.1,
+        Some(json!({"workspaceId":workspace,"memberId":member.0})),
+    )
+    .await
+}
+
+/// The rows of `cookie`'s work queue that name the task `task`, with their action.
+async fn queued(app: &Router, cookie: &str, task: &str) -> Vec<String> {
+    let (status, work) = call(app, Method::GET, "/api/my-work", cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    work["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap())
+        .filter(|item| item["kind"] == "remediation_task" && item["id"] == task)
+        .map(|item| item["primaryAction"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_assignee_records_the_fix_and_only_program_management_verifies_it_in_a_separate_step() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let mut cookies = std::collections::HashMap::new();
+    for (member, preset) in [
+        ("cara", Preset::Contributor),
+        ("omar", Preset::ControlOwner),
+        ("ada", Preset::Administrator),
+    ] {
+        let cookie = sign_in_as(&pool, &app, &workspace, member, Role::Operator, &[preset]).await;
+        cookies.insert(member, cookie);
+    }
+    let cara = ("cara", cookies["cara"].as_str());
+    let task = check_task(&pool, &workspace, "cara").await;
+    let document = stored_document(&pool, &workspace, "fix-document", "cara").await;
+    assert_eq!(queued(&app, cara.1, &task).await, ["open_check"]);
+    // Nothing to verify before a fix is recorded.
+    assert_eq!(
+        verify_fix(&app, &workspace, &task, ("priya", &manager)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"remediation_not_fixed"})
+        )
+    );
+
+    // The assignee's fix leaves the task open, out of their queue and in program management's.
+    let (status, fixed) = record_fix(&app, &workspace, &task, cara, document).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(fixed["status"], "fixed", "{fixed}");
+    assert_eq!(fixed["fixedBy"]["id"], "cara", "{fixed}");
+    assert_eq!(fixed["closedBy"], Value::Null, "{fixed}");
+    assert_eq!(fixed["verifiedBy"], Value::Null, "{fixed}");
+    assert!(queued(&app, cara.1, &task).await.is_empty());
+    assert_eq!(queued(&app, &manager, &task).await, ["verify_fix"]);
+    let (status, listed) = call(&app, Method::GET, "/api/remediations", &manager, None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["tasks"][0]["status"], "fixed", "{listed}");
+
+    // No one without program management verifies it, the assignee included.
+    for member in ["cara", "omar", "ada"] {
+        assert_eq!(
+            verify_fix(&app, &workspace, &task, (member, &cookies[member])).await,
+            wrong_role(),
+            "{member}"
+        );
+    }
+    let (status, verified) = verify_fix(&app, &workspace, &task, ("priya", &manager)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["status"], "verified", "{verified}");
+    assert_eq!(verified["closedBy"], "evidence", "{verified}");
+    assert_eq!(verified["verifiedBy"]["id"], "priya", "{verified}");
+    assert_eq!(verified["fixedBy"]["id"], "cara", "{verified}");
+    let kinds: Vec<&str> = verified["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["fixed", "verified"], "{verified}");
+    assert!(queued(&app, &manager, &task).await.is_empty());
+    // A replay answers with the closed task.
+    assert_eq!(
+        verify_fix(&app, &workspace, &task, ("priya", &manager)).await,
+        (StatusCode::OK, verified)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_assignee_opens_the_full_view_of_the_check_their_open_task_names_and_no_other() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let ada = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "ada",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "dan",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let task = check_task(&pool, &workspace, "cara").await;
+    check_task(&pool, &workspace, "dan").await;
+    let (own, other) = ("branch-protection-cara", "branch-protection-dan");
+    let not_found = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let summaries = |cookie: &str| {
+        let cookie = cookie.to_owned();
+        let app = app.clone();
+        async move {
+            let (status, page) =
+                call(&app, Method::GET, "/api/check-summaries", &cookie, None).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            page["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|check| check["id"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+
+    // The list holds the check their open task names, and the check, its review and its
+    // exceptions open; another member's check reads as not found.
+    assert_eq!(summaries(&cara).await, [own]);
+    let (status, detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{own}"),
+        &cara,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let (status, review) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{own}/review"),
+        &cara,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["review"]["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let exceptions =
+        |check: &str| format!("/api/checks/{check}/exceptions?evidenceRevisionDigest={digest}");
+    let (status, exception) = call(&app, Method::GET, &exceptions(own), &cara, None).await;
+    assert_eq!(status, StatusCode::OK, "{exception}");
+    for path in [
+        format!("/api/checks/{other}"),
+        format!("/api/checks/{other}/review"),
+        exceptions(other),
+    ] {
+        assert_eq!(
+            call(&app, Method::GET, &path, &cara, None).await,
+            not_found,
+            "{path}"
+        );
+    }
+    // A member who contributes nothing is refused before any check is read.
+    assert_eq!(
+        call(&app, Method::GET, &format!("/api/checks/{own}"), &ada, None).await,
+        wrong_role()
+    );
+
+    // A recorded fix keeps the check open to them until it is verified; then it closes with the task.
+    let document = stored_document(&pool, &workspace, "fix-document", "cara").await;
+    let (status, fixed) = record_fix(&app, &workspace, &task, ("cara", &cara), document).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(summaries(&cara).await, [own]);
+    let (status, verified) = verify_fix(&app, &workspace, &task, ("priya", &manager)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert!(summaries(&cara).await.is_empty());
+    for path in [
+        format!("/api/checks/{own}"),
+        format!("/api/checks/{own}/review"),
+        exceptions(own),
+    ] {
+        assert_eq!(
+            call(&app, Method::GET, &path, &cara, None).await,
+            not_found,
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
+    // A schema of its own, migrated to the release before fixes were verified separately.
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let schema = format!("fixsplit_{}", &access::random_token().unwrap()[..16]);
+    let admin = PgPool::connect(&url).await.unwrap();
+    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let search_path = format!("SET search_path TO {schema}, public");
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .after_connect(move |connection, _| {
+            let search_path = search_path.clone();
+            Box::pin(async move {
+                sqlx::query(&search_path).execute(connection).await?;
+                Ok(())
+            })
+        })
+        .connect(&url)
+        .await
+        .unwrap();
+    migrator_before(FIX_VERIFICATION_MIGRATION)
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, 'priya', 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let document = stored_document(&pool, &workspace, "fix-document", "priya").await;
+    let task: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+              severity, default_due_on, due_on, fix_document_id, fix_document_version,
+              verified_by, verified_at)
+         VALUES ($1, 'external_finding', 'finding-1', 'priya', 'priya', 'priya', 'high',
+                 '2030-01-02', '2030-01-02', $2, 1, 'priya', '2026-12-01T10:00:00Z')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(document)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let (fixed_by, fixed_at, verified_at): (Option<String>, Option<String>, Option<String>) =
+        sqlx::query_as(
+            "SELECT fixed_by, fixed_at::text, verified_at::text FROM remediation_tasks
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&workspace)
+        .bind(task)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    drop(pool);
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    // The member who recorded it then also closed it, at the same moment, and it stays closed.
+    assert_eq!(fixed_by.as_deref(), Some("priya"));
+    assert!(verified_at.is_some());
+    assert_eq!(fixed_at, verified_at);
 }

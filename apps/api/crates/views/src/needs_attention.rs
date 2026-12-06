@@ -147,7 +147,7 @@ pub(crate) fn open_remediations() -> String {
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
              AS failure_check_id,
            COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},task.source_id) AS title,
-           task.due_on,
+           task.due_on,task.fixed_at,
            vendor_review.vendor_id::text AS vendor_id,
            (SELECT revision.name FROM vendor_revisions revision
             WHERE (revision.workspace_id,revision.vendor_id)=(vendor_review.workspace_id,vendor_review.vendor_id)

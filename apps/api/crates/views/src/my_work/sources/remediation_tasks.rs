@@ -1,9 +1,14 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{needs_attention::open_remediations, route_guard::ASSIGNED_WORK};
+use crate::{
+    needs_attention::open_remediations,
+    route_guard::{ASSIGNED_WORK, MANAGE_PROGRAM},
+};
 
-/// Remediation tasks the member owns that no passing check has verified yet, with the due date
-/// fixed when the task was recorded (none on GitHub tasks recorded before due dates). A task whose
-/// owner may no longer own one is `missing_owners::REMEDIATIONS`, for the members who reassign it.
+/// Remediation tasks the member owns that no passing check has verified yet and whose fix they
+/// have not recorded, with the due date fixed when the task was recorded (none on GitHub tasks
+/// recorded before due dates). A recorded fix is `VERIFICATIONS`, for the members who verify it. A
+/// task whose owner may no longer own one is `missing_owners::REMEDIATIONS`, for the members who
+/// reassign it.
 /// A vendor finding's task names its vendor as parent and detail; a control review's task names its
 /// control as parent, with the control's current revision for the link.
 pub(super) const SOURCE: Source = Source {
@@ -15,7 +20,21 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn items() -> String {
-    open("task.owner_member_id=$2")
+    open("task.owner_member_id=$2 AND task.fixed_at IS NULL")
+}
+
+/// Fixes an assignee recorded that no one has verified yet: the separate step that closes the
+/// task, asked of the members whom `POST /api/remediations/{id}/verify` admits.
+pub(super) const VERIFICATIONS: Source = Source {
+    kind: WorkKind::RemediationTask,
+    action: WorkAction::VerifyFix,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: verifications,
+};
+
+fn verifications() -> String {
+    open("task.fixed_at IS NOT NULL")
 }
 
 /// Open remediation tasks of the workspace that match `filter`, a predicate on `task`.

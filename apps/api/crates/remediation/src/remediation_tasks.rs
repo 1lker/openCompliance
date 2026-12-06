@@ -1,7 +1,7 @@
 //! Remediation tasks for every source of a failed check or finding: owner, due date fixed when
 //! recorded, and closure by a later complete passing run of the same subject (automated sources),
-//! by a recorded fix with an evidence document (findings and noted exceptions), or by an
-//! operator's decision with a note (vendor findings).
+//! by a fix its assignee recorded with an evidence document and program management verified
+//! (findings and noted exceptions), or by an operator's decision with a note (vendor findings).
 
 use axum::{
     Extension, Json,
@@ -100,6 +100,13 @@ pub struct FixDocumentFile {
     classification: Classification,
     file_name: String,
     sha256: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VerifyRemediationFix {
+    workspace_id: String,
+    member_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -257,12 +264,12 @@ pub async fn due_dates(
     params(("id" = String, Path, description = "Remediation task ID")),
     request_body = RecordRemediationFix,
     responses(
-        (status = 200, description = "Task closed with the evidence document of the fix", body = RemediationTask),
+        (status = 200, description = "Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it", body = RemediationTask),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Task or document version unavailable in this workspace, or the task is assigned to another member", body = ApiError),
-        (status = 409, description = "The source closes only by a later complete passing run, or the task closed with other evidence", body = ApiError),
+        (status = 409, description = "The source closes only by a later complete passing run, or the task's fix was recorded with other evidence", body = ApiError),
         (status = 500, description = "Fix could not be recorded", body = ApiError)
     )
 )]
@@ -281,6 +288,37 @@ pub async fn fix(
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
     let task = store::fix(&mut tx, &member, id, document, input.document_version)
+        .await
+        .map_err(store_error)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(task))
+}
+
+#[utoipa::path(
+    post, path = "/api/remediations/{id}/verify", operation_id = "verifyRemediationFix",
+    params(("id" = String, Path, description = "Remediation task ID")),
+    request_body = VerifyRemediationFix,
+    responses(
+        (status = 200, description = "The recorded fix verified, which closes the task, or the task already verified", body = RemediationTask),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session or program management refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace", body = ApiError),
+        (status = 409, description = "No fix is recorded yet, or the source closes by a passing run or a decision", body = ApiError),
+        (status = 500, description = "Verification could not be recorded", body = ApiError)
+    )
+)]
+pub async fn verify(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    input: Result<Json<VerifyRemediationFix>, JsonRejection>,
+) -> Result<Json<RemediationTask>, ApiFailure> {
+    let Json(input) = input.map_err(|_| invalid_request())?;
+    let id = positive_id(&id)?;
+    let (mut tx, member) =
+        mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
+    let task = store::verify(&mut tx, &member, id)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -485,6 +523,7 @@ fn store_error(error: store::Error) -> ApiFailure {
             api_error(StatusCode::BAD_REQUEST, "due_reason_required")
         }
         store::Error::Conflict => api_error(StatusCode::CONFLICT, "remediation_conflict"),
+        store::Error::NotFixed => api_error(StatusCode::CONFLICT, "remediation_not_fixed"),
         store::Error::Storage(error) => access::unavailable(error),
     }
 }

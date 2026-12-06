@@ -96,5 +96,9 @@ fn requests() -> String {
 }
 
 fn remediations() -> String {
-    remediation_tasks::open(&format!("NOT {}", member_admitted(REMEDIATION_OWNERS)))
+    // A recorded fix waits for its verification, not for an owner.
+    remediation_tasks::open(&format!(
+        "NOT {} AND task.fixed_at IS NULL",
+        member_admitted(REMEDIATION_OWNERS)
+    ))
 }

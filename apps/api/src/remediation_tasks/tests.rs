@@ -893,24 +893,39 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    let (status, closed) = f
+    let (status, fixed) = f
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 1)))
         .await;
-    assert_eq!(status, StatusCode::OK, "{closed}");
-    assert_eq!(closed["status"], "verified");
-    assert_eq!(closed["closedBy"], "evidence");
-    assert_eq!(closed["fixDocument"]["title"], "Bucket policy change");
-    assert_eq!(closed["verifiedBy"]["id"], "operator");
-    assert_eq!(closed["history"][1]["kind"], "verified");
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    // The recorded fix leaves the task open until program management verifies it.
+    assert_eq!(fixed["status"], "fixed");
+    assert_eq!(fixed["closedBy"], Value::Null);
+    assert_eq!(fixed["fixDocument"]["title"], "Bucket policy change");
+    assert_eq!(fixed["fixedBy"]["id"], "operator");
+    assert_eq!(fixed["verifiedBy"], Value::Null);
+    assert_eq!(fixed["history"][1]["kind"], "fixed");
     assert_eq!(
         f.call(&route, &operator, Some(fix(&w, &document.to_string(), 1)))
             .await,
-        (StatusCode::OK, closed.clone())
+        (StatusCode::OK, fixed.clone())
     );
     let (status, _) = f
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    let verify = format!("/api/remediations/{id}/verify");
+    let verifying = json!({"workspaceId":w,"memberId":"operator"});
+    let (status, closed) = f.call(&verify, &operator, Some(verifying.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "verified");
+    assert_eq!(closed["closedBy"], "evidence");
+    assert_eq!(closed["fixedBy"]["id"], "operator");
+    assert_eq!(closed["verifiedBy"]["id"], "operator");
+    assert_eq!(closed["history"][2]["kind"], "verified");
+    assert_eq!(
+        f.call(&verify, &operator, Some(verifying)).await,
+        (StatusCode::OK, closed.clone())
+    );
 
     // An auditor's "exception noted" disposition gets a task; an accepted check does not.
     let noted = f
