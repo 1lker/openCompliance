@@ -303,7 +303,6 @@ async fn an_upload_token_uploads_only_to_the_controls_and_requests_it_names() {
     assert_eq!(again.status, StatusCode::OK, "{}", again.text);
     assert_eq!(again.body["documentId"], stored.body["documentId"]);
     let mut changed = pdf("first");
-    changed.extra = "&title=Another";
     let changed_bytes = b"%PDF-1.7 another export".to_vec();
     changed.bytes = &changed_bytes;
     changed.sha256 = sha256(&changed_bytes);
