@@ -340,9 +340,11 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, FINDINGS, &reissued, None).await.1["findings"],
         json!([])
     );
+    let mut expected_replay = finding.clone();
+    expected_replay["latestOutcome"] = json!("resolved");
     assert_eq!(
         call(&app, FINDINGS, &operator, Some(create)).await,
-        (StatusCode::OK, finding)
+        (StatusCode::OK, expected_replay)
     );
     assert_eq!(call(&app, &detail, &reissued, None).await, missing);
 
@@ -394,5 +396,97 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     assert_eq!(
         call(&app, &format!("{detail}?beforeRevision=0"), &owner, None).await,
         (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn external_finding_create_replay_projects_latest_outcome_after_report() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+
+    let create = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "finding-replay-outcome",
+        "title": "Synthetic TLS cipher finding",
+        "scope": "Public payment gateway",
+        "testerMemberId": "tester",
+        "remediationOwnerMemberId": "owner"
+    });
+    let (status, created) = call(&app, FINDINGS, &operator, Some(create.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert!(created.get("latestOutcome").is_none());
+
+    let id = created["id"].as_str().unwrap().to_owned();
+    let detail = format!("{FINDINGS}/{id}");
+    let reports = format!("{detail}/reports");
+
+    let original = json!({
+        "workspaceId": workspace,
+        "memberId": "tester",
+        "requestId": "replay-report-1",
+        "assessedOn": "2026-02-10",
+        "documentReference": "tls-original.pdf",
+        "documentDigest": format!("sha256:{}", "d".repeat(64)),
+        "summary": "Legacy cipher enabled",
+        "outcome": "finding_confirmed"
+    });
+    let (status, _) = call(&app, &reports, &tester, Some(original)).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, replayed) = call(&app, FINDINGS, &operator, Some(create.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["id"], id);
+    assert_eq!(replayed["latestOutcome"], "finding_confirmed");
+    assert_eq!(
+        replayed["latestOutcome"],
+        call(&app, &detail, &operator, None).await.1["latestOutcome"]
+    );
+
+    let retest = json!({
+        "workspaceId": workspace,
+        "memberId": "tester",
+        "requestId": "replay-report-2",
+        "assessedOn": "2026-02-18",
+        "documentReference": "tls-retest.pdf",
+        "documentDigest": format!("sha256:{}", "e".repeat(64)),
+        "summary": "Legacy cipher removed",
+        "outcome": "resolved"
+    });
+    let (status, _) = call(&app, &reports, &tester, Some(retest)).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (left, right) = tokio::join!(
+        call(&app, FINDINGS, &operator, Some(create.clone())),
+        call(&app, FINDINGS, &operator, Some(create)),
+    );
+    for (replay_status, body) in [left, right] {
+        assert_eq!(replay_status, StatusCode::OK, "{body}");
+        assert_eq!(body["id"], id);
+        assert_eq!(body["latestOutcome"], "resolved");
+    }
+    assert_eq!(
+        call(&app, FINDINGS, &operator, None).await.1["findings"][0]["latestOutcome"],
+        "resolved"
     );
 }
