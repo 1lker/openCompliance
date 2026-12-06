@@ -163,7 +163,8 @@ test("a long name beside a mark in a narrow column wraps between its words, neve
   for (const mark of await marks.all()) {
     const name = mark.locator(".oc-mark-name");
     await expect(name).toBeVisible();
-    expect(await wordsSplitAcrossLines(name)).toEqual([]);
+    // The table settles its column widths as rows arrive, so the check reads the settled layout.
+    await expect.poll(() => wordsSplitAcrossLines(name)).toEqual([]);
   }
 });
 
