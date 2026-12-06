@@ -722,7 +722,8 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     .await;
     let doc_b_id = doc_b["document"]["id"].as_str().unwrap().to_owned();
 
-    // Publish workspace B's document and enable subprocessors in workspace B.
+    // Publish workspace B's document, create an in-use subprocessor in workspace B, and enable
+    // subprocessors in both workspaces so cross-workspace isolation is exercised for both lists.
     let (status, pub_b) = call_json(
         &fx_a.app,
         Method::POST,
@@ -738,6 +739,115 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pub_b}");
     let pub_b_id = pub_b["document"]["id"].as_str().unwrap().to_owned();
+
+    let (status, sub_b) = call_json(
+        &fx_a.app,
+        Method::POST,
+        "/api/vendors",
+        Some(&operator_b),
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "noor",
+            "requestId": "ws-b-sub-create",
+            "name": "Workspace B Private Subprocessor",
+            "service": "Isolated workspace B hosting",
+            "ownerMemberId": "noor",
+            "dataShared": "none",
+            "processingRole": "subprocessor",
+            "country": "Germany"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{sub_b}");
+    let sub_b_id = sub_b["vendor"]["id"].as_str().unwrap().to_owned();
+
+    let (status, approved_b) = call_json(
+        &fx_a.app,
+        Method::POST,
+        &format!("/api/vendors/{sub_b_id}/approval"),
+        Some(&operator_b),
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "noor",
+            "requestId": "ws-b-sub-approve",
+            "expectedRevision": 1,
+            "approvedOn": fx_a.today.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved_b}");
+
+    let (status, in_use_b) = call_json(
+        &fx_a.app,
+        Method::POST,
+        &format!("/api/vendors/{sub_b_id}/use"),
+        Some(&operator_b),
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "noor",
+            "requestId": "ws-b-sub-use",
+            "expectedRevision": 2
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{in_use_b}");
+
+    let (status, settings_b) = call_json(
+        &fx_a.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&operator_b),
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "noor",
+            "subprocessorsEnabled": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{settings_b}");
+
+    let (status, settings_a) = call_json(
+        &fx_a.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx_a.operator),
+        Some(json!({
+            "workspaceId": fx_a.workspace,
+            "memberId": "priya",
+            "subprocessorsEnabled": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{settings_a}");
+
+    // Operator A cannot update workspace B's Trust Center settings: 404 byte-identical to missing.
+    let (cross_set_status, _, cross_set_bytes) = send_raw(
+        &fx_a.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx_a.operator),
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "priya",
+            "subprocessorsEnabled": false
+        })),
+    )
+    .await;
+    let (missing_set_status, _, missing_set_bytes) = send_raw(
+        &fx_a.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx_a.operator),
+        Some(json!({
+            "workspaceId": "no-such-workspace-id",
+            "memberId": "priya",
+            "subprocessorsEnabled": false
+        })),
+    )
+    .await;
+    assert_eq!(cross_set_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_set_status, StatusCode::NOT_FOUND);
+    assert_eq!(cross_set_bytes, missing_set_bytes);
 
     // Operator A cannot publish workspace B's document: 404 byte-identical to missing document.
     let (cross_pub_status, _, cross_pub_bytes) = send_raw(
@@ -791,7 +901,8 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     assert_eq!(missing_wd_status, StatusCode::NOT_FOUND);
     assert_eq!(cross_wd_bytes, missing_wd_bytes);
 
-    // Anonymous visitor on workspace A never sees workspace B's document and cannot download it.
+    // Anonymous visitor on workspace A never sees workspace B's document or subprocessor and
+    // cannot download workspace B's document; operator A's overview also excludes workspace B.
     let (status, public_a) = call_json(
         &fx_a.app,
         Method::GET,
@@ -802,6 +913,20 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     .await;
     assert_eq!(status, StatusCode::OK, "{public_a}");
     assert_eq!(public_a["documents"], json!([]));
+    assert_eq!(public_a["subprocessorsEnabled"], true);
+    assert_eq!(public_a["subprocessors"], json!([]));
+
+    let (status, overview_a) = call_json(
+        &fx_a.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx_a.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview_a}");
+    assert_eq!(overview_a["documents"], json!([]));
+    assert_eq!(overview_a["subprocessors"], json!([]));
 
     let (cross_dl_status, _, cross_dl_bytes) = send_raw(
         &fx_a.app,
@@ -829,7 +954,25 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     assert_eq!(missing_dl_status, StatusCode::NOT_FOUND);
     assert_eq!(cross_dl_bytes, missing_dl_bytes);
 
-    // Workspace B's publication is still intact and downloadable under workspace B's own slug.
+    // Workspace B's public Trust Center still lists its subprocessor and serves its document.
+    let (status, public_b) = call_json(
+        &fx_a.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{workspace_b}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{public_b}");
+    assert_eq!(public_b["subprocessorsEnabled"], true);
+    let b_sub_names: Vec<&str> = public_b["subprocessors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(b_sub_names, ["Workspace B Private Subprocessor"]);
+
     let (status, _, bytes) = send_raw(
         &fx_a.app,
         Method::GET,
@@ -1262,4 +1405,310 @@ async fn subprocessor_list_defaults_off_reflects_live_vendor_changes_and_limits_
         kinds.contains(&"trust_center_settings_updated"),
         "expected settings update event in {kinds:?}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn trust_center_lists_are_not_truncated_by_a_fixed_cap() {
+    const PUBLISHED_COUNT: i64 = 205;
+    const WITHDRAWN_COUNT: i64 = 1;
+    const SUBPROCESSOR_COUNT: i64 = 205;
+    let total_docs = PUBLISHED_COUNT + WITHDRAWN_COUNT;
+    let fx = fixture().await;
+
+    sqlx::query(
+        "INSERT INTO evidence_documents
+             (workspace_id, title, classification, owner_member_id, created_by_member_id,
+              request_id)
+         SELECT $1, 'Attestation ' || g, 'confidential', 'priya', 'priya', 'cap-doc-' || g
+         FROM generate_series(1, $2) AS g",
+    )
+    .bind(&fx.workspace)
+    .bind(total_docs)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+             (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+              file_name, uploaded_by_member_id, request_id)
+         SELECT d.workspace_id, d.id, 1, repeat('a', 64), 1024, 'application/pdf',
+                d.request_id || '.pdf', 'priya', d.request_id || '-v1'
+         FROM evidence_documents d
+         WHERE d.workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO trust_center_documents
+             (workspace_id, id, document_id, document_version, content_digest, public_title,
+              published_by_member_id, withdrawn_by_member_id, withdrawn_at, request_id)
+         SELECT v.workspace_id,
+                'pub_' || lpad(rn::text, 4, '0'),
+                v.document_id,
+                v.version,
+                v.content_digest,
+                d.title,
+                'priya',
+                CASE WHEN rn > $2 THEN 'priya' ELSE NULL END,
+                CASE WHEN rn > $2 THEN statement_timestamp() ELSE NULL END,
+                v.request_id || '-pub'
+         FROM (
+             SELECT v.*, row_number() OVER (ORDER BY v.document_id) AS rn
+             FROM evidence_document_versions v
+             WHERE v.workspace_id = $1
+         ) v
+         JOIN evidence_documents d
+           ON (d.workspace_id, d.id) = (v.workspace_id, v.document_id)",
+    )
+    .bind(&fx.workspace)
+    .bind(PUBLISHED_COUNT)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO vendors (workspace_id, created_by_member_id, request_id)
+         SELECT $1, 'priya', 'cap-sub-' || g
+         FROM generate_series(1, $2) AS g",
+    )
+    .bind(&fx.workspace)
+    .bind(SUBPROCESSOR_COUNT)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO vendor_revisions
+             (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+              data_shared, processing_role, country, status, approved_by_member_id, approved_on,
+              revised_by_member_id, request_id, request_digest)
+         SELECT v.workspace_id,
+                v.id,
+                1,
+                'in_use',
+                'Subprocessor ' || lpad(row_number() OVER (ORDER BY v.id)::text, 3, '0'),
+                'Managed hosting',
+                'priya',
+                'none',
+                'subprocessor',
+                'Ireland',
+                'in_use',
+                'priya',
+                $2,
+                'priya',
+                v.request_id || '-rev1',
+                decode(repeat('00', 32), 'hex')
+         FROM vendors v
+         WHERE v.workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .bind(fx.today)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    let (status, settings) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "subprocessorsEnabled": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+
+    let (status, overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["publishedCount"], PUBLISHED_COUNT);
+    assert_eq!(overview["withdrawnCount"], WITHDRAWN_COUNT);
+    assert_eq!(
+        overview["documents"].as_array().unwrap().len(),
+        usize::try_from(total_docs).unwrap()
+    );
+    assert_eq!(
+        overview["subprocessors"].as_array().unwrap().len(),
+        usize::try_from(SUBPROCESSOR_COUNT).unwrap()
+    );
+
+    let (status, public_page) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{}", fx.workspace),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{public_page}");
+    assert_eq!(
+        public_page["documents"].as_array().unwrap().len(),
+        usize::try_from(PUBLISHED_COUNT).unwrap()
+    );
+    assert_eq!(
+        public_page["subprocessors"].as_array().unwrap().len(),
+        usize::try_from(SUBPROCESSOR_COUNT).unwrap()
+    );
+}
+
+async fn waiting_on(pool: &PgPool, holder: i32) -> i64 {
+    sqlx::query_scalar(
+        "WITH RECURSIVE waiting(pid) AS (
+             SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+             UNION
+             SELECT activity.pid FROM pg_stat_activity activity
+             JOIN waiting ON waiting.pid = ANY(pg_blocking_pids(activity.pid))
+         )
+         SELECT count(*) FROM waiting",
+    )
+    .bind(holder)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn until_waiting(pool: &PgPool, holder: i32, count: i64) {
+    for _ in 0..400 {
+        if waiting_on(pool, holder).await >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("{count} calls never waited on backend {holder}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn concurrent_request_id_collision_returns_409_or_200_never_500() {
+    let fx = fixture().await;
+    let bytes_one = b"%PDF-1.7 first document bytes";
+    let bytes_two = b"%PDF-1.7 second document bytes";
+    let digest_one = format!("{:x}", Sha256::digest(bytes_one));
+    let digest_two = format!("{:x}", Sha256::digest(bytes_two));
+
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+    let doc_one = upload_pdf(&actor, "race-doc-1", "Doc One", "doc-1.pdf", bytes_one).await;
+    let doc_one_id: i64 = doc_one["document"]["id"].as_str().unwrap().parse().unwrap();
+    let doc_two = upload_pdf(&actor, "race-doc-2", "Doc Two", "doc-2.pdf", bytes_two).await;
+    let doc_two_id_str = doc_two["document"]["id"].as_str().unwrap().to_owned();
+    let doc_two_id: i64 = doc_two_id_str.parse().unwrap();
+
+    // Case 1: concurrent requestId collision for a DIFFERENT document must return 409, never 500.
+    let mut tx_holder = fx.pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_holder)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO trust_center_documents
+             (workspace_id, id, document_id, document_version, content_digest,
+              public_title, public_summary, published_by_member_id, request_id)
+         VALUES ($1, 'race_holder_pub_1', $2, 1, $3, 'Doc One', NULL, 'priya', 'race-reuse-req')",
+    )
+    .bind(&fx.workspace)
+    .bind(doc_one_id)
+    .bind(&digest_one)
+    .execute(&mut *tx_holder)
+    .await
+    .unwrap();
+
+    let app_clone = fx.app.clone();
+    let cookie_clone = fx.operator.clone();
+    let ws_clone = fx.workspace.clone();
+    let doc_two_clone = doc_two_id_str.clone();
+    let conflict_call = tokio::spawn(async move {
+        call_json(
+            &app_clone,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&cookie_clone),
+            Some(json!({
+                "workspaceId": ws_clone,
+                "memberId": "priya",
+                "requestId": "race-reuse-req",
+                "documentId": doc_two_clone
+            })),
+        )
+        .await
+    });
+
+    until_waiting(&fx.pool, holder_pid, 1).await;
+    tx_holder.commit().await.unwrap();
+
+    let (status, body) = conflict_call.await.unwrap();
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "request_id_reused" })
+        )
+    );
+
+    // Case 2: concurrent identical replay hitting ON CONFLICT returns 200 OK with original record.
+    let mut tx_replay = fx.pool.begin().await.unwrap();
+    let replay_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_replay)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO trust_center_documents
+             (workspace_id, id, document_id, document_version, content_digest,
+              public_title, public_summary, published_by_member_id, withdrawn_by_member_id,
+              withdrawn_at, request_id)
+         VALUES ($1, 'race_replay_pub_2', $2, 1, $3, 'Doc Two Public', 'Replay summary',
+                 'priya', 'priya', statement_timestamp(), 'race-replay-req')",
+    )
+    .bind(&fx.workspace)
+    .bind(doc_two_id)
+    .bind(&digest_two)
+    .execute(&mut *tx_replay)
+    .await
+    .unwrap();
+
+    let app_clone = fx.app.clone();
+    let cookie_clone = fx.operator.clone();
+    let ws_clone = fx.workspace.clone();
+    let replay_call = tokio::spawn(async move {
+        call_json(
+            &app_clone,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&cookie_clone),
+            Some(json!({
+                "workspaceId": ws_clone,
+                "memberId": "priya",
+                "requestId": "race-replay-req",
+                "documentId": doc_two_id_str,
+                "publicTitle": "Doc Two Public",
+                "publicSummary": "Replay summary"
+            })),
+        )
+        .await
+    });
+
+    until_waiting(&fx.pool, replay_pid, 1).await;
+    tx_replay.commit().await.unwrap();
+
+    let (status, body) = replay_call.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["id"], "race_replay_pub_2");
 }
