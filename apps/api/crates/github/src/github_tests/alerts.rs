@@ -742,15 +742,25 @@ pub fn dependabot_alert(record: &Value) -> Option<Alert> {
     })
 }
 
+/// The security severities GitHub documents for a code scanning alert's rule.
+/// https://docs.github.com/en/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository
+const SECURITY_SEVERITY_LEVELS: [&str; 4] = ["low", "medium", "high", "critical"];
+
 /// A code scanning alert as GitHub lists it: its severity is its rule's security severity, which
-/// an alert of a rule that is not a security rule does not have.
+/// an alert of a rule that is not a security rule does not have (absent or null). An alert
+/// without its rule, or with a security severity GitHub does not document, makes the listing
+/// unreadable.
 /// https://docs.github.com/en/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository
 pub fn code_scanning_alert(record: &Value) -> Option<Alert> {
     let (number, created_at) = opened(record)?;
-    let kind = record
-        .pointer("/rule/security_severity_level")
-        .and_then(Value::as_str)
-        .unwrap_or("none");
+    let rule = record.get("rule").filter(|rule| rule.is_object())?;
+    let kind = match rule.get("security_severity_level") {
+        None | Some(Value::Null) => "none",
+        Some(Value::String(severity)) if SECURITY_SEVERITY_LEVELS.contains(&severity.as_str()) => {
+            severity.as_str()
+        }
+        Some(_) => return None,
+    };
     Some(Alert {
         number,
         kind: kind.to_owned(),
@@ -765,11 +775,11 @@ pub fn code_scanning_alert(record: &Value) -> Option<Alert> {
 
 /// A secret scanning alert as GitHub lists it: its number, the type of secret, whether GitHub
 /// found the secret still valid, and when it opened. The secret itself is never read into the
-/// alert.
+/// alert. An alert without a type of secret makes the listing unreadable.
 /// https://docs.github.com/en/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository
 pub fn secret_scanning_alert(record: &Value) -> Option<Alert> {
     let (number, created_at) = opened(record)?;
-    let kind = record.get("secret_type").and_then(Value::as_str)?;
+    let kind = text(record, "/secret_type")?;
     Some(Alert {
         number,
         kind: kind.to_owned(),

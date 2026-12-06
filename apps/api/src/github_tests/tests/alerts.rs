@@ -971,6 +971,71 @@ fn a_dependabot_severity_falls_back_to_the_vulnerability_and_an_undocumented_one
     }
 }
 
+#[test]
+fn a_code_scanning_alert_reads_only_a_documented_security_severity_and_a_secret_alert_needs_its_type()
+ {
+    let code = |rule: Value| {
+        json!({
+            "number": 1,
+            "created_at": "2026-10-01T08:00:00Z",
+            "rule": rule,
+            "tool": {"name": "CodeQL"}
+        })
+    };
+    for (severity, kind) in [
+        (json!("critical"), "critical"),
+        (json!("high"), "high"),
+        (json!(null), "none"),
+    ] {
+        let rule = json!({"id": "js/sql-injection", "security_severity_level": severity});
+        assert_eq!(alerts::code_scanning_alert(&code(rule)).unwrap().kind, kind);
+    }
+    // A rule that is not a security rule has no security severity.
+    assert_eq!(
+        alerts::code_scanning_alert(&code(json!({"id": "js/unused-local-variable"})))
+            .unwrap()
+            .kind,
+        "none"
+    );
+    // A severity GitHub does not document, or no rule to read it from, makes the listing
+    // unreadable rather than an alert no rule judges.
+    for rule in [
+        json!({"id": "js/sql-injection", "security_severity_level": "CRITICAL"}),
+        json!({"id": "js/sql-injection", "security_severity_level": "HIGH"}),
+        json!({"id": "js/sql-injection", "security_severity_level": ""}),
+        json!({"id": "js/sql-injection", "security_severity_level": 4}),
+        json!(null),
+        json!("js/sql-injection"),
+    ] {
+        assert!(
+            alerts::code_scanning_alert(&code(rule.clone())).is_none(),
+            "{rule}"
+        );
+    }
+    assert!(
+        alerts::code_scanning_alert(&json!({"number": 1, "created_at": "2026-10-01T08:00:00Z"}))
+            .is_none()
+    );
+
+    let secret = |kind: Value| {
+        json!({
+            "number": 1,
+            "created_at": "2026-10-01T08:00:00Z",
+            "secret_type": kind,
+            "validity": "active"
+        })
+    };
+    assert!(
+        alerts::secret_scanning_alert(&secret(json!("github_personal_access_token"))).is_some()
+    );
+    for kind in [json!(""), json!(null), json!(4)] {
+        assert!(
+            alerts::secret_scanning_alert(&secret(kind.clone())).is_none(),
+            "{kind}"
+        );
+    }
+}
+
 /// Every alert rule's days set to `days`.
 fn every_days(days: u16) -> AlertSettings {
     AlertSettings::defaults()
