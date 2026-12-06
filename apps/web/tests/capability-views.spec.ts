@@ -8,7 +8,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES, lacksViewCapability,
-  MANAGE_CONTROL_REQUIRES, meets, sectionRequirements, viewRequirements,
+  MANAGE_CONTROL_REQUIRES, meets, READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
@@ -32,6 +32,7 @@ test("every view hides by the capability its route requires in the contract", ()
   }
   expect(contractRequirement("POST /api/controls")).toBe(CREATE_CONTROL_REQUIRES);
   expect(contractRequirement("POST /api/starter-controls/adoptions")).toBe(ADOPT_STARTER_CONTROLS_REQUIRES);
+  expect(contractRequirement("GET /api/vendors/catalog")).toBe(READ_VENDOR_CATALOG_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents", "reviews",
@@ -79,6 +80,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);
+  expect(meets(controlOwner, READ_VENDOR_CATALOG_REQUIRES)).toBe(false);
   expect(changesControl(controlOwner, { ownerMemberId: "omar" })).toBe(true);
   expect(changesControl(controlOwner, { ownerMemberId: "priya" })).toBe(false);
 
@@ -96,6 +98,7 @@ test("a member's served capabilities decide which views they see", () => {
     expect(lacksViewCapability(manager, view), view).toBe(false);
   }
   expect(meets(manager, CREATE_CONTROL_REQUIRES)).toBe(true);
+  expect(meets(manager, READ_VENDOR_CATALOG_REQUIRES)).toBe(true);
   expect(changesControl(manager, { ownerMemberId: "priya" })).toBe(true);
 });
 
