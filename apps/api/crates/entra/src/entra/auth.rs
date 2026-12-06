@@ -247,7 +247,9 @@ async fn client_credentials(
     let status = response.status();
     if !status.is_success() {
         let error_body = response.json::<serde_json::Value>().await.ok();
-        token_error_status(status, error_body.as_ref())?;
+        return Err(token_error_status(status, error_body.as_ref())
+            .err()
+            .unwrap_or(AuthError::Unavailable));
     }
     response
         .json::<TokenResponse>()
