@@ -299,7 +299,7 @@ test("submitting a draft that still has placeholders is refused and the server's
   await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   const refusal = page.getByRole("list", { name: "Placeholders still in the draft" });
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(refusal.getByRole("listitem")).toHaveText(["[Policy Owner]", "[Security Contact]"]);
   expect(submits).toHaveLength(1);
   await expect(page.getByText("Revision 1 submitted for review.", { exact: true })).toHaveCount(0);
