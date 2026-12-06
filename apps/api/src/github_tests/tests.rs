@@ -2680,24 +2680,43 @@ async fn selected_repository_targets_use_the_immutable_id() {
 /// The installation the deployment's connection moves to: on the personal account below.
 const PERSONAL_INSTALLATION: u64 = 3;
 
-/// Selects the synthetic repository in `installation` too, under the workspace's scope entry.
-async fn select_repository_in(pool: &sqlx::PgPool, workspace: &str, installation: u64) {
+/// Selects `repository` in `installation`, under the workspace's scope entry.
+async fn select_named_repository_in(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    installation: u64,
+    repository: u64,
+    full_name: &str,
+) {
     sqlx::query(
         "INSERT INTO github_repositories
              (workspace_id, installation_id, repository_id, full_name, accessible, archived,
               observed_at, decision, scope_entry_id, decided_by_member_id, decided_at, decided_name)
-         SELECT $1, $2::numeric, $3::numeric, 'northwind/payments-api', true, false,
+         SELECT $1, $2::numeric, $3::numeric, $4, true, false,
                 statement_timestamp(), 'selected', scope.id, 'operator', statement_timestamp(),
-                'northwind/payments-api'
+                $4
          FROM program_scope_entries scope WHERE scope.workspace_id = $1
          ORDER BY scope.id LIMIT 1",
     )
     .bind(workspace)
     .bind(i64::try_from(installation).unwrap())
-    .bind(i64::try_from(REPOSITORY).unwrap())
+    .bind(i64::try_from(repository).unwrap())
+    .bind(full_name)
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// Selects the synthetic repository in `installation` too, under the workspace's scope entry.
+async fn select_repository_in(pool: &sqlx::PgPool, workspace: &str, installation: u64) {
+    select_named_repository_in(
+        pool,
+        workspace,
+        installation,
+        REPOSITORY,
+        "northwind/payments-api",
+    )
+    .await;
 }
 
 /// The router of the same deployment once its connection uses `installation` instead.
@@ -3048,6 +3067,220 @@ async fn an_organization_result_counts_only_through_the_installation_that_read_i
         );
         assert_eq!(catalog_scope(&catalog, rule.id, "9001"), None, "{catalog}");
     }
+    reinstalled_server.abort();
+    other_server.abort();
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn report_last_run_at_uses_selected_repositories_and_separates_organization_targets() {
+    const OTHER_REPOSITORY: u64 = 202;
+    const SHARED_TARGET_ID: u64 = 9001;
+
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+
+    // A complete run on the initial installation records results for REPOSITORY (101) and org 9001.
+    let (status, first_report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_report}");
+    assert!(
+        first_report["lastRunAt"].as_str().is_some(),
+        "{first_report}"
+    );
+
+    // Move to another installation that selects a different repository with no results yet:
+    // the earlier installation's unselected repository must not supply lastRunAt.
+    select_named_repository_in(
+        &test.pool,
+        &test.workspace,
+        OTHER_ORGANIZATION,
+        OTHER_REPOSITORY,
+        "southwind/ledger",
+    )
+    .await;
+    let (other, other_server) = moved_to(&test, &source, OTHER_ORGANIZATION).await;
+    let (status, report) = call(
+        &other,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["repositories"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        report["repositories"][0]["targetId"],
+        OTHER_REPOSITORY.to_string(),
+        "{report}"
+    );
+    assert_eq!(report["repositories"][0]["tests"], json!([]), "{report}");
+    assert_eq!(report["organization"], Value::Null, "{report}");
+    assert_eq!(report["lastRunAt"], Value::Null, "{report}");
+
+    // Once the selected repository has an older recorded result, lastRunAt comes from that
+    // selected repository rather than the newer unselected repository from the earlier installation.
+    let earlier = chrono::DateTime::parse_from_rfc3339("2026-01-15T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let repo_evaluation = REPOSITORY_RULES
+        .into_iter()
+        .zip(evaluate::repository(&facts(
+            Ok(Some(classic(1, true, true, &["ci"]))),
+            Ok(Vec::new()),
+        )))
+        .find(|(rule, _)| rule.id == rules::CODE_OWNER_REVIEW.id)
+        .unwrap()
+        .1;
+    let older_repo_result = run::result(
+        &test.workspace,
+        rules::CODE_OWNER_REVIEW,
+        Target {
+            id: OTHER_REPOSITORY.to_string(),
+            name: "southwind/ledger".to_owned(),
+        },
+        repo_evaluation.clone(),
+        earlier,
+        earlier,
+    );
+    let mut tx = test.pool.begin().await.unwrap();
+    run::record(
+        &mut tx,
+        &test.workspace,
+        NonZeroU64::new(OTHER_ORGANIZATION).unwrap(),
+        &[older_repo_result],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, report) = call(
+        &other,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let reported_last_run = chrono::DateTime::parse_from_rfc3339(
+        report["lastRunAt"]
+            .as_str()
+            .expect("selected repository result should populate lastRunAt"),
+    )
+    .unwrap()
+    .with_timezone(&chrono::Utc);
+    assert_eq!(reported_last_run, earlier, "{report}");
+
+    // Repository and organization results with the exact same numeric target_id stay separate:
+    // the repository's target_name must not overwrite the organization's name, and rules never mix.
+    select_named_repository_in(
+        &test.pool,
+        &test.workspace,
+        REINSTALLED,
+        SHARED_TARGET_ID,
+        "northwind/same-id-repo",
+    )
+    .await;
+    let org_evaluation = evaluate::organization_two_factor(&OrganizationFacts {
+        administration: true,
+        rest: Ok(Some(true)),
+        graphql: None,
+    });
+    let repo_time = chrono::DateTime::parse_from_rfc3339("2026-01-16T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let org_time = chrono::DateTime::parse_from_rfc3339("2026-01-16T11:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let colliding_repo = run::result(
+        &test.workspace,
+        rules::CODE_OWNER_REVIEW,
+        Target {
+            id: SHARED_TARGET_ID.to_string(),
+            name: "northwind/same-id-repo".to_owned(),
+        },
+        repo_evaluation,
+        repo_time,
+        repo_time,
+    );
+    let colliding_org = run::result(
+        &test.workspace,
+        rules::ORGANIZATION_TWO_FACTOR,
+        Target {
+            id: SHARED_TARGET_ID.to_string(),
+            name: "northwind".to_owned(),
+        },
+        org_evaluation,
+        org_time,
+        org_time,
+    );
+    let mut tx = test.pool.begin().await.unwrap();
+    run::record(
+        &mut tx,
+        &test.workspace,
+        NonZeroU64::new(REINSTALLED).unwrap(),
+        &[colliding_repo, colliding_org],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (reinstalled, reinstalled_server) = moved_to(&test, &source, REINSTALLED).await;
+    let (status, report) = call(
+        &reinstalled,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["repositories"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        report["repositories"][0]["targetId"],
+        SHARED_TARGET_ID.to_string(),
+        "{report}"
+    );
+    assert_eq!(
+        report["repositories"][0]["name"], "northwind/same-id-repo",
+        "{report}"
+    );
+    assert_eq!(
+        report["repositories"][0]["tests"].as_array().unwrap().len(),
+        1,
+        "{report}"
+    );
+    assert_eq!(
+        report["repositories"][0]["tests"][0]["ruleId"],
+        rules::CODE_OWNER_REVIEW.id,
+        "{report}"
+    );
+    assert_eq!(
+        report["organization"]["targetId"],
+        SHARED_TARGET_ID.to_string(),
+        "{report}"
+    );
+    assert_eq!(report["organization"]["name"], "northwind", "{report}");
+    assert_eq!(
+        report["organization"]["tests"].as_array().unwrap().len(),
+        1,
+        "{report}"
+    );
+    assert_eq!(
+        report["organization"]["tests"][0]["ruleId"],
+        rules::ORGANIZATION_TWO_FACTOR.id,
+        "{report}"
+    );
+    let colliding_last_run =
+        chrono::DateTime::parse_from_rfc3339(report["lastRunAt"].as_str().unwrap())
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+    assert_eq!(colliding_last_run, org_time, "{report}");
+
     reinstalled_server.abort();
     other_server.abort();
     test.server.abort();
