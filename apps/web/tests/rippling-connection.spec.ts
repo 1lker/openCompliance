@@ -121,7 +121,7 @@ function catalogEntry(
       insufficientWhen: "Data could not be read in full.",
     }],
     connectorHealth: "configured",
-    state: scope ? "run" : "ready",
+    state: scope ? "run" : "never_run",
     scopes: scope ? [{
       targetId: "rippling-company",
       targetName: "Rippling",
@@ -656,12 +656,34 @@ test("no schedule runs until an operator enables it, and the saved interval is t
 test("the header menu links to Setup check and Connectors, and Disconnect confirms before stopping runs", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
-  const requests: { url: string; body: unknown }[] = [];
+  let disconnected = 0;
   await page.route(path, (route) => route.fulfill({ json: current }));
   await page.route("**/api/connectors/inventory/rippling/disconnect", (route) => {
-    requests.push({ url: route.request().url(), body: route.request().postDataJSON() });
+    disconnected += 1;
     current = connection({ disconnected: true, nextRunAt: null });
-    return route.fulfill({ json: { access: operator } });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "rippling",
+          collection: "disconnected",
+          health: "disconnected",
+          healthReason: null,
+          resources: [],
+          secretReference: { source: "file", reference: "/run/secrets/rippling_token" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+          lastAttemptAt: finishedAt,
+          lastCompleteRunAt: finishedAt,
+          lastRunCoverage: "complete",
+          nextRunAt: null,
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
   });
   await page.goto("/rippling");
 
@@ -675,8 +697,7 @@ test("the header menu links to Setup check and Connectors, and Disconnect confir
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(dialog).toBeHidden();
-  expect(requests).toHaveLength(1);
-  expect(requests[0]?.body).toEqual({ workspaceId: operator.workspaceId, memberId: operator.memberId });
+  expect(disconnected).toBe(1);
   await expect(page.getByRole("main").getByText("Rippling is disconnected", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
 

@@ -265,7 +265,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
       ? <DateText value={row.checkedAt} withTime />
       : running && row.ruleId !== GOOGLE_LEAVERS_RULE_ID
         ? <LifecycleText kind="connector_run" state="running" />
-        : <Text color="secondary">Not run</Text>
+        : null
   );
   const checkedCell = (row: RipplingTestRow) => (
     row.checkedAt ? (
@@ -273,24 +273,27 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
         <DateText value={row.checkedAt} withTime />
         {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
       </VStack>
-    ) : checkedTime(row)
+    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
   const columns: TableColumn<RipplingTestRow>[] = isNarrow ? [{
     key: "test",
     header: "Test",
     width: proportional(1),
-    renderCell: (row) => (
-      <VStack gap={1}>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-        <Text type="supporting" color="secondary">
-          {row.relation} · {checkedTime(row)}
-        </Text>
-        <HStack gap={3} vAlign="center" wrap="wrap">
-          {resultCell(row)}
-          {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
-        </HStack>
-      </VStack>
-    ),
+    renderCell: (row) => {
+      const time = checkedTime(row);
+      return (
+        <VStack gap={1}>
+          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <Text type="supporting" color="secondary">
+            {row.relation}{time && <> · {time}</>}
+          </Text>
+          <HStack gap={3} vAlign="center" wrap="wrap">
+            {resultCell(row)}
+            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+          </HStack>
+        </VStack>
+      );
+    },
   }] : [
     {
       key: "test",

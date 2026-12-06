@@ -69,7 +69,7 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
       ? <DateText value={row.result.checkedAt} withTime />
       : running
         ? <LifecycleText kind="connector_run" state="running" />
-        : <Text color="secondary">Not run</Text>
+        : null
   );
 
   const checkedCell = (row: TestRow) => (
@@ -78,23 +78,26 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
         <DateText value={row.result.checkedAt} withTime />
         <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
       </VStack>
-    ) : checkedTime(row)
+    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
 
   const columns: TableColumn<TestRow>[] = isNarrow ? [{
     key: "test",
     header: "Test",
     width: proportional(1),
-    renderCell: (row) => (
-      <VStack gap={1}>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-        <Text type="supporting" color="secondary">{checkedTime(row)}</Text>
-        <HStack gap={3} vAlign="center" wrap="wrap">
-          {resultCell(row)}
-          {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
-        </HStack>
-      </VStack>
-    ),
+    renderCell: (row) => {
+      const time = checkedTime(row);
+      return (
+        <VStack gap={1}>
+          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          {time && <Text type="supporting" color="secondary">{time}</Text>}
+          <HStack gap={3} vAlign="center" wrap="wrap">
+            {resultCell(row)}
+            {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
+          </HStack>
+        </VStack>
+      );
+    },
   }] : [
     {
       key: "test",

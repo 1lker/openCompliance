@@ -146,15 +146,25 @@ test("shows enrollment and enforcement apart for each administrator, by login an
     return route.fulfill({ json: connection() });
   });
   await page.goto("/okta");
-  await expect(page.getByRole("heading", { name: "Okta", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Connection" })).toContainText("northwind.okta.com");
-  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Every 24 hours");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(header.getByRole("heading", { name: "Okta", level: 1 })).toBeVisible();
+  await expect(header).toContainText("Connected");
 
-  const result = page.getByRole("region", { name: "Administrator multi-factor authentication" });
-  await expect(result).toContainText("Failed");
-  await expect(result).toContainText("2 of 3 enrolled");
-  await expect(result).toContainText("2 of 3 enforced");
-  await expect(result.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-okta-admin-mfa/);
+  const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts).toContainText("northwind.okta.com");
+  await expect(facts).toContainText("Every 24 hours");
+  await expect(facts.locator(`time[datetime='${finishedAt}']`)).toHaveCount(1);
+  await expect(facts).not.toContainText("Connected");
+
+  const testsRegion = page.getByRole("region", { name: "Tests" });
+  await expect(testsRegion.getByRole("link", { name: "Administrator multi-factor authentication" }))
+    .toHaveAttribute("href", "/tests?rule=okta.admin-mfa");
+  await expect(testsRegion).toContainText("Failed");
+  await expect(testsRegion.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-okta-admin-mfa/);
+
+  const admins = page.getByRole("region", { name: "Administrators" });
+  await expect(admins).toContainText("2 of 3 enrolled");
+  await expect(admins).toContainText("2 of 3 enforced");
 
   await expect(row(page, "priya.shah@northwind.example")).toContainText("Enrolled");
   await expect(row(page, "priya.shah@northwind.example")).toContainText("Two factors required");
@@ -175,12 +185,12 @@ test("shows enrollment and enforcement apart for each administrator, by login an
   await expectAccessible(page);
 });
 
-test("a run missing one scope names it, and the scope list shows which one", { tag: "@matrix" }, async ({ page }) => {
+test("a run missing one scope names it, and the access list shows which one", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({}, ["okta.policies.read"]) }));
   await page.goto("/okta");
   await expect(page.getByRole("status").filter({ hasText: "Okta did not grant okta.policies.read" })).toBeVisible();
-  const list = page.getByRole("list", { name: "Okta scopes" });
+  const list = page.getByRole("list", { name: "Okta access" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
   await expect(list.getByRole("listitem").filter({ hasText: "okta.policies.read" })).toContainText("Missing");
   await expect(list.getByRole("listitem").filter({ hasText: "okta.users.read" })).toContainText("Granted");
@@ -207,15 +217,14 @@ test("a refused key is named without the API's code, and nothing is shown as rea
   }));
   await page.goto("/okta");
   await expect(page.getByRole("alert").filter({ hasText: "Okta refused the service app's key" })).toBeVisible();
-  const result = page.getByRole("region", { name: "Administrator multi-factor authentication" });
-  await expect(result).toContainText("Insufficient evidence");
+  await expect(page.getByRole("region", { name: "Tests" })).toContainText("Insufficient evidence");
   const rows = page.getByRole("table", { name: "Okta administrators" }).getByRole("row").filter({ hasText: "Account not read" });
   await expect(rows).toHaveCount(4);
   await expect(rows.filter({ hasText: "Not read" })).toHaveCount(4);
   // The run never reached Okta, so it cannot say an account holds no admin role.
   await expect(page.getByText("No admin role")).toHaveCount(0);
-  await expect(result.getByText("Enrolled", { exact: true })).toHaveCount(0);
-  const list = page.getByRole("list", { name: "Okta scopes" });
+  await expect(page.getByRole("region", { name: "Administrators" }).getByText("Enrolled", { exact: true })).toHaveCount(0);
+  const list = page.getByRole("list", { name: "Okta access" });
   await expect(list.getByRole("listitem").filter({ hasText: "Not checked yet" })).toHaveCount(4);
   await expect(list.getByText("Granted", { exact: true })).toHaveCount(0);
   await expect(page.getByText("key_refused")).toHaveCount(0);
@@ -350,7 +359,7 @@ test("the connection facts are one row at desktop widths", { tag: "@matrix" }, a
   await page.goto("/okta");
   const region = page.getByRole("region", { name: "Connection" });
   await expect(region).toContainText("northwind.okta.com");
-  const labels = ["Org", "Connection", "Schedule", "Next run"];
+  const labels = ["Org", "Schedule", "Latest run", "Next run"];
   const tops: number[] = [];
   for (const label of labels) {
     const box = await region.getByText(label, { exact: true }).last().boundingBox();
@@ -361,11 +370,11 @@ test("the connection facts are one row at desktop widths", { tag: "@matrix" }, a
   if ((page.viewportSize()?.width ?? 0) >= 1024) expect(new Set(tops).size).toBe(1);
 });
 
-test("Run now is a secondary action: a connected connection has no primary", async ({ page }) => {
+test("Run again is a secondary action: a connected connection has no primary", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/okta");
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveAttribute("data-variant", "secondary");
+  await expect(page.getByRole("button", { name: "Run again" })).toHaveAttribute("data-variant", "secondary");
 });
 
 test("no schedule runs until an operator enables it; once on, Edit and Disable schedule are in the menu", { tag: "@matrix" }, async ({ page }) => {
@@ -388,7 +397,11 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   await expect(facts).toContainText("Off");
   await expect(facts).toContainText("Not scheduled");
   const menu = page.getByRole("button", { name: "Okta connection actions" });
-  await expect(menu).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   const enable = page.getByRole("button", { name: "Enable schedule" });
   await expect(enable).toHaveAttribute("data-variant", "secondary");
@@ -405,8 +418,8 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, intervalHours: 12, enabled: true }]);
   await expect(facts).toContainText("Every 12 hours");
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
-  // The menu sits beside Run now in the header at the same height.
-  const runHeight = (await page.getByRole("button", { name: "Run now" }).boundingBox())?.height;
+  // The menu sits beside Run again in the header at the same height.
+  const runHeight = (await page.getByRole("button", { name: "Run again" }).boundingBox())?.height;
   expect((await menu.boundingBox())?.height).toBe(runHeight);
 
   await menu.click();
@@ -426,6 +439,58 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
+});
+
+test("the header menu links to Setup check and Connectors, and Disconnect confirms before stopping runs", async ({ page }) => {
+  await mockSession(page, operator);
+  let current = connection();
+  let disconnected = 0;
+  await page.route(path, (route) => route.fulfill({ json: current }));
+  await page.route("**/api/connectors/inventory/okta/disconnect", (route) => {
+    disconnected += 1;
+    current = connection({ disconnected: true, nextRunAt: null });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "okta",
+          collection: "disconnected",
+          health: "disconnected",
+          healthReason: null,
+          resources: ["northwind.okta.com"],
+          secretReference: { source: "file", reference: "/run/secrets/okta_service_app_key" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+          lastAttemptAt: finishedAt,
+          lastCompleteRunAt: finishedAt,
+          lastRunCoverage: "complete",
+          nextRunAt: null,
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+  await page.goto("/okta");
+
+  const menu = page.getByRole("button", { name: "Okta connection actions" });
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+
+  const confirm = page.getByRole("alertdialog", { name: "Disconnect Okta?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirm).toBeHidden();
+  expect(disconnected).toBe(1);
+  await expect(page.getByRole("main").getByText("Okta is disconnected", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Reconnect" })).toBeVisible();
 });
 
 test("a disconnected connection cannot turn its schedule on", async ({ page }) => {
@@ -478,14 +543,14 @@ test("a refresh that fails keeps the last result on screen with a warning and Re
   expect(reads).toBeGreaterThan(before);
 });
 
-test("Run now after the session ended goes back to sign-in", async ({ page }) => {
+test("Run again after the session ended goes back to sign-in", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/runs`, (route) => route.fulfill({ status: 401, json: { error: "unauthorized" } }));
   await page.goto("/okta");
-  await page.getByRole("button", { name: "Run now" }).click();
+  await page.getByRole("button", { name: "Run again" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Administrator multi-factor authentication" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
 test("a disconnected Okta connection says so, shows no next run and cannot run", { tag: "@matrix" }, async ({ page }) => {
@@ -494,7 +559,7 @@ test("a disconnected Okta connection says so, shows no next run and cannot run",
   await page.goto("/okta");
   await expect(page.getByRole("status").filter({ hasText: "Okta is disconnected" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Stopped");
-  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
   await expectAccessible(page);
 });
 
@@ -534,7 +599,7 @@ for (const member of [controlOwner, complianceManager]) {
     });
     await page.goto("/okta");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
     const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
     if (narrow) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const navigation = narrow
@@ -662,20 +727,21 @@ test("Run now starts a run and shows it in progress", async ({ page }) => {
     return route.fulfill({ status: 202, json: current });
   });
   await page.goto("/okta");
-  const result = page.getByRole("region", { name: "Administrator multi-factor authentication" });
-  await expect(result).toContainText("No run yet");
+  const testsRegion = page.getByRole("region", { name: "Tests" });
+  await expect(testsRegion).toContainText("Not run");
+  await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Run now" }).click();
-  await expect(result).toContainText("Run in progress");
+  await expect(testsRegion.getByText("Run in progress").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });
 
-test("Run now while another run holds the org says so without the API's code", async ({ page }) => {
+test("Run again while another run holds the org says so without the API's code", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/runs`, (route) => route.fulfill({ status: 409, json: { error: "okta_run_in_progress" } }));
   await page.goto("/okta");
-  await page.getByRole("button", { name: "Run now" }).click();
+  await page.getByRole("button", { name: "Run again" }).click();
   await expect(notifications(page).getByText("A run is already in progress")).toBeVisible();
   await expect(page.getByText("okta_run_in_progress")).toHaveCount(0);
 });
@@ -686,8 +752,11 @@ test("an operator whose server has no Okta org sees Not set up and no actions", 
     json: connection({ configured: false, org: null, health: "not_configured", schedule: null, nextRunAt: null, latestRun: null, roster: [] }),
   }));
   await page.goto("/okta");
-  await expectNotSetUp(page.getByRole("group", { name: "Okta" }), { isOperator: true });
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  const group = page.getByRole("group", { name: "Okta" });
+  await expectNotSetUp(group, { isOperator: true });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(group.getByRole("heading")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   await expectAccessible(page);
 });
@@ -701,7 +770,7 @@ test("reviewers have no Okta view and read nothing", async ({ page }) => {
   });
   await page.goto("/okta");
   await expect(page.getByRole("link", { name: "Okta", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   expect(reads).toBe(0);
 });
 
