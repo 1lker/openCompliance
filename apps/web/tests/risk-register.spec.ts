@@ -8,7 +8,7 @@ import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
-type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
+type Risk = Omit<DecodedRisk, "exceptions" | "acceptance"> & { exceptions?: RiskException[]; acceptance?: DecodedRisk["acceptance"] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
 type ReviseRisk = components["schemas"]["ReviseProgramRisk"];
 type ScopeEntry = components["schemas"]["ScopeEntry"];

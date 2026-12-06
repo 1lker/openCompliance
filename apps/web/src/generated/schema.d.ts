@@ -3140,6 +3140,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["proposeRiskAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/acceptances/{acceptance_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideRiskAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -4090,6 +4122,11 @@ export interface components {
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
             reviewer: null | components["schemas"]["PersonRef"];
+            riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
+            /** @description The risk a risk acceptance event is about. */
+            riskId?: string | null;
+            /** @description The title of the risk revision the acceptance is for. */
+            riskTitle?: string | null;
             role?: null | components["schemas"]["Role"];
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
@@ -4118,6 +4155,17 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
         };
+        ActivityRiskAcceptance: {
+            proposedBy: components["schemas"]["PersonRef"];
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
+            /** Format: date */
+            reviewOn: string;
+            /**
+             * @description An approval by the proposer or the risk owner without an independent approver; false on a
+             *     proposal and a rejection.
+             */
+            singleOperator: boolean;
+        };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
             name: string;
@@ -4132,6 +4180,11 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
             policyIds?: string[];
+            /**
+             * @description Risks of the register, each pinned at its current revision; the audit team reads them with
+             *     their acceptance.
+             */
+            riskIds?: string[];
         };
         AddEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"];
         AddMember: {
@@ -4650,6 +4703,8 @@ export interface components {
             reviewSummary: components["schemas"]["ReviewSummary"];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
+            /** @description Risks at the revision pinned when each was added, with their acceptance, by risk ID. */
+            risks?: components["schemas"]["SelectedRisk"][];
             selections: components["schemas"]["PinnedSelection"][];
             vendorIds?: string[];
         };
@@ -6257,6 +6312,19 @@ export interface components {
             /**
              * @description Approve as the exception's proposer or owner, or as the owner of a control the check is
              *     evidence for, without an independent approver. The decision keeps this mark.
+             */
+            singleOperator?: boolean;
+            workspaceId: string;
+        };
+        DecideRiskAcceptance: {
+            decision: components["schemas"]["RiskAcceptanceDecisionKind"];
+            memberId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            reason: string;
+            requestId: string;
+            /**
+             * @description Approve as the acceptance's proposer or the risk's owner, without an independent approver.
+             *     The decision keeps this mark.
              */
             singleOperator?: boolean;
             workspaceId: string;
@@ -8120,6 +8188,12 @@ export interface components {
             policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reports: components["schemas"]["Report"][];
+            /**
+             * @description Selected risks at their pinned revisions with their acceptance: proposer, reason code,
+             *     rationale and review date, and once decided the approver and whether they approved it
+             *     without an independent approver. People are named without their membership status.
+             */
+            risks?: components["schemas"]["SelectedRisk"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
         };
@@ -9572,6 +9646,7 @@ export interface components {
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
         ProgramRisk: {
+            acceptance: null | components["schemas"]["RiskAcceptance"];
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -9623,6 +9698,24 @@ export interface components {
             requestId: string;
             /** @description Risk the exception accepts. */
             riskId?: string | null;
+            workspaceId: string;
+        };
+        ProposeRiskAcceptance: {
+            /**
+             * Format: int32
+             * @description The risk's current revision; its treatment must be "accept".
+             */
+            expectedRevision: number;
+            memberId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
+            requestId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the acceptance is reviewed.
+             */
+            reviewOn: string;
             workspaceId: string;
         };
         ProwlerEvidence: {
@@ -10700,6 +10793,53 @@ export interface components {
             purpose: string;
             scope: string;
         };
+        /** @description The newest acceptance of a risk: the proposal and, once an approver decided it, the decision. */
+        RiskAcceptance: {
+            decision: null | components["schemas"]["RiskAcceptanceDecision"];
+            id: string;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
+            proposedByMemberId: string;
+            /** @description Up to 2,000 characters. */
+            reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
+            /**
+             * Format: date
+             * @description UTC date on which the acceptance is reviewed; past it, the risk returns to the queue.
+             */
+            reviewOn: string;
+            /**
+             * Format: int32
+             * @description The risk revision it accepts.
+             */
+            riskRevision: number;
+            state: components["schemas"]["RiskAcceptanceState"];
+        };
+        RiskAcceptanceDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decidedByMemberId: string;
+            decision: components["schemas"]["RiskAcceptanceDecisionKind"];
+            /** @description Up to 2,000 characters. */
+            reason: string;
+            /** @description The proposer or the risk owner approved it without an independent approver. */
+            singleOperator: boolean;
+        };
+        /** @enum {string} */
+        RiskAcceptanceDecisionKind: "approved" | "rejected";
+        /**
+         * @description Why a risk is accepted: the risk acceptance reason codes of the exception and risk acceptance
+         *     playbook, as written there.
+         * @enum {string}
+         */
+        RiskAcceptanceReason: "RESIDUAL_RISK_WITHIN_APPETITE" | "PROPORTIONALITY_COST_VS_IMPACT" | "SHARED_CLOUD_PLATFORM_LIMITATION" | "INSURED_OR_CONTRACTUALLY_CAPPED";
+        /**
+         * @description Where an acceptance stands, judged now against the risk revision of the record that lists it.
+         * @enum {string}
+         */
+        RiskAcceptanceState: "pending" | "approved" | "review_due" | "rejected" | "lapsed" | "superseded";
         RiskException: {
             checkId: string;
             checkTitle: string;
@@ -11093,6 +11233,26 @@ export interface components {
         SelectedProwlerEvidence: {
             controlId: string;
             evidence: components["schemas"]["ProwlerEvidence"];
+        };
+        /**
+         * @description A selected risk at its pinned revision, with the newest acceptance of that revision or an
+         *     earlier one.
+         */
+        SelectedRisk: {
+            acceptance: null | components["schemas"]["RiskAcceptance"];
+            id: string;
+            impact: null | components["schemas"]["RiskLevel"];
+            likelihood: null | components["schemas"]["RiskLevel"];
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk revision the engagement pins.
+             */
+            revision: number;
+            riskStatement: string;
+            title: string;
+            treatment: null | components["schemas"]["RiskTreatment"];
         };
         /**
          * @description The custom rule and the API token behind a self-reported check, and the coverage the script
@@ -12245,7 +12405,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -12314,7 +12474,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review";
         /**
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
@@ -28840,6 +29000,179 @@ export interface operations {
                 };
             };
             /** @description The risk could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    proposeRiskAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeRiskAcceptance"];
+            };
+        };
+        responses: {
+            /** @description The original proposal for an identical request by this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Acceptance of the risk's current revision proposed; an approver decides it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid fields, reason (invalid_reason) or review date (invalid_review_date: not an ISO 4-digit year after today in UTC) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The proposal could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideRiskAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Acceptance ID */
+                acceptance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRiskAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Recorded decision on the acceptance, by an internal approver */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, a member without approval (the external auditor included), or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer or approver_is_risk_owner; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or acceptance unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description acceptance_already_decided, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
