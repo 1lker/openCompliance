@@ -73,7 +73,11 @@ const DRATA_SHIPPED_TAG_MAP: &[(&str, &str, &str)] = &[
     ("CYBER_ESSENTIALS", "uk-cyber-essentials", "v3.3"),
     ("CYBER_ESSENTIALS_PLUS", "uk-cyber-essentials", "v3.3"),
     ("UK_CYBER_ESSENTIALS", "uk-cyber-essentials", "v3.3"),
-    ("ESSENTIAL_EIGHT", "au-essential-eight", "2023-11-ism-2026.09.4"),
+    (
+        "ESSENTIAL_EIGHT",
+        "au-essential-eight",
+        "2023-11-ism-2026.09.4",
+    ),
     (
         "AU_ESSENTIAL_EIGHT",
         "au-essential-eight",
@@ -237,7 +241,9 @@ pub(crate) fn plan_drata_with_snapshot(
     let mut user_emails: BTreeMap<u64, String> = BTreeMap::new();
     for user in &doc.users {
         if let Some(email) = user.email.as_deref().filter(|e| !e.is_empty()) {
-            user_emails.entry(user.id).or_insert_with(|| email.to_owned());
+            user_emails
+                .entry(user.id)
+                .or_insert_with(|| email.to_owned());
         }
     }
 
@@ -269,7 +275,10 @@ pub(crate) fn plan_drata_with_snapshot(
                     source_label: clamp_source_id(&fw_label),
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "duplicate_source_record".to_owned(),
-                    detail: format!("Drata framework ID {} appeared again in the snapshot.", fw.id),
+                    detail: format!(
+                        "Drata framework ID {} appeared again in the snapshot.",
+                        fw.id
+                    ),
                     governing_date: None,
                     framework_key: None,
                 },
@@ -488,7 +497,10 @@ pub(crate) fn plan_drata_with_snapshot(
                     source_label: clamp_source_id(&label),
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "duplicate_source_record".to_owned(),
-                    detail: format!("Drata control ID {} appeared again in the snapshot.", ctrl.id),
+                    detail: format!(
+                        "Drata control ID {} appeared again in the snapshot.",
+                        ctrl.id
+                    ),
                     governing_date: None,
                     framework_key: None,
                 },
@@ -884,7 +896,10 @@ pub(crate) fn plan_drata_with_snapshot(
                     source_label: clamp_source_id(&raw_label),
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "duplicate_source_record".to_owned(),
-                    detail: format!("Drata evidence ID {} appeared again in the snapshot.", ev.id),
+                    detail: format!(
+                        "Drata evidence ID {} appeared again in the snapshot.",
+                        ev.id
+                    ),
                     governing_date: None,
                     framework_key: None,
                 },
@@ -1257,7 +1272,10 @@ pub(crate) fn plan_drata_with_snapshot(
                     continue;
                 }
                 let missing_name = if artifact_display.is_empty() {
-                    artifact.bundle_path.as_deref().unwrap_or("unnamed artifact")
+                    artifact
+                        .bundle_path
+                        .as_deref()
+                        .unwrap_or("unnamed artifact")
                 } else {
                     artifact_display.as_str()
                 };
@@ -1614,7 +1632,12 @@ pub(crate) fn plan_drata_with_snapshot(
             for &ctrl_id in ctrl_ids {
                 let ctrl = &planned_controls[valid_control_map[&ctrl_id]];
                 for ver in &planned_versions {
-                    let dedup_key = (ctrl_id, ev.id, ver.content_digest.clone(), ver.governing_date);
+                    let dedup_key = (
+                        ctrl_id,
+                        ev.id,
+                        ver.content_digest.clone(),
+                        ver.governing_date,
+                    );
                     if !planned_pin_keys.insert(dedup_key) {
                         continue;
                     }
@@ -1714,9 +1737,13 @@ pub(crate) fn plan_drata_with_snapshot(
             continue;
         }
 
-        let title =
-            normalize_policy_title(&pol.name, &pol_source_id, &mut unsupported_items, &mut counts)
-                .map_err(|()| overflow())?;
+        let title = normalize_policy_title(
+            &pol.name,
+            &pol_source_id,
+            &mut unsupported_items,
+            &mut counts,
+        )
+        .map_err(|()| overflow())?;
 
         if pol.controls_expanded == Some(false) {
             push_finding(
@@ -2204,7 +2231,8 @@ pub(crate) fn plan_drata_with_snapshot(
                     _ => None,
                 };
                 let action = if existing_mapping_id.is_some() {
-                    checked_inc(&mut counts.requirement_mappings_reused).map_err(|()| overflow())?;
+                    checked_inc(&mut counts.requirement_mappings_reused)
+                        .map_err(|()| overflow())?;
                     MigrationRecordAction::Reuse
                 } else {
                     checked_inc(&mut counts.requirement_mappings_created)
@@ -2212,10 +2240,8 @@ pub(crate) fn plan_drata_with_snapshot(
                     MigrationRecordAction::Create
                 };
                 let source_id = clamp_source_id(&format!("{ctrl_id}:{req_id}"));
-                let label = clamp_source_id(&format!(
-                    "{} — {pack_name} ({identifier})",
-                    ctrl.title
-                ));
+                let label =
+                    clamp_source_id(&format!("{} — {pack_name} ({identifier})", ctrl.title));
                 preserved_records.push(MigrationPreviewPreservedItem {
                     source_entity_type: "requirement_mapping".to_owned(),
                     source_id: source_id.clone(),
@@ -2245,7 +2271,9 @@ pub(crate) fn plan_drata_with_snapshot(
             }) => {
                 let detail = match all_control_names.get(&ctrl_id) {
                     Some(ctrl_name) => format!("Control: {ctrl_name}."),
-                    None => "Requirement is a section heading, not a mappable requirement".to_owned(),
+                    None => {
+                        "Requirement is a section heading, not a mappable requirement".to_owned()
+                    }
                 };
                 push_finding(
                     &mut missing_links,
@@ -2827,7 +2855,9 @@ fn match_drata_audit_framework_key(framework_type: &str) -> Option<String> {
         "UK_GDPR" => {
             catalogue::find("uk-gdpr", "2016-679-uk-2026-09-30").map(|p| p.framework().to_owned())
         }
-        "NIS2" => catalogue::find("eu-nis2", "2022-2555-2024-2690").map(|p| p.framework().to_owned()),
+        "NIS2" => {
+            catalogue::find("eu-nis2", "2022-2555-2024-2690").map(|p| p.framework().to_owned())
+        }
         "DORA" => {
             catalogue::find("eu-dora", "2022-2554-l2-2024-2025").map(|p| p.framework().to_owned())
         }

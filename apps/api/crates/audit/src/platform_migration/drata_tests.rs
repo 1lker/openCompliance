@@ -648,8 +648,7 @@ fn plans_recorded_drata_v2_bundle_with_period_filtering_and_strict_no_inferred_p
             && item.reason_code == "source_readiness_flag_not_imported"
     }));
     assert!(plan.provenance_only_items.iter().any(|item| {
-        item.source_entity_type == "audit"
-            && item.reason_code == "source_audit_status_not_imported"
+        item.source_entity_type == "audit" && item.reason_code == "source_audit_status_not_imported"
     }));
 
     // All human labels must avoid raw UUIDs and ASCII arrows.
@@ -864,7 +863,11 @@ fn plans_idempotent_rerun_reuse_when_prior_links_and_digests_exist() {
 
     let mut snapshot = empty_workspace_snapshot();
     snapshot.source_links.insert(
-        ("control".to_owned(), DRATA_CTRL_ACCESS_ID.to_string(), String::new()),
+        (
+            "control".to_owned(),
+            DRATA_CTRL_ACCESS_ID.to_string(),
+            String::new(),
+        ),
         ExistingLinkRow {
             source_entity_type: "control".to_owned(),
             source_id: DRATA_CTRL_ACCESS_ID.to_string(),
@@ -899,7 +902,9 @@ fn plans_idempotent_rerun_reuse_when_prior_links_and_digests_exist() {
         },
     );
     snapshot.document_digests.insert((20, v1_digest.clone()), 1);
-    snapshot.existing_pins.insert((10, 20, v1_digest, v1_date), (40, 1));
+    snapshot
+        .existing_pins
+        .insert((10, 20, v1_digest, v1_date), (40, 1));
     snapshot.existing_policy_links.insert((30, 10), 50);
 
     let bundle = build_minimal_drata_update_bundle(true);
@@ -1038,10 +1043,9 @@ async fn mock_drata_handler(
     };
 
     let mut response = (reply.status, reply.body).into_response();
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        reply.content_type.parse().unwrap(),
-    );
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, reply.content_type.parse().unwrap());
     for (name, value) in reply.headers {
         response.headers_mut().append(
             header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
@@ -1092,7 +1096,8 @@ async fn fetches_paginated_drata_snapshot_from_local_mock_http_server_and_redact
             .unwrap();
     });
 
-    let signed_valid_url = format!("{base_origin}/signed-s3/q3.pdf?X-Amz-Signature={signed_secret}");
+    let signed_valid_url =
+        format!("{base_origin}/signed-s3/q3.pdf?X-Amz-Signature={signed_secret}");
     let signed_oversized_url =
         format!("{base_origin}/signed-s3/huge.pdf?X-Amz-Signature={signed_secret}");
 
@@ -1464,9 +1469,21 @@ async fn classifies_drata_http_errors_accurately_and_refuses_redirects_and_curso
         DrataFetchConfig::with_base_url("https://user:pass@public-api.drata.com/public/v2")
             .is_err()
     );
-    assert!(DrataFetchConfig::for_region(DrataRegion::Us).with_page_size(0).is_err());
-    assert!(DrataFetchConfig::for_region(DrataRegion::Us).with_page_size(501).is_err());
-    assert!(DrataFetchConfig::for_region(DrataRegion::Us).with_workspace_id(0).is_err());
+    assert!(
+        DrataFetchConfig::for_region(DrataRegion::Us)
+            .with_page_size(0)
+            .is_err()
+    );
+    assert!(
+        DrataFetchConfig::for_region(DrataRegion::Us)
+            .with_page_size(501)
+            .is_err()
+    );
+    assert!(
+        DrataFetchConfig::for_region(DrataRegion::Us)
+            .with_workspace_id(0)
+            .is_err()
+    );
 
     type ErrorCase = (MockReply, fn(&DrataFetchError) -> bool);
     let cases: Vec<ErrorCase> = vec![

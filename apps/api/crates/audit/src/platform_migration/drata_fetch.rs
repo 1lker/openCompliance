@@ -207,9 +207,13 @@ impl DrataFetchConfig {
 pub enum DrataFetchError {
     InvalidConfig(&'static str),
     /// HTTP 401 where Drata reported an expired API key or OAuth token.
-    ExpiredCredential { endpoint: String },
+    ExpiredCredential {
+        endpoint: String,
+    },
     /// HTTP 401 where Drata rejected the API key or OAuth token as invalid or revoked.
-    InvalidCredential { endpoint: String },
+    InvalidCredential {
+        endpoint: String,
+    },
     /// HTTP 403 where the credential lacks the required read scope/permission or IP allowlist access.
     MissingPermission {
         endpoint: String,
@@ -217,20 +221,32 @@ pub enum DrataFetchError {
         ip_restricted: bool,
     },
     /// HTTP 404 (endpoint or workspace not found).
-    NotFound { endpoint: String },
+    NotFound {
+        endpoint: String,
+    },
     /// HTTP 429 rate limit exceeded (`500` requests/minute per unique source IP).
     RateLimited {
         endpoint: String,
         retry_after_seconds: Option<u64>,
     },
     /// HTTP 400 bad request.
-    BadRequest { endpoint: String },
+    BadRequest {
+        endpoint: String,
+    },
     /// HTTP 5xx server failure.
-    ProviderUnavailable { endpoint: String, status: u16 },
+    ProviderUnavailable {
+        endpoint: String,
+        status: u16,
+    },
     /// Any other unexpected HTTP status (never grants permission or silently succeeds).
-    UnexpectedStatus { endpoint: String, status: u16 },
+    UnexpectedStatus {
+        endpoint: String,
+        status: u16,
+    },
     /// Network, TLS, or timeout failure.
-    Transport { endpoint: String },
+    Transport {
+        endpoint: String,
+    },
     /// Oversized body, malformed JSON, or repeated cursor token.
     InvalidResponse {
         endpoint: String,
@@ -271,7 +287,9 @@ impl fmt::Display for DrataFetchError {
                 f,
                 "Drata credential lacks required permission ({required_scope}) for {endpoint} (HTTP 403)"
             ),
-            Self::NotFound { endpoint } => write!(f, "Drata resource not found at {endpoint} (HTTP 404)"),
+            Self::NotFound { endpoint } => {
+                write!(f, "Drata resource not found at {endpoint} (HTTP 404)")
+            }
             Self::RateLimited {
                 endpoint,
                 retry_after_seconds: Some(secs),
@@ -284,13 +302,19 @@ impl fmt::Display for DrataFetchError {
                 retry_after_seconds: None,
             } => write!(f, "Drata rate limit exceeded calling {endpoint} (HTTP 429)"),
             Self::BadRequest { endpoint } => {
-                write!(f, "Drata rejected request parameters for {endpoint} (HTTP 400)")
+                write!(
+                    f,
+                    "Drata rejected request parameters for {endpoint} (HTTP 400)"
+                )
             }
             Self::ProviderUnavailable { endpoint, status } => {
                 write!(f, "Drata API unavailable at {endpoint} (HTTP {status})")
             }
             Self::UnexpectedStatus { endpoint, status } => {
-                write!(f, "Drata API returned unexpected HTTP {status} for {endpoint}")
+                write!(
+                    f,
+                    "Drata API returned unexpected HTTP {status} for {endpoint}"
+                )
             }
             Self::Transport { endpoint } => {
                 write!(f, "network or timeout failure calling Drata at {endpoint}")
@@ -319,10 +343,7 @@ pub struct FetchedDrataSnapshot {
 }
 
 #[derive(Deserialize)]
-#[serde(
-    rename_all = "camelCase",
-    bound(deserialize = "T: Deserialize<'de>")
-)]
+#[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
 struct PageEnvelope<T> {
     #[serde(default = "Vec::new")]
     data: Vec<T>,
@@ -457,18 +478,14 @@ impl<'a> DrataClient<'a> {
         })
     }
 
-    fn build_url(
-        &self,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<Url, DrataFetchError> {
+    fn build_url(&self, path: &str, query: &[(&str, String)]) -> Result<Url, DrataFetchError> {
         let joined = format!(
             "{}/{}",
             self.base_url.as_str().trim_end_matches('/'),
             path.trim_start_matches('/')
         );
-        let mut url =
-            Url::parse(&joined).map_err(|_| DrataFetchError::InvalidConfig("invalid endpoint URL"))?;
+        let mut url = Url::parse(&joined)
+            .map_err(|_| DrataFetchError::InvalidConfig("invalid endpoint URL"))?;
         {
             let mut pairs = url.query_pairs_mut();
             for (k, v) in query {
@@ -589,10 +606,11 @@ impl<'a> DrataClient<'a> {
         source_url: &str,
         endpoint_label: &str,
     ) -> Result<DownloadOutcome, DrataFetchError> {
-        let parsed = Url::parse(source_url.trim()).map_err(|_| DrataFetchError::InvalidResponse {
-            endpoint: endpoint_label.to_owned(),
-            reason: "invalid artifact download URL",
-        })?;
+        let parsed =
+            Url::parse(source_url.trim()).map_err(|_| DrataFetchError::InvalidResponse {
+                endpoint: endpoint_label.to_owned(),
+                reason: "invalid artifact download URL",
+            })?;
         match parsed.scheme() {
             "https" => {}
             "http" if self.allow_loopback_downloads && is_loopback_host(&parsed) => {}
@@ -610,14 +628,11 @@ impl<'a> DrataClient<'a> {
             });
         }
 
-        let response = self
-            .download_client
-            .get(parsed)
-            .send()
-            .await
-            .map_err(|_| DrataFetchError::Transport {
+        let response = self.download_client.get(parsed).send().await.map_err(|_| {
+            DrataFetchError::Transport {
                 endpoint: endpoint_label.to_owned(),
-            })?;
+            }
+        })?;
         let status = response.status();
         if !status.is_success() {
             let retry_after = parse_retry_after(&response);
@@ -741,7 +756,11 @@ pub async fn fetch_drata_snapshot(
         )
         .await?;
     for ctrl in &mut controls {
-        if ctrl.owners.as_ref().is_some_and(DrataSubcollection::is_truncated) {
+        if ctrl
+            .owners
+            .as_ref()
+            .is_some_and(DrataSubcollection::is_truncated)
+        {
             let full_owners: Vec<DrataUser> = client
                 .fetch_paginated(
                     &format!("/workspaces/{ws_id}/controls/{}/owners", ctrl.id),
@@ -750,7 +769,8 @@ pub async fn fetch_drata_snapshot(
                     "read:control-owner",
                 )
                 .await?;
-            let total = u64::try_from(full_owners.len()).map_err(|_| DrataFetchError::CountOverflow)?;
+            let total =
+                u64::try_from(full_owners.len()).map_err(|_| DrataFetchError::CountOverflow)?;
             ctrl.owners = Some(DrataSubcollection {
                 data: full_owners,
                 total_count: Some(total),
@@ -795,7 +815,10 @@ pub async fn fetch_drata_snapshot(
                 && raw.artifact_type.trim().eq_ignore_ascii_case("S3_FILE")
                 && let Some(source_url) = raw.source.as_deref().filter(|u| !u.trim().is_empty())
             {
-                let endpoint_label = format!("/workspaces/{ws_id}/evidence/{}/artifacts/{}", ev.id, raw.id);
+                let endpoint_label = format!(
+                    "/workspaces/{ws_id}/evidence/{}/artifacts/{}",
+                    ev.id, raw.id
+                );
                 match client
                     .download_signed_artifact(source_url, &endpoint_label)
                     .await?
@@ -814,7 +837,8 @@ pub async fn fetch_drata_snapshot(
                         );
                         sha256 = Some(evidence_store::sha256(&bytes));
                         size_bytes = Some(
-                            u64::try_from(bytes.len()).map_err(|_| DrataFetchError::CountOverflow)?,
+                            u64::try_from(bytes.len())
+                                .map_err(|_| DrataFetchError::CountOverflow)?,
                         );
                         bundled_files.insert(rel_path.clone(), bytes);
                         bundle_path = Some(rel_path);
@@ -843,8 +867,8 @@ pub async fn fetch_drata_snapshot(
                 size_bytes,
             });
         }
-        let total = u64::try_from(sanitized_artifacts.len())
-            .map_err(|_| DrataFetchError::CountOverflow)?;
+        let total =
+            u64::try_from(sanitized_artifacts.len()).map_err(|_| DrataFetchError::CountOverflow)?;
         ev.artifacts = Some(DrataSubcollection {
             data: sanitized_artifacts,
             total_count: Some(total),
@@ -923,7 +947,12 @@ pub async fn fetch_drata_snapshot(
 
     // 8. Audits (read-only provenance, `read:audit`).
     let audits: Vec<DrataAudit> = client
-        .fetch_paginated(&format!("/workspaces/{ws_id}/audits"), &[], false, "read:audit")
+        .fetch_paginated(
+            &format!("/workspaces/{ws_id}/audits"),
+            &[],
+            false,
+            "read:audit",
+        )
         .await?;
 
     let document = DrataSnapshotDocument {
@@ -986,11 +1015,12 @@ async fn run_cli_inner(args: &[String]) -> Result<String, String> {
     while idx < args.len() {
         match args[idx].as_str() {
             "--region" => {
-                let value = args
-                    .get(idx + 1)
-                    .ok_or_else(|| "missing value after --region (expected us, eu, or apac)".to_owned())?;
-                region = DrataRegion::parse(value)
-                    .ok_or_else(|| format!("unsupported --region '{value}' (expected us, eu, or apac)"))?;
+                let value = args.get(idx + 1).ok_or_else(|| {
+                    "missing value after --region (expected us, eu, or apac)".to_owned()
+                })?;
+                region = DrataRegion::parse(value).ok_or_else(|| {
+                    format!("unsupported --region '{value}' (expected us, eu, or apac)")
+                })?;
                 idx += 2;
             }
             "--base-url" => {
@@ -1041,18 +1071,18 @@ async fn run_cli_inner(args: &[String]) -> Result<String, String> {
         }
     }
 
-    let output = output_path
-        .ok_or_else(|| "missing required --output <file.tar.gz> path".to_owned())?;
+    let output =
+        output_path.ok_or_else(|| "missing required --output <file.tar.gz> path".to_owned())?;
 
     let raw_token = if let Some(path) = token_file {
-        fs::read_to_string(&path)
-            .map_err(|_| "could not read --token-file".to_owned())?
+        fs::read_to_string(&path).map_err(|_| "could not read --token-file".to_owned())?
     } else {
         std::env::var(DRATA_API_TOKEN_ENV)
             .map_err(|_| format!("set {DRATA_API_TOKEN_ENV} or pass --token-file <path>"))?
     };
-    let token = DrataToken::new(&raw_token)
-        .ok_or_else(|| "Drata API token is empty or contains invalid header characters".to_owned())?;
+    let token = DrataToken::new(&raw_token).ok_or_else(|| {
+        "Drata API token is empty or contains invalid header characters".to_owned()
+    })?;
 
     let mut config = if let Some(url) = base_url {
         DrataFetchConfig::with_base_url(&url).map_err(|e| e.to_string())?
@@ -1292,23 +1322,22 @@ fn pack_snapshot_tar_gz(
     document: &DrataSnapshotDocument,
     bundled_files: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Vec<u8>, DrataFetchError> {
-    let json_bytes = serde_json::to_vec_pretty(document).map_err(|_| {
-        DrataFetchError::InvalidResponse {
+    let json_bytes =
+        serde_json::to_vec_pretty(document).map_err(|_| DrataFetchError::InvalidResponse {
             endpoint: "bundle".to_owned(),
             reason: "failed serializing drata-snapshot.json",
-        }
-    })?;
+        })?;
     let mut tar_builder = tar::Builder::new(Vec::new());
     append_tar_file(&mut tar_builder, DRATA_SNAPSHOT_JSON_NAME, &json_bytes)?;
     for (path, bytes) in bundled_files {
         append_tar_file(&mut tar_builder, path, bytes)?;
     }
-    let tar_bytes = tar_builder.into_inner().map_err(|_| {
-        DrataFetchError::InvalidResponse {
+    let tar_bytes = tar_builder
+        .into_inner()
+        .map_err(|_| DrataFetchError::InvalidResponse {
             endpoint: "bundle".to_owned(),
             reason: "failed finishing tar archive",
-        }
-    })?;
+        })?;
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder
         .write_all(&tar_bytes)
@@ -1316,10 +1345,12 @@ fn pack_snapshot_tar_gz(
             endpoint: "bundle".to_owned(),
             reason: "failed compressing snapshot archive",
         })?;
-    encoder.finish().map_err(|_| DrataFetchError::InvalidResponse {
-        endpoint: "bundle".to_owned(),
-        reason: "failed finishing gzip stream",
-    })
+    encoder
+        .finish()
+        .map_err(|_| DrataFetchError::InvalidResponse {
+            endpoint: "bundle".to_owned(),
+            reason: "failed finishing gzip stream",
+        })
 }
 
 fn append_tar_file(

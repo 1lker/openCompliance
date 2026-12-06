@@ -145,10 +145,7 @@ pub struct DrataUser {
 
 /// Drata subcollection envelope carrying an optional `totalCount` alongside expanded items.
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(
-    rename_all = "camelCase",
-    bound(deserialize = "T: Deserialize<'de>")
-)]
+#[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
 pub struct DrataSubcollection<T> {
     #[serde(default = "Vec::new")]
     pub data: Vec<T>,
@@ -719,7 +716,8 @@ pub fn parse_drata_snapshot_reader<R: Read>(
 
     let hashing = Sha256Reader::new(reader, &magic[..magic_len]);
     if magic_len == 2 && magic == GZIP_MAGIC {
-        let max_tar_bytes = max_tar_bytes_for_compressed(total_bytes).ok_or(ArchiveError::TooLarge)?;
+        let max_tar_bytes =
+            max_tar_bytes_for_compressed(total_bytes).ok_or(ArchiveError::TooLarge)?;
         parse_drata_tar_gz(magic, hashing, max_tar_bytes)
     } else {
         parse_drata_plain_json(&magic[..magic_len], hashing)
@@ -804,7 +802,9 @@ fn parse_drata_tar_gz<R: Read>(
             }
         } else if let Some(rest) = path.strip_prefix(DRATA_BUNDLE_FILES_PREFIX) {
             if rest.is_empty() {
-                return Err(ArchiveError::Invalid("invalid bundled file path in archive"));
+                return Err(ArchiveError::Invalid(
+                    "invalid bundled file path in archive",
+                ));
             }
             let file_name = rel_segments
                 .last()
@@ -838,8 +838,7 @@ fn read_tar_members_streaming<R: Read>(
             .entries()
             .map_err(|_| ArchiveError::Invalid("corrupt tar archive"))?;
         for entry_result in entries {
-            let mut entry =
-                entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
+            let mut entry = entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
             let entry_type = entry.header().entry_type();
             if entry_type.is_dir() {
                 continue;
@@ -924,9 +923,7 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
     }
 
     if doc.workspace.id == 0 {
-        return Err(ArchiveError::Invalid(
-            "Drata workspace id must be positive",
-        ));
+        return Err(ArchiveError::Invalid("Drata workspace id must be positive"));
     }
 
     if let Some(raw_url) = doc.api_base_url.as_deref() {
@@ -1065,11 +1062,10 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
                 sanitize_opt_single_line(&mut artifact.created_at);
                 sanitize_opt_single_line(&mut artifact.archived_at);
                 sanitize_opt_single_line(&mut artifact.sha256);
-                artifact.sha256 = artifact.sha256.take().map(|h| {
-                    h.trim_start_matches("sha256:")
-                        .trim()
-                        .to_ascii_lowercase()
-                });
+                artifact.sha256 = artifact
+                    .sha256
+                    .take()
+                    .map(|h| h.trim_start_matches("sha256:").trim().to_ascii_lowercase());
                 if let Some(raw_bundle_path) = artifact.bundle_path.take() {
                     let normalized = normalize_bundle_path(&raw_bundle_path)?;
                     artifact.bundle_path = Some(normalized);
@@ -2005,10 +2001,8 @@ pub mod test_support {
         });
 
         let json_bytes = serde_json::to_vec_pretty(&snapshot).expect("serialize update fixture");
-        let mut entries: Vec<(&str, &[u8])> = vec![
-            (DRATA_SNAPSHOT_JSON_NAME, &json_bytes),
-            (v1_path, v1_pdf),
-        ];
+        let mut entries: Vec<(&str, &[u8])> =
+            vec![(DRATA_SNAPSHOT_JSON_NAME, &json_bytes), (v1_path, v1_pdf)];
         if include_v2_artifact {
             entries.push((v2_path, v2_pdf));
         }
