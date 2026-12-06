@@ -347,12 +347,16 @@ test("a request that no longer waits for evidence says why it cannot be selected
 });
 
 test("pages move by link, and an empty later page leads back to the first", async ({ page }) => {
-  const cursor = { dueOn: "2026-12-20", controlId: "41", id: "4" };
-  await mockRegister(page, () => rows, { nextAfter: cursor });
+  const firstPage = rows.slice(0, 4);
+  const last = firstPage.at(-1)!;
+  const cursor = { dueOn: last.dueOn, controlId: last.controlId, id: last.id };
+  const queries = await mockRegister(page, () => firstPage, { nextAfter: cursor, matching: rows.length });
   await page.goto("/evidence?section=requests");
   const pages = page.getByRole("navigation", { name: "Evidence request pages" });
   const next = pages.getByRole("link", { name: /next/i });
   await expect(next).toHaveAttribute("href", /afterDueOn=2026-12-20&afterControlId=41&afterId=4/);
+  await next.click();
+  await expect.poll(() => queries.at(-1)?.get("afterId")).toBe(last.id);
 
   await page.unroute(/\/api\/workspace\/evidence-requests(\?|$)/);
   await mockRegister(page, () => [], { matching: 3 });

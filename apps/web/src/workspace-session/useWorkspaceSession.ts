@@ -318,7 +318,7 @@ export function useWorkspaceSession() {
 
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
-  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute) || refused;
+  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests) || refused;
 
   return {
     search,

@@ -3,7 +3,7 @@ import { ApiError, type Check, type CheckCursor, type CheckSummary, type Workspa
 import type { ConfirmedReview404 } from "../AuditorReview";
 import { sessionScopeKey } from "../data/queryClient";
 import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
-import { lacksViewCapability } from "./capabilities";
+import { lacksViewCapability, reachesSection } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
 export function parseView(search: string): WorkspaceView {
@@ -127,9 +127,11 @@ export function isRouteRestricted(
   access: WorkspaceAccess | undefined,
   view: WorkspaceView,
   evidenceSessionRoute: boolean,
+  evidenceRequestsRoute = false,
 ): boolean {
   return isRoleRestricted(access, view)
-    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
+    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"))
+    || (evidenceRequestsRoute && access !== undefined && !reachesSection(access, "evidenceRegister"));
 }
 
 export function accessFailure(error: unknown): WorkspaceState {
