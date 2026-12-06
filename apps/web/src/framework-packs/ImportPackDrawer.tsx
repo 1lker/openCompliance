@@ -65,6 +65,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
   const [preview, setPreview] = useState<ImportPreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [openSession, setOpenSession] = useState(0);
   const requestId = useRef(newRequestId());
   const lifetime = useRef<AbortController | null>(null);
 
@@ -79,6 +80,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     setLicenceNote("");
     setPreview(undefined);
     setError("");
+    setOpenSession((current) => current + 1);
     requestId.current = newRequestId();
     const controller = new AbortController();
     lifetime.current = controller;
@@ -130,28 +132,34 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       subtitle="Custom packs are labelled custom and are never shown as an official edition." onClose={onClose}
       onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? "Import and activate" : "Check file"}
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
-      isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
-      <RadioList label="File format" value={format} orientation="horizontal"
+      isDirty={format !== "csv" || file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
+      <RadioList label="File format" value={format} orientation="horizontal" isDisabled={busy}
         onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); changed(); }}>
         <RadioListItem value="csv" label="CSV" />
         <RadioListItem value="json" label="Pack file (JSON)" />
       </RadioList>
-      <FileInput label="File" value={file} accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
+      <FileInput key={openSession} label="File" value={file} isDisabled={busy}
+        accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
         description={format === "csv" ? "Columns: identifier, title, parent. A header row is optional." : "The documented framework pack format."}
         onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
       {format === "csv" && (
         <>
           <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -" value={framework}
-            onChange={(value) => { setFramework(value); changed(); }} />
-          <TextInput label="Framework name" value={name} onChange={(value) => { setName(value); changed(); }} />
+            isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
+          <TextInput label="Framework name" value={name} isDisabled={busy}
+            onChange={(value) => { setName(value); changed(); }} />
           <TextInput label="Edition" description="Lowercase letters, digits and . _ -" value={edition}
-            onChange={(value) => { setEdition(value); changed(); }} />
-          <TextArea label="Source note" value={sourceNote} onChange={(value) => { setSourceNote(value); changed(); }} />
-          <TextArea label="Licence note" value={licenceNote} onChange={(value) => { setLicenceNote(value); changed(); }} />
+            isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
+          <TextArea label="Source note" value={sourceNote} isDisabled={busy}
+            onChange={(value) => { setSourceNote(value); changed(); }} />
+          <TextArea label="Licence note" value={licenceNote} isDisabled={busy}
+            onChange={(value) => { setLicenceNote(value); changed(); }} />
         </>
       )}
       {preview && preview.problems.length > 0 && (
-        <Banner status="error" role="alert" title={`${preview.problems.length} problems found. Nothing was imported.`} collapsible={false}>
+        <Banner status="error" role="alert"
+          title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
+          collapsible={false}>
           <List aria-label="Problems" hasDividers>
             {preview.problems.map((problem, index) => (
               <ListItem key={index} label={problemText[problem.code]} description={problemPlace(problem)} />

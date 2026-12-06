@@ -107,6 +107,11 @@
   block-size: 1lh;
 }
 
+.oc-status-text[data-status-size="supporting"] .oc-status-mark {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
 /*
  * Facts on one line, joined by "·" only where two share a line, so a line never begins or ends with the mark. Each fact
  * carries the mark in a slot before it and the facts sit one slot apart; a fact that begins a line has its slot outside
