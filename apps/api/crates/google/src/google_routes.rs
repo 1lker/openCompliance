@@ -456,13 +456,13 @@ pub fn consent_not_allowed(refusal: Refusal) -> Response {
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
-responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=303,description="Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="The member's role stopped admitting the connection while it was made; nothing was stored"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=303,description="Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which"),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="The member's role stopped admitting the connection while it was made; nothing was stored"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
 pub async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     Form(input): Form<Callback>,
-) -> Result<Json<GoogleRun>, ApiFailure> {
+) -> Result<Response, ApiFailure> {
     let (config, member, verifier, connector_changed_at) =
         consume(&state, config, &headers, &input).await?;
     let grant = config
@@ -571,11 +571,25 @@ pub async fn complete(
     .await
     .map_err(record_failure)?;
     tx.commit().await.map_err(access::unavailable)?;
+    // The consent page's form is a page the browser submits: it goes back to the screen, which
+    // reads the run it just saved.
+    if browser_page(&headers) {
+        return Ok(Redirect::to(SCREEN).into_response());
+    }
     Ok(Json(GoogleRun {
         id: recorded.id.to_string(),
         receipt: recorded.receipt,
         check_id: recorded.check_id,
-    }))
+    })
+    .into_response())
+}
+
+/// Whether the request is a page the browser navigates to, which asks for HTML first.
+fn browser_page(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"))
 }
 
 fn record_failure(error: collect::RecordError) -> ApiFailure {

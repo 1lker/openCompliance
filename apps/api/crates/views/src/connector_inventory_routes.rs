@@ -51,6 +51,8 @@ pub struct Inventory {
 pub struct Validation {
     access: Member,
     connector: Connector,
+    /// Each selected resource the dry read reached or not. Empty while none is selected: the
+    /// dry read then reads the installation, and the connector's health says what it found.
     resources: Vec<ResourceCheck>,
 }
 
@@ -425,14 +427,14 @@ pub async fn validate(
                 SecretProblem::Unreadable | SecretProblem::InvalidKey => ReferenceError::Unreadable,
             })
         })?;
-    let checks = github::validate(connection, &credentials, &resources).await;
+    let read = github::validate(connection, &credentials, &resources).await;
 
     let mut tx = same_operator(&state, &headers, &member).await?;
     health::record(
         &mut tx,
         &member.workspace_id,
         bootstrap.provider,
-        github::validation_health(&checks),
+        read.health,
     )
     .await
     .map_err(access::unavailable)?;
@@ -443,7 +445,7 @@ pub async fn validate(
     Ok(Json(Validation {
         access: member,
         connector,
-        resources: checks,
+        resources: read.checks,
     }))
 }
 
@@ -619,8 +621,8 @@ pub async fn rotate_secret_reference(
         .credentials_with_key(&key)
         .map_err(|_| unreadable(ReferenceError::Unreadable))?;
     drop(key);
-    let checks = github::validate(connection, &credentials, &resources).await;
-    if checks.iter().any(|check| !check.reachable()) {
+    let read = github::validate(connection, &credentials, &resources).await;
+    if !read.verified() {
         return Err(api_error(
             StatusCode::UNPROCESSABLE_ENTITY,
             "secret_reference_unverified",
@@ -661,7 +663,7 @@ pub async fn rotate_secret_reference(
         &mut tx,
         &member.workspace_id,
         bootstrap.provider,
-        github::validation_health(&checks),
+        read.health,
     )
     .await
     .map_err(access::unavailable)?;
@@ -676,7 +678,7 @@ pub async fn rotate_secret_reference(
     Ok(Json(Validation {
         access: member,
         connector,
-        resources: checks,
+        resources: read.checks,
     }))
 }
 

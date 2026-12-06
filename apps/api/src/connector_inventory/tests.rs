@@ -110,6 +110,68 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
+    fixture_on(github_source().await, Some(("example", "app"))).await
+}
+
+/// How the test GitHub of [`answering_source`] answers a token request: by the repository it
+/// names, or with `listing` for the installation listing's, which names none.
+#[derive(Default)]
+struct Answers {
+    listing: Option<StatusCode>,
+    repositories: Vec<(&'static str, StatusCode)>,
+    token_requests: usize,
+}
+
+/// A GitHub API that answers token requests as `answers` says and counts them. A repository
+/// it does not name is outside the installation (422); `example/app` is the one it lists.
+async fn answering_source(answers: Arc<Mutex<Answers>>) -> Url {
+    let token = move |Json(request): Json<Value>| {
+        let answers = Arc::clone(&answers);
+        async move {
+            let status = {
+                let mut answers = answers.lock().unwrap();
+                answers.token_requests += 1;
+                match request["repositories"][0].as_str() {
+                    Some(name) => answers
+                        .repositories
+                        .iter()
+                        .find(|(known, _)| *known == name)
+                        .map_or(StatusCode::UNPROCESSABLE_ENTITY, |(_, status)| *status),
+                    None => answers.listing.unwrap_or(StatusCode::CREATED),
+                }
+            };
+            if status != StatusCode::CREATED {
+                return status.into_response();
+            }
+            (
+                StatusCode::CREATED,
+                Json(json!({
+                    "token": "synthetic-installation-token",
+                    "permissions": {"metadata": "read", "pull_requests": "read"}
+                })),
+            )
+                .into_response()
+        }
+    };
+    let server = Router::new()
+        .route("/app/installations/2/access_tokens", post(token))
+        .route(
+            "/installation/repositories",
+            get(|| async {
+                Json(json!({"total_count": 1, "repositories": [
+                    {"id": 987, "full_name": "example/app"}
+                ]}))
+            }),
+        );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    api
+}
+
+/// The fixture against the GitHub API at `api`; `repository` is the deployment's bootstrap
+/// repository, and none leaves the selection empty until repositories are selected.
+async fn fixture_on(api: Url, repository: Option<(&str, &str)>) -> Fixture {
     let pool = pool().await;
     let workspace = access::random_token().unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -117,19 +179,23 @@ async fn fixture() -> Fixture {
         .unwrap()
         .join("secrets");
     std::fs::create_dir(&secrets).unwrap();
-    let api = github_source().await;
-    let connection = Arc::new(Connection::fixture_for(
-        workspace.clone(),
-        ("example", "app"),
-        AppCredentials::new(
-            std::num::NonZeroU64::new(1).unwrap(),
-            std::num::NonZeroU64::new(2).unwrap(),
-            &private_key(),
-        )
-        .unwrap(),
-        GitHubTransport::with_api(api).unwrap(),
-        Some(secrets.clone()),
-    ));
+    let credentials = AppCredentials::new(
+        std::num::NonZeroU64::new(1).unwrap(),
+        std::num::NonZeroU64::new(2).unwrap(),
+        &private_key(),
+    )
+    .unwrap();
+    let transport = GitHubTransport::with_api(api).unwrap();
+    let connection = Arc::new(match repository {
+        Some(repository) => Connection::fixture_for(
+            workspace.clone(),
+            repository,
+            credentials,
+            transport,
+            Some(secrets.clone()),
+        ),
+        None => Connection::fixture_without_repository(workspace.clone(), credentials, transport),
+    });
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
@@ -373,6 +439,152 @@ async fn validate_reports_the_repository_a_credential_lost_and_the_one_it_still_
         validation["connector"]["healthReason"],
         "missing_permission"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn validating_before_any_repository_is_selected_records_what_github_answered() {
+    let answers = Arc::new(Mutex::new(Answers::default()));
+    let test = fixture_on(answering_source(Arc::clone(&answers)).await, None).await;
+    let validate = || async {
+        let (status, validation) = json_call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/connectors/inventory/github/validate",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(validation["resources"], json!([]));
+        validation["connector"].clone()
+    };
+
+    // The installation answers: verified, on GitHub's word.
+    let connector = validate().await;
+    assert_eq!(answers.lock().unwrap().token_requests, 1);
+    assert_eq!(connector["health"], "healthy");
+    assert_eq!(connector["healthReason"], Value::Null);
+
+    // GitHub answers a token request for a removed installation with 404.
+    answers.lock().unwrap().listing = Some(StatusCode::NOT_FOUND);
+    let connector = validate().await;
+    assert_eq!(connector["health"], "failing");
+    assert_eq!(connector["healthReason"], "missing_permission");
+
+    // A key that is not the App's: GitHub refuses the credential, which records no category.
+    answers.lock().unwrap().listing = Some(StatusCode::UNAUTHORIZED);
+    let connector = validate().await;
+    assert_eq!(connector["health"], "failing");
+    assert_eq!(connector["healthReason"], Value::Null);
+    assert_eq!(answers.lock().unwrap().token_requests, 3);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn validation_records_the_category_of_what_github_refused() {
+    let answers = Arc::new(Mutex::new(Answers {
+        repositories: vec![
+            ("app", StatusCode::CREATED),
+            ("down", StatusCode::BAD_GATEWAY),
+        ],
+        ..Answers::default()
+    }));
+    let test = fixture_on(
+        answering_source(Arc::clone(&answers)).await,
+        Some(("example", "app")),
+    )
+    .await;
+    let (status, _) = json_call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/connectors/inventory/github/scope",
+        Some(json!({"resources": ["example/app", "example/down"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let validate = || async {
+        let (status, validation) = json_call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/connectors/inventory/github/validate",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        validation
+    };
+
+    // One repository read, the other unreachable: the source was unreachable, not a permission.
+    let validation = validate().await;
+    assert_eq!(validation["resources"][1]["problem"], "unreachable");
+    assert_eq!(validation["connector"]["health"], "degraded");
+    assert_eq!(
+        validation["connector"]["healthReason"],
+        "source_unavailable"
+    );
+
+    // GitHub refuses the App's credential for every repository: no category, as a run records it.
+    answers.lock().unwrap().repositories = vec![
+        ("app", StatusCode::UNAUTHORIZED),
+        ("down", StatusCode::UNAUTHORIZED),
+    ];
+    let validation = validate().await;
+    assert_eq!(validation["resources"][0]["problem"], "credential_invalid");
+    assert_eq!(validation["connector"]["health"], "failing");
+    assert_eq!(validation["connector"]["healthReason"], Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_connection_that_recovers_drops_the_reason_of_its_earlier_failure() {
+    let test = fixture().await;
+    let inventory = || async {
+        github(
+            &json_call(
+                &test.router,
+                &test.operator,
+                Method::GET,
+                "/api/connectors/inventory",
+                None,
+            )
+            .await
+            .1,
+        )
+    };
+    let runs: [(&[(bool, Option<&str>)], &str, Value); 3] = [
+        (
+            &[(false, Some("source_scope_unavailable"))],
+            "failing",
+            json!("missing_permission"),
+        ),
+        (
+            &[(false, Some("source_rate_limited"))],
+            "degraded",
+            json!("rate_limit"),
+        ),
+        (&[(true, Some("no_changes"))], "healthy", Value::Null),
+    ];
+    for (id, (jobs, health, reason)) in (1..).zip(runs) {
+        seed_run(
+            &test.pool,
+            &test.workspace,
+            id,
+            &format!("2026-11-0{id}T00:00:00Z"),
+            jobs[0].0,
+        )
+        .await;
+        let mut tx = test.pool.begin().await.unwrap();
+        github::finish_job(&mut tx, &test.workspace, jobs, None)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let connector = inventory().await;
+        assert_eq!(connector["health"], health);
+        assert_eq!(connector["healthReason"], reason);
+    }
 }
 
 #[tokio::test]
