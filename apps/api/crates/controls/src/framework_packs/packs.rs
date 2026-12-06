@@ -17,6 +17,7 @@ use utoipa::ToSchema;
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
     format::{self, CsvHeader, PackProblem, ValidPack},
+    readiness::{self, ReadinessFigure},
     recorded_pack,
 };
 use crate::{
@@ -91,6 +92,9 @@ pub(crate) struct Recorded {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PackSummary {
+    /// The workspace's row of the pack, when it recorded one.
+    #[serde(skip)]
+    id: Option<i64>,
     origin: Origin,
     framework: String,
     edition: String,
@@ -110,6 +114,32 @@ pub(crate) struct PackSummary {
     /// When this workspace recorded the pack: the import for custom packs, the first activation for shipped ones.
     #[schema(required = true)]
     recorded: Option<Recorded>,
+    /// How ready the framework is today: requirements met out of those that apply. Only on an active pack.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    readiness: Option<ReadinessFigure>,
+}
+
+impl PackSummary {
+    /// The summary with the framework's readiness figure, read when the pack is active.
+    pub(crate) fn with_readiness(mut self, figure: Option<ReadinessFigure>) -> Self {
+        self.readiness = figure.filter(|_| self.active);
+        self
+    }
+}
+
+/// Adds today's readiness figure to each active pack, as every surface shows it.
+async fn add_readiness(
+    connection: &mut PgConnection,
+    member: &Member,
+    packs: &mut [PackSummary],
+) -> Result<(), ApiFailure> {
+    for pack in packs.iter_mut().filter(|pack| pack.active) {
+        if let Some(id) = pack.id {
+            let judged = readiness::compute(connection, member, id).await?;
+            pack.readiness = Some(judged.report.figure().clone());
+        }
+    }
+    Ok(())
 }
 
 impl From<SummaryRow> for PackSummary {
@@ -127,6 +157,7 @@ impl From<SummaryRow> for PackSummary {
             _ => None,
         };
         Self {
+            id: Some(row.id),
             origin: row.origin,
             framework: row.framework,
             edition: row.edition,
@@ -144,12 +175,14 @@ impl From<SummaryRow> for PackSummary {
                 recorded_by_member_id: row.recorded_by_member_id,
                 recorded_at: row.recorded_at,
             }),
+            readiness: None,
         }
     }
 }
 
 fn unrecorded(pack: &ValidPack) -> PackSummary {
     PackSummary {
+        id: None,
         origin: Origin::Shipped,
         framework: pack.file.framework.clone(),
         edition: pack.file.edition.clone(),
@@ -162,10 +195,24 @@ fn unrecorded(pack: &ValidPack) -> PackSummary {
         active: false,
         activation: None,
         recorded: None,
+        readiness: None,
     }
 }
 
+/// The pack's summary with its readiness figure when it is active.
 pub(super) async fn summary(
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+) -> Result<PackSummary, ApiFailure> {
+    let mut pack = [bare_summary(connection, member, path).await?];
+    add_readiness(connection, member, &mut pack).await?;
+    let [pack] = pack;
+    Ok(pack)
+}
+
+/// The pack's summary without its readiness figure, for a caller that judged readiness itself.
+pub(super) async fn bare_summary(
     connection: &mut PgConnection,
     member: &Member,
     path: &PackPath,
@@ -260,6 +307,7 @@ pub async fn list(
         None
     };
     packs.extend(custom.into_iter().map(PackSummary::from));
+    add_readiness(&mut tx, &member, &mut packs).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(PackList {
         access: member,

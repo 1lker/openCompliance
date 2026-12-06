@@ -602,6 +602,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         framework_packs::packs::import,
         framework_packs::packs::set_activation,
         framework_packs::gaps::requirements,
+        framework_packs::readiness::read,
         framework_packs::gaps::map,
         framework_packs::gaps::for_control,
         check_drafts::read,
@@ -2612,6 +2613,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::gaps::requirements),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::readiness::read),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/mappings",

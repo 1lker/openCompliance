@@ -76,6 +76,39 @@ pub(crate) struct PolicyStanding {
     review_due: bool,
 }
 
+impl PolicyStanding {
+    pub(crate) fn policy_id(&self) -> &str {
+        &self.policy_id
+    }
+
+    pub(crate) fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// Whether a published revision has reached its effective date.
+    pub(crate) fn in_force(&self) -> bool {
+        self.in_force_revision.is_some()
+    }
+}
+
+/// A policy standing for another module's tests: in force at revision 1, or a draft.
+#[cfg(test)]
+pub(crate) fn example_standing(id: &str, title: &str, in_force: bool) -> PolicyStanding {
+    PolicyStanding {
+        policy_id: id.into(),
+        title: title.into(),
+        state: if in_force {
+            super::PolicyLifecycleState::InForce
+        } else {
+            super::PolicyLifecycleState::Draft
+        },
+        current_revision: 1,
+        in_force_revision: in_force.then_some(1),
+        next_review_on: None,
+        review_due: false,
+    }
+}
+
 impl From<PolicySummary> for PolicyStanding {
     fn from(summary: PolicySummary) -> Self {
         Self {
@@ -850,6 +883,39 @@ pub(crate) async fn for_requirements(
         }
     }
     Ok(by_requirement)
+}
+
+/// Policies currently linked to each of `controls`, by control ID, each with where it stands
+/// today. An ended link or a retired policy is left out, as on the requirement view.
+pub(crate) async fn for_controls(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[i64],
+) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+    let pairs = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT DISTINCT link.control_id, link.policy_id
+         FROM program_policy_control_links link
+         JOIN program_policies policy
+           ON (policy.workspace_id, policy.id) = (link.workspace_id, link.policy_id) AND policy.retired_at IS NULL
+         WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.unlinked_at IS NULL
+         ORDER BY link.control_id, link.policy_id",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let standings = standings(connection, member, pairs.iter().map(|(_, policy)| *policy)).await?;
+    let mut by_control: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
+    for (control, policy) in pairs {
+        if let Some(standing) = standings.get(&policy) {
+            by_control
+                .entry(control)
+                .or_default()
+                .push(standing.clone());
+        }
+    }
+    Ok(by_control)
 }
 
 struct LinkPage {

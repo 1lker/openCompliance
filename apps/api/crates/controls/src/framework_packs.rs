@@ -17,6 +17,7 @@ pub mod catalogue;
 pub mod format;
 pub mod gaps;
 pub mod packs;
+pub mod readiness;
 
 /// SQL: the requirement aliased `r` is a section, a heading over child requirements that
 /// controls cannot be mapped to: the pack marked it so, or left it unmarked and it is the parent
