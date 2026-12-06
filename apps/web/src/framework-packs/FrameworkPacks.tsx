@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Table } from "@astryxdesign/core/Table";
+import { proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -17,14 +17,16 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { bounded } from "../program-scope/useScopeRecords";
 import { starterKeys } from "../starter-controls/queries";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
-import { FrameworkCoverage } from "./FrameworkCoverage";
+import { FrameworkCoverage, FrameworkCoverageFacts } from "./FrameworkCoverage";
 import GapView from "./GapView";
+import { parseMissingPart, readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
-import { isScopeFailure, useIsNarrow } from "./useFrameworkPacks";
+import { isScopeFailure, useIsBelowWide, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
+import { Fact } from "../ui/Fact";
 import { Mark } from "../ui/marks/Mark";
 import { PageHeaderDescription } from "../ui/PageHeader";
 
@@ -46,9 +48,15 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   const selected = parsePackKey(params.get("pack"));
   if (selected) {
     return (
-      <GapView access={access} pack={selected} requirement={params.get("requirement")}
+      <GapView access={access} pack={selected} requirement={params.get("requirement")} missing={parseMissingPart(params.get("missing"))}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
     );
+  }
+  // A link that names a framework in a form no framework has says so, instead of showing the list as if none were named.
+  if (params.has("pack")) {
+    return <EmptyState title="Framework unavailable" headingLevel={2}
+      description="This framework is not available in the current workspace."
+      actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
   }
   return <PackCatalogue access={access} onAccessChange={onAccessChange} />;
 }
@@ -61,14 +69,21 @@ function resultCount(shown: number, total: number) {
 /** What the page says about the frameworks as they stand, so it never tells someone to activate one they already did. */
 export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
   const active = all.filter((pack) => pack.active).length;
-  if (active === 0) return "No framework is active. Activate one to see which requirements have no control.";
-  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active. Open one to see which requirements have no control.`;
+  if (active === 0) return "No framework is active. Activate one to see how ready you are and which requirements have no control.";
+  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active. Open one to see what is left before it is ready.`;
+}
+
+/** An active framework's readiness as the list and Home show it: the percentage, always with its count. */
+export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "readiness"> }) {
+  if (!pack.active || !pack.readiness) return null;
+  return <Text hasTabularNumbers>{readinessWords(pack.readiness, "short")}</Text>;
 }
 
 function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAccessChange">) {
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
   const narrow = useIsNarrow();
+  const belowWide = useIsBelowWide();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [activating, setActivating] = useState<PackSummary>();
@@ -140,43 +155,76 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     .map((pack) => ({ ...pack, key: packKey(pack) }));
   const clearFilters = () => { setQuery(""); setStateFilter("all"); };
 
-  const nameCell = (pack: PackSummary) => (
-    <VStack gap={1}>
-      <Mark kind="framework" id={pack.framework}>
-        {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
-      </Mark>
-      <OriginLabel pack={pack} />
-      {narrow && <Text type="supporting">{pack.edition} edition · {pack.requirementCount} requirements</Text>}
-      {narrow && <PackStatus pack={pack} />}
-      {narrow && <FrameworkCoverage pack={pack} />}
-    </VStack>
+  const name = (pack: PackSummary) => (
+    <Mark kind="framework" id={pack.framework}>
+      {pack.active
+        ? <Text type="body"><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
+        : <Text weight="semibold">{pack.name}</Text>}
+    </Mark>
   );
-  const actionCell = (pack: PackSummary) => (
+  const supporting = (pack: PackSummary) => (
+    <Text type="supporting" className="oc-facts-line">
+      <Fact><OriginLabel pack={pack} /></Fact>
+      <Fact>{pack.edition} edition</Fact>
+      <Fact>{pack.requirementCount} requirements</Fact>
+    </Text>
+  );
+  const actionButton = (pack: PackSummary, width?: "100%") => (
     <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
-      variant="secondary" size="sm" isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
+      variant="secondary" size="sm" width={width} isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
       onClick={() => (pack.active ? deactivate(pack) : setActivating(pack))} />
   );
+  /**
+   * Below 768 px a row is one column of three layers (DESIGN.md 4.3): the name, one supporting line, then one line of
+   * the status, the readiness at body size and the coverage, wrapping as one line. The row's action sits under them
+   * at full width (pattern 4).
+   */
+  const nameCell = (pack: PackSummary) => (
+    narrow ? (
+      <VStack gap={2}>
+        <VStack gap={1}>
+          {name(pack)}
+          {supporting(pack)}
+          <Text className="oc-facts-line">
+            <Fact><PackStatus pack={pack} /></Fact>
+            {pack.active && pack.readiness && (
+              <Fact><Text hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text></Fact>
+            )}
+            <FrameworkCoverageFacts pack={pack} />
+          </Text>
+        </VStack>
+        {actionButton(pack, "100%")}
+      </VStack>
+    ) : belowWide ? (
+      <VStack gap={1}>{name(pack)}{supporting(pack)}</VStack>
+    ) : (
+      <VStack gap={1}>{name(pack)}<OriginLabel pack={pack} /></VStack>
+    )
+  );
+  const status = {
+    key: "active", header: "Status",
+    renderCell: (pack: PackSummary) => (
+      <VStack gap={1}>
+        <PackStatus pack={pack} />
+        <ActiveSince pack={pack} />
+      </VStack>
+    ),
+  };
+  const readiness = { key: "readiness", header: "Readiness", renderCell: (pack: PackSummary) => <ReadinessCell pack={pack} /> };
+  const coverage = { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> };
+  const action = { key: "action", header: "Action", renderCell: (pack: PackSummary) => actionButton(pack) };
+  // Below 768 px the action sits in the name's cell. From 768 to 1023 px the edition and size join the name's supporting
+  // line, and the name keeps the double share of the row it has at full width, so every mark stays beside its name.
   const columns = narrow
-    ? [
-      { key: "name", header: "Framework", renderCell: nameCell },
-      { key: "action", header: "Action", renderCell: actionCell },
-    ]
-    : [
-      { key: "name", header: "Framework", renderCell: nameCell },
-      { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
-      { key: "requirementCount", header: "Requirements", renderCell: (pack: PackSummary) => <Text className="framework-count">{pack.requirementCount}</Text> },
-      {
-        key: "active", header: "Status",
-        renderCell: (pack: PackSummary) => (
-          <VStack gap={1}>
-            <PackStatus pack={pack} />
-            <ActiveSince pack={pack} />
-          </VStack>
-        ),
-      },
-      { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> },
-      { key: "action", header: "Action", renderCell: actionCell },
-    ];
+    ? [{ key: "name", header: "Framework", renderCell: nameCell }]
+    : belowWide
+      ? [{ key: "name", header: "Framework", width: proportional(2), renderCell: nameCell }, status, readiness, coverage, action]
+      : [
+        { key: "name", header: "Framework", width: proportional(2), renderCell: nameCell },
+        { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
+        { key: "requirementCount", header: "Requirements", renderCell: (pack: PackSummary) => <Text className="framework-count">{pack.requirementCount}</Text> },
+        status, readiness, coverage, action,
+      ];
 
   return (
     <VStack gap={4} className="framework-packs">

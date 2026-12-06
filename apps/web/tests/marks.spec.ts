@@ -36,7 +36,7 @@ const custom: Pack = {
   recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-11-24T09:30:00Z" },
 };
 const github: Connector = {
-  provider: "github", collection: "connected", health: "healthy", resources: ["northwind/payments-api"],
+  provider: "github", collection: "connected", health: "healthy", healthReason: null, resources: ["northwind/payments-api"],
   secretReference: { source: "file", reference: "/run/secrets/github_app_key" }, previousSecretReference: null, rotatedAt: null,
   disconnected: null, lastAttemptAt: "2026-12-03T06:00:00Z", lastCompleteRunAt: "2026-12-03T06:00:00Z", lastRunCoverage: "complete",
   nextRunAt: "2026-12-04T06:00:00Z", collectedResource: null, secretProblem: null,

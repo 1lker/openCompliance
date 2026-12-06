@@ -241,6 +241,26 @@ test("rejects a changed retest echo and preserves the recorded failure", async (
   await expect(page.getByRole("article", { name: failed.title }).locator(":scope > header").getByText("Failed", { exact: true })).toBeVisible();
 });
 
+test("rejects a retest echo that drops the decision's single-operator mark", async ({ page }) => {
+  const marked: CheckException = { ...fixture, decision: {
+    ...fixture.decision!, decidedByMemberId: operator.memberId, decidedBy: proposer, decidedAs: "operator", singleOperator: true,
+  } };
+  await mockReview(page, operator);
+  await page.route(tasksPath, (route) =>
+    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [task], nextBefore: null } }));
+  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, marked) }));
+  await page.route(retestPath, (route) => route.fulfill({ status: 201, json: envelope(operator, {
+    ...marked, decision: { ...marked.decision!, singleOperator: false }, verifiedRetest: link,
+  }) }));
+  await page.goto(evidenceUrl);
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await expect(governance.getByText(/^No independent approver/)).toBeVisible();
+  await governance.getByRole("button", { name: "Choose verified retest" }).click();
+  await governance.getByRole("button", { name: "Link verified retest" }).click();
+  await expect(governance.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+  await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toHaveCount(0);
+});
+
 test("discards an old retest lookup when its historical snapshot closes", async ({ page }) => {
   await mockReview(page, operator, true);
   await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));

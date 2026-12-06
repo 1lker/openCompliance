@@ -343,6 +343,13 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/okta/runs"),
         (Method::POST, "/api/connectors/okta/schedule"),
         (Method::POST, "/api/connectors/okta/roster/00uabc"),
+        (Method::GET, "/api/connectors/rippling"),
+        (
+            Method::GET,
+            "/api/connectors/rippling/joiners-and-leavers?from=2026-01-01&to=2026-03-31",
+        ),
+        (Method::POST, "/api/connectors/rippling/runs"),
+        (Method::POST, "/api/connectors/rippling/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -798,6 +805,8 @@ const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
 const ENTRA: &str = "/api/connectors/entra";
 const OKTA: &str = "/api/connectors/okta";
+const CONNECTOR_COVERAGE: &str = "/api/connector-coverage";
+const RIPPLING: &str = "/api/connectors/rippling";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -806,7 +815,7 @@ const VENDOR_CATALOG: &str = "/api/vendors/catalog";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 43] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -865,6 +874,32 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
         Pinned::Refused,
     ),
     (Preset::Contributor, "GET", GITHUB_COVERAGE, Pinned::Refused),
+    // Connector coverage is read wherever a requirement's detail shows its automated tests:
+    // by workspace administration and by program management, which opens that detail.
+    (
+        Preset::Administrator,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Refused,
+    ),
     // Microsoft Entra ID is a connector: workspace administration alone reads it.
     (Preset::Administrator, "GET", ENTRA, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", ENTRA, Pinned::Refused),
@@ -873,6 +908,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
     (Preset::Administrator, "GET", OKTA, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", OKTA, Pinned::Refused),
     (Preset::Contributor, "GET", OKTA, Pinned::Refused),
+    // And Rippling.
+    (Preset::Administrator, "GET", RIPPLING, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", RIPPLING, Pinned::Refused),
+    (Preset::Contributor, "GET", RIPPLING, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),

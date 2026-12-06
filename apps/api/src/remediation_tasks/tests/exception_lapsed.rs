@@ -18,13 +18,14 @@ impl Fixture {
         .unwrap()
     }
 
-    /// Proposes an exception on `check` that accepts `risk`, and approves it when `approve` is set.
+    /// Proposes an exception on `check` that accepts `risk`, and approves it as the internal
+    /// approver `approver` when `approve` is set.
     async fn proposed_for(
         &self,
         check: &str,
         risk: i64,
         operator: &str,
-        reviewer: &str,
+        approver: &str,
         approve: bool,
     ) -> String {
         let w = &self.workspace;
@@ -46,8 +47,8 @@ impl Fixture {
             let (status, decided) = self
                 .call(
                     &format!("{route}/{id}/decision"),
-                    reviewer,
-                    Some(json!({"workspaceId":w,"memberId":"reviewer","requestId":format!("decide-{risk}"),
+                    approver,
+                    Some(json!({"workspaceId":w,"memberId":"approver","requestId":format!("decide-{risk}"),
                         "evidenceRevisionDigest":digest,"decision":"approved","reason":"Accepted for the period."})),
                 )
                 .await;
@@ -100,29 +101,18 @@ async fn an_exception_nobody_decided_before_its_date_lapses_and_one_that_ran_out
     let undecided_check = f
         .google_run("C04contoso", now - Duration::hours(2), &[false], None)
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&approved_check))
-        .await;
-    crate::members::codes::issue_code(
-        &f.pool,
-        &w,
-        "reviewer",
-        Role::Reviewer,
-        Some(&undecided_check),
-    )
-    .await
-    .unwrap();
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let approved_risk = f.risk("Admin 2-Step gap").await;
     let undecided_risk = f.risk("Contractor 2-Step gap").await;
     let approved = f
-        .proposed_for(&approved_check, approved_risk, &operator, &reviewer, true)
+        .proposed_for(&approved_check, approved_risk, &operator, &approver, true)
         .await;
     let undecided = f
         .proposed_for(
             &undecided_check,
             undecided_risk,
             &operator,
-            &reviewer,
+            &approver,
             false,
         )
         .await;
@@ -196,9 +186,9 @@ async fn an_exception_nobody_decided_before_its_date_lapses_and_one_that_ran_out
     let (status, refused) = f
         .call(
             &format!("/api/checks/{undecided_check}/exceptions/{undecided}/decision"),
-            &reviewer,
+            &approver,
             Some(
-                json!({"workspaceId":w,"memberId":"reviewer","requestId":"decide-lapsed",
+                json!({"workspaceId":w,"memberId":"approver","requestId":"decide-lapsed",
                 "evidenceRevisionDigest":digest,"decision":"approved","reason":"Too late."}),
             ),
         )

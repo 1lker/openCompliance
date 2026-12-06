@@ -30,14 +30,15 @@ function UnnamedMember({ secondary, inline = false }: { secondary?: string; inli
 
 /**
  * A person the record names: by name when the server sent one, else "Unknown member". `operator`
- * is whether the record lets them still own or be assigned work.
+ * is whether the record lets them still own or be assigned work. `inline` puts the supporting text
+ * after the name on its line, for a relationship label such as the role a decider held.
  */
-export function MemberPerson({ person, operator, secondary }: {
-  person: PersonRecord | null | undefined; operator?: boolean; secondary?: string;
+export function MemberPerson({ person, operator, secondary, inline = false }: {
+  person: PersonRecord | null | undefined; operator?: boolean; secondary?: string; inline?: boolean;
 }) {
-  if (person) return <Person person={person} secondary={secondary} operator={operator} />;
+  if (person) return <Person person={person} secondary={secondary} operator={operator} inline={inline} />;
   const status = operator === false ? [secondary, FORMER_OPERATOR_LABEL].filter(Boolean).join(" · ") : secondary;
-  return <UnnamedMember secondary={status} />;
+  return <UnnamedMember secondary={status} inline={inline} />;
 }
 
 /** The signed-in member and their workspace. */

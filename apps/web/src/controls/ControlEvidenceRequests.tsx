@@ -23,6 +23,7 @@ import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlApiError, ControlScopeError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
@@ -45,6 +46,8 @@ type RequestProps = {
 });
 
 export default function ControlEvidenceRequests({ access, control, requestId, needsReload, onAccessError, onStaleControl, onReloadControl }: RequestProps) {
+  const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -401,7 +404,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   return (
     <VStack as="section" id="control-evidence-requests" aria-labelledby="evidence-requests-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading level={requestId ? 2 : 3} id="evidence-requests-heading" ref={heading} tabIndex={-1}>{requestId ? "Evidence request" : "Evidence requests"}</Heading>
+        <Heading level={requestId ? 2 : sectionLevel} id="evidence-requests-heading" ref={heading} tabIndex={-1}>{requestId ? "Evidence request" : "Evidence requests"}</Heading>
         {!requestId && !linked && !needsReload && action?.kind !== "create" && meets(access, MANAGE_CONTROL_REQUIRES) && (
           <Button ref={createButton} label="Request evidence" variant="primary" isDisabled={!canAct || Boolean(action)}
             onClick={() => open({ kind: "create" })} />
@@ -424,7 +427,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       {linked ? (
         <VStack as="section" aria-labelledby="linked-evidence-request-heading" gap={3}>
           <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-            <Heading id="linked-evidence-request-heading" level={4} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
+            <Heading id="linked-evidence-request-heading" level={requestId ? 4 : subsectionLevel} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
             <Button label={requestId ? "Back to evidence request" : "Back to evidence requests"} variant="ghost"
               isDisabled={Boolean(action)} onClick={backToRequests} />
           </HStack>

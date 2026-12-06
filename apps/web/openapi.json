@@ -4018,7 +4018,7 @@
         },
         "responses": {
           "200": {
-            "description": "Recorded independent decision for the exact proposal",
+            "description": "Recorded decision for the exact proposal, by an internal approver",
             "content": {
               "application/json": {
                 "schema": {
@@ -4028,7 +4028,7 @@
             }
           },
           "400": {
-            "description": "Invalid decision",
+            "description": "Invalid decision, or a single-operator mark on a rejection or from an independent approver",
             "content": {
               "application/json": {
                 "schema": {
@@ -4048,7 +4048,7 @@
             }
           },
           "403": {
-            "description": "Origin, actor or independent reviewer role refused; or the route does not admit the member's role",
+            "description": "Origin or actor refused, a member without approval, or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer, approver_is_exception_owner or approver_owns_control; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4088,7 +4088,7 @@
             }
           }
         },
-        "x-required-capability": "reviewer"
+        "x-required-capability": "approval:workspace"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/retest": {
@@ -5009,7 +5009,7 @@
         "operationId": "readConnectorCoverage",
         "responses": {
           "200": {
-            "description": "Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope in every scope the connector reads now",
+            "description": "Every connector the release supports with its state and tests, and for each active framework how many requirements a shipped test maps to directly, how many have only manual evidence, and how many are covered by such a test whose connector is connected and whose latest run read its whole scope in every scope the connector reads now",
             "content": {
               "application/json": {
                 "schema": {
@@ -5059,7 +5059,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
     "/api/connectors/aws": {
@@ -7280,7 +7280,7 @@
             }
           },
           "303": {
-            "description": "Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"
+            "description": "Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which"
           },
           "400": {
             "description": "Expired or invalid consent"
@@ -7775,7 +7775,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7837,7 +7837,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7899,7 +7899,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7991,7 +7991,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -8070,7 +8070,7 @@
             }
           },
           "422": {
-            "description": "The reference cannot be read or its credential does not reach every selected resource",
+            "description": "The reference cannot be read or its credential could not be verified, against the installation when no repository is selected and otherwise against every selected repository",
             "content": {
               "application/json": {
                 "schema": {
@@ -8093,7 +8093,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -8468,6 +8468,342 @@
           },
           "404": {
             "description": "No Okta org is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling": {
+      "get": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "readRipplingConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Rippling connection, the scopes it reads with, the check's parameters, the latest run and the people roster it read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling/joiners-and-leavers": {
+      "get": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "listRipplingJoinersAndLeavers",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day of the period.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day of the period, on or after the first.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people whose start or end date falls in the period, from the roster of the latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingJoinersAndLeavers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Rippling company is connected to this workspace, or no run has read a roster yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The latest run did not read the roster in full, so it lists nobody (roster_incomplete)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The roster could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling/runs": {
+      "post": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "runRipplingCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RipplingOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Rippling company is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling/schedule": {
+      "post": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "scheduleRipplingCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RipplingScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Rippling company is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -15234,6 +15570,106 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/readiness": {
+      "get": {
+        "tags": [
+          "framework_packs::readiness"
+        ],
+        "operationId": "readFrameworkReadiness",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Readiness could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/requirements": {
       "get": {
         "tags": [
@@ -15350,6 +15786,115 @@
           },
           "500": {
             "description": "Requirements could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests": {
+      "get": {
+        "tags": [
+          "framework_packs::control_tests"
+        ],
+        "operationId": "listRequirementControlTests",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "Requirement identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tests of the controls mapped to the requirement that do not map to it directly, so do not count as its automated tests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementControlTests"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or requirement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The tests could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -22567,7 +23112,7 @@
         "operationId": "listTestCatalog",
         "responses": {
           "200": {
-            "description": "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules",
+            "description": "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules",
             "content": {
               "application/json": {
                 "schema": {
@@ -24891,6 +25436,17 @@
             ],
             "format": "int32"
           },
+          "exceptionDecision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityExceptionDecision",
+                "description": "For a check exception decision that names its exception (`auditItemId`): who proposed the\nexception and the rule that allowed the decision."
+              }
+            ]
+          },
           "externalFindingId": {
             "type": [
               "string",
@@ -25039,6 +25595,28 @@
               "null"
             ],
             "description": "Name of the vendor an audit reviewer's vendor read is about."
+          }
+        }
+      },
+      "ActivityExceptionDecision": {
+        "type": "object",
+        "required": [
+          "proposedBy",
+          "decidedAs",
+          "singleOperator"
+        ],
+        "properties": {
+          "decidedAs": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role the decider held when deciding."
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who proposed the exception, by display name."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or owner approved it without an independent approver."
           }
         }
       },
@@ -26375,11 +26953,35 @@
           {
             "type": "object",
             "required": [
-              "access"
+              "access",
+              "exception",
+              "coveredBy"
             ],
             "properties": {
               "access": {
                 "$ref": "#/components/schemas/Member"
+              },
+              "coveredBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CoveringException",
+                    "description": "The approved exception that covered this failed connector run when it arrived, if one did."
+                  }
+                ]
+              },
+              "exception": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CheckException",
+                    "description": "The exception recorded on this exact check revision: its proposer, owner, reason and\nexpiry, and once decided its approver, the role they decided as and whether they approved\nit without an independent approver. Read-only here: management decides it, never the\naudit team. Null when the revision has none."
+                  }
+                ]
               }
             }
           }
@@ -28313,6 +28915,28 @@
           }
         }
       },
+      "CheckCounts": {
+        "type": "object",
+        "required": [
+          "passed",
+          "failed",
+          "insufficientEvidence"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CheckCursor": {
         "type": "object",
         "required": [
@@ -28546,6 +29170,72 @@
                 "$ref": "#/components/schemas/VerifiedRetest"
               }
             ]
+          }
+        }
+      },
+      "CheckGap": {
+        "type": "object",
+        "description": "A check pinned to an applicable control that failed or lacked evidence.",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "checkId",
+          "title",
+          "result",
+          "checkedAt",
+          "requirements"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pinned checks that passed."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Checks pinned to applicable mapped controls' current revisions, each once per control,\nwithout those that were not applicable."
           }
         }
       },
@@ -29166,7 +29856,7 @@
           "covered": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements covered by a test whose connector is set up and not failing and whose latest\nresult read its whole scope in every scope the connector reads now."
+            "description": "Requirements covered by a shipped test that maps to them directly, whose connector is set\nup and not failing and whose latest result read its whole scope in every scope the\nconnector reads now."
           },
           "edition": {
             "type": "string"
@@ -29177,7 +29867,7 @@
           "manualOnly": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements with no intended automated test, so with manual evidence only."
+            "description": "Requirements no shipped test maps to directly, so with manual evidence only."
           },
           "name": {
             "type": "string"
@@ -29192,7 +29882,7 @@
           "withTest": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements with at least one intended automated test."
+            "description": "Requirements a shipped test maps to directly, whether or not its connector is connected."
           }
         }
       },
@@ -29370,6 +30060,7 @@
           "provider",
           "collection",
           "health",
+          "healthReason",
           "resources",
           "secretReference",
           "previousSecretReference",
@@ -29413,6 +30104,17 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "The provider's reason category for a degraded or failing health, as the latest\nvalidation or run recorded it: a permission missing, the source unreachable, a rate\nlimit or an incomplete listing. Null for any other health, and for a credential the\nprovider refused, which records no category."
+              }
+            ]
           },
           "lastAttemptAt": {
             "type": [
@@ -29497,7 +30199,8 @@
           "azure",
           "aws",
           "entra",
-          "okta"
+          "okta",
+          "rippling"
         ]
       },
       "ConnectorResourceCheck": {
@@ -29628,7 +30331,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConnectorResourceCheck"
-            }
+            },
+            "description": "Each selected resource the dry read reached or not. Empty while none is selected: the\ndry read then reads the installation, and the connector's health says what it found."
           }
         }
       },
@@ -29801,6 +30505,29 @@
           }
         ]
       },
+      "ControlEvidence": {
+        "type": "object",
+        "description": "A mapped control's evidence today: its freshness, its pinned checks' outcomes and its\nrequired documents not collected.",
+        "required": [
+          "freshness",
+          "checks",
+          "documentsNotCollected"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/CheckCounts",
+            "description": "Checks pinned to the control's current revision, each once, by its worst saved outcome."
+          },
+          "documentsNotCollected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence documents that are missing or stale."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          }
+        }
+      },
       "ControlEvidenceReadiness": {
         "type": "object",
         "required": [
@@ -29836,6 +30563,51 @@
           },
           "scopeEntry": {
             "$ref": "#/components/schemas/ReadinessScopeEntry"
+          }
+        }
+      },
+      "ControlGap": {
+        "type": "object",
+        "description": "An applicable control without current evidence.",
+        "required": [
+          "controlId",
+          "title",
+          "owner",
+          "freshness",
+          "documentsNotCollected",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "documentsNotCollected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence documents that are missing or stale."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Identifiers of the requirements the control is mapped to, in pack order."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -29881,6 +30653,22 @@
           }
         ]
       },
+      "ControlName": {
+        "type": "object",
+        "description": "A control in a missing list, by title.",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ControlPage": {
         "type": "object",
         "required": [
@@ -29903,6 +30691,32 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ControlPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable mapped controls whose evidence is current (due soon included)."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable controls mapped to the framework's requirements."
           }
         }
       },
@@ -30450,12 +31264,18 @@
           "reason",
           "expiresAt",
           "state",
-          "recordedAt"
+          "recordedAt",
+          "decidedAs",
+          "singleOperator"
         ],
         "properties": {
           "checkId": {
             "type": "string",
             "description": "The check the exception was decided on."
+          },
+          "decidedAs": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role the approver held when approving it: `operator` for an internal approver,\n`reviewer` for an approval an external reviewer recorded before exceptions were approved\ninternally."
           },
           "exceptionId": {
             "type": "string",
@@ -30475,6 +31295,10 @@
             "type": "string",
             "format": "date-time",
             "description": "When this run arrived and was recorded as covered."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or an owner approved it without an independent approver."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState",
@@ -31170,6 +31994,10 @@
           "requestId": {
             "type": "string"
           },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve as the exception's proposer or owner, or as the owner of a control the check is\nevidence for, without an independent approver. The decision keeps this mark."
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -31406,6 +32234,60 @@
           }
         }
       },
+      "DocumentGap": {
+        "type": "object",
+        "description": "A required evidence item of an applicable control with no current document.",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "itemId",
+          "name",
+          "state",
+          "evidenceOn",
+          "dueOn",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When a periodic item was due again; absent for a missing or one-off item."
+          },
+          "evidenceOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date the newest linked document is evidence for; absent while none is linked."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvidenceItemState",
+            "description": "`missing` or `stale`."
+          }
+        }
+      },
       "DocumentLimits": {
         "type": "object",
         "description": "Upload limits read once at startup. The size limit never exceeds the evidence store bound.",
@@ -31466,6 +32348,32 @@
             "type": "integer",
             "format": "int64",
             "description": "Documents matching the search and filter across all pages."
+          }
+        }
+      },
+      "DocumentPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Required evidence items with a current document (due soon included)."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Required, active evidence items of applicable mapped controls."
           }
         }
       },
@@ -34015,9 +34923,15 @@
           "reason",
           "decidedByMemberId",
           "decidedBy",
-          "decidedAt"
+          "decidedAt",
+          "decidedAs",
+          "singleOperator"
         ],
         "properties": {
+          "decidedAs": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role the decider held when deciding: `operator` for an internal approver, `reviewer`\nfor a decision an external reviewer recorded before exceptions were approved internally."
+          },
           "decidedAt": {
             "type": "string",
             "format": "date-time"
@@ -34033,6 +34947,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or owner approved it without an independent approver."
           }
         }
       },
@@ -34071,7 +34989,7 @@
           "pending": {
             "type": "integer",
             "format": "int64",
-            "description": "Waiting for a decision a reviewer can still make."
+            "description": "Waiting for a decision an approver can still make."
           },
           "rejected": {
             "type": "integer",
@@ -34161,6 +35079,8 @@
           "expiresAt",
           "state",
           "recordedDecision",
+          "decidedAs",
+          "singleOperator",
           "hasVerifiedRetest"
         ],
         "properties": {
@@ -34169,6 +35089,17 @@
           },
           "checkTitle": {
             "type": "string"
+          },
+          "decidedAs": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Role",
+                "description": "The role the decider held when deciding: `operator` for an internal approver, `reviewer`\nfor a decision an external reviewer recorded before exceptions were approved internally.\nNull until decided."
+              }
+            ]
           },
           "evidenceRevisionDigest": {
             "type": "string"
@@ -34205,6 +35136,10 @@
                 "$ref": "#/components/schemas/ExceptionDecisionKind"
               }
             ]
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or an owner approved it without an independent approver."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -34300,7 +35235,7 @@
               "string",
               "null"
             ],
-            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while a reviewer can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
+            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while an approver can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
           }
         }
       },
@@ -34790,6 +35725,48 @@
           },
           "origin": {
             "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "FrameworkReadiness": {
+        "type": "object",
+        "description": "An active framework's readiness: the figure, its parts and what each is missing.",
+        "required": [
+          "asOf",
+          "figure",
+          "controls",
+          "checks",
+          "policies",
+          "evidenceDocuments",
+          "requirements"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server judged it; freshness is judged on this date in UTC."
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CheckPart"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ControlPart"
+          },
+          "evidenceDocuments": {
+            "$ref": "#/components/schemas/DocumentPart"
+          },
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "policies": {
+            "$ref": "#/components/schemas/PolicyPart"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementGap"
+            },
+            "description": "Requirements that apply and are not met, in pack order."
           }
         }
       },
@@ -37356,6 +38333,110 @@
           "audit_engagement"
         ]
       },
+      "HrPerson": {
+        "type": "object",
+        "description": "One person of the roster. No personal email, address, birth date or pay is read.",
+        "required": [
+          "id",
+          "status",
+          "sourceStatus",
+          "startDate",
+          "endDate",
+          "workEmail",
+          "managerId",
+          "department",
+          "title"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "description": "The HR system's own ID of the person."
+          },
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The HR system's ID of the person's manager."
+          },
+          "sourceStatus": {
+            "type": "string",
+            "description": "The status exactly as the HR system named it."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HrPersonStatus"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HrPersonStatus": {
+        "type": "string",
+        "description": "Where a person stands in the HR system, as each system's own status maps to it.",
+        "enum": [
+          "active",
+          "not_started",
+          "leaver",
+          "other"
+        ]
+      },
+      "HrRoster": {
+        "type": "object",
+        "description": "Every person of one HR system as one run read them.",
+        "required": [
+          "asOf",
+          "complete",
+          "people"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether every person and every field the roster holds was read in full."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ImplementationStatus": {
         "type": "string",
         "enum": [
@@ -38264,12 +39345,34 @@
             "format": "int32",
             "description": "Control revision that was current when the mapping was recorded."
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ControlEvidence",
+                "description": "The control's evidence today, as readiness judges it."
+              }
+            ]
+          },
           "mappedAt": {
             "type": "string",
             "format": "date-time"
           },
           "mappedByMemberId": {
             "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The control's owner by name."
+              }
+            ]
           },
           "ownerMemberId": {
             "type": "string"
@@ -40300,6 +41403,17 @@
           "origin": {
             "$ref": "#/components/schemas/Origin"
           },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReadinessFigure",
+                "description": "How ready the framework is today: requirements met out of those that apply. Only on an active pack."
+              }
+            ]
+          },
           "recorded": {
             "oneOf": [
               {
@@ -41157,6 +42271,65 @@
           }
         }
       },
+      "PolicyGap": {
+        "type": "object",
+        "description": "A policy the readiness counts that is not in force: one the framework requires, or one\nlinked to an applicable mapped control.",
+        "required": [
+          "title",
+          "required",
+          "state",
+          "policy",
+          "controls",
+          "requirements"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlName"
+            },
+            "description": "The control that carries a required policy, or the applicable controls a policy is\nlinked to."
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyStanding",
+                "description": "The linked policy the state comes from; absent when none is linked."
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True when the framework lists it among its required policies."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requirements it holds back, in pack order."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyGapState"
+          },
+          "title": {
+            "type": "string",
+            "description": "The framework's name for a required policy, or the linked policy's own title."
+          }
+        }
+      },
+      "PolicyGapState": {
+        "type": "string",
+        "description": "Why a policy the readiness counts is not in force.",
+        "enum": [
+          "control_not_adopted",
+          "no_policy_linked",
+          "not_in_force"
+        ]
+      },
       "PolicyLifecycleState": {
         "type": "string",
         "description": "Computed by the server from reviews, publications and effective dates.",
@@ -41202,6 +42375,32 @@
             "items": {
               "$ref": "#/components/schemas/PolicySummary"
             }
+          }
+        }
+      },
+      "PolicyPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Counted policies in force."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The framework's required policies, and each policy linked to another applicable mapped\ncontrol, each once."
           }
         }
       },
@@ -42396,6 +43595,52 @@
           "reachable"
         ]
       },
+      "ReadinessFigure": {
+        "type": "object",
+        "description": "The one readiness figure of a framework: requirements met out of those that apply.",
+        "required": [
+          "met",
+          "applicable",
+          "percent",
+          "dueSoon",
+          "notMet",
+          "notApplicable"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements that apply: every requirement except sections and those not applicable."
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Met requirements whose evidence or a required document is due soon; part of `met`."
+          },
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements met, those due soon included."
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements left out of `applicable` because every control mapped to them is excluded."
+          },
+          "notMet": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`met` out of `applicable` as a whole percentage, rounded down; absent when none applies."
+          }
+        }
+      },
       "ReadinessScopeEntry": {
         "type": "object",
         "required": [
@@ -42412,6 +43657,25 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ReadinessView": {
+        "type": "object",
+        "required": [
+          "access",
+          "pack",
+          "readiness"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackSummary"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/FrameworkReadiness"
           }
         }
       },
@@ -43829,11 +45093,91 @@
             },
             "description": "Policies currently linked to the mapped controls, each once."
           },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequirementReadiness",
+                "description": "Where the requirement stands under the readiness rule; absent on a section."
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/RequirementState"
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "RequirementControlTest": {
+        "type": "object",
+        "description": "A shipped test of a control mapped to the requirement. It does not count as an automated\ntest of the requirement.",
+        "required": [
+          "ruleId",
+          "title",
+          "provider",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementControlTestControl"
+            },
+            "description": "The mapped controls whose current revision names the test, or that were adopted from a\nstarter entry naming it among its connector tests, in mapping order."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementControlTestControl": {
+        "type": "object",
+        "description": "A mapped control that a test checks.",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision, whose title is given."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementControlTests": {
+        "type": "object",
+        "required": [
+          "access",
+          "tests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementControlTest"
+            },
+            "description": "In catalog order. A test that maps to the requirement directly is not listed here."
           }
         }
       },
@@ -43957,6 +45301,36 @@
             "description": "Whether the source makes the item required or addressable."
           }
         }
+      },
+      "RequirementGap": {
+        "type": "object",
+        "description": "A requirement that applies and is not met.",
+        "required": [
+          "identifier",
+          "title",
+          "state"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RequirementReadiness"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementReadiness": {
+        "type": "string",
+        "description": "Where a requirement stands under the readiness rule.",
+        "enum": [
+          "met",
+          "due_soon",
+          "not_met",
+          "not_applicable"
+        ]
       },
       "RequirementRef": {
         "type": "object",
@@ -44728,6 +46102,444 @@
           }
         }
       },
+      "RipplingAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "encrypted",
+          "notEncrypted",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RipplingDeviceResult"
+            },
+            "description": "Every device, in scope or not, by serial number."
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Devices in scope, and how many of them are encrypted, not encrypted or undecided.",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Research names of the parameters that are not set."
+          },
+          "notEncrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RipplingOutcome"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun",
+          "roster"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Rippling company connected in the deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen: scheduled runs are\nstopped and Run now is refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RipplingRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/RipplingParameters",
+            "description": "The check's operator parameters from the deployment settings; null where unset."
+          },
+          "roster": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HrRoster",
+                "description": "The people roster the latest run read; null before the first run."
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is in progress; its result replaces the latest run when it ends."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RipplingSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RipplingScope"
+            }
+          }
+        }
+      },
+      "RipplingDeviceResult": {
+        "type": "object",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "platform",
+          "workerEmail",
+          "lastMdmSyncAt",
+          "lastCheckinAt",
+          "standing"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "lastCheckinAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastMdmSyncAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/RipplingDeviceStanding"
+          },
+          "workerEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The work email of the device's worker, from the roster."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingDeviceStanding": {
+        "type": "string",
+        "description": "What the rule established for one device.",
+        "enum": [
+          "encrypted",
+          "not_encrypted",
+          "encryption_unknown",
+          "sync_stale",
+          "management_unknown",
+          "lifecycle_unknown",
+          "platform_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "RipplingJoinersAndLeavers": {
+        "type": "object",
+        "description": "The joiners and leavers of a period, for the member who asked.",
+        "required": [
+          "access",
+          "joiners",
+          "leavers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "joiners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose start date falls in the period, earliest first."
+          },
+          "leavers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose end date falls in the period, earliest first."
+          }
+        }
+      },
+      "RipplingOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "RipplingParameters": {
+        "type": "object",
+        "description": "The operator parameters of the check, as the deployment settings give them. `None` is a\nparameter the operator has not set: the research states no value for either.",
+        "required": [
+          "platforms",
+          "maxDaysSinceMdmSync"
+        ],
+        "properties": {
+          "maxDaysSinceMdmSync": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most whole days since a device last synced with device management before its\nencryption state is too old to decide on.",
+            "minimum": 0
+          },
+          "platforms": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RipplingPlatform"
+            },
+            "description": "The device platforms in scope."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingPlatform": {
+        "type": "string",
+        "description": "A device platform, as the Rippling device schema names it.",
+        "enum": [
+          "MACOS",
+          "WINDOWS",
+          "IOS",
+          "IPADOS"
+        ]
+      },
+      "RipplingRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/RipplingAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RipplingRunFailure",
+                "description": "Why the run read nothing; null when the token was accepted."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RipplingOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RipplingRunTrigger"
+          }
+        }
+      },
+      "RipplingRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing.",
+        "enum": [
+          "token_unreadable",
+          "token_refused"
+        ]
+      },
+      "RipplingRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "RipplingSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "RipplingScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's listings were allowed under the scope; null before the first\nrun, and when the latest run read nothing because its token was refused or unreadable."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "RiskException": {
         "type": "object",
         "required": [
@@ -44735,7 +46547,8 @@
           "checkId",
           "checkTitle",
           "state",
-          "expiresAt"
+          "expiresAt",
+          "singleOperator"
         ],
         "properties": {
           "checkId": {
@@ -44750,6 +46563,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or an owner approved it without an independent approver."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -45732,6 +47549,28 @@
             "properties": {
               "checkId": {
                 "type": "string"
+              },
+              "coveredBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CoveringException",
+                    "description": "The approved exception that covered this failed connector run when it arrived, with its\nsingle-operator mark."
+                  }
+                ]
+              },
+              "exception": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CheckException",
+                    "description": "The exception recorded on this check revision: its proposer, reason and expiry, and once\ndecided its approver, the role they decided as, and whether they approved it without an\nindependent approver. People are named without their membership status."
+                  }
+                ]
               }
             }
           }

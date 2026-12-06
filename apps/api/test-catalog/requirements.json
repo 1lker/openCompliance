@@ -1,0 +1,2123 @@
+{
+  "formatVersion": 1,
+  "version": 1,
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it.",
+  "rules": [
+    {
+      "rule": "aws-access-analyzer-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-access-analyzer-enabled"
+      },
+      "review": "Evidences that IAM Access Analyzer reviews, in every Region, the access that resource policies grant to principals outside the account.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudtrail-all-regions",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudtrail-all-regions"
+      },
+      "review": "Evidences that management activity in every enabled Region is recorded in a CloudTrail log.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-config-recorder-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-config-recorder-enabled"
+      },
+      "review": "Evidences that AWS Config keeps an inventory of resources and records their configuration changes in every Region.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.9",
+            "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-documentdb-cluster-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-documentdb-cluster-encrypted-at-rest"
+      },
+      "review": "Evidences that every DocumentDB cluster is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-documentdb-manual-snapshot-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-documentdb-manual-snapshot-not-public"
+      },
+      "review": "Evidences that no manual DocumentDB cluster snapshot, a copy of the cluster's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-ebs-default-encryption",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-ebs-default-encryption"
+      },
+      "review": "Evidences that new EBS volumes are encrypted at rest by default in every Region.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-ebs-snapshots-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-ebs-snapshots-not-public"
+      },
+      "review": "Evidences that no EBS snapshot, a copy of a volume's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-ebs-volumes-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-ebs-volumes-encrypted"
+      },
+      "review": "Evidences that every attached EBS volume is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-no-admin-ports-open",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-no-admin-ports-open"
+      },
+      "review": "Evidences that no security group admits SSH or RDP from the whole internet at the network boundary.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-no-high-risk-ports-open",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-no-high-risk-ports-open"
+      },
+      "review": "Evidences that no security group admits high-risk service and database ports from the whole internet at the network boundary.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-no-public-amis",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-no-public-amis"
+      },
+      "review": "Evidences that no machine image of the account, a copy of its disks, is shared with every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-guardduty-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-guardduty-enabled"
+      },
+      "review": "Evidences that GuardDuty monitors every enabled Region for anomalous and malicious activity.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.16"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-admin-users-mfa",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-admin-users-mfa"
+      },
+      "review": "Evidences that every IAM user with administrator rights signs in with a second factor.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-console-users-mfa",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-console-users-mfa"
+      },
+      "review": "Evidences that every IAM user who can sign in to the console uses a second factor.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-no-full-admin-custom-policies",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-no-full-admin-custom-policies"
+      },
+      "review": "Evidences that no customer managed or inline policy grants unrestricted administrator access to every action and resource.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-password-policy",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-password-policy"
+      },
+      "review": "Evidences that the account's password rules meet the operator's standard for length, complexity, reuse and age.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-neptune-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-neptune-encrypted-at-rest"
+      },
+      "review": "Evidences that every Neptune cluster is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-neptune-snapshots-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-neptune-snapshots-not-public"
+      },
+      "review": "Evidences that no manual Neptune cluster snapshot, a copy of the cluster's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-encrypted"
+      },
+      "review": "Evidences that every database instance and cluster, Aurora, DocumentDB and Neptune included, is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-not-public"
+      },
+      "review": "Evidences that no database instance, DocumentDB and Neptune included, has an endpoint that accepts connections from the internet.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-snapshots-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-snapshots-encrypted"
+      },
+      "review": "Evidences that every database snapshot, automated or manual, is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-snapshots-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-snapshots-not-public"
+      },
+      "review": "Evidences that no manual database snapshot, a copy of a database's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-root-mfa",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-root-mfa"
+      },
+      "review": "Evidences that the root user, the most privileged identity, signs in with a second factor or has no credentials.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-root-no-access-keys",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-root-no-access-keys"
+      },
+      "review": "Evidences that the root user holds no long-term access keys.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-s3-account-public-access-block",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-s3-account-public-access-block"
+      },
+      "review": "Evidences that S3 Block Public Access stops public access to the account's buckets and objects.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-securityhub-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-securityhub-enabled"
+      },
+      "review": "Evidences that Security Hub CSPM evaluates resource configurations against a security standard in every Region.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-activitylog-diagnostic-setting",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-activitylog-diagnostic-setting"
+      },
+      "review": "Evidences that each subscription's Activity Log is exported to a destination that keeps it.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-defender-alert-notifications",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-defender-alert-notifications"
+      },
+      "review": "Evidences only where Defender for Cloud emails its alerts and from which severity; it reads no monitoring plan, so no requirement of the three packs asks for exactly that.",
+      "mappings": []
+    },
+    {
+      "rule": "azure-defender-plans-enabled",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-defender-plans-enabled"
+      },
+      "review": "Evidences that the Defender for Cloud plans the operator requires, which detect threats and vulnerabilities on the subscription's resources, are on.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8",
+            "A.8.16"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-defender-security-contact",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-defender-security-contact"
+      },
+      "review": "Evidences only that Defender for Cloud has an enabled contact address for its security notifications; no requirement of the three packs asks for exactly that.",
+      "mappings": []
+    },
+    {
+      "rule": "azure-keyvault-recoverable",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-keyvault-recoverable"
+      },
+      "review": "Evidences that key vaults keep deleted keys and secrets recoverable and protected from purge.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-nsg-no-rdp-from-internet",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-nsg-no-rdp-from-internet"
+      },
+      "review": "Evidences that no network security group admits RDP from the internet at the network boundary.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-nsg-no-ssh-from-internet",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-nsg-no-ssh-from-internet"
+      },
+      "review": "Evidences that no network security group admits SSH from the internet at the network boundary.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-sql-public-network",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-sql-public-network"
+      },
+      "review": "Evidences that no Azure SQL server accepts connections from the whole internet.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-storage-min-tls",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-storage-min-tls"
+      },
+      "review": "Evidences that storage accounts refuse connections below the minimum TLS version, which protects data in transit.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-storage-no-public-blob-access",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-storage-no-public-blob-access"
+      },
+      "review": "Evidences that no storage account allows anonymous public read access to its blobs.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-storage-secure-transfer",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-storage-secure-transfer"
+      },
+      "review": "Evidences that storage accounts accept only encrypted HTTPS connections, which protects data in transit.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dkim-key-published",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dkim-key-published"
+      },
+      "review": "Evidences that every sending domain publishes the DKIM keys receivers use to verify that its mail is authentic and unchanged.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dkim-key-strength",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dkim-key-strength"
+      },
+      "review": "Evidences that every published DKIM key is long enough to protect the signatures on the domain's mail.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-aggregate-report-address",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-aggregate-report-address"
+      },
+      "review": "Evidences only that DMARC aggregate reports are requested to an address; reports give visibility and no requirement of the three packs asks for exactly that.",
+      "mappings": []
+    },
+    {
+      "rule": "email-domain-dmarc-failure-report-address",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-failure-report-address"
+      },
+      "review": "Evidences only that DMARC failure reports are requested to an address; reports give visibility and no requirement of the three packs asks for exactly that.",
+      "mappings": []
+    },
+    {
+      "rule": "email-domain-dmarc-policy-reject",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-policy-reject"
+      },
+      "review": "Evidences that receivers are told to reject mail that fails sender authentication for every sending domain.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-record-published",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-record-published"
+      },
+      "review": "Evidences that every sending domain is covered by a DMARC policy that tells receivers how to treat mail failing sender authentication.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-report-destination-authorised",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-report-destination-authorised"
+      },
+      "review": "Evidences only that DMARC report addresses on other domains are authorised to receive reports; no requirement of the three packs asks for exactly that.",
+      "mappings": []
+    },
+    {
+      "rule": "email-domain-dmarc-subdomain-policy",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-subdomain-policy"
+      },
+      "review": "Evidences that subdomains are not left with a weaker policy against mail that fails sender authentication.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-parked-domains-reject-mail",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-parked-domains-reject-mail"
+      },
+      "review": "Evidences that domains that never send mail tell receivers to reject any mail claiming to come from them.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-spf-fails-unapproved-senders",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-spf-fails-unapproved-senders"
+      },
+      "review": "Evidences that every sending domain's SPF record fails mail from servers it does not list.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-spf-record-published",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-spf-record-published"
+      },
+      "review": "Evidences that every sending domain publishes one SPF record listing the servers allowed to send its mail.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-spf-within-dns-lookup-limit",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-spf-within-dns-lookup-limit"
+      },
+      "review": "Evidences that every sending domain's SPF record stays within the lookup limit, so receivers can evaluate it instead of failing it as an error.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.change-approval",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-change-approval"
+      },
+      "review": "Evidences that every merged pull request was approved by someone other than its author on its final changes before the merge.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.code-owner-review-required",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-code-owner-review-required"
+      },
+      "review": "Evidences that a change to owned files needs the approval of a code owner, who is not the author.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.code-scanning-enabled",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-code-scanning-enabled"
+      },
+      "review": "Evidences that code scanning tests the code of every in-scope repository for security weaknesses during development.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.29"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-alerts-enabled",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-alerts-enabled"
+      },
+      "review": "Evidences that Dependabot detects known vulnerabilities in the dependencies of every in-scope repository.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.force-push-and-deletion-blocked",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-force-push-and-deletion-blocked"
+      },
+      "review": "Evidences that the production branch's change history cannot be rewritten or deleted around the change process.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.members-without-2fa",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-members-without-2fa"
+      },
+      "review": "Evidences that no organisation member signs in without a second factor or with only an insecure one.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.org-2fa-required",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-org-2fa-required"
+      },
+      "review": "Evidences that the organisation requires a second factor from everyone with access.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.outside-collaborators-without-2fa",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-outside-collaborators-without-2fa"
+      },
+      "review": "Evidences that no outside collaborator signs in without a second factor or with only an insecure one.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.production-branch-protected",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-production-branch-protected"
+      },
+      "review": "Evidences that changes to the production branch of every in-scope repository go through branch protection.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.required-approving-reviews",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-required-approving-reviews"
+      },
+      "review": "Evidences that a merge to the production branch needs an approving review, which the author cannot give.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.required-status-checks",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-required-status-checks"
+      },
+      "review": "Evidences that a merge to the production branch needs passing status checks, so changes are tested before release.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.secret-scanning-enabled",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-secret-scanning-enabled"
+      },
+      "review": "Evidences that secret scanning and push protection detect and block credentials committed to every in-scope repository.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.stale-approvals-dismissed",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-stale-approvals-dismissed"
+      },
+      "review": "Evidences that commits pushed after an approval need a new approval before the merge.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.bucket-not-public",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-bucket-not-public"
+      },
+      "review": "Evidences that no Cloud Storage bucket outside the intentionally public list grants access to everyone.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.bucket-uniform-access",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-bucket-uniform-access"
+      },
+      "review": "Evidences that every bucket controls access through IAM alone, with no object-level ACLs.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.fw-no-public-rdp",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-fw-no-public-rdp"
+      },
+      "review": "Evidences that no firewall rule admits RDP from the internet at the network boundary.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.fw-no-public-ssh",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-fw-no-public-ssh"
+      },
+      "review": "Evidences that no firewall rule admits SSH from the internet at the network boundary.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.iam-basic-roles-not-used",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-iam-basic-roles-not-used"
+      },
+      "review": "Evidences that no one holds the broad basic Owner, Editor or Viewer roles on the organisation, a folder or a project.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.iam-sa-keys-rotated",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-iam-sa-keys-rotated"
+      },
+      "review": "Evidences that user-managed service account keys, which are long-lived secrets, are rotated within the key-age limit.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.no-default-network",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-no-default-network"
+      },
+      "review": "Evidences that no project keeps the default network, whose firewall rules admit SSH and RDP from anywhere.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.sql-not-open-to-internet",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-sql-not-open-to-internet"
+      },
+      "review": "Evidences that no Cloud SQL instance accepts connections from any address.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.sql-ssl-enforced",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-sql-ssl-enforced"
+      },
+      "review": "Evidences that Cloud SQL instances accept only encrypted connections, which protects data in transit.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.2sv-enforced-policy",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-2sv-enforced-policy"
+      },
+      "review": "Evidences that 2-Step Verification is enforced for every organisational unit and group that holds users.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.all-users-2sv",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-all-users-2sv"
+      },
+      "review": "Evidences that every active user is enrolled in 2-Step Verification.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.selected-super-admin-2sv",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-scheduled-admin-2sv"
+      },
+      "review": "Evidences that every account holding an admin role is active and enforces 2-Step Verification, and that the admin roster matches the one the operator confirmed.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.super-admin-count",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-super-admin-count"
+      },
+      "review": "Evidences that the number of super admins, the most privileged accounts, stays within the allowed range.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-admin-mfa",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-admin-mfa"
+      },
+      "review": "Evidences that everyone holding a directory role is registered for MFA and must use it at sign-in.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.admin-mfa",
+      "source": {
+        "file": "tests-okta.json",
+        "test": "okta-admin-mfa"
+      },
+      "review": "Evidences that every Okta admin has an active second factor and that the accounts holding admin roles match the operator's roster.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "rippling.device-disk-encryption",
+      "source": {
+        "file": "tests-rippling.json",
+        "test": "rippling-device-disk-encryption"
+      },
+      "review": "Evidences that the disks of the computers Rippling IT manages, which carry the organisation's data wherever they go, are encrypted.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.admins-2fa-or-sso",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-admins-2fa-or-sso"
+      },
+      "review": "Evidences that every Slack owner and admin signs in with two-factor authentication or through SSO.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.all-users-2fa-or-sso",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-all-users-2fa-or-sso"
+      },
+      "review": "Evidences that every active Slack member signs in with two-factor authentication or through SSO.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.owner-admin-count",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-owner-admin-count"
+      },
+      "review": "Evidences that the number of Slack owners and admins stays within the operator's limit.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        }
+      ]
+    }
+  ]
+}

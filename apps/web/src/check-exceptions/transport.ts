@@ -25,7 +25,13 @@ type Proposal = {
   /** The newest earlier exception this proposal renews. */
   renewsExceptionId?: string | null;
 };
-type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedBy?: PersonRecord; decidedAt: string };
+type RecordedDecision = {
+  decision: Decision; reason: string; decidedByMemberId: string; decidedBy?: PersonRecord; decidedAt: string;
+  /** The role the decider held: an internal approver, or an external reviewer before exceptions were approved internally. */
+  decidedAs?: "operator" | "reviewer";
+  /** The proposer or an owner approved it without an independent approver. */
+  singleOperator?: boolean;
+};
 export type VerifiedRetest = {
   remediationId: string;
   proofRunId: string;
@@ -63,6 +69,10 @@ export type CoveringException = {
   expiresAt: string;
   state: ExceptionState;
   recordedAt: string;
+  /** The role its decider held: an internal approver, or an external reviewer before exceptions were approved internally. */
+  decidedAs: "operator" | "reviewer";
+  /** The proposer or an owner approved it without an independent approver. */
+  singleOperator: boolean;
 };
 /** One later failed run an exception covered. */
 export type CoveredRun = {
@@ -100,7 +110,11 @@ export type ExceptionScope = {
 };
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
-  | { kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl }
+  | {
+    kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl;
+    /** Approve as the proposer or an owner, without an independent approver. */
+    singleOperator?: boolean;
+  }
   | { kind: "retest"; exception: CheckException; remediation: RetestCandidate };
 
 export class ExceptionScopeError extends Error {
@@ -147,11 +161,18 @@ function reasonText(value: unknown): value is string {
 function decodeDecision(value: unknown): RecordedDecision | null {
   if (value === null) return null;
   const raw = record(value);
-  const { decision, reason, decidedByMemberId, decidedAt } = raw;
+  const { decision, reason, decidedByMemberId, decidedAt, decidedAs, singleOperator = false } = raw;
   const people = peopleOf(raw, { decidedBy: "decidedByMemberId" });
   if ((decision !== "approved" && decision !== "rejected") || !reasonText(reason) || !people
-    || !isValidMemberId(decidedByMemberId) || !timestamp(decidedAt)) throw new ExceptionScopeError();
-  return { decision, reason, decidedByMemberId, ...people, decidedAt };
+    || !isValidMemberId(decidedByMemberId) || !timestamp(decidedAt)
+    || (decidedAs !== undefined && decidedAs !== "operator" && decidedAs !== "reviewer")
+    || typeof singleOperator !== "boolean" || (singleOperator && (decision !== "approved" || decidedAs !== "operator"))) {
+    throw new ExceptionScopeError();
+  }
+  return {
+    decision, reason, decidedByMemberId, ...people, decidedAt, ...(decidedAs !== undefined && { decidedAs }),
+    ...(singleOperator && { singleOperator }),
+  };
 }
 
 function decodeCompensatingControl(value: unknown): CompensatingControl | undefined {
@@ -185,7 +206,8 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
   };
 }
 
-function decodeException(value: unknown): CheckException | null {
+/** One exception as the API sends it; throws `ExceptionScopeError` on anything it cannot read. */
+export function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
   const raw = record(value);
   const {
@@ -217,18 +239,21 @@ function decodeException(value: unknown): CheckException | null {
   };
 }
 
-function decodeCoveringException(value: unknown): CoveringException | null {
+/** The exception that covered a failed run, as the API sends it; throws `ExceptionScopeError` on anything it cannot read. */
+export function decodeCoveringException(value: unknown): CoveringException | null {
   if (value == null) return null;
-  const { exceptionId: id, checkId, owner, reason, expiresAt, state, recordedAt } = record(value);
+  const { exceptionId: id, checkId, owner, reason, expiresAt, state, recordedAt, decidedAs, singleOperator } = record(value);
   const memberId = owner == null ? null : record(owner).id;
   const person = typeof memberId === "string" && isValidMemberId(memberId) ? personOf(owner, memberId) : null;
   if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !person || !reasonText(reason)
-    || !timestamp(expiresAt) || !timestamp(recordedAt) || !isExceptionState(state)) {
+    || !timestamp(expiresAt) || !timestamp(recordedAt) || !isExceptionState(state)
+    || (decidedAs !== "operator" && decidedAs !== "reviewer") || typeof singleOperator !== "boolean"
+    || (singleOperator && decidedAs !== "operator")) {
     throw new ExceptionScopeError();
   }
   return {
     exceptionId: id, checkId, reason, expiresAt, state, recordedAt,
-    owner: person,
+    owner: person, decidedAs, singleOperator,
   };
 }
 
@@ -346,7 +371,8 @@ function sameProposal(actual: CheckException, expected: CheckException) {
 
 function retainedDecision(actual: RecordedDecision | null, expected: RecordedDecision | null) {
   return !expected || (actual?.decision === expected.decision && actual.reason === expected.reason
-    && actual.decidedByMemberId === expected.decidedByMemberId && actual.decidedAt === expected.decidedAt);
+    && actual.decidedByMemberId === expected.decidedByMemberId && actual.decidedAt === expected.decidedAt
+    && actual.decidedAs === expected.decidedAs && (actual.singleOperator === true) === (expected.singleOperator === true));
 }
 
 export async function saveCheckException(scope: ExceptionScope, draft: ExceptionDraft, requestId: string, signal: AbortSignal) {
@@ -378,7 +404,7 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
       ...(draft.proposal.renewsExceptionId && { renewsExceptionId: draft.proposal.renewsExceptionId }),
     })
     : await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/decision`, signal,
-      { ...binding, decision: draft.decision, reason: draft.reason });
+      { ...binding, decision: draft.decision, reason: draft.reason, ...(draft.singleOperator && { singleOperator: true }) });
   const saved = result.exception;
   if (!saved || !sameCompensatingControl(saved.compensatingControl, expectedControl)) throw new ExceptionScopeError();
   if (draft.kind === "proposal") {
@@ -387,7 +413,8 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
       throw new ExceptionScopeError();
     }
   } else if (saved.id !== draft.exceptionId || saved.decision?.decision !== draft.decision
-    || saved.decision.reason !== draft.reason || saved.decision.decidedByMemberId !== access.memberId) {
+    || saved.decision.reason !== draft.reason || saved.decision.decidedByMemberId !== access.memberId
+    || (saved.decision.singleOperator === true) !== (draft.singleOperator === true)) {
     throw new ExceptionScopeError();
   }
   return result;

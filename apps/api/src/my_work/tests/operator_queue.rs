@@ -20,6 +20,16 @@ fn row(kind: &str, id: impl ToString, count: i64) -> (String, String, i64) {
     (kind.to_owned(), id.to_string(), count)
 }
 
+/// The rows of `group` that are not exception decisions, and the IDs of the exceptions the member
+/// is asked to decide: an internal approver is asked about every pending proposal they neither
+/// made nor own.
+fn rows_and_decisions(body: &Value, group: &str) -> (Vec<(String, String, i64)>, Vec<String>) {
+    let (decisions, other): (Vec<_>, Vec<_>) = rows(body, group)
+        .into_iter()
+        .partition(|(kind, _, _)| kind == "exception_decision");
+    (other, decisions.into_iter().map(|(_, id, _)| id).collect())
+}
+
 async fn check(pool: &PgPool, workspace: &str, id: &str, status: &str, checked_at: &str) {
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
@@ -117,7 +127,7 @@ async fn a_failing_check_is_every_operators_work_until_someone_follows_it() {
 
     // An exception waiting for its decision follows a failure as well. One that was never decided
     // and is past its expiry follows nothing, so its failure is everyone's work again.
-    seed::exception(
+    let pending = seed::exception(
         &pool,
         &workspace,
         "Backup encryption",
@@ -138,14 +148,16 @@ async fn a_failing_check_is_every_operators_work_until_someone_follows_it() {
     )
     .await;
     let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    let (waiting, decisions) = rows_and_decisions(&body, "waiting");
     assert_eq!(
-        rows(&body, "waiting"),
+        waiting,
         [
             row("failed_check", "Log retention", 1),
             row("failed_check", "Branch protection on main", 1),
             row("insufficient_evidence", "Signed commits required", 1),
         ]
     );
+    assert_eq!(decisions, [pending.to_string()]);
 }
 
 #[tokio::test]
@@ -413,6 +425,33 @@ async fn an_okta_connection_that_needs_attention_is_named_okta() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rippling_connection_that_needs_attention_is_named_rippling() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id,provider,state,recorded_at)
+         VALUES ($1,'rippling','revoked','2026-12-02T08:00:00Z'::timestamptz)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [row("connector_attention", "rippling", 1)]
+    );
+    let item = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(item["primaryAction"], "open_connection");
+    assert_eq!(item["title"], "Rippling");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_failure_stays_followed_across_runs_of_its_rule_and_target() {
     let pool = pool().await;
     let app = app(&pool, None);
@@ -457,20 +496,31 @@ async fn a_connector_failure_stays_followed_across_runs_of_its_rule_and_target()
 
     // An exception a reviewer can still decide on the first run blocks a proposal on the second.
     let digest = seed::connector_run(&pool, &workspace, "Bucket C, run 1", "bucket-c", first).await;
-    seed::propose(&pool, &workspace, "Bucket C, run 1", &digest, "marcus-lee").await;
+    let decidable =
+        seed::propose(&pool, &workspace, "Bucket C, run 1", &digest, "marcus-lee").await;
     seed::connector_run(&pool, &workspace, "Bucket C, run 2", "bucket-c", second).await;
 
     // A proposal whose run's evidence has moved can no longer be decided, so it follows nothing.
     seed::connector_run(&pool, &workspace, "Bucket D, run 1", "bucket-d", first).await;
     let moved = format!("sha256:{}", "0".repeat(64));
     seed::propose(&pool, &workspace, "Bucket D, run 1", &moved, "marcus-lee").await;
+    // So does one the member asking proposed and owns, though they are never asked to decide it.
+    seed::connector_run(&pool, &workspace, "Bucket E, run 1", "bucket-e", first).await;
+    seed::propose(&pool, &workspace, "Bucket E, run 1", &moved, "priya-shah").await;
 
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let (mut waiting, decisions) = rows_and_decisions(&body, "waiting");
+    waiting.sort();
     assert_eq!(
-        rows(&body, "waiting"),
-        [row("failed_check", "Bucket D, run 1", 1)]
+        waiting,
+        [
+            row("failed_check", "Bucket D, run 1", 1),
+            row("failed_check", "Bucket E, run 1", 1)
+        ]
     );
+    // The proposal that can still be decided is the approver's to decide; the moved one is not.
+    assert_eq!(decisions, [decidable.to_string()]);
 }
 
 #[tokio::test]

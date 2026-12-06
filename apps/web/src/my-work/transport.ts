@@ -80,6 +80,7 @@ const connectionViews = {
   aws: "aws",
   entra: "entra",
   okta: "okta",
+  rippling: "rippling",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */
@@ -241,6 +242,8 @@ export function workItemHref(item: WorkItem): string {
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.evidence.href;
     case "exception_decision":
+      // The live check offers the decision; the exception's own revision is read-only history.
+      return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
     case "expired_exception":
       return item.checkId && item.evidenceRevisionDigest
         ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)

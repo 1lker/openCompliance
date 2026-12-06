@@ -25,9 +25,10 @@ import { Mark } from "../ui/marks/Mark";
 import { views } from "../workspace-nav";
 import { cadenceText, EntryState, lastCompleteRun, reasonText, testHref, versionLabel } from "./display";
 import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
-import { viewForPath, workspaceHref } from "../routes/paths";
+import { viewForPath } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
+import { controlHref } from "../controls/links";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
@@ -138,9 +139,6 @@ function Runs({ entry, runs, narrow, connects, more, loadingMore, onMore }: {
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
-const controlHref = (controlId: string, revision: number) =>
-  workspaceHref("controls", { control: controlId, revision: String(revision) });
-
 /**
  * One empty state for a test no control names. A starter control adopted and since revised
  * away from the test is named, with a link to it, and is never offered for adoption again.
@@ -216,7 +214,7 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
               {
                 key: "title", header: "Control",
                 renderCell: (control) => (
-                  <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
+                  <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
                 ),
               },
               { key: "revision", header: "Pinned on", renderCell: (control) => <Text type="body">Revision {control.controlRevision}</Text> },

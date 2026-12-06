@@ -64,7 +64,7 @@ test("a monogram, a tile and an unknown id draw as their decisions say", () => {
 
 test("every connector without an owner's file draws our tile with the glyph for what it reads, and none is ever a bare name", () => {
   const kinds = {
-    github: "code", google_workspace: "directory", entra: "directory", okta: "directory", google_cloud: "cloud", azure: "cloud", aws: "cloud", slack: "chat", email_domain: "mail",
+    github: "code", google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", google_cloud: "cloud", azure: "cloud", aws: "cloud", slack: "chat", email_domain: "mail",
   } as const;
   expect(Object.keys(connectorMarks).sort()).toEqual(Object.keys(kinds).sort());
   for (const [provider, tile] of Object.entries(kinds)) {

@@ -108,6 +108,13 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     let operator = sign_in(&app, &operator_code).await;
     let foreign = sign_in(&app, &foreign_code).await;
     let reviewer = sign_in(&app, &reviewer_code).await;
+    let approver = sign_in(
+        &app,
+        &crate::members::codes::issue_code(&pool, &workspace, "approver", Role::Operator, None)
+            .await
+            .unwrap(),
+    )
+    .await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
          VALUES ($1, 'operator', 'Priya Shah'), ($2, 'operator', 'Foreign Operator'),
@@ -131,12 +138,12 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     let (status, proposed) = call(&app, &route, &operator, Some(proposal)).await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");
     let exception_id = proposed["exception"]["id"].as_str().unwrap();
-    let approval = json!({"workspaceId":workspace,"memberId":"reviewer","requestId":"approve","evidenceRevisionDigest":failed_digest,
+    let approval = json!({"workspaceId":workspace,"memberId":"approver","requestId":"approve","evidenceRevisionDigest":failed_digest,
         "decision":"approved","reason":"Accepted the temporary record."});
     let (status, approved) = call(
         &app,
         &format!("{route}/{exception_id}/decision"),
-        &reviewer,
+        &approver,
         Some(approval),
     )
     .await;
@@ -267,16 +274,10 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     assert_eq!(listed[0]["pinnedCheckResult"], "failed");
     assert_eq!(listed[0]["state"], "approved");
     assert!(!readiness.to_string().contains(&passed));
-    // The reviewer approved and the operator linked, so each response names the decider as its own viewer sees
-    // people: only an operator sees whether the decider is still active.
-    let mut decision_as_operator_sees_it = linked["exception"]["decision"].clone();
-    assert_eq!(decision_as_operator_sees_it["decidedBy"]["active"], true);
-    decision_as_operator_sees_it["decidedBy"]
-        .as_object_mut()
-        .unwrap()
-        .remove("active");
+    // An internal approver approved and the operator linked: both read the decision as recorded.
+    assert_eq!(linked["exception"]["decision"]["decidedBy"]["active"], true);
     assert_eq!(
-        decision_as_operator_sees_it,
+        linked["exception"]["decision"],
         approved["exception"]["decision"]
     );
     assert_eq!(

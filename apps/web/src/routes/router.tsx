@@ -173,7 +173,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement", "starter"),
+    validateSearch: searchParams("pack", "requirement", "starter", "missing"),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({
@@ -223,6 +223,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.okta,
     validateSearch: searchParams(),
     ...screenOptions("okta", () => import("./screens/OktaScreen")),
+  });
+  const ripplingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.rippling,
+    validateSearch: searchParams(),
+    ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -290,6 +296,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       awsRoute,
       entraRoute,
       oktaRoute,
+      ripplingRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,

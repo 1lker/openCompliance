@@ -292,11 +292,7 @@ fn excluding(ids: &[&str]) -> Parameters {
     Parameters::new(ids.iter().map(ToString::to_string).collect()).unwrap()
 }
 
-/// The frameworks whose codes these tests pin. The library maps its controls to every shipped
-/// pack, so a newly shipped pack would otherwise change the exact lists below.
-const PINNED_FRAMEWORKS: [&str; 3] = ["aicpa-soc2-security", "iso-iec-27001", "eu-gdpr"];
-
-/// The `(framework, code)` pairs of `PINNED_FRAMEWORKS` that the test catalog lists for `rule`.
+/// The `(framework, code)` pairs the test catalog lists for `rule`.
 async fn mapped_codes(setup: &Setup, rule: &str) -> Vec<(String, String)> {
     let (status, catalog) = setup
         .client
@@ -319,7 +315,6 @@ async fn mapped_codes(setup: &Setup, rule: &str) -> Vec<(String, String)> {
                 requirement["identifier"].as_str().unwrap().to_owned(),
             )
         })
-        .filter(|(framework, _)| PINNED_FRAMEWORKS.contains(&framework.as_str()))
         .collect();
     codes.sort();
     codes
@@ -412,15 +407,12 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
     assert_eq!(setup.replay(&passed_id).await.outcome.as_str(), "passed");
     assert_eq!(setup.replay(&failed_id).await.outcome.as_str(), "failed");
 
-    // The result belongs to the starter control that names the test, and its codes.
+    // The test supports only what its reviewed mapping lists, not every code of the starter
+    // control that names it.
     assert_eq!(
         mapped_codes(&setup, ALL_USERS).await,
-        [
-            ("aicpa-soc2-security", "CC6.1"),
-            ("iso-iec-27001", "A.5.17"),
-            ("iso-iec-27001", "A.8.5"),
-        ]
-        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+        [("aicpa-soc2-security", "CC6.1"), ("iso-iec-27001", "A.8.5")]
+            .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
 
     // Neither a reviewer nor a tester nor a participant, and no other workspace, reads the file.
@@ -599,16 +591,12 @@ async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_s
     assert_eq!(outcome, "failed");
     assert_eq!(setup.replay(&above).await.outcome.as_str(), "failed");
 
-    // The result belongs to the starter control for privileged access, with its codes.
+    // The test supports only what its reviewed mapping lists, not every code of the starter
+    // control for privileged access.
     assert_eq!(
         mapped_codes(&setup, SUPER_ADMIN_COUNT).await,
-        [
-            ("aicpa-soc2-security", "CC6.1"),
-            ("aicpa-soc2-security", "CC6.3"),
-            ("iso-iec-27001", "A.8.18"),
-            ("iso-iec-27001", "A.8.2"),
-        ]
-        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+        [("aicpa-soc2-security", "CC6.1"), ("iso-iec-27001", "A.8.2")]
+            .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
     setup.assert_no_secret_leaked();
 }
@@ -733,13 +721,13 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
         "{record}"
     );
 
-    // The result belongs to both starter controls that name the test, with their codes.
+    // The test supports only what its reviewed mapping lists, not every code of the two starter
+    // controls that name it.
     assert_eq!(
         mapped_codes(&setup, ENFORCEMENT).await,
         [
             ("aicpa-soc2-security", "CC6.1"),
             ("eu-gdpr", "ART-32"),
-            ("iso-iec-27001", "A.5.17"),
             ("iso-iec-27001", "A.8.5"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))

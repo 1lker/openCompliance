@@ -112,6 +112,7 @@ function WorkspaceApp({
   const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
   const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
   const [oktaHeaderAction, setOktaHeaderAction] = useState<ReactNode>(null);
+  const [ripplingHeaderAction, setRipplingHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
@@ -139,6 +140,7 @@ function WorkspaceApp({
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
     onAwsHeaderAction: setAwsHeaderAction,
     onOktaHeaderAction: setOktaHeaderAction,
+    onRipplingHeaderAction: setRipplingHeaderAction,
     onOwnPageHeader: setScreenOwnsHeader,
   };
 
@@ -150,7 +152,7 @@ function WorkspaceApp({
   }
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
-  let vendorHeader = false;
+  let screenHeader = false;
   if (needsStartRedirect && startView) {
     content = <WorkspacePending view={startView} />;
   } else if (isProtectedView(view) && state.kind === "loading") {
@@ -197,8 +199,9 @@ function WorkspaceApp({
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    vendorHeader = view === "vendors" && screenOwnsHeader && !verifyingNavigation
-      && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo";
+    screenHeader = screenOwnsHeader && !verifyingNavigation && (
+      (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+      || (view === "controls" && access?.role === "operator"));
   }
 
   return (
@@ -219,7 +222,7 @@ function WorkspaceApp({
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
         description={roleRestricted ? undefined : headerDescription(view, search)}
-        hasOwnHeader={vendorHeader}
+        hasOwnHeader={screenHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
         ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
@@ -232,6 +235,8 @@ function WorkspaceApp({
           awsHeaderAction
         ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
           oktaHeaderAction
+        ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
+          ripplingHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
           && !lacksViewCapability(access, "overview") ? (
           <Link href={views.overview.href} hasUnderline>Program overview</Link>

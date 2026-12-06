@@ -7,6 +7,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -23,6 +25,7 @@ import {
   statementExported,
   type ActivityEvent,
   type ApiTokenRefusal,
+  type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
@@ -93,6 +96,8 @@ const labels = new Map([
   ["okta_collected", "Okta check run"],
   ["okta_roster_changed", "Okta roster decision recorded"],
   ["okta_schedule_configured", "Okta schedule updated"],
+  ["rippling_collected", "Rippling check run"],
+  ["rippling_schedule_configured", "Rippling schedule updated"],
   ["review_disposition_recorded", "Review disposition recorded"],
   ["review_follow_up_opened", "Review follow-up opened"],
   ["review_follow_up_responded", "Review follow-up response recorded"],
@@ -214,9 +219,16 @@ function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
+    if (field === "auditItemId" && checkExceptionEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
     return [{ field, label, value: String(value) }];
   });
+}
+
+/** The rule that let the member decide a check exception. */
+function exceptionDecisionRule({ decidedAs, singleOperator }: ExceptionDecisionDetail): string {
+  if (singleOperator) return NO_INDEPENDENT_APPROVER;
+  return decidedAs === "reviewer" ? "External reviewer" : "Independent approver";
 }
 
 /** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
@@ -245,7 +257,12 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
       description={(
         <VStack gap={1}>
           <HStack gap={3} wrap="wrap" vAlign="center">
-            <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>
+            {event.exceptionDecision !== null ? (
+              <Text type="supporting" hasTabularNumbers>
+                <CheckTimestamp value={event.recordedAt} /> · Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi>
+                {" · "}{exceptionDecisionRule(event.exceptionDecision)}
+              </Text>
+            ) : <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>}
             {event.actorMemberId !== null && (
               <HStack gap={1} vAlign="center"><Text type="supporting">Member</Text>{people(eventPerson(event.member, event.memberId))}</HStack>
             )}

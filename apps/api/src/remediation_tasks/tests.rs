@@ -223,7 +223,7 @@ async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() 
             None,
         )
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let (status, read) = f
@@ -255,9 +255,9 @@ async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() 
     let (status, stale) = f
         .call(
             &format!("{route}/{exception}/decision"),
-            &reviewer,
+            &approver,
             Some(json!({"workspaceId":w,
-            "memberId":"reviewer","requestId":"decide-stale","evidenceRevisionDigest":digest,
+            "memberId":"approver","requestId":"decide-stale","evidenceRevisionDigest":digest,
             "decision":"approved","reason":"Compensating review is in place."})),
         )
         .await;
@@ -276,9 +276,9 @@ async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() 
     let (status, decided) = f
         .call(
             &format!("{route}/{exception}/decision"),
-            &reviewer,
+            &approver,
             Some(json!({"workspaceId":w,
-            "memberId":"reviewer","requestId":"decide","evidenceRevisionDigest":digest,
+            "memberId":"approver","requestId":"decide","evidenceRevisionDigest":digest,
             "decision":"approved","reason":"Compensating review is in place."})),
         )
         .await;
@@ -394,7 +394,7 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
             None,
         )
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
@@ -405,13 +405,13 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
         .await;
     let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
     let decide = |request: &str| {
-        json!({"workspaceId":w,"memberId":"reviewer","requestId":request,
+        json!({"workspaceId":w,"memberId":"approver","requestId":request,
                "evidenceRevisionDigest":digest,"decision":"approved","reason":"Accepted for the period."})
     };
     let (status, _) = f
         .call(
             &format!("{route}/{first}/decision"),
-            &reviewer,
+            &approver,
             Some(decide("first")),
         )
         .await;
@@ -469,7 +469,7 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
     let (status, _) = f
         .call(
             &format!("{route}/{second}/decision"),
-            &reviewer,
+            &approver,
             Some(decide("second")),
         )
         .await;
@@ -772,7 +772,7 @@ async fn expired_exception_leaves_attention_only_after_a_later_complete_pass() {
     let failed = f
         .google_run("C03northwind", now - Duration::hours(4), &[false], None)
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let (_, proposed) = f
@@ -782,8 +782,8 @@ async fn expired_exception_leaves_attention_only_after_a_later_complete_pass() {
         .await;
     let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
     let (status, _) = f
-        .call(&format!("{route}/{first}/decision"), &reviewer, Some(json!({"workspaceId":w,
-            "memberId":"reviewer","requestId":"d","evidenceRevisionDigest":digest,"decision":"approved",
+        .call(&format!("{route}/{first}/decision"), &approver, Some(json!({"workspaceId":w,
+            "memberId":"approver","requestId":"d","evidenceRevisionDigest":digest,"decision":"approved",
             "reason":"Accepted."})))
         .await;
     assert_eq!(status, StatusCode::OK);

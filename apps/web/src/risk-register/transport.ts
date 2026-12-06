@@ -17,6 +17,8 @@ export type RiskExceptionState = (typeof riskExceptionStates)[number];
 /** A check exception that names the risk. */
 export type RiskException = {
   id: string; checkId: string; checkTitle: string; state: RiskExceptionState; expiresAt: string;
+  /** Approved without an independent approver; false while it is undecided. */
+  singleOperator: boolean;
 };
 export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions">, "owner" | "createdBy" | "revisedBy"> & {
   exceptions: RiskException[];
@@ -98,11 +100,12 @@ function decodeTreatment(value: unknown): Risk["treatment"] {
 }
 
 function decodeRiskException(value: unknown): RiskException {
-  const { id, checkId, checkTitle, state, expiresAt } = record(value);
+  const { id, checkId, checkTitle, state, expiresAt, singleOperator } = record(value);
   if (!isProgramRecordId(id) || !isCheckId(checkId) || typeof checkTitle !== "string" || !checkTitle.trim()
     || checkTitle.includes("\0") || !riskExceptionState(state)
-    || typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt))) throw new ControlScopeError();
-  return { id, checkId, checkTitle, state, expiresAt };
+    || typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt))
+    || typeof singleOperator !== "boolean" || (singleOperator && state !== "approved" && state !== "expired")) throw new ControlScopeError();
+  return { id, checkId, checkTitle, state, expiresAt, singleOperator };
 }
 
 /** A payload from before risks listed their exceptions has no field; that reads as none. */

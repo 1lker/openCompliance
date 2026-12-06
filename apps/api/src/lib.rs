@@ -143,6 +143,13 @@ mod okta_connector {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::rippling`, with the Rippling tests that call handlers through the
+/// router's helper.
+mod rippling {
+    pub(crate) use open_compliance_hr::rippling::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -614,8 +621,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         framework_packs::packs::import,
         framework_packs::packs::set_activation,
         framework_packs::gaps::requirements,
+        framework_packs::readiness::read,
         framework_packs::gaps::map,
         framework_packs::gaps::for_control,
+        framework_packs::control_tests::read,
         check_drafts::read,
         check_drafts::generate,
         check_drafts::decide,
@@ -679,6 +688,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,
         okta_connector::routes::decide,
+        rippling::routes::read,
+        rippling::routes::joiners_and_leavers,
+        rippling::routes::run_now,
+        rippling::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval
@@ -1016,6 +1029,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
+    let rippling = rippling::Config::load(&state.access, state.oidc.is_some())?;
+    let rippling_schedule = rippling
+        .clone()
+        .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1073,6 +1090,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = okta {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = rippling {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -1113,6 +1133,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = okta_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = rippling_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1487,6 +1511,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::post(Members(ADMINISTER), okta_connector::routes::decide),
         )
         .route(
+            "/connectors/rippling",
+            route_guard::get(Members(ADMINISTER), rippling::routes::read),
+        )
+        .route(
+            "/connectors/rippling/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), rippling::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/rippling/runs",
+            route_guard::post(Members(ADMINISTER), rippling::routes::run_now),
+        )
+        .route(
+            "/connectors/rippling/schedule",
+            route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
             "/connectors/inventory",
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
         )
@@ -1643,11 +1683,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/decision",
-            route_guard::post(
-                Members(Admits::external(&[Role::Reviewer])),
-                check_review::exceptions::decide,
-            )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            route_guard::post(Members(APPROVE), check_review::exceptions::decide)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/retest",
@@ -2604,7 +2641,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connector-coverage",
-            route_guard::get(Members(ADMINISTER), connector_coverage::routes::read),
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                connector_coverage::routes::read,
+            ),
         )
         .route(
             "/framework-packs",
@@ -2650,6 +2690,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::gaps::requirements),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::control_tests::read),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::readiness::read),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/mappings",

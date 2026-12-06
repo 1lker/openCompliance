@@ -77,9 +77,7 @@ impl Client {
             .await
             .unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
-            .await
-            .unwrap();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         self.seen.clone().write_all(&bytes).unwrap();
         (
             status,
@@ -130,6 +128,32 @@ impl Client {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    /// Completes a consent the way a browser submits the consent page's form, and returns
+    /// where the answer sends the browser.
+    pub(super) async fn complete_consent_as_page(&self, cookie: &str) -> (StatusCode, String) {
+        let state = self.start_consent(cookie).await;
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post(format!("{BASE}/complete"))
+                    .header(header::COOKIE, cookie)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::ACCEPT, "text/html,application/xhtml+xml,*/*;q=0.8")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(format!("state={state}&code=consent-code")))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let location = response
+            .headers()
+            .get(header::LOCATION)
+            .map(|value| value.to_str().unwrap().to_owned())
+            .unwrap_or_default();
+        (response.status(), location)
     }
 }
 
@@ -489,6 +513,23 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
             .fetch_one(&pool)
             .await
             .unwrap();
+    let google_inventory = || async {
+        let (status, inventory) = client
+            .send("GET", "/api/connectors/inventory", &operator, None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        inventory["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == "google_workspace")
+            .cloned()
+            .unwrap()
+    };
+    let verified = google_inventory().await;
+    assert_eq!(verified["health"], "healthy");
+    assert_eq!(verified["healthReason"], Value::Null);
+    assert_ne!(verified["lastCompleteRunAt"], Value::Null);
     directory.lock().unwrap().valid_refresh = None;
     force_due(&pool, &workspace).await;
     assert!(google_schedule::run_once(&state, &config).await.unwrap());
@@ -499,6 +540,18 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
         .await;
     assert_eq!(status["health"], "revoked");
     assert!(status["grant"].is_null());
+    // Connectors and the connection pages read the refusal with its reason, and the last
+    // complete run and the earlier checks stay.
+    let revoked = google_inventory().await;
+    assert_eq!(revoked["health"], "failing");
+    assert_eq!(revoked["healthReason"], "missing_permission");
+    assert_eq!(revoked["lastCompleteRunAt"], verified["lastCompleteRunAt"]);
+    for check in [&passed_check, &failed_check] {
+        let (status, _) = client
+            .send("GET", &format!("/api/checks/{check}"), &operator, None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+    }
     let runs_after: i64 =
         sqlx::query_scalar("SELECT count(*) FROM google_directory_runs WHERE workspace_id = $1")
             .bind(&workspace)
@@ -515,9 +568,18 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
             .unwrap();
     assert_eq!(kept, 2);
 
-    // Disconnect revokes the token at Google, deletes it and stops the schedule.
-    let (status, _) = client.consent(&operator).await;
-    assert_eq!(status, StatusCode::OK);
+    // Disconnect revokes the token at Google, deletes it and stops the schedule. The browser
+    // that reconnects comes back from the consent page to the screen, and the run is saved.
+    let (status, location) = client.complete_consent_as_page(&operator).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location, "/google-workspace");
+    let runs_reconnected: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM google_directory_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(runs_reconnected, runs_after + 1);
     let sealed: Vec<u8> = sqlx::query_scalar(
         "SELECT sealed_refresh_token FROM google_workspace_grants WHERE workspace_id = $1",
     )
