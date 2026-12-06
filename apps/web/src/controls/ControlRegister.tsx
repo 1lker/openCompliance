@@ -220,7 +220,7 @@ export default function ControlRegister({
       {
         key: "title",
         header: "Control",
-        width: proportional(3),
+        width: proportional(2.5, { minWidth: 0 }),
         renderCell: (control) => (
           <VStack gap={0.5}>
             {titleLink(control)}
@@ -231,25 +231,25 @@ export default function ControlRegister({
       {
         key: "owner",
         header: "Owner",
-        width: proportional(2),
+        width: proportional(1.9, { minWidth: 0 }),
         renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
       },
       {
         key: "applicability",
         header: "Applicability",
-        width: proportional(1),
+        width: proportional(1.5, { minWidth: 0 }),
         renderCell: (control) => <Text type="body">{applicabilityLabel(control)}</Text>,
       },
       {
         key: "evidence",
         header: "Evidence",
-        width: proportional(2),
+        width: proportional(2.1, { minWidth: 0 }),
         renderCell: (control) => <ControlEvidenceState control={control} />,
       },
       {
         key: "nextReview",
         header: "Next review",
-        width: proportional(2),
+        width: proportional(2, { minWidth: 0 }),
         renderCell: (control) => <NextReview control={control} />,
       },
     ];
@@ -317,6 +317,7 @@ export default function ControlRegister({
               startIcon="search"
               placeholder="Search controls"
               hasClear
+              width={narrow ? "100%" : undefined}
               value={route.q}
               onChange={(value) => updateFilters({ q: value })}
             />

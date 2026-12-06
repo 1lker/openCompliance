@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
 import { isProgramRecordId } from "../program-scope/transport";
 import type { PersonRecord } from "../ui/Person";
 import { matchesEvidenceTypeFilter } from "./evidenceType";
@@ -71,7 +72,10 @@ export function useControlRegister(
   const [staleSince, setStaleSince] = useState<string>();
   const staleMode = useRef<"relist" | "page">("relist");
   const readAt = useRef(new Date().toISOString());
-  const loadedScope = useRef<{ access: WorkspaceAccess; attempt: number }>(undefined);
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const loadedScope = useRef<{ scopeKey: string; attempt: number }>(undefined);
   const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
   const pendingReceipt = useRef(false);
@@ -119,8 +123,9 @@ export function useControlRegister(
     setRelisting(false);
     setReceiptRefresh(undefined);
     // A new filter/sort/page keeps the register around it; a new scope or a hard retry starts from nothing.
-    const sameScope = loadedScope.current?.access === access && loadedScope.current.attempt === attempt;
-    loadedScope.current = { access, attempt };
+    const currentAccess = accessRef.current;
+    const sameScope = loadedScope.current?.scopeKey === scopeKey && loadedScope.current.attempt === attempt;
+    loadedScope.current = { scopeKey, attempt };
     let hadReady = false;
     setState((current) => {
       hadReady = sameScope && current.kind === "ready";
@@ -128,7 +133,7 @@ export function useControlRegister(
     });
     setFiltering(sameScope);
     setStaleSince(undefined);
-    void listControlsPage(access, activeFilters, AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])).then(
+    void listControlsPage(currentAccess, activeFilters, AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])).then(
       (result) => {
         if (controller.signal.aborted) return;
         readAt.current = new Date().toISOString();
@@ -164,7 +169,7 @@ export function useControlRegister(
       },
     );
     return () => controller.abort();
-  }, [access, attempt, activeFilters, handleAccessError]);
+  }, [scopeKey, attempt, activeFilters, handleAccessError]);
 
   function operationSignal(callerSignal: AbortSignal) {
     const scopeSignal = lifetime.current?.signal;
@@ -406,6 +411,9 @@ export function usePeekedControl(
 ): PeekedControlState {
   const [fetched, setFetched] = useState<{ id: string; status: "loading" | "ready" | "unavailable" | "error"; control?: Control }>();
   const [attempt, setAttempt] = useState(0);
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const peekId = peek?.kind === "valid" ? peek.id : undefined;
 
   useEffect(() => {
@@ -414,7 +422,7 @@ export function usePeekedControl(
     const controller = new AbortController();
     setFetched({ id: peekId, status: "loading" });
     void listControlRevisions(
-      access,
+      accessRef.current,
       peekId,
       null,
       AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
@@ -441,7 +449,7 @@ export function usePeekedControl(
       },
     );
     return () => controller.abort();
-  }, [access, peekId, inList, listReady, attempt, onAccessChange]);
+  }, [scopeKey, peekId, inList, listReady, attempt, onAccessChange]);
 
   if (!peek) return { kind: "closed" };
   if (peek.kind === "invalid") return { kind: "invalid" };

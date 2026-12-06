@@ -112,9 +112,6 @@ export default function ControlPeek({
 
   const footer = control ? (
     <>
-      {canRequest && (
-        <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
-      )}
       <Button label="Open full record" variant="secondary" href={controlRecordHref(control.id, { from })} />
       {canEdit && (
         <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
@@ -179,7 +176,12 @@ export default function ControlPeek({
           </VStack>
           <Divider />
           <VStack gap={2}>
-            <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
+            <HStack gap={2} wrap="wrap" vAlign="center" justify="between">
+              <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
+              {canRequest && (
+                <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
+              )}
+            </HStack>
             <List aria-label="Control sections" hasDividers edge="flush">
               {CONTROL_TABS.map((tab) => (
                 <ListItem

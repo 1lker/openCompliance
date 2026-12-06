@@ -154,6 +154,11 @@ test("creates a definition with an active operator owner and retries the exact r
   await save.click();
   await expect(notifications(page).getByText("Control saved.")).toBeVisible();
   await expect(form).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: first.title })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]peek=control%3A12(?:&|$)/);
+  // Closing the peek returns the toast viewport from the drawer layer to the root layer outside <main>.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: first.title })).toHaveCount(0);
   await expectOneToastOnly(page);
   expect(submitted).toHaveLength(2);
   expect(submitted[0]).toEqual({
@@ -169,8 +174,6 @@ test("creates a definition with an active operator owner and retries the exact r
     nextReviewOn: first.nextReviewOn,
   });
   expect(submitted[1]).toEqual(submitted[0]);
-  await expect(page.getByRole("dialog", { name: first.title })).toBeVisible();
-  await expect(page).toHaveURL(/[?&]peek=control%3A12(?:&|$)/);
 });
 
 test("keeps Controls out of public, reviewer and tester navigation and never fetches their data", { tag: "@matrix" }, async ({ page }) => {
@@ -196,6 +199,7 @@ test("keeps Controls out of public, reviewer and tester navigation and never fet
 
 test("cancels old workspace pages on actor changes and hides mismatched responses", async ({ page }) => {
   let access = operator;
+  let mismatchBetaPageTwo = false;
   let releaseOldPage!: () => void;
   const heldPage = new Promise<void>((resolve) => { releaseOldPage = resolve; });
   const retained = { ...older, id: "22", title: "Replace service credentials" };
@@ -206,7 +210,7 @@ test("cancels old workspace pages on actor changes and hides mismatched response
       await heldPage;
       return route.fulfill({ json: { access: operator, controls: [older], nextBefore: null, hasMore: false } });
     }
-    if (pageParam === "2" && access.workspaceId === "beta") {
+    if (pageParam === "2" && access.workspaceId === "beta" && mismatchBetaPageTwo) {
       return route.fulfill({ json: { access: operator, controls: [first], nextBefore: null, hasMore: false } });
     }
     return route.fulfill({ json: {
@@ -235,6 +239,7 @@ test("cancels old workspace pages on actor changes and hides mismatched response
 
     await page.goto("/controls");
     await expect(page.getByRole("link", { name: retained.title })).toBeVisible();
+    mismatchBetaPageTwo = true;
     await pages.getByRole("link", { name: /next/i }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Control definitions" })).toHaveCount(0);
@@ -331,11 +336,12 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await expect(history).not.toContainText("another-operator");
   await expect(history.locator(`time[datetime="${latest.revisedAt}"]`)).toBeVisible();
   await history.getByRole("button", { name: "Load older revisions" }).click();
-  await expect(history).toContainText("Revision 1");
-  await history.getByRole("button", { name: /Show full revision/ }).last().click();
-  await expect(history.getByText(original.objective, { exact: true })).toBeVisible();
-  await expect(history.getByText(original.scope, { exact: true })).toBeVisible();
-  await expect(history.getByText(original.applicabilityRationale!, { exact: true })).toBeVisible();
+  const rev1 = history.getByRole("listitem").filter({ hasText: "Revision 1" });
+  await expect(rev1).toBeVisible();
+  await rev1.getByRole("button", { name: /Show full revision/ }).click();
+  await expect(rev1.getByText(original.objective, { exact: true })).toBeVisible();
+  await expect(rev1.getByText(original.scope, { exact: true })).toBeVisible();
+  await expect(rev1.getByText(original.applicabilityRationale!, { exact: true })).toBeVisible();
   await expect(history.getByRole("button", { name: "Edit control" })).toHaveCount(0);
   await expect(history.getByRole("button", { name: "Load older revisions" })).toHaveCount(0);
 });

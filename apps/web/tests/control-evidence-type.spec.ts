@@ -4,7 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
-import { expectToastsClearedByForm, notifications } from "./support/toast";
+import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 import { memberPage } from "./support/personPicker";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -227,6 +227,7 @@ test("keeps a filtered register to the controls that match after a revision or a
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 
   const revise = async (type: RegExp) => {
+    await dismissToasts(page);
     await page.getByRole("dialog", { name: policy.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     await form.getByRole("combobox", { name: "Evidence type" }).click();
@@ -315,7 +316,9 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   expect(submissions[0]?.automatedRule).toBeUndefined();
   await expect(peek.getByText("Automated test", { exact: true })).toBeVisible();
 
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  const editButton = peek.getByRole("button", { name: "Edit control", exact: true });
+  await editButton.focus();
+  await editButton.press("Enter");
   await expectToastsClearedByForm(page);
   await form.getByRole("combobox", { name: "Automated test" }).click();
   await page.getByRole("option", { name: /Super admin 2-Step Verification/ }).click();
@@ -327,7 +330,8 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   expect(submissions[1]).toMatchObject({ expectedRevision: 2, evidenceCadence: "continuous_automated", automatedRule: GOOGLE_RULE });
 
   // Switching to recurring evidence drops the test and asks for the interval.
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await dismissToasts(page);
+  await editButton.click();
   await type.click();
   await page.getByRole("option", { name: /^Recurring evidence/ }).click();
   await expect(automatedTest).toHaveCount(0);
@@ -347,7 +351,8 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(peek.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
 
   // Switching away clears the schedule, so it does not come back with a later switch.
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await dismissToasts(page);
+  await editButton.click();
   await type.click();
   await page.getByRole("option", { name: /^Policy/ }).click();
   for (const field of followUps) await expect(field).toHaveCount(0);
@@ -435,6 +440,7 @@ test("keeps the review filter from My work through a revision, an evidence type 
   await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 
   // A revision that completes the review takes the control out of the list; its peek stays open.
+  await dismissToasts(page);
   await peek.getByRole("button", { name: "Edit control", exact: true }).click();
   await form.getByLabel("Next review date").fill("2027-03-01");
   await form.getByRole("button", { name: "Save revision" }).click();
@@ -584,6 +590,7 @@ async function routeTwoOverdueControls(page: Page) {
       if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
       await table.getByRole("link", { name: control.title }).click();
     }
+    await dismissToasts(page);
     await peek.getByRole("button", { name: "Edit control", exact: true }).click();
     await form.getByLabel("Objective").fill(`Review ${control.title.toLowerCase()} with the access list attached, revision ${server.controls.get(control.id)!.revision + 1}.`);
     await change?.(form);

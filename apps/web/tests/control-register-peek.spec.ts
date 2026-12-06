@@ -240,7 +240,9 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.route("**/api/controls/12/revisions*", (route) =>
     route.fulfill({ json: { access: operator, revisions: [baseControl], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-items*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextBefore: null } }));
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/12/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
   await page.route("**/api/controls/12/evidence-links*", (route) =>
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-requests*", (route) =>
@@ -250,7 +252,7 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.route("**/api/controls/12/document-pins*", (route) =>
     route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
   await page.route("**/api/controls/12/prowler-evidence*", (route) =>
-    route.fulfill({ json: { access: operator, items: [], nextBefore: null } }));
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
 
   await page.goto("/controls?applicability=applicable");
   const titleLink = page.getByRole("link", { name: baseControl.title });

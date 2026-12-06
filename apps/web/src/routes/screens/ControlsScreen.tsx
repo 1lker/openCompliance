@@ -17,7 +17,6 @@ export default function ControlsScreen() {
   /** Counts the times the flow added controls, so the register loads them instead of showing what it had. */
   const [additions, setAdditions] = useState(0);
   if (!isOperator) return <OverviewFallback overview={overview} />;
-  if (verifyingNavigation) return <WorkspacePending view="controls" />;
   if (route.kind === "catalogue") {
     return (
       <>
@@ -36,6 +35,7 @@ export default function ControlsScreen() {
       </>
     );
   }
+  if (verifyingNavigation) return <WorkspacePending view="controls" />;
   if (route.kind === "evidence-request") {
     return <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />;
   }
