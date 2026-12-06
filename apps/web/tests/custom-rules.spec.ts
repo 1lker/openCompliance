@@ -221,8 +221,10 @@ test("a rule's record shows each result self-reported, and an incomplete one nev
   await expect(incomplete.getByText(/Self-reported/)).toBeVisible();
   await expect(results.getByRole("row").filter({ hasText: "orders-db" }).getByRole("link"))
     .toHaveAttribute("href", /check=custom-1/);
-  await expect(page.getByRole("region", { name: "Pinned to controls" }).getByRole("link", { name: "Backups are restorable" }))
-    .toBeVisible();
+  // A pinned control opens at its current revision, as it does from a shipped test.
+  const pinnedControl = page.getByRole("region", { name: "Pinned to controls" }).getByRole("link", { name: "Backups are restorable" });
+  await expect(pinnedControl).toHaveAttribute("href", /[?&]control=14(&|$)/);
+  await expect(pinnedControl).not.toHaveAttribute("href", /revision=/);
   const viewport = await page.evaluate(() => ({
     available: document.documentElement.clientWidth,
     document: document.documentElement.scrollWidth,
