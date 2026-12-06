@@ -1,11 +1,9 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,12 +14,14 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
+import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { SigningKey } from "./transport";
 import { useSigningKeys } from "./useSigningKeys";
 
 const HEADING_ID = "handoff-signing-heading";
+const CAPABILITY = "Audit handoff signing";
 
 function KeyRow({ signingKey }: { signingKey: SigningKey }) {
   const retiredAt = signingKey.retiredAt;
@@ -34,12 +34,7 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
             ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} withTime /> to <DateText value={retiredAt} withTime /></>} />
             : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} withTime /></>} />}
           {signingKey.createdBy
-            ? (
-              <HStack gap={1} wrap="wrap" vAlign="center">
-                <Text type="supporting">Created by</Text>
-                <Person person={signingKey.createdBy} />
-              </HStack>
-            )
+            ? <Person person={signingKey.createdBy} secondary="Created by" inline />
             : <Text type="supporting">Created by Open Compliance for the workspace's first handoff export</Text>}
         </VStack>
       )}
@@ -70,6 +65,7 @@ export function SigningKeySection({ access, onAccessChange }: {
   }, [confirming]);
   if (status === "unavailable") return null;
   const hasKey = Boolean(keys?.keys.length);
+  const notSetUp = keys !== undefined && !keys.configured;
   const actionLabel = hasKey ? "Rotate key" : "Create key";
 
   async function confirm() {
@@ -85,17 +81,33 @@ export function SigningKeySection({ access, onAccessChange }: {
   }
 
   return (
-    <VStack as="section" gap={2} aria-labelledby={HEADING_ID}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>Audit handoff signing</Heading>
-        {keys?.configured && (
-          <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
-        )}
-      </HStack>
-      <Text type="supporting">
-        Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
-        other than the package, so they can check where it came from.
-      </Text>
+    <VStack
+      as="section"
+      gap={2}
+      aria-label={notSetUp ? CAPABILITY : undefined}
+      aria-labelledby={notSetUp ? undefined : HEADING_ID}
+    >
+      {notSetUp ? (
+        <NotSetUp
+          capability={CAPABILITY}
+          consequence="Handoff packages cannot be exported until signing is set up."
+          access={access}
+          headingLevel={2}
+        />
+      ) : (
+        <>
+          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+            <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>{CAPABILITY}</Heading>
+            {keys?.configured && (
+              <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
+            )}
+          </HStack>
+          <Text type="supporting">
+            Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
+            other than the package, so they can check where it came from.
+          </Text>
+        </>
+      )}
       {status === "loading" && !keys && (
         <VStack gap={1} aria-busy="true">
           <VisuallyHidden role="status">Loading signing keys</VisuallyHidden>
@@ -106,15 +118,6 @@ export function SigningKeySection({ access, onAccessChange }: {
       {status === "error" && (
         <Banner status="error" title="Signing keys could not be loaded" endContent={<Button label="Retry" onClick={() => void retry()} />} />
       )}
-      {keys && !keys.configured && (
-        <HStack gap={1.5} vAlign="start">
-          <Icon icon="warning" size="sm" color="warning" />
-          <Text>
-            Not set up. The administrator of the server that runs Open Compliance sets{" "}
-            <Code>OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE</Code> and restarts it. Until then no handoff package can be exported.
-          </Text>
-        </HStack>
-      )}
       {keys?.configured && !hasKey && (
         <EmptyState
           isCompact
@@ -123,13 +126,13 @@ export function SigningKeySection({ access, onAccessChange }: {
         />
       )}
       {keys && hasKey && (
-        <List aria-label="Signing keys" hasDividers>
+        <List aria-label="Signing keys" hasDividers edge="flush">
           {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
         </List>
       )}
       {keys?.nextAfter && (
         <HStack>
-          <Button label="Show older keys" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
+          <Button label="Show older keys" variant="secondary" isLoading={loadingMore} onClick={() => void loadMore()} />
         </HStack>
       )}
       {keys?.configured && (
