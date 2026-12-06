@@ -43,8 +43,10 @@ use crate::{
 
 /// Where a request stands, by the evidence-freshness rule of its control (the rule readiness
 /// uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
-/// stale while its control's evidence is stale. Otherwise an answered request is collected, and
-/// one still waiting is due soon while its control is due soon and never provided otherwise.
+/// stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
+/// its latest submission as control evidence and that evidence is fresh. Any other request,
+/// whether it still waits, waits for review or was rejected, is due soon while its control is due
+/// soon and never provided otherwise.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RegisterState {
@@ -70,6 +72,14 @@ impl RegisterState {
         serde_json::from_value(serde_json::Value::String(value.to_owned())).ok()
     }
 }
+
+/// SQL predicate on a `request` row: a reviewer accepted its latest submission, which became
+/// control evidence.
+const REQUEST_ACCEPTED: &str = "EXISTS (SELECT 1 FROM control_evidence_request_reviews accepted
+    WHERE (accepted.workspace_id,accepted.control_id,accepted.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+      AND accepted.manual_evidence_id IS NOT NULL
+      AND accepted.attempt=(SELECT max(latest.attempt) FROM control_evidence_request_submissions latest
+          WHERE (latest.workspace_id,latest.control_id,latest.evidence_request_id)=(request.workspace_id,request.control_id,request.id)))";
 
 /// The owner filter value for requests whose assignee may no longer be asked for evidence.
 const NO_OWNER: &str = "none";
@@ -305,7 +315,7 @@ fn register_sql() -> String {
                    {REQUEST_AWAITING_SUBMISSION} AS awaiting_submission,
                    CASE WHEN {REQUEST_AWAITING_SUBMISSION} AND {overdue} THEN 'overdue'
                         WHEN control.freshness='stale' THEN 'stale'
-                        WHEN NOT {REQUEST_AWAITING_SUBMISSION} THEN 'collected'
+                        WHEN {REQUEST_ACCEPTED} AND control.freshness IN ('current','due_soon') THEN 'collected'
                         WHEN control.freshness='due_soon' THEN 'due_soon'
                         ELSE 'never_provided' END AS state
             FROM control_evidence_requests request

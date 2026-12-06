@@ -129,6 +129,209 @@ fn key_json(key: &(String, String)) -> Value {
     json!({"controlId":key.0,"id":key.1})
 }
 
+/// The state the register gives each request, by `(control, request)` key.
+fn states(register: &Value) -> std::collections::BTreeMap<(String, String), String> {
+    register["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|request| {
+            (
+                (
+                    request["controlId"].as_str().unwrap().to_owned(),
+                    request["id"].as_str().unwrap().to_owned(),
+                ),
+                request["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+impl Fixture {
+    /// The fixture operator, as assignee, submits a custody record for request `key`.
+    async fn submit(&self, key: &(String, String), request_id: &str) {
+        let (status, body) = call(
+            &self.app,
+            &format!("{CONTROLS}/{}/evidence-requests/{}/submit", key.0, key.1),
+            Some(&self.operator),
+            Some(
+                json!({"workspaceId":self.workspace,"memberId":"operator","requestId":request_id,
+                "submission":{"kind":"record","title":"Access review export",
+                    "documentReference":format!("private-{request_id}"),
+                    "documentDigest":format!("sha256:{}","d".repeat(64)),"evidenceOn":self.today}}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+
+    /// `reviewer` records decision `kind` on the first submission to request `key`.
+    async fn review(&self, reviewer: &str, key: &(String, String), kind: &str) {
+        let (status, body) = call(
+            &self.app,
+            &format!("{CONTROLS}/{}/evidence-requests/{}/review", key.0, key.1),
+            Some(reviewer),
+            Some(json!({"workspaceId":self.workspace,"memberId":"priya",
+                "requestId":format!("review-{}-{kind}", key.1),"attempt":1,
+                "review":{"kind":kind,"reason":"Checked against the export."}})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+
+    /// A control whose monthly evidence covers last month but not this month, with its grace
+    /// window still open today: its evidence is due soon.
+    async fn due_soon_control(&self, pool: &PgPool) -> String {
+        let (start, previous_start, previous_end): (NaiveDate, NaiveDate, NaiveDate) =
+            sqlx::query_as(
+                "SELECT lower(current_period),lower(previous_period),upper(previous_period)-1
+                 FROM (SELECT control_evidence_period('monthly',$1) AS current_period) now
+                 CROSS JOIN LATERAL (
+                     SELECT control_evidence_period('monthly',lower(current_period)-1) AS previous_period
+                 ) earlier",
+            )
+            .bind(self.today)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let grace = i32::try_from((self.today - start).num_days()).unwrap() + 1;
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO program_controls
+                (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+                 created_by_member_id,request_id,evidence_cadence,evidence_interval,evidence_grace_days,
+                 created_at)
+             VALUES ($1,'Monthly access review','Review who can reach production','Production',
+                     'operator','applicable','2030-01-02','operator','due-soon-control',
+                     'periodic_manual','monthly',$2,statement_timestamp()-interval '1 year')
+             RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(grace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+                (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+                 evidence_on,covers_from,covers_to,submitted_by_member_id,request_id)
+             VALUES ($1,$2,1,'Access review','access-review','sha256:' || repeat('b',64),
+                     $4,$3,$4,'operator','last-month-review')",
+        )
+        .bind(&self.workspace)
+        .bind(id)
+        .bind(previous_start)
+        .bind(previous_end)
+        .execute(pool)
+        .await
+        .unwrap();
+        id.to_string()
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_request_is_collected_only_once_a_reviewer_accepted_its_evidence() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let yesterday = today.checked_sub_days(Days::new(1)).unwrap();
+    // A control with no evidence at all, one whose only request is accepted, one with expired
+    // evidence and one whose monthly evidence is due soon.
+    let bare = fixture.control("bare-control", "Access reviews").await;
+    let accepted_control = fixture
+        .control("accepted-control", "Change approvals")
+        .await;
+    let stale = fixture.control("stale-control", "Backups").await;
+    let due_soon = fixture.due_soon_control(&pool).await;
+    let open = fixture.request(&bare, "open", "operator", due).await;
+    let unreviewed = fixture.request(&bare, "unreviewed", "operator", due).await;
+    let rejected = fixture.request(&bare, "rejected", "operator", due).await;
+    let returned = fixture.request(&bare, "returned", "operator", due).await;
+    let overdue = fixture.request(&bare, "overdue", "operator", due).await;
+    let accepted = fixture
+        .request(&accepted_control, "accepted", "operator", due)
+        .await;
+    let stale_open = fixture.request(&stale, "stale-open", "operator", due).await;
+    let due_soon_open = fixture
+        .request(&due_soon, "due-soon-open", "operator", due)
+        .await;
+    sqlx::query(
+        "UPDATE control_evidence_requests SET due_on=$2 WHERE workspace_id=$1 AND request_id='overdue'",
+    )
+    .bind(&workspace)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (key, nonce) in [
+        (&unreviewed, "unreviewed-submission"),
+        (&rejected, "rejected-submission"),
+        (&returned, "returned-submission"),
+        (&accepted, "accepted-submission"),
+    ] {
+        fixture.submit(key, nonce).await;
+    }
+    fixture.review(&priya, &rejected, "rejected").await;
+    fixture.review(&priya, &returned, "returned").await;
+    fixture.review(&priya, &accepted, "accepted").await;
+    let (status, recorded) = call(
+        &app,
+        &format!("{CONTROLS}/{stale}/manual-evidence"),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"expired-backup",
+            "expectedRevision":1,"title":"Backup restore test","documentReference":"private-backup-test",
+            "documentDigest":format!("sha256:{}","b".repeat(64)),
+            "evidenceOn":today.checked_sub_days(Days::new(2)).unwrap(),"validUntil":yesterday})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+
+    let register = fixture.register("").await;
+    let found = states(&register);
+    for (key, expected) in [
+        (&accepted, "collected"),
+        // Waiting for review, rejected or returned: no control evidence came of it.
+        (&unreviewed, "never_provided"),
+        (&rejected, "never_provided"),
+        (&returned, "never_provided"),
+        (&open, "never_provided"),
+        (&overdue, "overdue"),
+        (&stale_open, "stale"),
+        (&due_soon_open, "due_soon"),
+    ] {
+        assert_eq!(found[key], expected, "{key:?}: {register}");
+    }
+    assert_eq!(
+        register["counts"],
+        json!({"collected":1,"dueSoon":1,"overdue":1,"stale":1,"neverProvided":4,"total":8})
+    );
+    let returned_row = register["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|request| request["id"] == returned.1.as_str())
+        .unwrap();
+    assert_eq!(returned_row["awaitingSubmission"], true);
+    let collected = fixture.register("?state=collected").await;
+    assert_eq!(keys(&collected), std::slice::from_ref(&accepted));
+    let due_soon_only = fixture.register("?state=due_soon").await;
+    assert_eq!(keys(&due_soon_only), std::slice::from_ref(&due_soon_open));
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_register_lists_every_request_with_its_freshness_state_and_counts_that_add_up() {
@@ -215,7 +418,7 @@ async fn the_register_lists_every_request_with_its_freshness_state_and_counts_th
     assert_eq!(all["matching"], 5);
     assert_eq!(
         all["counts"],
-        json!({"collected":1,"dueSoon":0,"overdue":2,"stale":1,"neverProvided":1,"total":5})
+        json!({"collected":0,"dueSoon":0,"overdue":2,"stale":1,"neverProvided":2,"total":5})
     );
     assert_eq!(all["nextAfter"], Value::Null);
     let state_of = |key: &(String, String)| {
@@ -232,7 +435,8 @@ async fn the_register_lists_every_request_with_its_freshness_state_and_counts_th
     assert_eq!(state_of(&overdue_mine), "overdue");
     assert_eq!(state_of(&overdue_left), "overdue");
     assert_eq!(state_of(&open_left), "never_provided");
-    assert_eq!(state_of(&answered), "collected");
+    // Submitted and not reviewed yet: nothing became control evidence.
+    assert_eq!(state_of(&answered), "never_provided");
     assert_eq!(state_of(&stale_open), "stale");
     let answered_row = all["requests"]
         .as_array()
@@ -258,8 +462,8 @@ async fn the_register_lists_every_request_with_its_freshness_state_and_counts_th
     assert_eq!(filtered["counts"]["neverProvided"], 1);
     let by_control = fixture.register(&format!("?control={stale}")).await;
     assert_eq!(keys(&by_control), std::slice::from_ref(&stale_open));
-    let several = fixture.register("?state=stale,collected").await;
-    assert_eq!(several["matching"], 2);
+    let several = fixture.register("?state=stale,never_provided").await;
+    assert_eq!(several["matching"], 3);
     let owner = fixture.register("?owner=operator").await;
     assert_eq!(owner["counts"]["total"], 3);
 
