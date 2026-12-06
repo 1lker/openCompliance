@@ -997,3 +997,61 @@ async fn two_bulk_calls_that_share_controls_in_another_order_both_finish() {
     assert_eq!(forward["updated"], json!([key_json(&r1), key_json(&r2)]));
     assert_eq!(backward["updated"], json!([key_json(&r2b), key_json(&r1b)]));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_new_due_date_before_today_is_refused_as_at_request_creation() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let control = fixture.control("dated-control", "Access reviews").await;
+    let request = fixture
+        .request(
+            &control,
+            "dated",
+            "operator",
+            today.checked_add_days(Days::new(10)).unwrap(),
+        )
+        .await;
+    let move_to = |nonce: &str, due_on: NaiveDate| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":nonce,
+            "requests":[key_json(&request)],"dueOn":due_on,"reason":"The audit moved."})
+    };
+    let yesterday = today.checked_sub_days(Days::new(1)).unwrap();
+    assert_eq!(
+        call(
+            &app,
+            DUE_DATE,
+            Some(&operator),
+            Some(move_to("past", yesterday))
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_due_date"}))
+    );
+    let unchanged = fixture.register("").await;
+    assert_eq!(
+        unchanged["requests"][0]["dueOn"],
+        json!(today.checked_add_days(Days::new(10)).unwrap())
+    );
+    let (status, moved) = call(
+        &app,
+        DUE_DATE,
+        Some(&operator),
+        Some(move_to("today", today)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    assert_eq!(moved["updated"], json!([key_json(&request)]));
+}

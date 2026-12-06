@@ -769,8 +769,8 @@ pub async fn reassign(
     request_body=BulkDueDate,
     responses(
         (status=200, description="Original answer for an exact retry", body=BulkOutcome),
-        (status=201, description="Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept; the others are listed as skipped", body=BulkOutcome),
-        (status=400, description="Invalid reason, due date or request list", body=ApiError),
+        (status=201, description="Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped", body=BulkOutcome),
+        (status=400, description="Invalid reason, due date or request list, or a due date before today in UTC (invalid_due_date)", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
         (status=404, description="A control or request is unavailable in this scope", body=ApiError),
@@ -803,6 +803,14 @@ pub async fn change_due_date(
     if let Some(result) = replay(&mut tx, &member, &input.request_id, kind, &digest).await? {
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, outcome(member, result)));
+    }
+    let upcoming: bool = sqlx::query_scalar(&format!("SELECT $1::date>={TODAY_UTC}"))
+        .bind(input.due_on)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    if !upcoming {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
     }
     lock_controls(&mut tx, &member, &keys).await?;
     let mut result = BulkResult::default();
