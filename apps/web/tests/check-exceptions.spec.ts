@@ -523,6 +523,19 @@ test("a decision an external reviewer recorded before internal approval keeps it
   await expect(governance(page).getByText(/^No independent approver/)).toHaveCount(0);
 });
 
+test("refuses a read that marks an external reviewer's decision as approved without an independent approver", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(operator, { ...proposal, state: "approved", decision: {
+    ...approval, decidedByMemberId: reviewer.memberId, decidedBy: { id: reviewer.memberId, displayName: "Marco Alvarez" },
+    decidedAs: "reviewer", singleOperator: true,
+  } }) }));
+  await page.goto(route);
+  await expect(governance(page).getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+  await expect(governance(page).getByText(approval.reason)).toHaveCount(0);
+  await expect(governance(page).getByText(/No independent approver/)).toHaveCount(0);
+  await expect(currentResult(page)).toBeVisible();
+});
+
 test("pins the exact older compensating control explicitly, removes it and retries the same proposal", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   let catalogReads = 0;
