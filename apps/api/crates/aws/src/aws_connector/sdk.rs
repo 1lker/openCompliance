@@ -2,6 +2,13 @@
 //! run assumed. Only read calls are made.
 
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
+use aws_sdk_ec2::operation::{
+    describe_images::builders::DescribeImagesFluentBuilder,
+    describe_network_interfaces::builders::DescribeNetworkInterfacesFluentBuilder,
+    describe_security_group_rules::builders::DescribeSecurityGroupRulesFluentBuilder,
+    describe_snapshots::builders::DescribeSnapshotsFluentBuilder,
+    describe_volumes::builders::DescribeVolumesFluentBuilder,
+};
 use aws_sdk_sts::{config::Credentials, error::ProvideErrorMetadata};
 use aws_smithy_http_client::{
     Builder,
@@ -11,10 +18,11 @@ use aws_smithy_http_client::{
 use super::{
     Config,
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page,
-        PasswordPolicy, PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail,
-        TrailStatus,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
+        CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
+        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
+        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -37,6 +45,20 @@ const THROTTLED: &[&str] = &[
     "RequestLimitExceeded",
     "SlowDown",
 ];
+
+/// The largest page DescribeSecurityGroupRules documents for MaxResults ("between 5 and
+/// 1000"). Without MaxResults EC2 returns every rule at once.
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSecurityGroupRules.html
+const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
+/// The largest page DescribeNetworkInterfaces documents for MaxResults ("Minimum value of 5.
+/// Maximum value of 1000").
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
+const NETWORK_INTERFACES_PAGE: i32 = 1000;
+/// What EC2 answers a DryRun request with when the caller holds the permission; without it
+/// EC2 answers UnauthorizedOperation.
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/errors-overview.html
+const DRY_RUN_GRANTED: &str = "DryRunOperation";
 
 fn classify(error: &impl ProvideErrorMetadata) -> CallError {
     match error.code() {
@@ -171,77 +193,113 @@ impl Session {
     /// Probes one permission with a harmless read. `None` means granted.
     pub(crate) async fn probe(&self, action: &str, region: &str) -> Option<CallError> {
         const PROBE_NAME: &str = "open-compliance-permission-probe";
+        let Some(probe) = Probe::of(action) else {
+            return Some(CallError::Unavailable);
+        };
         let config = self.regional(region);
-        let result: Result<(), CallError> = match action {
-            "s3:GetAccountPublicAccessBlock" => self.public_access_block().await.map(drop),
-            "ec2:DescribeRegions" => self.enabled_regions().await.map(drop),
-            "ec2:GetEbsEncryptionByDefault" => {
-                self.ebs_encryption_by_default(region).await.map(drop)
-            }
-            "cloudtrail:DescribeTrails" => self.trails(region).await.map(drop),
-            "cloudtrail:GetTrailStatus" => aws_sdk_cloudtrail::Client::new(&config)
+        let result: Result<(), CallError> = match probe {
+            Probe::AccountPublicAccessBlock => self.public_access_block().await.map(drop),
+            Probe::Regions => self.enabled_regions().await.map(drop),
+            Probe::EbsEncryptionByDefault => self.ebs_encryption_by_default(region).await.map(drop),
+            Probe::Trails => self.trails(region).await.map(drop),
+            Probe::TrailStatus => aws_sdk_cloudtrail::Client::new(&config)
                 .get_trail_status()
                 .name(PROBE_NAME)
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "cloudtrail:GetEventSelectors" => aws_sdk_cloudtrail::Client::new(&config)
+            Probe::EventSelectors => aws_sdk_cloudtrail::Client::new(&config)
                 .get_event_selectors()
                 .trail_name(PROBE_NAME)
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "iam:GenerateCredentialReport" => aws_sdk_iam::Client::new(&self.config)
+            Probe::GenerateCredentialReport => aws_sdk_iam::Client::new(&self.config)
                 .generate_credential_report()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "iam:GetCredentialReport" => aws_sdk_iam::Client::new(&self.config)
+            Probe::CredentialReport => aws_sdk_iam::Client::new(&self.config)
                 .get_credential_report()
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "iam:GetAccountSummary" => self.account_summary().await.map(drop),
-            "iam:GetAccountPasswordPolicy" => self.password_policy().await.map(drop),
-            "guardduty:ListDetectors" => self.guardduty_detectors(region, None).await.map(drop),
-            "guardduty:GetDetector" => aws_sdk_guardduty::Client::new(&config)
+            Probe::AccountSummary => self.account_summary().await.map(drop),
+            Probe::PasswordPolicy => self.password_policy().await.map(drop),
+            Probe::AuthorizationDetails => aws_sdk_iam::Client::new(&self.config)
+                .get_account_authorization_details()
+                .max_items(1)
+                .send()
+                .await
+                .map(drop)
+                .map_err(|error| classify(&error)),
+            Probe::Detectors => self.guardduty_detectors(region, None).await.map(drop),
+            Probe::Detector => aws_sdk_guardduty::Client::new(&config)
                 .get_detector()
                 .detector_id("00000000000000000000000000000000")
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "access-analyzer:ListAnalyzers" => self.analyzers(region, None).await.map(drop),
-            "config:DescribeConfigurationRecorders" => aws_sdk_config::Client::new(&config)
+            Probe::Analyzers => self.analyzers(region, None).await.map(drop),
+            Probe::ConfigRecorders => aws_sdk_config::Client::new(&config)
                 .describe_configuration_recorders()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "config:DescribeConfigurationRecorderStatus" => aws_sdk_config::Client::new(&config)
+            Probe::ConfigRecorderStatus => aws_sdk_config::Client::new(&config)
                 .describe_configuration_recorder_status()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "config:DescribeDeliveryChannels" => aws_sdk_config::Client::new(&config)
+            Probe::DeliveryChannels => aws_sdk_config::Client::new(&config)
                 .describe_delivery_channels()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "securityhub:DescribeHub" => self.security_hub(region).await.map(drop),
-            "securityhub:GetEnabledStandards" => aws_sdk_securityhub::Client::new(&config)
+            Probe::Hub => self.security_hub(region).await.map(drop),
+            Probe::EnabledStandards => aws_sdk_securityhub::Client::new(&config)
                 .get_enabled_standards()
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            _ => Err(CallError::Unavailable),
+            Probe::SecurityGroupRules => granted_by_dry_run(
+                security_group_rules_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::NetworkInterfaces => granted_by_dry_run(
+                network_interfaces_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::Volumes => granted_by_dry_run(
+                volumes_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::Snapshots => granted_by_dry_run(
+                snapshots_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::SnapshotBlockPublicAccess => {
+                self.snapshot_block_public_access(region).await.map(drop)
+            }
+            Probe::Images => granted_by_dry_run(
+                images_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::ImageBlockPublicAccess => self.image_block_public_access(region).await.map(drop),
         };
         result.err()
     }
@@ -249,6 +307,114 @@ impl Session {
     pub(crate) fn account(&self) -> &str {
         &self.account
     }
+}
+
+/// The harmless read that probes one action a rule names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Probe {
+    AccountPublicAccessBlock,
+    Regions,
+    EbsEncryptionByDefault,
+    Trails,
+    TrailStatus,
+    EventSelectors,
+    GenerateCredentialReport,
+    CredentialReport,
+    AccountSummary,
+    PasswordPolicy,
+    AuthorizationDetails,
+    Detectors,
+    Detector,
+    Analyzers,
+    ConfigRecorders,
+    ConfigRecorderStatus,
+    DeliveryChannels,
+    Hub,
+    EnabledStandards,
+    SecurityGroupRules,
+    NetworkInterfaces,
+    Volumes,
+    Snapshots,
+    SnapshotBlockPublicAccess,
+    Images,
+    ImageBlockPublicAccess,
+}
+
+impl Probe {
+    /// The probe of an action; None for an action no probe reads, which Verify connection
+    /// reports as not granted.
+    fn of(action: &str) -> Option<Self> {
+        Some(match action {
+            "s3:GetAccountPublicAccessBlock" => Self::AccountPublicAccessBlock,
+            "ec2:DescribeRegions" => Self::Regions,
+            "ec2:GetEbsEncryptionByDefault" => Self::EbsEncryptionByDefault,
+            "cloudtrail:DescribeTrails" => Self::Trails,
+            "cloudtrail:GetTrailStatus" => Self::TrailStatus,
+            "cloudtrail:GetEventSelectors" => Self::EventSelectors,
+            "iam:GenerateCredentialReport" => Self::GenerateCredentialReport,
+            "iam:GetCredentialReport" => Self::CredentialReport,
+            "iam:GetAccountSummary" => Self::AccountSummary,
+            "iam:GetAccountPasswordPolicy" => Self::PasswordPolicy,
+            "iam:GetAccountAuthorizationDetails" => Self::AuthorizationDetails,
+            "guardduty:ListDetectors" => Self::Detectors,
+            "guardduty:GetDetector" => Self::Detector,
+            "access-analyzer:ListAnalyzers" => Self::Analyzers,
+            "config:DescribeConfigurationRecorders" => Self::ConfigRecorders,
+            "config:DescribeConfigurationRecorderStatus" => Self::ConfigRecorderStatus,
+            "config:DescribeDeliveryChannels" => Self::DeliveryChannels,
+            "securityhub:DescribeHub" => Self::Hub,
+            "securityhub:GetEnabledStandards" => Self::EnabledStandards,
+            "ec2:DescribeSecurityGroupRules" => Self::SecurityGroupRules,
+            "ec2:DescribeNetworkInterfaces" => Self::NetworkInterfaces,
+            "ec2:DescribeVolumes" => Self::Volumes,
+            "ec2:DescribeSnapshots" => Self::Snapshots,
+            "ec2:GetSnapshotBlockPublicAccessState" => Self::SnapshotBlockPublicAccess,
+            "ec2:DescribeImages" => Self::Images,
+            "ec2:GetImageBlockPublicAccessState" => Self::ImageBlockPublicAccess,
+            _ => return None,
+        })
+    }
+}
+
+/// The answer to an EC2 probe sent with DryRun: EC2 checks the permission without reading
+/// anything, and only DryRunOperation shows it is granted. A refusal names the missing
+/// permission; any other answer, a plain success included, does not prove the permission.
+fn granted_by_dry_run<T, E: ProvideErrorMetadata>(answer: Result<T, E>) -> Result<(), CallError> {
+    match answer {
+        Err(error) if error.code() == Some(DRY_RUN_GRANTED) => Ok(()),
+        Err(error) => Err(classify(&error)),
+        Ok(_) => Err(CallError::Unavailable),
+    }
+}
+
+/// The DescribeSecurityGroupRules probe: DryRun only, so EC2 checks the permission and reads
+/// nothing.
+fn security_group_rules_dry_run(
+    client: &aws_sdk_ec2::Client,
+) -> DescribeSecurityGroupRulesFluentBuilder {
+    client.describe_security_group_rules().dry_run(true)
+}
+
+/// The DescribeNetworkInterfaces probe: DryRun only.
+fn network_interfaces_dry_run(
+    client: &aws_sdk_ec2::Client,
+) -> DescribeNetworkInterfacesFluentBuilder {
+    client.describe_network_interfaces().dry_run(true)
+}
+
+/// The DescribeVolumes probe: DryRun only.
+fn volumes_dry_run(client: &aws_sdk_ec2::Client) -> DescribeVolumesFluentBuilder {
+    client.describe_volumes().dry_run(true)
+}
+
+/// The DescribeSnapshots probe: DryRun only.
+fn snapshots_dry_run(client: &aws_sdk_ec2::Client) -> DescribeSnapshotsFluentBuilder {
+    client.describe_snapshots().dry_run(true)
+}
+
+/// The DescribeImages probe: DryRun only.
+fn images_dry_run(client: &aws_sdk_ec2::Client) -> DescribeImagesFluentBuilder {
+    client.describe_images().dry_run(true)
 }
 
 /// A probe whose request reached the service's authorization: only a refusal means the
@@ -321,9 +487,11 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
         column("access_key_1_active")?,
         column("access_key_2_active")?,
     );
+    let last_used = column("password_last_used");
     let mut root = None;
     let mut present = false;
     let mut unreadable = false;
+    let mut users = Vec::new();
     for record in reader.byte_records() {
         let record = match record {
             Ok(record) if record.len() == header.len() => record,
@@ -337,6 +505,11 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
                 .get(index)
                 .is_some_and(|value| value.eq_ignore_ascii_case(b"true"))
         };
+        let strict = |index: usize| match record.get(index) {
+            Some(value) if value.eq_ignore_ascii_case(b"true") => Some(true),
+            Some(value) if value.eq_ignore_ascii_case(b"false") => Some(false),
+            _ => None,
+        };
         if record.get(user) == Some(b"<root_account>".as_slice()) {
             root = Some(CredentialRow {
                 // The report says not_supported for a root user that has a password; only
@@ -348,8 +521,30 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
                 access_key_1_active: flag(key_1),
                 access_key_2_active: flag(key_2),
             });
-        } else if flag(password) {
-            present = true;
+        } else {
+            // A user's flags are TRUE or FALSE; any other value, or no name, is unread.
+            let (Some(name), Some(password_enabled), Some(mfa_active)) = (
+                record
+                    .get(user)
+                    .and_then(|name| std::str::from_utf8(name).ok())
+                    .filter(|name| !name.is_empty()),
+                strict(password),
+                strict(mfa),
+            ) else {
+                unreadable = true;
+                continue;
+            };
+            present |= password_enabled;
+            users.push(UserCredentials {
+                name: name.to_owned(),
+                password_enabled,
+                mfa_active,
+                password_last_used: last_used
+                    .and_then(|index| record.get(index))
+                    .and_then(|value| std::str::from_utf8(value).ok())
+                    .unwrap_or("not reported")
+                    .to_owned(),
+            });
         }
     }
     Some(CredentialReport {
@@ -361,7 +556,214 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
         } else {
             ConsolePasswords::Absent
         },
+        users,
+        unread_rows: unreadable,
     })
+}
+
+/// Decodes a policy document IAM returned URL-encoded (RFC 3986). None when an escape is
+/// broken or the text is not UTF-8.
+fn url_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while let Some(&byte) = bytes.get(index) {
+        if byte == b'%' {
+            let escape = bytes.get(index + 1..index + 3)?;
+            if !escape.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            decoded.push(u8::from_str_radix(std::str::from_utf8(escape).ok()?, 16).ok()?);
+            index += 3;
+        } else {
+            decoded.push(byte);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+/// A name or ARN IAM must give; missing or empty, the page is unreadable.
+fn named(value: Option<&str>) -> Result<String, CallError> {
+    value
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .ok_or(CallError::Unavailable)
+}
+
+/// The inline policies of a principal. One without its name leaves the page unreadable; a
+/// document that is missing or cannot be decoded is kept empty, so the test that reads it
+/// reports it as unread.
+fn inline_policies(
+    list: &[aws_sdk_iam::types::PolicyDetail],
+) -> Result<Vec<InlinePolicy>, CallError> {
+    list.iter()
+        .map(|policy| {
+            Ok(InlinePolicy {
+                name: named(policy.policy_name())?,
+                document: policy
+                    .policy_document()
+                    .and_then(url_decoded)
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+/// The ARNs of the managed policies attached to a principal; one without its ARN leaves the
+/// page unreadable.
+fn attached(list: &[aws_sdk_iam::types::AttachedPolicy]) -> Result<Vec<String>, CallError> {
+    list.iter()
+        .map(|policy| named(policy.policy_arn()))
+        .collect()
+}
+
+/// One page of GetAccountAuthorizationDetails. A principal or inline policy without its
+/// name, a policy without its ARN, or a truncated page without its marker, is unreadable.
+fn authorization_page(
+    output: &aws_sdk_iam::operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+) -> Result<Page<Authorization>, CallError> {
+    let mut items = Vec::new();
+    for user in output.user_detail_list() {
+        items.push(Authorization::User(Principal {
+            name: named(user.user_name())?,
+            attached: attached(user.attached_managed_policies())?,
+            inline: inline_policies(user.user_policy_list())?,
+            groups: user.group_list().to_vec(),
+        }));
+    }
+    for group in output.group_detail_list() {
+        items.push(Authorization::Group(Principal {
+            name: named(group.group_name())?,
+            attached: attached(group.attached_managed_policies())?,
+            inline: inline_policies(group.group_policy_list())?,
+            groups: Vec::new(),
+        }));
+    }
+    for role in output.role_detail_list() {
+        items.push(Authorization::Role(Principal {
+            name: named(role.role_name())?,
+            attached: attached(role.attached_managed_policies())?,
+            inline: inline_policies(role.role_policy_list())?,
+            groups: Vec::new(),
+        }));
+    }
+    for policy in output.policies() {
+        items.push(Authorization::Policy(ManagedPolicy {
+            arn: named(policy.arn())?,
+            name: policy.policy_name().unwrap_or_default().to_owned(),
+            attachment_count: policy.attachment_count(),
+            document: policy
+                .policy_version_list()
+                .iter()
+                .find(|version| version.is_default_version())
+                .and_then(|version| version.document())
+                .and_then(url_decoded),
+        }));
+    }
+    let next = if output.is_truncated() {
+        Some(
+            output
+                .marker()
+                .filter(|marker| !marker.is_empty())
+                .ok_or(CallError::Unavailable)?
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    Ok(Page { items, next })
+}
+
+/// One page of a Region's security group rules, at the largest page EC2 documents.
+fn security_group_rules_page(
+    client: &aws_sdk_ec2::Client,
+    token: Option<String>,
+) -> DescribeSecurityGroupRulesFluentBuilder {
+    client
+        .describe_security_group_rules()
+        .max_results(SECURITY_GROUP_RULES_PAGE)
+        .set_next_token(token)
+}
+
+/// One page of the network interfaces that use a security group, at the largest page EC2
+/// documents.
+fn group_interfaces_page(
+    client: &aws_sdk_ec2::Client,
+    group: &str,
+    token: Option<String>,
+) -> DescribeNetworkInterfacesFluentBuilder {
+    use aws_sdk_ec2::types::Filter;
+    client
+        .describe_network_interfaces()
+        .filters(Filter::builder().name("group-id").values(group).build())
+        .max_results(NETWORK_INTERFACES_PAGE)
+        .set_next_token(token)
+}
+
+/// The token of the next page, when the response names one.
+fn next_page(token: Option<&str>) -> Option<String> {
+    token.filter(|token| !token.is_empty()).map(str::to_owned)
+}
+
+/// A security group rule. A rule without its group, its direction, its protocol or any of
+/// the four fields that name its peer is unreadable, never an outbound or closed rule.
+fn group_rule(
+    rule: &aws_sdk_ec2::types::SecurityGroupRule,
+) -> Result<SecurityGroupRule, CallError> {
+    if rule.cidr_ipv4().is_none()
+        && rule.cidr_ipv6().is_none()
+        && rule.prefix_list_id().is_none()
+        && rule.referenced_group_info().is_none()
+    {
+        return Err(CallError::Unavailable);
+    }
+    Ok(SecurityGroupRule {
+        group_id: rule.group_id().ok_or(CallError::Unavailable)?.to_owned(),
+        rule_id: rule.security_group_rule_id().unwrap_or_default().to_owned(),
+        egress: rule.is_egress().ok_or(CallError::Unavailable)?,
+        protocol: rule.ip_protocol().ok_or(CallError::Unavailable)?.to_owned(),
+        from_port: rule.from_port(),
+        to_port: rule.to_port(),
+        cidr_ipv4: rule.cidr_ipv4().map(str::to_owned),
+        cidr_ipv6: rule.cidr_ipv6().map(str::to_owned),
+    })
+}
+
+/// An EBS volume. A volume without its ID, or with no state or a state EC2 does not
+/// document, is unreadable, never detached.
+fn listed_volume(volume: &aws_sdk_ec2::types::Volume) -> Result<Volume, CallError> {
+    use aws_sdk_ec2::types::VolumeState;
+    let in_use = match volume.state().ok_or(CallError::Unavailable)? {
+        VolumeState::InUse => true,
+        VolumeState::Available
+        | VolumeState::Creating
+        | VolumeState::Deleted
+        | VolumeState::Deleting
+        | VolumeState::Error => false,
+        _ => return Err(CallError::Unavailable),
+    };
+    Ok(Volume {
+        id: volume.volume_id().ok_or(CallError::Unavailable)?.to_owned(),
+        in_use,
+        encrypted: volume.encrypted(),
+        instances: volume
+            .attachments()
+            .iter()
+            .filter_map(|attachment| attachment.instance_id().map(str::to_owned))
+            .collect(),
+    })
+}
+
+/// A Region's block public access state, by the values EC2 documents; any other value, or
+/// none, is unknown.
+fn block_state(value: Option<&str>) -> BlockPublicAccess {
+    match value {
+        Some("block-all-sharing") => BlockPublicAccess::BlockAllSharing,
+        Some("block-new-sharing") => BlockPublicAccess::BlockNewSharing,
+        Some("unblocked") => BlockPublicAccess::Unblocked,
+        other => BlockPublicAccess::Unknown(other.unwrap_or("none").to_owned()),
+    }
 }
 
 impl Source for Session {
@@ -678,6 +1080,177 @@ impl Source for Session {
                 .map(str::to_owned),
         })
     }
+
+    async fn authorization_details(
+        &self,
+        token: Option<String>,
+    ) -> Result<Page<Authorization>, CallError> {
+        let output = aws_sdk_iam::Client::new(&self.config)
+            .get_account_authorization_details()
+            .set_marker(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        authorization_page(&output)
+    }
+
+    async fn security_group_rules(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<SecurityGroupRule>, CallError> {
+        let output =
+            security_group_rules_page(&aws_sdk_ec2::Client::new(&self.regional(region)), token)
+                .send()
+                .await
+                .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .security_group_rules()
+                .iter()
+                .map(group_rule)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn group_interfaces(
+        &self,
+        region: &str,
+        group: &str,
+        token: Option<String>,
+    ) -> Result<Page<NetworkInterface>, CallError> {
+        let output = group_interfaces_page(
+            &aws_sdk_ec2::Client::new(&self.regional(region)),
+            group,
+            token,
+        )
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .network_interfaces()
+                .iter()
+                .map(|interface| {
+                    Ok(NetworkInterface {
+                        id: interface
+                            .network_interface_id()
+                            .ok_or(CallError::Unavailable)?
+                            .to_owned(),
+                        instance: interface
+                            .attachment()
+                            .and_then(|attachment| attachment.instance_id())
+                            .map(str::to_owned),
+                    })
+                })
+                .collect::<Result<_, CallError>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn volumes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<Volume>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_volumes()
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .volumes()
+                .iter()
+                .map(listed_volume)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn public_snapshots(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_snapshots()
+            .owner_ids("self")
+            .restorable_by_user_ids("all")
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .snapshots()
+                .iter()
+                .map(|snapshot| {
+                    snapshot
+                        .snapshot_id()
+                        .map(str::to_owned)
+                        .ok_or(CallError::Unavailable)
+                })
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn snapshot_block_public_access(
+        &self,
+        region: &str,
+    ) -> Result<BlockPublicAccess, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .get_snapshot_block_public_access_state()
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(block_state(output.state().map(|state| state.as_str())))
+    }
+
+    async fn public_images(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_images()
+            .owners("self")
+            .executable_users("all")
+            .include_deprecated(true)
+            .include_disabled(true)
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .images()
+                .iter()
+                .map(|image| {
+                    image
+                        .image_id()
+                        .map(str::to_owned)
+                        .ok_or(CallError::Unavailable)
+                })
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn image_block_public_access(
+        &self,
+        region: &str,
+    ) -> Result<BlockPublicAccess, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .get_image_block_public_access_state()
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(block_state(output.image_block_public_access_state()))
+    }
 }
 
 #[cfg(test)]
@@ -689,9 +1262,407 @@ mod tests {
     };
 
     use super::{
-        CallError, ConsolePasswords, RecorderLastStatus, last_status, listed_trail, parse_report,
-        trail_status,
+        BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, Probe,
+        RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
+        granted_by_dry_run, group_interfaces_page, group_rule, images_dry_run, last_status,
+        listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
+        security_group_rules_dry_run, security_group_rules_page, snapshots_dry_run, trail_status,
+        url_decoded, volumes_dry_run,
     };
+    use crate::aws_connector::{rules, source::Authorization};
+
+    /// A client that builds requests and never sends one.
+    fn ec2_client() -> aws_sdk_ec2::Client {
+        aws_sdk_ec2::Client::from_conf(
+            aws_sdk_ec2::Config::builder()
+                .behavior_version(aws_sdk_ec2::config::BehaviorVersion::latest())
+                .region(aws_sdk_ec2::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    /// EC2 fields AWS may leave out are unreadable, never read as an outbound rule or a
+    /// detached volume, and a block public access state EC2 does not document is unknown.
+    #[test]
+    fn ec2_fields_that_are_missing_are_unreadable_not_safe() {
+        use aws_sdk_ec2::types::{SecurityGroupRule, Volume, VolumeAttachment, VolumeState};
+        let rule = SecurityGroupRule::builder()
+            .group_id("sg-0a1b2c3d4e5f60718")
+            .security_group_rule_id("sgr-0123456789abcdef0")
+            .is_egress(false)
+            .ip_protocol("tcp")
+            .from_port(22)
+            .to_port(22)
+            .cidr_ipv4("0.0.0.0/0")
+            .build();
+        let read = group_rule(&rule).unwrap();
+        assert!(!read.egress);
+        assert_eq!(read.from_port, Some(22));
+        // The rule names its peer, so only the missing direction can make it unreadable.
+        assert_eq!(
+            group_rule(
+                &SecurityGroupRule::builder()
+                    .group_id("sg-1")
+                    .ip_protocol("tcp")
+                    .cidr_ipv4("0.0.0.0/0")
+                    .build()
+            ),
+            Err(CallError::Unavailable)
+        );
+        let volume = Volume::builder()
+            .volume_id("vol-0f1e2d3c4b5a69788")
+            .state(VolumeState::InUse)
+            .attachments(
+                VolumeAttachment::builder()
+                    .instance_id("i-0123456789abcdef0")
+                    .build(),
+            )
+            .build();
+        let read = listed_volume(&volume).unwrap();
+        assert!(read.in_use);
+        assert_eq!(read.encrypted, None);
+        assert_eq!(read.instances, vec!["i-0123456789abcdef0".to_owned()]);
+        assert_eq!(
+            listed_volume(&Volume::builder().volume_id("vol-1").encrypted(true).build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            block_state(Some("block-all-sharing")),
+            BlockPublicAccess::BlockAllSharing
+        );
+        assert_eq!(block_state(Some("unblocked")), BlockPublicAccess::Unblocked);
+        assert_eq!(
+            block_state(Some("block-some-sharing")),
+            BlockPublicAccess::Unknown("block-some-sharing".to_owned())
+        );
+        assert_eq!(
+            block_state(None),
+            BlockPublicAccess::Unknown("none".to_owned())
+        );
+    }
+
+    /// The EC2 listings a test pages through ask for the largest page EC2 documents, so a
+    /// large Region is read page by page instead of in one answer.
+    #[test]
+    fn ec2_listings_ask_for_the_page_size_ec2_documents() {
+        let client = ec2_client();
+        let rules = security_group_rules_page(&client, Some("page-2".to_owned()));
+        assert_eq!(
+            *rules.as_input().get_max_results(),
+            Some(SECURITY_GROUP_RULES_PAGE)
+        );
+        assert_eq!(rules.as_input().get_next_token().as_deref(), Some("page-2"));
+        let interfaces = group_interfaces_page(&client, "sg-0a1b2c3d4e5f60718", None);
+        assert_eq!(
+            *interfaces.as_input().get_max_results(),
+            Some(NETWORK_INTERFACES_PAGE)
+        );
+        // EC2 refuses MaxResults together with network interface IDs.
+        assert!(interfaces.as_input().get_network_interface_ids().is_none());
+    }
+
+    /// An EC2 probe sent with DryRun is granted only on DryRunOperation: a refusal names the
+    /// missing permission, and any other answer, an answer with no code and a plain success
+    /// included, does not prove the permission.
+    #[test]
+    fn an_ec2_probe_is_granted_only_by_dry_run_operation() {
+        use aws_sdk_ec2::{
+            error::ErrorMetadata,
+            operation::describe_volumes::{DescribeVolumesError, DescribeVolumesOutput},
+        };
+        let answer = |code: &str| {
+            Err::<DescribeVolumesOutput, _>(DescribeVolumesError::generic(
+                ErrorMetadata::builder().code(code).build(),
+            ))
+        };
+        assert_eq!(granted_by_dry_run(answer("DryRunOperation")), Ok(()));
+        assert_eq!(
+            granted_by_dry_run(answer("UnauthorizedOperation")),
+            Err(CallError::Denied)
+        );
+        assert_eq!(
+            granted_by_dry_run(answer("RequestLimitExceeded")),
+            Err(CallError::Throttled)
+        );
+        assert_eq!(
+            granted_by_dry_run(answer("InvalidParameterValue")),
+            Err(CallError::Unavailable)
+        );
+        // An error with no code, as a timeout or a dispatch failure gives.
+        assert_eq!(
+            granted_by_dry_run(Err::<DescribeVolumesOutput, _>(
+                DescribeVolumesError::generic(ErrorMetadata::builder().build())
+            )),
+            Err(CallError::Unavailable)
+        );
+        // EC2 answers a DryRun request with an error either way; a success is not that answer.
+        assert_eq!(
+            granted_by_dry_run(Ok::<_, DescribeVolumesError>(
+                DescribeVolumesOutput::builder().build()
+            )),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// Every EC2 probe of Verify connection is a DryRun request with no filter, so EC2 checks
+    /// the permission and reads no Region.
+    #[test]
+    fn every_ec2_probe_sends_dry_run_and_no_filter() {
+        let client = ec2_client();
+        macro_rules! bare_dry_run {
+            ($request:expr) => {{
+                let request = $request;
+                let input = request.as_input();
+                assert_eq!(*input.get_dry_run(), Some(true), "{}", stringify!($request));
+                assert!(input.get_filters().is_none(), "{}", stringify!($request));
+            }};
+        }
+        bare_dry_run!(security_group_rules_dry_run(&client));
+        bare_dry_run!(network_interfaces_dry_run(&client));
+        bare_dry_run!(volumes_dry_run(&client));
+        bare_dry_run!(snapshots_dry_run(&client));
+        bare_dry_run!(images_dry_run(&client));
+    }
+
+    /// IAM leaving out a policy's attachment count leaves it unknown, never zero.
+    #[test]
+    fn a_policy_without_its_attachment_count_is_not_read_as_unattached() {
+        use aws_sdk_iam::{
+            operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+            types::ManagedPolicyDetail,
+        };
+        let output = GetAccountAuthorizationDetailsOutput::builder()
+            .policies(
+                ManagedPolicyDetail::builder()
+                    .arn("arn:aws:iam::111122223333:policy/ops")
+                    .policy_name("ops")
+                    .build(),
+            )
+            .build();
+        let page = authorization_page(&output).unwrap();
+        let Authorization::Policy(policy) = &page.items[0] else {
+            panic!("{:?}", page.items[0]);
+        };
+        assert_eq!(policy.attachment_count, None);
+    }
+
+    /// Verify connection probes every action a test calls; an action with no probe would
+    /// show as refused on every account.
+    #[test]
+    fn every_action_a_test_calls_has_a_probe() {
+        for rule in rules::ALL {
+            for action in rule.permissions {
+                assert!(Probe::of(action).is_some(), "{}: {action}", rule.id);
+            }
+        }
+        assert_eq!(Probe::of("iam:CreateUser"), None);
+    }
+
+    /// IAM returns policy documents URL-encoded; a broken escape is unreadable, never a
+    /// policy with no statements.
+    #[test]
+    fn a_policy_document_is_url_decoded_and_a_broken_escape_is_unreadable() {
+        assert_eq!(
+            url_decoded("%7B%22Statement%22%3A%5B%5D%7D").as_deref(),
+            Some(r#"{"Statement":[]}"#)
+        );
+        assert_eq!(url_decoded("plain").as_deref(), Some("plain"));
+        assert_eq!(url_decoded("%7"), None);
+        assert_eq!(url_decoded("%+1"), None);
+        assert_eq!(url_decoded("%FF"), None);
+    }
+
+    #[test]
+    fn an_authorization_page_reads_principals_and_default_policy_versions() {
+        use aws_sdk_iam::{
+            operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+            types::{AttachedPolicy, ManagedPolicyDetail, PolicyDetail, PolicyVersion, UserDetail},
+        };
+        let output = GetAccountAuthorizationDetailsOutput::builder()
+            .user_detail_list(
+                UserDetail::builder()
+                    .user_name("priya")
+                    .group_list("admins")
+                    .attached_managed_policies(
+                        AttachedPolicy::builder()
+                            .policy_arn("arn:aws:iam::aws:policy/AdministratorAccess")
+                            .build(),
+                    )
+                    .user_policy_list(
+                        PolicyDetail::builder()
+                            .policy_name("reports")
+                            .policy_document("%7B%7D")
+                            .build(),
+                    )
+                    .build(),
+            )
+            .policies(
+                ManagedPolicyDetail::builder()
+                    .arn("arn:aws:iam::111122223333:policy/ops")
+                    .policy_name("ops")
+                    .attachment_count(2)
+                    .policy_version_list(
+                        PolicyVersion::builder()
+                            .document("old")
+                            .is_default_version(false)
+                            .build(),
+                    )
+                    .policy_version_list(
+                        PolicyVersion::builder()
+                            .document("%7B%22Statement%22%3A%5B%5D%7D")
+                            .is_default_version(true)
+                            .build(),
+                    )
+                    .build(),
+            )
+            .is_truncated(true)
+            .marker("next-page")
+            .build();
+        let page = authorization_page(&output).unwrap();
+        assert_eq!(page.next.as_deref(), Some("next-page"));
+        let Authorization::User(user) = &page.items[0] else {
+            panic!("{:?}", page.items[0]);
+        };
+        assert_eq!(user.groups, vec!["admins".to_owned()]);
+        assert_eq!(user.inline[0].document, "{}");
+        let Authorization::Policy(policy) = &page.items[1] else {
+            panic!("{:?}", page.items[1]);
+        };
+        assert_eq!(policy.document.as_deref(), Some(r#"{"Statement":[]}"#));
+        // A truncated page without its marker is a gap, never the last page.
+        let output = GetAccountAuthorizationDetailsOutput::builder()
+            .is_truncated(true)
+            .build();
+        assert_eq!(authorization_page(&output), Err(CallError::Unavailable));
+    }
+
+    /// An inline policy without its name leaves the page unreadable, never read under an empty
+    /// name that another policy could share.
+    #[test]
+    fn an_inline_policy_without_its_name_is_unreadable() {
+        use aws_sdk_iam::{
+            operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+            types::{PolicyDetail, RoleDetail},
+        };
+        for policy in [
+            PolicyDetail::builder().policy_document("%7B%7D").build(),
+            PolicyDetail::builder()
+                .policy_name("")
+                .policy_document("%7B%7D")
+                .build(),
+        ] {
+            let output = GetAccountAuthorizationDetailsOutput::builder()
+                .role_detail_list(
+                    RoleDetail::builder()
+                        .role_name("ops")
+                        .role_policy_list(policy)
+                        .build(),
+                )
+                .build();
+            assert_eq!(authorization_page(&output), Err(CallError::Unavailable));
+        }
+    }
+
+    /// An attached policy without its ARN leaves the page unreadable, never dropped: dropped,
+    /// AdministratorAccess would vanish from the user it makes an administrator.
+    #[test]
+    fn an_attached_policy_without_its_arn_is_unreadable() {
+        use aws_sdk_iam::{
+            operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+            types::{AttachedPolicy, UserDetail},
+        };
+        for policy in [
+            AttachedPolicy::builder()
+                .policy_name("AdministratorAccess")
+                .build(),
+            AttachedPolicy::builder()
+                .policy_name("AdministratorAccess")
+                .policy_arn("")
+                .build(),
+        ] {
+            let output = GetAccountAuthorizationDetailsOutput::builder()
+                .user_detail_list(
+                    UserDetail::builder()
+                        .user_name("priya")
+                        .attached_managed_policies(policy)
+                        .build(),
+                )
+                .build();
+            assert_eq!(authorization_page(&output), Err(CallError::Unavailable));
+        }
+    }
+
+    /// A volume state EC2 adds later, or a rule that names no source, is unreadable: never a
+    /// detached volume or a rule closed to the internet.
+    #[test]
+    fn an_unknown_volume_state_or_a_rule_without_a_source_is_unreadable() {
+        use aws_sdk_ec2::types::{ReferencedSecurityGroup, SecurityGroupRule, Volume, VolumeState};
+        let volume = Volume::builder()
+            .volume_id("vol-0f1e2d3c4b5a69788")
+            .state(VolumeState::from("busy"))
+            .encrypted(false)
+            .build();
+        assert_eq!(listed_volume(&volume), Err(CallError::Unavailable));
+        let rule = || {
+            SecurityGroupRule::builder()
+                .group_id("sg-0a1b2c3d4e5f60718")
+                .security_group_rule_id("sgr-0123456789abcdef0")
+                .is_egress(false)
+                .ip_protocol("tcp")
+                .from_port(22)
+                .to_port(22)
+        };
+        assert_eq!(group_rule(&rule().build()), Err(CallError::Unavailable));
+        for read in [
+            rule().cidr_ipv6("::/0").build(),
+            rule().prefix_list_id("pl-0123456789abcdef0").build(),
+            rule()
+                .referenced_group_info(
+                    ReferencedSecurityGroup::builder()
+                        .group_id("sg-0fedcba9876543210")
+                        .build(),
+                )
+                .build(),
+        ] {
+            assert!(group_rule(&read).is_ok(), "{read:?}");
+        }
+    }
+
+    /// A user's row whose password or MFA flag is neither TRUE nor FALSE, or that names no
+    /// user, is unread: never read as a user without a console password or without MFA.
+    #[test]
+    fn a_user_row_with_a_flag_that_is_not_true_or_false_is_unread() {
+        const HEADER: &str = "user,arn,password_enabled,password_last_used,mfa_active,access_key_1_active,access_key_2_active\n";
+        const ROOT: &str = "<root_account>,arn:aws:iam::111122223333:root,not_supported,no_information,true,false,false\n";
+        let report = parse_report(
+            format!(
+                "{HEADER}{ROOT}alice,arn:aws:iam::111122223333:user/alice,unknown,N/A,false,false,false\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        assert!(report.unread_rows);
+        assert!(report.users.is_empty());
+        assert_eq!(report.console_passwords, ConsolePasswords::Unknown);
+
+        let report = parse_report(
+            format!(
+                "{HEADER}{ROOT}bob,arn:aws:iam::111122223333:user/bob,true,no_information,N/A,false,false\n\
+                 ,arn:aws:iam::111122223333:user/blank,false,N/A,false,false,false\n\
+                 priya,arn:aws:iam::111122223333:user/priya,TRUE,2026-12-01T09:00:00+00:00,FALSE,false,false\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        assert!(report.unread_rows);
+        assert_eq!(report.users.len(), 1, "{:?}", report.users);
+        assert_eq!(report.users[0].name, "priya");
+        assert!(report.users[0].password_enabled && !report.users[0].mfa_active);
+        assert_eq!(
+            report.users[0].password_last_used,
+            "2026-12-01T09:00:00+00:00"
+        );
+    }
 
     /// CloudTrail fields AWS may leave out are unreadable, never read as off.
     #[test]
@@ -749,6 +1720,11 @@ priya,arn:aws:iam::111122223333:user/priya,true,true,false,false\n",
         assert!(report.root.mfa_active);
         assert!(!report.root.password_enabled);
         assert_eq!(report.console_passwords, ConsolePasswords::Present);
+        assert_eq!(report.users.len(), 1);
+        assert_eq!(report.users[0].name, "priya");
+        assert!(report.users[0].password_enabled && report.users[0].mfa_active);
+        assert_eq!(report.users[0].password_last_used, "not reported");
+        assert!(!report.unread_rows);
         assert!(parse_report(b"user,arn\npriya,arn:aws:iam::111122223333:user/priya\n").is_none());
     }
 

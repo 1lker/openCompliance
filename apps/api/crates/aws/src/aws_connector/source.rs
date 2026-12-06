@@ -82,6 +82,102 @@ pub(crate) struct ManagementEvents {
 pub(crate) struct CredentialReport {
     pub(crate) root: CredentialRow,
     pub(crate) console_passwords: ConsolePasswords,
+    /// Every IAM user's row that could be read, root left out.
+    pub(crate) users: Vec<UserCredentials>,
+    /// Whether a user's row could not be read.
+    pub(crate) unread_rows: bool,
+}
+
+/// One IAM user's row of the credential report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct UserCredentials {
+    pub(crate) name: String,
+    pub(crate) password_enabled: bool,
+    pub(crate) mfa_active: bool,
+    /// As the report gives it: a time, `no_information` or `N/A`.
+    pub(crate) password_last_used: String,
+}
+
+/// A policy embedded in a user, group or role, its document already URL-decoded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InlinePolicy {
+    pub(crate) name: String,
+    pub(crate) document: String,
+}
+
+/// Who holds a set of policies: an IAM user, group or role.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Principal {
+    pub(crate) name: String,
+    /// ARNs of the managed policies attached to it.
+    pub(crate) attached: Vec<String>,
+    pub(crate) inline: Vec<InlinePolicy>,
+    /// For a user, the groups it belongs to; empty otherwise.
+    pub(crate) groups: Vec<String>,
+}
+
+/// A managed policy and the document of its default version, URL-decoded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ManagedPolicy {
+    pub(crate) arn: String,
+    pub(crate) name: String,
+    /// None when IAM did not say how many principals the policy is attached to.
+    pub(crate) attachment_count: Option<i32>,
+    /// None when the default version's document was not returned.
+    pub(crate) document: Option<String>,
+}
+
+/// One item of an IAM GetAccountAuthorizationDetails page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Authorization {
+    User(Principal),
+    Group(Principal),
+    Role(Principal),
+    Policy(ManagedPolicy),
+}
+
+/// One rule of a security group, as EC2 DescribeSecurityGroupRules returns it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityGroupRule {
+    pub(crate) group_id: String,
+    pub(crate) rule_id: String,
+    pub(crate) egress: bool,
+    /// `tcp`, `udp`, `icmp`, `-1` for every protocol, or a protocol number.
+    pub(crate) protocol: String,
+    /// -1 or absent for every port.
+    pub(crate) from_port: Option<i32>,
+    pub(crate) to_port: Option<i32>,
+    pub(crate) cidr_ipv4: Option<String>,
+    pub(crate) cidr_ipv6: Option<String>,
+}
+
+/// A network interface that uses a security group, and the instance it is attached to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NetworkInterface {
+    pub(crate) id: String,
+    pub(crate) instance: Option<String>,
+}
+
+/// An EBS volume and whether it is attached and encrypted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Volume {
+    pub(crate) id: String,
+    pub(crate) in_use: bool,
+    /// None when EC2 did not say.
+    pub(crate) encrypted: Option<bool>,
+    pub(crate) instances: Vec<String>,
+}
+
+/// A Region's snapshot or AMI block public access state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BlockPublicAccess {
+    /// Snapshots: block-all-sharing, so snapshots shared earlier are no longer public.
+    BlockAllSharing,
+    /// block-new-sharing: new public sharing is refused, earlier public sharing stays.
+    BlockNewSharing,
+    Unblocked,
+    /// A value EC2 adds later, or none: what it blocks is unknown.
+    Unknown(String),
 }
 
 /// Whether any IAM user other than root has a console password.
@@ -230,6 +326,49 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<StandardStatus>, CallError>> + Send;
+    /// One page of IAM GetAccountAuthorizationDetails: users, groups, roles and managed
+    /// policies with their documents.
+    fn authorization_details(
+        &self,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Authorization>, CallError>> + Send;
+    fn security_group_rules(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SecurityGroupRule>, CallError>> + Send;
+    /// The network interfaces that use one security group.
+    fn group_interfaces(
+        &self,
+        region: &str,
+        group: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<NetworkInterface>, CallError>> + Send;
+    fn volumes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Volume>, CallError>> + Send;
+    /// IDs of the account's own snapshots that every AWS account may restore.
+    fn public_snapshots(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    fn snapshot_block_public_access(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
+    /// IDs of the account's own AMIs that every AWS account may launch.
+    fn public_images(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    fn image_block_public_access(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)
