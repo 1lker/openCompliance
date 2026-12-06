@@ -4,7 +4,8 @@
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    self as directory, AccountObservation, READ_SCOPE, RULE_VERSION, SCOPES, Scope, SourceError,
+    self as directory, AccountObservation, DIRECTORY_SCOPES, READ_SCOPE, RULE_VERSION, Scope,
+    SourceError,
     admins::{self, Difference, DifferenceKind},
 };
 use serde::Deserialize;
@@ -34,7 +35,7 @@ pub const ADMIN_RULE: RuleIdentity = RuleIdentity {
     id: RULE.id,
     version: admins::RULE_VERSION,
     provider: Provider::GoogleWorkspace,
-    permissions: &SCOPES,
+    permissions: &DIRECTORY_SCOPES,
     check_prefix: "google-admin-2sv",
     record_addressed: true,
     title: "Administrator 2-Step Verification",
@@ -45,7 +46,7 @@ const COLLECTOR_VERSION: &str = "google-directory-collector@1";
 const ADMIN_COLLECTOR_VERSION: &str = "google-directory-admin-collector@1";
 const SOURCE: &str = "Google Admin SDK Directory API";
 
-fn reason(error: SourceError) -> CoverageReason {
+pub(super) fn reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
