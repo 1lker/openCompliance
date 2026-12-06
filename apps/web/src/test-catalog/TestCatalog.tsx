@@ -281,7 +281,8 @@ function CatalogList({
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();
-              openPeek(entry.ruleId);
+              // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
+              openPeek(entry.ruleId, peekEntry !== null);
             }}
           >
             {entry.title}

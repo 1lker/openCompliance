@@ -60,7 +60,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
         connectors={coverage.connectors}
         opened={selected?.provider}
         isNarrow={isNarrow}
-        onOpen={(provider) => onNavigateSearch(connectorPeekSearch(provider), { settled: true })}
+        onOpen={(provider) => onNavigateSearch(connectorPeekSearch(provider), { replace: selected !== undefined, settled: true })}
       />
       {selected && (
         <ConnectorPeek

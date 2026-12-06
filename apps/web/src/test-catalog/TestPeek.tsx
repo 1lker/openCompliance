@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -115,6 +116,29 @@ export default function TestPeek({
   const provider = providerDisplay[entry.provider];
   const requirementGroups = requirementsByFramework(entry.requirements);
   const fullRecordHref = testRecordHref(entry.ruleId, "runs", filters);
+
+  if (detail.status === "unavailable") {
+    return (
+      <PeekPanel
+        title={entry.title}
+        mark={{ kind: "connector", id: entry.provider }}
+        isOpen
+        onClose={onClose}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        hasNavigation={hasNavigation}
+      >
+        <VStack gap={4} className="test-catalog">
+          <EmptyState
+            title="Test unavailable"
+            description="This test is not in the catalog for your workspace. Close this panel or pick another test from the list."
+            headingLevel={3}
+            isCompact
+          />
+        </VStack>
+      </PeekPanel>
+    );
+  }
 
   const runsCount = loaded
     ? (loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length))
