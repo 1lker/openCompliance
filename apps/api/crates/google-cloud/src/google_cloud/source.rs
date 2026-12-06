@@ -1,5 +1,7 @@
 //! Reads Google Cloud REST JSON APIs. Every request is a read: a GET, or one of the read
-//! POST methods Google defines (`getIamPolicy`, `testIamPermissions`).
+//! POST methods Google defines (`getIamPolicy`, `testIamPermissions`, Cloud Logging
+//! `v2/entries:list`). Every URL is validated against an exact allowlist of Google Cloud API
+//! hosts over HTTPS before any bearer token is attached.
 
 use std::{collections::HashSet, future::Future};
 
@@ -14,9 +16,51 @@ pub(crate) const IAM: &str = "https://iam.googleapis.com/v1";
 pub(crate) const STORAGE: &str = "https://storage.googleapis.com/storage/v1";
 pub(crate) const COMPUTE: &str = "https://compute.googleapis.com/compute/v1";
 pub(crate) const SQL_ADMIN: &str = "https://sqladmin.googleapis.com/v1";
+pub(crate) const BACKUP_DR: &str = "https://backupdr.googleapis.com/v1";
+pub(crate) const OS_CONFIG: &str = "https://osconfig.googleapis.com/v1";
+pub(crate) const SERVICE_USAGE: &str = "https://serviceusage.googleapis.com/v1";
+pub(crate) const WEB_SECURITY_SCANNER: &str = "https://websecurityscanner.googleapis.com/v1";
+pub(crate) const SECURITY_CENTER: &str = "https://securitycenter.googleapis.com/v2";
+pub(crate) const LOGGING: &str = "https://logging.googleapis.com/v2";
+pub(crate) const CLOUD_FUNCTIONS: &str = "https://cloudfunctions.googleapis.com/v2";
+pub(crate) const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
+pub(crate) const CONTAINER: &str = "https://container.googleapis.com/v1";
+
+/// Exact Google Cloud API hosts this connector may send bearer tokens to.
+const ALLOWED_HOSTS: &[&str] = &[
+    "cloudresourcemanager.googleapis.com",
+    "iam.googleapis.com",
+    "storage.googleapis.com",
+    "compute.googleapis.com",
+    "sqladmin.googleapis.com",
+    "backupdr.googleapis.com",
+    "osconfig.googleapis.com",
+    "serviceusage.googleapis.com",
+    "websecurityscanner.googleapis.com",
+    "securitycenter.googleapis.com",
+    "logging.googleapis.com",
+    "cloudfunctions.googleapis.com",
+    "appengine.googleapis.com",
+    "container.googleapis.com",
+];
 
 /// The read POST methods; any other POST is refused before it is sent.
-const READ_METHODS: &[&str] = &[":getIamPolicy", ":testIamPermissions"];
+const READ_METHODS: &[&str] = &[":getIamPolicy", ":testIamPermissions", "/v2/entries:list"];
+
+/// Validates that `url` uses HTTPS on the default port with no embedded credentials and targets
+/// an allowlisted `*.googleapis.com` API host.
+pub(crate) fn is_allowed_url(url: &str) -> bool {
+    let Ok(parsed) = Url::parse(url) else {
+        return false;
+    };
+    parsed.scheme() == "https"
+        && parsed.port().is_none()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed
+            .host_str()
+            .is_some_and(|host| ALLOWED_HOSTS.contains(&host))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenScope {
@@ -59,7 +103,10 @@ impl Request {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceError {
-    /// The service account lacks a permission, or the token was refused.
+    /// The bearer token was missing, invalid, or expired (HTTP 401 / UNAUTHENTICATED).
+    /// Distinct from a missing IAM permission.
+    Unauthenticated,
+    /// The service account lacks an IAM permission on the resource.
     PermissionDenied,
     /// The API is not enabled in the project.
     ApiDisabled,
@@ -68,7 +115,7 @@ pub enum SourceError {
     RateLimited,
     /// A listing repeated a page token, so later pages could not be read.
     PaginationGap,
-    /// Google answered with a warning that the listing may be incomplete.
+    /// Google answered with a warning or unreachable location list that the listing may be incomplete.
     PartialListing,
     Unavailable,
 }
@@ -79,15 +126,20 @@ impl SourceError {
             Self::PermissionDenied => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::ApiDisabled | Self::NotFound | Self::PartialListing | Self::Unavailable => {
-                CoverageReason::SourceUnavailable
-            }
+            Self::Unauthenticated
+            | Self::ApiDisabled
+            | Self::NotFound
+            | Self::PartialListing
+            | Self::Unavailable => CoverageReason::SourceUnavailable,
         }
     }
 
     /// Plain words for the evidence record.
     pub(crate) fn describe(self) -> &'static str {
         match self {
+            Self::Unauthenticated => {
+                "the credential or access token was not accepted (unauthenticated or expired)"
+            }
             Self::PermissionDenied => "the service account lacks a permission",
             Self::ApiDisabled => "the API is not enabled in the project",
             Self::NotFound => "the project or resource was not found",
@@ -104,24 +156,91 @@ pub trait Fetch: Sync {
     fn fetch(&self, request: Request) -> impl Future<Output = Result<Value, SourceError>> + Send;
 }
 
+fn normalized_reasons(error: &Value) -> (Option<String>, Vec<String>, Vec<String>) {
+    let status = error["status"]
+        .as_str()
+        .map(|value| value.trim().to_ascii_uppercase())
+        .filter(|value| !value.is_empty());
+    let detail_reasons = error["details"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|detail| detail["reason"].as_str())
+        .map(|reason| reason.trim().to_ascii_uppercase())
+        .filter(|reason| !reason.is_empty())
+        .collect();
+    let legacy_reasons = error["errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry["reason"].as_str())
+        .map(|reason| reason.trim().to_ascii_lowercase())
+        .filter(|reason| !reason.is_empty())
+        .collect();
+    (status, detail_reasons, legacy_reasons)
+}
+
 /// Classifies a Google error response.
+///
+/// - HTTP 401 and `UNAUTHENTICATED` are classified as [`SourceError::Unauthenticated`], never as
+///   a missing IAM permission.
+/// - HTTP 403 distinguishes `SERVICE_DISABLED` / `accessNotConfigured` ([`SourceError::ApiDisabled`]),
+///   rate/quota exhaustion ([`SourceError::RateLimited`]), IAM permission denial
+///   ([`SourceError::PermissionDenied`]), and unknown 403 statuses ([`SourceError::Unavailable`],
+///   never granting permission).
+/// - HTTP 404, 429, and 5xx/other statuses map to `NotFound`, `RateLimited`, and `Unavailable`.
 pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
-    let disabled = || {
-        let error = &body["error"];
-        error["details"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|detail| detail["reason"] == "SERVICE_DISABLED")
-            || error["errors"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|detail| detail["reason"] == "accessNotConfigured")
+    let (error_status, detail_reasons, legacy_reasons) = normalized_reasons(&body["error"]);
+    let has_detail = |codes: &[&str]| {
+        detail_reasons
+            .iter()
+            .any(|reason| codes.iter().any(|code| reason == code))
     };
+    let has_legacy = |codes: &[&str]| {
+        legacy_reasons
+            .iter()
+            .any(|reason| codes.iter().any(|code| reason == code))
+    };
+    let is_unauthenticated = error_status.as_deref() == Some("UNAUTHENTICATED")
+        || has_detail(&[
+            "ACCESS_TOKEN_EXPIRED",
+            "ACCESS_TOKEN_TYPE_UNSUPPORTED",
+            "CREDENTIALS_MISSING",
+            "UNAUTHENTICATED",
+        ])
+        || has_legacy(&["autherror", "invalidcredentials", "required"]);
+    let is_disabled = has_detail(&["SERVICE_DISABLED", "API_NOT_ENABLED"])
+        || has_legacy(&["accessnotconfigured", "apinotenabled"]);
+    let is_rate_limited = error_status.as_deref() == Some("RESOURCE_EXHAUSTED")
+        || has_detail(&["RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED"])
+        || has_legacy(&[
+            "ratelimitexceeded",
+            "userratelimitexceeded",
+            "quotaexceeded",
+            "dailylimitexceeded",
+        ]);
+    let is_permission_denied = error_status.as_deref() == Some("PERMISSION_DENIED")
+        || has_detail(&[
+            "IAM_PERMISSION_DENIED",
+            "CONSUMER_INVALID",
+            "PERMISSION_DENIED",
+        ])
+        || has_legacy(&["forbidden", "insufficientpermissions", "permissiondenied"]);
+
     match status {
-        StatusCode::FORBIDDEN if disabled() => SourceError::ApiDisabled,
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => SourceError::PermissionDenied,
+        StatusCode::UNAUTHORIZED => SourceError::Unauthenticated,
+        StatusCode::FORBIDDEN if is_unauthenticated => SourceError::Unauthenticated,
+        StatusCode::FORBIDDEN if is_disabled => SourceError::ApiDisabled,
+        StatusCode::FORBIDDEN if is_rate_limited => SourceError::RateLimited,
+        StatusCode::FORBIDDEN
+            if is_permission_denied
+                || (error_status.is_none()
+                    && detail_reasons.is_empty()
+                    && legacy_reasons.is_empty()) =>
+        {
+            SourceError::PermissionDenied
+        }
+        StatusCode::FORBIDDEN => SourceError::Unavailable,
         StatusCode::NOT_FOUND => SourceError::NotFound,
         StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
         _ => SourceError::Unavailable,
@@ -143,6 +262,9 @@ impl Fetch for Google {
     async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
         if !request.is_read() {
             return Err(SourceError::PermissionDenied);
+        }
+        if !is_allowed_url(request.url()) {
+            return Err(SourceError::Unavailable);
         }
         let token = |scope| match scope {
             TokenScope::ReadOnly => &self.tokens.read_only,
@@ -185,16 +307,24 @@ impl Listing {
 
 /// Warning codes with which Google marks a page of a listing as possibly incomplete: one or
 /// more regions could not be reached, or more results exist than it returned (Cloud SQL
-/// Admin `ApiWarning`).
-const INCOMPLETE_LISTING_WARNINGS: &[&str] = &["REGION_UNREACHABLE", "MAX_RESULTS_EXCEEDS_LIMIT"];
+/// Admin `ApiWarning`, Compute Engine aggregated warnings).
+const INCOMPLETE_LISTING_WARNINGS: &[&str] = &[
+    "REGION_UNREACHABLE",
+    "MAX_RESULTS_EXCEEDS_LIMIT",
+    "UNREACHABLE",
+];
 
 fn marked_incomplete(page: &Value) -> bool {
-    page["warnings"]
+    let has_warning = page["warnings"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|warning| warning["code"].as_str())
-        .any(|code| INCOMPLETE_LISTING_WARNINGS.contains(&code))
+        .any(|code| INCOMPLETE_LISTING_WARNINGS.contains(&code));
+    let has_unreachable = ["unreachable", "unreachables", "missingZones"]
+        .iter()
+        .any(|field| page[*field].as_array().is_some_and(|list| !list.is_empty()));
+    has_warning || has_unreachable
 }
 
 /// Reads a listing to its last page. A repeated page token ends it with a pagination gap,
@@ -219,6 +349,129 @@ pub async fn list_all(
         let page = match fetch
             .fetch(Request::Get {
                 url: page_url.into(),
+                scope,
+            })
+            .await
+        {
+            Ok(page) => page,
+            Err(error) => {
+                listing.gaps.push(error);
+                return listing;
+            }
+        };
+        if let Some(items) = page[items_key].as_array() {
+            listing.items.extend(items.iter().cloned());
+        }
+        if marked_incomplete(&page) && !listing.gaps.contains(&SourceError::PartialListing) {
+            listing.gaps.push(SourceError::PartialListing);
+        }
+        match page["nextPageToken"]
+            .as_str()
+            .filter(|next| !next.is_empty())
+        {
+            None => return listing,
+            Some(next) if !seen.insert(next.to_owned()) => {
+                listing.gaps.push(SourceError::PaginationGap);
+                return listing;
+            }
+            Some(next) => token = Some(next.to_owned()),
+        }
+    }
+}
+
+/// Reads a Compute Engine `aggregatedList` endpoint (such as `aggregated/instances`), where
+/// `items` is an object keyed by zone/region scope. Records a [`SourceError::PartialListing`] gap
+/// whenever `unreachables` is non-empty or a scope reports a warning other than
+/// `NO_RESULTS_ON_PAGE`.
+pub(crate) async fn list_aggregated(
+    fetch: &impl Fetch,
+    url: &str,
+    scope_items_key: &str,
+    scope: TokenScope,
+) -> Listing {
+    let mut listing = Listing::default();
+    let mut seen = HashSet::new();
+    let mut token: Option<String> = None;
+    loop {
+        let Ok(mut page_url) = Url::parse(url) else {
+            listing.gaps.push(SourceError::Unavailable);
+            return listing;
+        };
+        if let Some(token) = &token {
+            page_url.query_pairs_mut().append_pair("pageToken", token);
+        }
+        let page = match fetch
+            .fetch(Request::Get {
+                url: page_url.into(),
+                scope,
+            })
+            .await
+        {
+            Ok(page) => page,
+            Err(error) => {
+                listing.gaps.push(error);
+                return listing;
+            }
+        };
+        if let Some(scopes) = page["items"].as_object() {
+            let mut scope_names: Vec<&String> = scopes.keys().collect();
+            scope_names.sort();
+            for scope_name in scope_names {
+                let entry = &scopes[scope_name];
+                if let Some(items) = entry[scope_items_key].as_array() {
+                    listing.items.extend(items.iter().cloned());
+                }
+                if let Some(code) = entry["warning"]["code"].as_str()
+                    && code != "NO_RESULTS_ON_PAGE"
+                    && !listing.gaps.contains(&SourceError::PartialListing)
+                {
+                    listing.gaps.push(SourceError::PartialListing);
+                }
+            }
+        }
+        if marked_incomplete(&page) && !listing.gaps.contains(&SourceError::PartialListing) {
+            listing.gaps.push(SourceError::PartialListing);
+        }
+        match page["nextPageToken"]
+            .as_str()
+            .filter(|next| !next.is_empty())
+        {
+            None => return listing,
+            Some(next) if !seen.insert(next.to_owned()) => {
+                listing.gaps.push(SourceError::PaginationGap);
+                return listing;
+            }
+            Some(next) => token = Some(next.to_owned()),
+        }
+    }
+}
+
+/// Reads a read-only POST listing endpoint (such as Cloud Logging `v2/entries:list`) to its last
+/// page by placing `pageToken` in the JSON request body.
+pub(crate) async fn list_post(
+    fetch: &impl Fetch,
+    url: &str,
+    base_body: &Value,
+    items_key: &str,
+    scope: TokenScope,
+) -> Listing {
+    let mut listing = Listing::default();
+    let mut seen = HashSet::new();
+    let mut token: Option<String> = None;
+    loop {
+        let mut body = base_body.clone();
+        if let Some(token) = &token {
+            if let Some(map) = body.as_object_mut() {
+                map.insert("pageToken".to_owned(), Value::String(token.clone()));
+            } else {
+                listing.gaps.push(SourceError::Unavailable);
+                return listing;
+            }
+        }
+        let page = match fetch
+            .fetch(Request::Read {
+                url: url.to_owned(),
+                body,
                 scope,
             })
             .await

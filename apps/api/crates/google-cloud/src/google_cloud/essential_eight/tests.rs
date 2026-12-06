@@ -1,0 +1,1948 @@
+//! TDD unit tests for the 14 Google Cloud Essential Eight tests, error classification,
+//! SSRF/URL validation, pagination/incompleteness, checked arithmetic, and normalization.
+
+use std::{collections::HashMap, sync::Mutex};
+
+use chrono::{Duration, TimeZone, Utc};
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+use super::{
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG, OSCONFIG_APP_CONTROL_POLICIES,
+    OSCONFIG_WINDOWS_INVENTORY, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
+    VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
+};
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+    google_cloud::{
+        Config, Parameters,
+        collect::{
+            self, APP_CONTROL_LOG_FILTER, AncestorPolicies, Project, SCC_VULNERABILITY_FILTER_QUERY,
+        },
+        essential_eight_constants::{
+            TimestampRelation, days_to_seconds, extract_os_policy_assignment_id, extract_zone,
+            hours_to_seconds, normalize_gke_version_keys, normalize_list_lower,
+            normalize_os_release, parse_protobuf_duration_seconds, parse_retention_seconds,
+            timestamp_relation,
+        },
+        rules::{self, RULES},
+        source::{
+            APP_ENGINE, BACKUP_DR, CLOUD_FUNCTIONS, COMPUTE, CONTAINER, Fetch, IAM, LOGGING,
+            OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER, SERVICE_USAGE, SQL_ADMIN,
+            STORAGE, SourceError, TokenScope, WEB_SECURITY_SCANNER, classify, is_allowed_url,
+            list_aggregated, list_all, list_post,
+        },
+    },
+};
+
+const PROJECT: &str = "northwind-prod-421";
+const ZONE: &str = "australia-southeast1-a";
+const LOCATION: &str = "australia-southeast1";
+
+#[derive(Default)]
+struct Recorded {
+    responses: HashMap<String, Result<Value, SourceError>>,
+    post_pages: HashMap<(String, Option<String>), Result<Value, SourceError>>,
+    requests: Mutex<Vec<Request>>,
+}
+
+impl Recorded {
+    fn set(&mut self, url: impl Into<String>, response: Result<Value, SourceError>) {
+        self.responses.insert(url.into(), response);
+    }
+
+    fn set_post(
+        &mut self,
+        url: impl Into<String>,
+        page_token: Option<&str>,
+        response: Result<Value, SourceError>,
+    ) {
+        self.post_pages.insert(
+            (url.into(), page_token.map(str::to_owned)),
+            response,
+        );
+    }
+
+    fn sent(&self) -> Vec<Request> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+impl Fetch for Recorded {
+    async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
+        let response = match &request {
+            Request::Read { url, body, .. } => {
+                let token = body["pageToken"].as_str().map(str::to_owned);
+                self.post_pages
+                    .get(&(url.clone(), token))
+                    .or_else(|| self.responses.get(url))
+                    .cloned()
+                    .unwrap_or(Err(SourceError::NotFound))
+            }
+            Request::Get { url, .. } => self
+                .responses
+                .get(url)
+                .cloned()
+                .unwrap_or(Err(SourceError::NotFound)),
+        };
+        self.requests.lock().unwrap().push(request);
+        response
+    }
+}
+
+fn now() -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
+}
+
+fn project() -> Project {
+    Project {
+        id: PROJECT.to_owned(),
+        name: "Northwind production".to_owned(),
+        ancestors: None,
+    }
+}
+
+fn org_project() -> Project {
+    Project {
+        id: PROJECT.to_owned(),
+        name: "Northwind production".to_owned(),
+        ancestors: Some(vec![
+            "folders/77".to_owned(),
+            "organizations/1234".to_owned(),
+        ]),
+    }
+}
+
+fn full_parameters() -> Parameters {
+    Parameters {
+        approved_backup_admin_principals: Some(vec![
+            "Group:Backup-Admins@Northwind.Example".to_owned(),
+        ]),
+        app_control_policy_assignment_ids: Some(vec![" E8-App-Control ".to_owned()]),
+        supported_os_releases: Some(vec![
+            "Debian:12".to_owned(),
+            "Windows:2022".to_owned(),
+        ]),
+        unsupported_os_releases: Some(vec![
+            "debian:10".to_owned(),
+            "windows:2012-r2".to_owned(),
+        ]),
+        min_backup_retention_days: Some(30),
+        max_backup_age_hours: Some(24),
+        restore_test_interval_days: Some(90),
+        require_backup_vault_cmek: Some(true),
+        allowed_backup_vault_locations: Some(vec!["Australia-Southeast1".to_owned()]),
+        app_control_log_window_hours: Some(24),
+        backup_buckets: Some(vec![" Northwind-Backups ".to_owned()]),
+        supported_online_service_runtimes: Some(vec![
+            "Python312".to_owned(),
+            "Nodejs22".to_owned(),
+            "GKE:1.33".to_owned(),
+        ]),
+        unsupported_online_service_runtimes: Some(vec![
+            "python38".to_owned(),
+            "nodejs16".to_owned(),
+            "gke:1.29".to_owned(),
+        ]),
+        ..Parameters::default()
+    }
+}
+
+fn e8_compliant() -> Recorded {
+    let mut source = Recorded::default();
+    let recent_2h = (now() - Duration::hours(2)).to_rfc3339();
+    let recent_6h = (now() - Duration::hours(6)).to_rfc3339();
+    let past_lock = (now() - Duration::days(60)).to_rfc3339();
+    let restore_end = (now() - Duration::days(10)).to_rfc3339();
+
+    // Baseline endpoints
+    source.set(
+        format!("{RESOURCE_MANAGER}/projects/{PROJECT}:getIamPolicy"),
+        Ok(json!({ "bindings": [
+            { "role": "roles/iam.securityReviewer", "members": ["serviceAccount:oc-reader@northwind-ops.iam.gserviceaccount.com"] },
+            { "role": "roles/backupdr.admin", "members": [
+                "group:backup-admins@northwind.example",
+                "serviceAccount:service-123456789@gcp-sa-backupdr.iam.gserviceaccount.com"
+            ] }
+        ] })),
+    );
+    source.set(
+        format!("{RESOURCE_MANAGER}/folders/77:getIamPolicy"),
+        Ok(json!({ "bindings": [] })),
+    );
+    source.set(
+        format!("{RESOURCE_MANAGER}/organizations/1234:getIamPolicy"),
+        Ok(json!({ "bindings": [] })),
+    );
+    source.set(
+        format!("{IAM}/projects/{PROJECT}/serviceAccounts"),
+        Ok(json!({ "accounts": [] })),
+    );
+    source.set(
+        format!("{STORAGE}/b?project={PROJECT}&projection=full"),
+        Ok(json!({ "items": [
+            {
+                "name": "northwind-backups",
+                "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": true } },
+                "retentionPolicy": {
+                    "retentionPeriod": "2592000",
+                    "effectiveTime": past_lock,
+                    "isLocked": true
+                }
+            },
+            {
+                "name": "northwind-app-assets",
+                "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": true } }
+            }
+        ] })),
+    );
+    source.set(
+        format!("{STORAGE}/b/northwind-backups/iam?optionsRequestedPolicyVersion=3"),
+        Ok(json!({ "bindings": [] })),
+    );
+    source.set(
+        format!("{STORAGE}/b/northwind-app-assets/iam?optionsRequestedPolicyVersion=3"),
+        Ok(json!({ "bindings": [] })),
+    );
+    source.set(
+        format!("{COMPUTE}/projects/{PROJECT}/global/networks"),
+        Ok(json!({ "items": [{ "name": "production" }] })),
+    );
+    source.set(
+        format!("{COMPUTE}/projects/{PROJECT}/global/firewalls"),
+        Ok(json!({ "items": [] })),
+    );
+    source.set(
+        format!("{SQL_ADMIN}/projects/{PROJECT}/instances"),
+        Ok(json!({ "items": [] })),
+    );
+
+    // Backup and DR
+    let vault_name =
+        format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/prod-vault");
+    let plan_name =
+        format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan");
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{
+            "name": vault_name,
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_PROJECT",
+            "backupMinimumEnforcedRetentionDuration": "2592000s",
+            "effectiveTime": past_lock,
+            "encryptionConfig": {
+                "kmsKeyName": format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/kr/cryptoKeys/backup-key")
+            }
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlans"),
+        Ok(json!({ "backupPlans": [{
+            "name": plan_name,
+            "state": "ACTIVE",
+            "backupRules": [{
+                "ruleId": "daily-rule",
+                "backupRetentionDays": 35
+            }]
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlanAssociations"),
+        Ok(json!({ "backupPlanAssociations": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlanAssociations/assoc-1"),
+            "state": "ACTIVE",
+            "resource": format!("projects/{PROJECT}/zones/{ZONE}/instances/web-1"),
+            "backupPlan": plan_name,
+            "rulesConfigInfo": [{
+                "ruleId": "daily-rule",
+                "lastBackupState": "SUCCEEDED",
+                "lastSuccessfulBackupConsistencyTime": recent_6h
+            }]
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}")
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/{LOCATION}/operations"),
+        Ok(json!({ "operations": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/operations/op-restore-1"),
+            "done": true,
+            "metadata": {
+                "verb": "restore",
+                "target": vault_name,
+                "createTime": restore_end,
+                "endTime": restore_end
+            }
+        }] })),
+    );
+
+    // Compute instances + OS Config
+    source.set(
+        format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+        Ok(json!({ "items": {
+            format!("zones/{ZONE}"): {
+                "instances": [
+                    {
+                        "id": "1001",
+                        "name": "web-1",
+                        "status": "RUNNING",
+                        "zone": format!("https://www.googleapis.com/compute/v1/projects/{PROJECT}/zones/{ZONE}"),
+                        "networkInterfaces": [{
+                            "accessConfigs": [{ "natIP": "203.0.113.10" }]
+                        }]
+                    },
+                    {
+                        "id": "1002",
+                        "name": "win-app-1",
+                        "status": "RUNNING",
+                        "zone": format!("https://www.googleapis.com/compute/v1/projects/{PROJECT}/zones/{ZONE}"),
+                        "networkInterfaces": [{}]
+                    }
+                ]
+            },
+            "zones/us-east1-b": {
+                "warning": { "code": "NO_RESULTS_ON_PAGE", "message": "There are no results for scope" }
+            }
+        } })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": recent_2h,
+                "vulnerabilities": [{
+                    "createTime": recent_6h,
+                    "availableInventoryItemIds": ["pkg-fix-1"],
+                    "details": { "cve": "CVE-2026-1001", "severity": "CRITICAL" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": recent_2h,
+                "vulnerabilities": [{
+                    "createTime": (now() - Duration::days(10)).to_rfc3339(),
+                    "availableInventoryItemIds": ["pkg-fix-2"],
+                    "details": { "cve": "CVE-2026-1002", "severity": "MEDIUM" }
+                }]
+            }
+        ] })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                "osInfo": { "shortName": "debian", "longName": "Debian GNU/Linux 12", "version": "12" },
+                "updateTime": recent_2h,
+                "items": {}
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "longName": "Microsoft Windows Server 2022", "version": "2022" },
+                "updateTime": recent_2h,
+                "items": {
+                    "app-1": {
+                        "installedPackage": {
+                            "windowsApplication": {
+                                "displayName": "Microsoft Edge",
+                                "displayVersion": "131.0.0.0"
+                            }
+                        }
+                    },
+                    "app-2": {
+                        "installedPackage": {
+                            "windowsApplication": {
+                                "displayName": "Microsoft .NET Framework 4.8",
+                                "displayVersion": "4.8.09032"
+                            }
+                        }
+                    }
+                }
+            }
+        ] })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments"),
+        Ok(json!({ "osPolicyAssignments": [{
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control"),
+            "osPolicies": [{ "id": "wdac-enforce", "mode": "ENFORCEMENT" }]
+        }] })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"),
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/osPolicyAssignments/e8-app-control/report"),
+                "instance": "1001",
+                "osPolicyAssignment": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1"),
+                "osPolicyCompliances": [{ "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/osPolicyAssignments/e8-app-control/report"),
+                "instance": "1002",
+                "osPolicyAssignment": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1"),
+                "osPolicyCompliances": [{ "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }]
+            }
+        ] })),
+    );
+
+    // Service Usage & Web Security Scanner
+    source.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [
+            { "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"), "state": "ENABLED" }
+        ] })),
+    );
+    let scan_config = format!("projects/{PROJECT}/scanConfigs/daily-web");
+    source.set(
+        format!("{WEB_SECURITY_SCANNER}/projects/{PROJECT}/scanConfigs"),
+        Ok(json!({ "scanConfigs": [{
+            "name": scan_config,
+            "startingUrls": ["https://app.northwind.example"],
+            "schedule": { "intervalDurationDays": 1 }
+        }] })),
+    );
+    source.set(
+        format!("{WEB_SECURITY_SCANNER}/{scan_config}/scanRuns"),
+        Ok(json!({ "scanRuns": [{
+            "name": format!("{scan_config}/scanRuns/run-1"),
+            "executionState": "FINISHED",
+            "resultState": "SUCCESS",
+            "endTime": recent_6h
+        }] })),
+    );
+
+    // Security Command Center v2
+    source.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": format!("projects/{PROJECT}/sources/1/locations/global/findings/f1"),
+                "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/api"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "HIGH",
+                "createTime": (now() - Duration::days(3)).to_rfc3339(),
+                "vulnerability": {
+                    "cve": {
+                        "id": "CVE-2026-2001",
+                        "upstreamFixAvailable": true,
+                        "observedInTheWild": false,
+                        "exploitationActivity": "NO_KNOWN"
+                    }
+                }
+            }
+        }] })),
+    );
+
+    // Cloud Logging
+    source.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "central-siem",
+            "destination": "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
+            "disabled": false
+        }] })),
+    );
+    source.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({ "entries": [
+            {
+                "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+                "timestamp": recent_2h,
+                "jsonPayload": { "EventID": 3076 }
+            },
+            {
+                "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+                "timestamp": recent_2h,
+                "jsonPayload": { "EventID": 3077 }
+            }
+        ] })),
+    );
+
+    // Online service runtimes (Cloud Functions v2, App Engine, GKE)
+    source.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn"),
+            "state": "ACTIVE",
+            "buildConfig": { "runtime": "python312" }
+        }] })),
+    );
+    source.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Ok(json!({ "services": [{ "id": "default", "name": format!("apps/{PROJECT}/services/default") }] })),
+    );
+    source.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services/default/versions"),
+        Ok(json!({ "versions": [
+            { "id": "v2", "runtime": "nodejs22", "servingStatus": "SERVING" },
+            { "id": "v1-old", "runtime": "nodejs16", "servingStatus": "STOPPED" }
+        ] })),
+    );
+    source.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Ok(json!({ "clusters": [{
+            "name": "prod-gke",
+            "currentMasterVersion": "1.33.2-gke.1100",
+            "releaseChannel": { "channel": "REGULAR" }
+        }] })),
+    );
+
+    source
+}
+
+async fn run_with(source: &Recorded, proj: Project, params: &Parameters) -> Vec<CheckResult> {
+    let snapshot = collect::snapshot(source, proj, &mut AncestorPolicies::default()).await;
+    rules::results(&snapshot, params, now(), now())
+}
+
+fn outcome_of(
+    results: &[CheckResult],
+    rule: RuleIdentity,
+) -> (Outcome, CoverageState, Vec<CoverageReason>) {
+    let result = results
+        .iter()
+        .find(|result| result.collection().rule.id == rule.id)
+        .unwrap_or_else(|| panic!("missing result for {}", rule.id));
+    (
+        result.outcome(),
+        result.collection().coverage.state(),
+        result.collection().coverage.reasons().to_vec(),
+    )
+}
+
+fn passed(results: &[CheckResult], rule: RuleIdentity) -> bool {
+    outcome_of(results, rule) == (Outcome::Passed, CoverageState::Complete, Vec::new())
+}
+
+fn failed(results: &[CheckResult], rule: RuleIdentity) -> bool {
+    outcome_of(results, rule).0 == Outcome::Failed
+}
+
+fn insufficient(results: &[CheckResult], rule: RuleIdentity) -> bool {
+    outcome_of(results, rule).0 == Outcome::InsufficientEvidence
+}
+
+fn insufficient_with_reason(
+    results: &[CheckResult],
+    rule: RuleIdentity,
+    reason: CoverageReason,
+) -> bool {
+    let (outcome, coverage, reasons) = outcome_of(results, rule);
+    outcome == Outcome::InsufficientEvidence
+        && coverage != CoverageState::Complete
+        && reasons.contains(&reason)
+}
+
+// =========================================================================
+// 1. Error classification, SSRF/URL validation, pagination, checked arithmetic
+// =========================================================================
+
+#[test]
+fn classify_401_and_unauthenticated_is_not_missing_permission() {
+    let cases = [
+        (StatusCode::UNAUTHORIZED, json!({})),
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": { "code": 401, "status": "UNAUTHENTICATED", "message": "Request had invalid authentication credentials." } }),
+        ),
+        (
+            StatusCode::FORBIDDEN,
+            json!({ "error": { "code": 403, "status": "UNAUTHENTICATED", "details": [{ "reason": "ACCESS_TOKEN_EXPIRED" }] } }),
+        ),
+        (
+            StatusCode::FORBIDDEN,
+            json!({ "error": { "code": 403, "errors": [{ "reason": "authError" }] } }),
+        ),
+    ];
+    for (status, body) in cases {
+        let error = classify(status, &body);
+        assert_eq!(error, SourceError::Unauthenticated, "body: {body}");
+        assert_eq!(error.reason(), CoverageReason::SourceUnavailable);
+        assert_ne!(error.reason(), CoverageReason::MissingPermission);
+    }
+}
+
+#[test]
+fn classify_403_distinguishes_api_disabled_rate_limit_permission_denied_and_unknown() {
+    assert_eq!(
+        classify(
+            StatusCode::FORBIDDEN,
+            &json!({ "error": { "status": "PERMISSION_DENIED", "details": [{ "reason": "SERVICE_DISABLED" }] } })
+        ),
+        SourceError::ApiDisabled
+    );
+    assert_eq!(
+        classify(
+            StatusCode::FORBIDDEN,
+            &json!({ "error": { "errors": [{ "reason": "accessNotConfigured" }] } })
+        ),
+        SourceError::ApiDisabled
+    );
+    assert_eq!(
+        classify(
+            StatusCode::FORBIDDEN,
+            &json!({ "error": { "status": "RESOURCE_EXHAUSTED", "details": [{ "reason": "RATE_LIMIT_EXCEEDED" }] } })
+        ),
+        SourceError::RateLimited
+    );
+    assert_eq!(
+        classify(
+            StatusCode::FORBIDDEN,
+            &json!({ "error": { "status": "PERMISSION_DENIED", "details": [{ "reason": "IAM_PERMISSION_DENIED" }] } })
+        ),
+        SourceError::PermissionDenied
+    );
+    assert_eq!(
+        classify(StatusCode::FORBIDDEN, &json!({})),
+        SourceError::PermissionDenied
+    );
+    // An unknown 403 status never grants permission and is not misclassified as missing IAM permission.
+    let unknown = classify(
+        StatusCode::FORBIDDEN,
+        &json!({ "error": { "status": "FAILED_PRECONDITION", "details": [{ "reason": "UNRECOGNIZED_VENDOR_CODE" }] } }),
+    );
+    assert_eq!(unknown, SourceError::Unavailable);
+    assert_eq!(unknown.reason(), CoverageReason::SourceUnavailable);
+}
+
+#[test]
+fn classify_404_429_and_5xx_are_unreadable() {
+    assert_eq!(classify(StatusCode::NOT_FOUND, &json!({})), SourceError::NotFound);
+    assert_eq!(
+        classify(StatusCode::TOO_MANY_REQUESTS, &json!({})),
+        SourceError::RateLimited
+    );
+    assert_eq!(
+        classify(StatusCode::INTERNAL_SERVER_ERROR, &json!({})),
+        SourceError::Unavailable
+    );
+    assert_eq!(
+        classify(StatusCode::SERVICE_UNAVAILABLE, &json!({})),
+        SourceError::Unavailable
+    );
+}
+
+#[test]
+fn url_validation_and_read_methods_block_ssrf_and_mutations() {
+    assert!(is_allowed_url("https://backupdr.googleapis.com/v1/projects/p/locations/-/backupVaults"));
+    assert!(is_allowed_url("https://logging.googleapis.com/v2/entries:list"));
+    assert!(!is_allowed_url("http://backupdr.googleapis.com/v1/projects/p/locations/-/backupVaults"));
+    assert!(!is_allowed_url("https://backupdr.googleapis.com:8443/v1/projects/p"));
+    assert!(!is_allowed_url("https://user:pass@backupdr.googleapis.com/v1/projects/p"));
+    assert!(!is_allowed_url("https://backupdr.googleapis.com.evil.example/v1/projects/p"));
+    assert!(!is_allowed_url("http://metadata.google.internal/computeMetadata/v1/"));
+    assert!(!is_allowed_url("https://example.com/"));
+
+    assert!(
+        Request::Read {
+            url: format!("{LOGGING}/entries:list"),
+            body: json!({ "filter": APP_CONTROL_LOG_FILTER }),
+            scope: TokenScope::Platform,
+        }
+        .is_read()
+    );
+    assert!(
+        !Request::Read {
+            url: format!("{LOGGING}/entries:write"),
+            body: json!({}),
+            scope: TokenScope::Platform,
+        }
+        .is_read()
+    );
+    assert!(
+        !Request::Read {
+            url: format!("{RESOURCE_MANAGER}/projects/{PROJECT}:setIamPolicy"),
+            body: json!({}),
+            scope: TokenScope::ReadOnly,
+        }
+        .is_read()
+    );
+}
+
+#[tokio::test]
+async fn pagination_and_incompleteness_helpers_detect_gaps_and_loops() {
+    let mut source = Recorded::default();
+    let vaults_url = format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults");
+    source.set(
+        &vaults_url,
+        Ok(json!({ "backupVaults": [], "unreachable": ["locations/europe-west9"] })),
+    );
+    let listed = list_all(&source, &vaults_url, "backupVaults", TokenScope::Platform).await;
+    assert_eq!(listed.gaps, vec![SourceError::PartialListing]);
+
+    let clusters_url = format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters");
+    source.set(
+        &clusters_url,
+        Ok(json!({ "clusters": [], "missingZones": ["us-central1-f"] })),
+    );
+    let listed = list_all(&source, &clusters_url, "clusters", TokenScope::Platform).await;
+    assert_eq!(listed.gaps, vec![SourceError::PartialListing]);
+
+    let agg_url = format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances");
+    source.set(
+        &agg_url,
+        Ok(json!({ "items": {
+            "zones/us-central1-a": { "instances": [{ "name": "vm-1" }] },
+            "zones/us-central1-b": { "warning": { "code": "NO_RESULTS_ON_PAGE" } },
+            "zones/europe-west3-a": { "warning": { "code": "UNREACHABLE" } }
+        } })),
+    );
+    let agg = list_aggregated(&source, &agg_url, "instances", TokenScope::ReadOnly).await;
+    assert_eq!(agg.items.len(), 1);
+    assert_eq!(agg.gaps, vec![SourceError::PartialListing]);
+
+    let log_url = format!("{LOGGING}/entries:list");
+    source.set_post(
+        &log_url,
+        None,
+        Ok(json!({ "entries": [{ "id": 1 }], "nextPageToken": "p2" })),
+    );
+    source.set_post(
+        &log_url,
+        Some("p2"),
+        Ok(json!({ "entries": [{ "id": 2 }], "nextPageToken": "p2" })),
+    );
+    let logged = list_post(&source, &log_url, &json!({}), "entries", TokenScope::Platform).await;
+    assert_eq!(logged.items.len(), 2);
+    assert_eq!(logged.gaps, vec![SourceError::PaginationGap]);
+}
+
+#[test]
+fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() {
+    assert_eq!(parse_protobuf_duration_seconds("2592000s"), Some(2_592_000));
+    assert_eq!(parse_protobuf_duration_seconds(" 86400.500s "), Some(86_400));
+    assert_eq!(parse_protobuf_duration_seconds("-10s"), None);
+    assert_eq!(parse_protobuf_duration_seconds("2592000"), None);
+    assert_eq!(parse_protobuf_duration_seconds("99999999999999999999999s"), None);
+
+    assert_eq!(parse_retention_seconds(&json!("2592000")), Some(2_592_000));
+    assert_eq!(parse_retention_seconds(&json!(2_592_000)), Some(2_592_000));
+    assert_eq!(parse_retention_seconds(&json!("-1")), None);
+    assert_eq!(parse_retention_seconds(&json!(-5)), None);
+    assert_eq!(parse_retention_seconds(&json!("99999999999999999999999")), None);
+
+    assert_eq!(days_to_seconds(-1), None);
+    assert_eq!(days_to_seconds(i64::MAX), None);
+    assert_eq!(hours_to_seconds(-1), None);
+    assert_eq!(hours_to_seconds(i64::MAX), None);
+
+    assert_eq!(
+        timestamp_relation(&(now() - Duration::hours(3)).to_rfc3339(), now()),
+        Some(TimestampRelation::ElapsedSeconds(10_800))
+    );
+    assert_eq!(
+        timestamp_relation(&(now() + Duration::hours(2)).to_rfc3339(), now()),
+        Some(TimestampRelation::FutureSeconds(7_200))
+    );
+    assert_eq!(timestamp_relation("not-a-timestamp", now()), None);
+
+    assert_eq!(
+        normalize_list_lower(&[" B ".into(), "a".into(), "b".into(), " ".into()]),
+        vec!["a".to_owned(), "b".to_owned()]
+    );
+    assert_eq!(
+        normalize_os_release(" Debian ", " 12 "),
+        Some("debian:12".to_owned())
+    );
+    assert_eq!(
+        normalize_gke_version_keys(" 1.33.2-gke.1100 "),
+        vec!["gke:1.33".to_owned(), "gke:1.33.2-gke.1100".to_owned()]
+    );
+    assert_eq!(
+        extract_zone("https://www.googleapis.com/compute/v1/projects/p/zones/Australia-Southeast1-A"),
+        Some("australia-southeast1-a".to_owned())
+    );
+    assert_eq!(
+        extract_os_policy_assignment_id(
+            "projects/p/locations/us-central1-a/osPolicyAssignments/E8-App-Control@rev-3"
+        ),
+        Some("e8-app-control".to_owned())
+    );
+}
+
+#[test]
+fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
+    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 14);
+    assert_eq!(RULES.len(), 23);
+    for entry in ESSENTIAL_EIGHT_CATALOG {
+        assert!(entry.rule.id.starts_with("google-cloud."));
+        assert_eq!(entry.rule.version, format!("{}@1", entry.rule.id));
+        assert!(entry.rule.check_prefix.starts_with("gcp-"));
+        assert!(!entry.rule.permissions.is_empty());
+        assert!(
+            entry
+                .rule
+                .permissions
+                .iter()
+                .all(|permission| permission.ends_with(".list") || permission.ends_with(".getIamPolicy")),
+            "{} requests non-read permission",
+            entry.rule.id
+        );
+        assert_eq!(entry.versions.first().map(|v| v.version), Some(entry.rule.version));
+        assert!(RULES.iter().any(|rule| rule.id == entry.rule.id));
+        assert!(!entry.rule.id.contains("synchronisation"));
+    }
+}
+
+#[tokio::test]
+async fn fully_configured_compliant_project_passes_all_14_essential_eight_tests() {
+    let source = e8_compliant();
+    let results = run_with(&source, org_project(), &full_parameters()).await;
+    assert_eq!(results.len(), RULES.len());
+    for entry in ESSENTIAL_EIGHT_CATALOG {
+        assert!(passed(&results, entry.rule), "{} did not pass", entry.rule.id);
+    }
+    assert!(source.sent().iter().all(Request::is_read));
+    assert!(source.sent().iter().all(|req| is_allowed_url(req.url())));
+}
+
+// =========================================================================
+// 2. Per-rule pass, fail, insufficient-evidence & error-classification tests
+// =========================================================================
+
+#[tokio::test]
+async fn test_01_backupdr_vault_iam_controls() {
+    let params = full_parameters();
+
+    // Pass
+    let source = e8_compliant();
+    assert!(passed(
+        &run_with(&source, org_project(), &params).await,
+        BACKUPDR_VAULT_IAM_CONTROLS
+    ));
+
+    // Unset approved_backup_admin_principals -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&source, org_project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_IAM_CONTROLS
+    ));
+
+    // Unconditional FAIL: UNRESTRICTED vault fails even with unset parameters
+    let mut unrestricted = e8_compliant();
+    unrestricted.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{ "name": "v1", "state": "ACTIVE", "accessRestriction": "UNRESTRICTED" }] })),
+    );
+    assert!(failed(
+        &run_with(&unrestricted, org_project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_IAM_CONTROLS
+    ));
+
+    // Fail: unauthorized principal holds backupdr.restoreUser on inherited folder
+    let mut inherited_fail = e8_compliant();
+    inherited_fail.set(
+        format!("{RESOURCE_MANAGER}/folders/77:getIamPolicy"),
+        Ok(json!({ "bindings": [{ "role": "roles/backupdr.restoreUser", "members": ["user:bob@northwind.example"] }] })),
+    );
+    assert!(failed(
+        &run_with(&inherited_fail, org_project(), &params).await,
+        BACKUPDR_VAULT_IAM_CONTROLS
+    ));
+
+    // Insufficient evidence: 0 vaults, 403 PermissionDenied vs 401 Unauthenticated
+    let mut no_vaults = e8_compliant();
+    no_vaults.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [] })),
+    );
+    assert!(insufficient(
+        &run_with(&no_vaults, org_project(), &params).await,
+        BACKUPDR_VAULT_IAM_CONTROLS
+    ));
+
+    let mut denied = e8_compliant();
+    denied.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Err(SourceError::PermissionDenied),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&denied, org_project(), &params).await,
+        BACKUPDR_VAULT_IAM_CONTROLS,
+        CoverageReason::MissingPermission
+    ));
+
+    let mut unauth = e8_compliant();
+    unauth.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Err(SourceError::Unauthenticated),
+    );
+    let results = run_with(&unauth, org_project(), &params).await;
+    assert!(insufficient_with_reason(
+        &results,
+        BACKUPDR_VAULT_IAM_CONTROLS,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(!outcome_of(&results, BACKUPDR_VAULT_IAM_CONTROLS)
+        .2
+        .contains(&CoverageReason::MissingPermission));
+
+    // Unreadable backupVaults.list must not false-fail on project roles/owner
+    let mut unread_vaults_with_owner = e8_compliant();
+    unread_vaults_with_owner.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Err(SourceError::PermissionDenied),
+    );
+    unread_vaults_with_owner.set(
+        format!("{RESOURCE_MANAGER}/projects/{PROJECT}:getIamPolicy"),
+        Ok(json!({ "bindings": [{ "role": "roles/owner", "members": ["user:alice@northwind.example"] }] })),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&unread_vaults_with_owner, org_project(), &params).await,
+        BACKUPDR_VAULT_IAM_CONTROLS,
+        CoverageReason::MissingPermission
+    ));
+}
+
+#[tokio::test]
+async fn unreadable_project_leaves_all_essential_eight_rules_unknown() {
+    let source = Recorded::default();
+    let results = run_with(&source, project(), &Parameters::default()).await;
+    for entry in ESSENTIAL_EIGHT_CATALOG {
+        let (outcome, state, _) = outcome_of(&results, entry.rule);
+        assert_eq!(outcome, Outcome::InsufficientEvidence, "{}", entry.rule.id);
+        assert_eq!(state, CoverageState::Unknown, "{}", entry.rule.id);
+    }
+}
+
+#[tokio::test]
+async fn test_02_vm_os_vulnerability_remediation_sla() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        VM_OS_VULNERABILITY_REMEDIATION_SLA
+    ));
+
+    // Fail: internet-facing CRITICAL > 48h (ISM-1877)
+    let mut crit_overdue = e8_compliant();
+    crit_overdue.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": now().to_rfc3339(),
+                "vulnerabilities": [{
+                    "createTime": (now() - Duration::hours(49)).to_rfc3339(),
+                    "availableInventoryItemIds": ["fix-1"],
+                    "details": { "cve": "CVE-2026-9991", "severity": "CRITICAL" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": now().to_rfc3339(),
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&crit_overdue, project(), &params).await,
+        VM_OS_VULNERABILITY_REMEDIATION_SLA
+    ));
+
+    // Fail: internet-facing HIGH > 14d (ISM-1694)
+    let mut high_15d = e8_compliant();
+    high_15d.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": now().to_rfc3339(),
+                "vulnerabilities": [{
+                    "createTime": (now() - Duration::days(15)).to_rfc3339(),
+                    "availableInventoryItemIds": ["fix-2"],
+                    "details": { "cve": "CVE-2026-9992", "severity": "HIGH" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": now().to_rfc3339(),
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&high_15d, project(), &params).await,
+        VM_OS_VULNERABILITY_REMEDIATION_SLA
+    ));
+
+    // Fail: internal MEDIUM > 30d (ISM-1695 / ISM-1902)
+    let mut internal_31d = e8_compliant();
+    internal_31d.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": now().to_rfc3339(),
+                "vulnerabilities": []
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": now().to_rfc3339(),
+                "vulnerabilities": [{
+                    "createTime": (now() - Duration::days(31)).to_rfc3339(),
+                    "availableInventoryItemIds": ["fix-3"],
+                    "details": { "cve": "CVE-2026-9993", "severity": "MEDIUM" }
+                }]
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&internal_31d, project(), &params).await,
+        VM_OS_VULNERABILITY_REMEDIATION_SLA
+    ));
+
+    // Insufficient evidence: missing report for running VM & API disabled
+    let mut missing_report = e8_compliant();
+    missing_report.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [] })),
+    );
+    assert!(insufficient(
+        &run_with(&missing_report, project(), &params).await,
+        VM_OS_VULNERABILITY_REMEDIATION_SLA
+    ));
+
+    let mut api_off = e8_compliant();
+    api_off.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Err(SourceError::ApiDisabled),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&api_off, project(), &params).await,
+        VM_OS_VULNERABILITY_REMEDIATION_SLA,
+        CoverageReason::SourceUnavailable
+    ));
+}
+
+#[tokio::test]
+async fn test_03_vulnerability_scanning_cadence() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE
+    ));
+
+    // Fail: internet-facing VM report stale > 24h (ISM-1701)
+    let mut stale_vm = e8_compliant();
+    stale_vm.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": (now() - Duration::hours(25)).to_rfc3339(),
+                "vulnerabilities": []
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": (now() - Duration::days(2)).to_rfc3339(),
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&stale_vm, project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE
+    ));
+
+    // Fail: Web Security Scanner interval > 1 day (ISM-1698)
+    let mut weekly_scanner = e8_compliant();
+    weekly_scanner.set(
+        format!("{WEB_SECURITY_SCANNER}/projects/{PROJECT}/scanConfigs"),
+        Ok(json!({ "scanConfigs": [{
+            "name": format!("projects/{PROJECT}/scanConfigs/daily-web"),
+            "schedule": { "intervalDurationDays": 7 }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&weekly_scanner, project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE
+    ));
+
+    // Fail: GKE clusters exist but containerscanning.googleapis.com is not enabled (ISM-1700)
+    let mut no_container_scan = e8_compliant();
+    no_container_scan.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [] })),
+    );
+    assert!(failed(
+        &run_with(&no_container_scan, project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE
+    ));
+
+    // Insufficient evidence: scanner API permission denied & GKE cluster listing permission denied
+    let mut denied = e8_compliant();
+    denied.set(
+        format!("{WEB_SECURITY_SCANNER}/projects/{PROJECT}/scanConfigs"),
+        Err(SourceError::PermissionDenied),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&denied, project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE,
+        CoverageReason::MissingPermission
+    ));
+
+    let mut gke_denied = e8_compliant();
+    gke_denied.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Err(SourceError::PermissionDenied),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&gke_denied, project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE,
+        CoverageReason::MissingPermission
+    ));
+
+    // GKE ApiDisabled is benign when container.googleapis.com is not enabled
+    let mut gke_off = e8_compliant();
+    gke_off.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Err(SourceError::ApiDisabled),
+    );
+    assert!(passed(
+        &run_with(&gke_off, project(), &params).await,
+        VULNERABILITY_SCANNING_CADENCE
+    ));
+}
+
+#[tokio::test]
+async fn test_04_scc_vulnerability_sla() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        SCC_VULNERABILITY_SLA
+    ));
+
+    // Fail: non-critical finding with observedInTheWild = true older than 48h (ISM-1876)
+    let mut exploited = e8_compliant();
+    exploited.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-exploit",
+                "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/api"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "MEDIUM",
+                "createTime": (now() - Duration::hours(50)).to_rfc3339(),
+                "vulnerability": {
+                    "cve": {
+                        "id": "CVE-2026-5001",
+                        "upstreamFixAvailable": true,
+                        "observedInTheWild": true,
+                        "exploitationActivity": "CONFIRMED"
+                    }
+                }
+            }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&exploited, project(), &params).await,
+        SCC_VULNERABILITY_SLA
+    ));
+
+    // Fail: internal non-critical finding older than 30 days (ISM-1693)
+    let mut internal_old = e8_compliant();
+    internal_old.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-internal",
+                "resourceName": format!("//compute.googleapis.com/projects/{PROJECT}/zones/{ZONE}/instances/internal-1"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "LOW",
+                "createTime": (now() - Duration::days(31)).to_rfc3339(),
+                "vulnerability": {
+                    "cve": {
+                        "id": "CVE-2026-5002",
+                        "upstreamFixAvailable": true,
+                        "observedInTheWild": false,
+                        "exploitationActivity": "NO_KNOWN"
+                    }
+                }
+            }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&internal_old, project(), &params).await,
+        SCC_VULNERABILITY_SLA
+    ));
+
+    // Fail: non-critical online service finding older than 14 days (ISM-1690)
+    let mut online_15d = e8_compliant();
+    online_15d.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-online",
+                "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/api"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "HIGH",
+                "createTime": (now() - Duration::days(15)).to_rfc3339(),
+                "vulnerability": {
+                    "cve": {
+                        "id": "CVE-2026-5003",
+                        "upstreamFixAvailable": true,
+                        "observedInTheWild": false,
+                        "exploitationActivity": "NO_KNOWN"
+                    }
+                }
+            }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&online_15d, project(), &params).await,
+        SCC_VULNERABILITY_SLA
+    ));
+
+    // Insufficient evidence: 401 unauthenticated vs 403 disabled
+    let mut unauth = e8_compliant();
+    unauth.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        Err(SourceError::Unauthenticated),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&unauth, project(), &params).await,
+        SCC_VULNERABILITY_SLA,
+        CoverageReason::SourceUnavailable
+    ));
+}
+
+#[tokio::test]
+async fn test_05_osconfig_app_control_policies() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        OSCONFIG_APP_CONTROL_POLICIES
+    ));
+
+    // Unset assignment parameter -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        OSCONFIG_APP_CONTROL_POLICIES
+    ));
+
+    // Fail: VM reports NON_COMPLIANT
+    let mut non_compliant = e8_compliant();
+    non_compliant.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"),
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "instance": "1001",
+                "osPolicyAssignment": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1"),
+                "osPolicyCompliances": [{ "osPolicyId": "wdac-enforce", "complianceState": "NON_COMPLIANT" }]
+            },
+            {
+                "instance": "1002",
+                "osPolicyAssignment": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1"),
+                "osPolicyCompliances": [{ "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }]
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&non_compliant, project(), &params).await,
+        OSCONFIG_APP_CONTROL_POLICIES
+    ));
+
+    // Insufficient evidence: API disabled
+    let mut disabled = e8_compliant();
+    disabled.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments"),
+        Err(SourceError::ApiDisabled),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&disabled, project(), &params).await,
+        OSCONFIG_APP_CONTROL_POLICIES,
+        CoverageReason::SourceUnavailable
+    ));
+}
+
+#[tokio::test]
+async fn test_06_osconfig_windows_inventory() {
+    let params = full_parameters();
+
+    // Pass (Edge + .NET 4.8 clean)
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        OSCONFIG_WINDOWS_INVENTORY
+    ));
+
+    // Fail: IE11 installed (ISM-1654)
+    let mut ie11 = e8_compliant();
+    ie11.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"), "osInfo": { "shortName": "debian", "version": "12" }, "items": {} },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "version": "2022" },
+                "items": {
+                    "ie": { "installedPackage": { "windowsApplication": { "displayName": "Internet Explorer 11", "displayVersion": "11.0.9600" } } }
+                }
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&ie11, project(), &params).await,
+        OSCONFIG_WINDOWS_INVENTORY
+    ));
+
+    // Fail: .NET Framework 3.5 installed (ISM-1655)
+    let mut net35 = e8_compliant();
+    net35.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"), "osInfo": { "shortName": "debian", "version": "12" }, "items": {} },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "version": "2022" },
+                "items": {
+                    "netfx": { "installedPackage": { "windowsApplication": { "displayName": "Microsoft .NET Framework 3.5 SP1", "displayVersion": "3.5.30729" } } }
+                }
+            }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&net35, project(), &params).await,
+        OSCONFIG_WINDOWS_INVENTORY
+    ));
+
+    // Insufficient evidence: missing inventory for running VM
+    let mut missing_inv = e8_compliant();
+    missing_inv.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [] })),
+    );
+    assert!(insufficient(
+        &run_with(&missing_inv, project(), &params).await,
+        OSCONFIG_WINDOWS_INVENTORY
+    ));
+}
+
+#[tokio::test]
+async fn test_07_vm_os_version_and_eol() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        VM_OS_VERSION_AND_EOL
+    ));
+
+    // Unset catalogs -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        VM_OS_VERSION_AND_EOL
+    ));
+
+    // Fail: VM runs unsupported OS (debian:10)
+    let mut eol_vm = e8_compliant();
+    eol_vm.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"), "osInfo": { "shortName": "debian", "version": "10" }, "items": {} },
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"), "osInfo": { "shortName": "windows", "version": "2022" }, "items": {} }
+        ] })),
+    );
+    assert!(failed(
+        &run_with(&eol_vm, project(), &params).await,
+        VM_OS_VERSION_AND_EOL
+    ));
+
+    // Insufficient evidence: unmapped OS version not in supported or unsupported list
+    let mut unmapped = e8_compliant();
+    unmapped.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"), "osInfo": { "shortName": "rocky", "version": "9" }, "items": {} },
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"), "osInfo": { "shortName": "windows", "version": "2022" }, "items": {} }
+        ] })),
+    );
+    assert!(insufficient(
+        &run_with(&unmapped, project(), &params).await,
+        VM_OS_VERSION_AND_EOL
+    ));
+}
+
+#[tokio::test]
+async fn test_08_backupdr_plan_coverage_and_jobs() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        BACKUPDR_PLAN_COVERAGE_AND_JOBS
+    ));
+
+    // Unset retention/age parameters -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        BACKUPDR_PLAN_COVERAGE_AND_JOBS
+    ));
+
+    // Unconditional FAIL: lastBackupState == FAILED fails even with unset parameters
+    let mut failed_job = e8_compliant();
+    failed_job.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlanAssociations"),
+        Ok(json!({ "backupPlanAssociations": [{
+            "name": "assoc-1",
+            "state": "ACTIVE",
+            "resource": "vm-1",
+            "backupPlan": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan"),
+            "rulesConfigInfo": [{ "ruleId": "daily-rule", "lastBackupState": "FAILED" }]
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&failed_job, project(), &Parameters::default()).await,
+        BACKUPDR_PLAN_COVERAGE_AND_JOBS
+    ));
+
+    // Fail: retention below operator minimum
+    let mut short_retention = e8_compliant();
+    short_retention.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlans"),
+        Ok(json!({ "backupPlans": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan"),
+            "state": "ACTIVE",
+            "backupRules": [{ "ruleId": "daily-rule", "backupRetentionDays": 7 }]
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&short_retention, project(), &params).await,
+        BACKUPDR_PLAN_COVERAGE_AND_JOBS
+    ));
+
+    // Insufficient evidence: rule in FIRST_BACKUP_PENDING
+    let mut pending = e8_compliant();
+    pending.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlanAssociations"),
+        Ok(json!({ "backupPlanAssociations": [{
+            "name": "assoc-1",
+            "state": "ACTIVE",
+            "resource": "vm-1",
+            "backupPlan": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan"),
+            "rulesConfigInfo": [{ "ruleId": "daily-rule", "lastBackupState": "FIRST_BACKUP_PENDING" }]
+        }] })),
+    );
+    assert!(insufficient(
+        &run_with(&pending, project(), &params).await,
+        BACKUPDR_PLAN_COVERAGE_AND_JOBS
+    ));
+}
+
+#[tokio::test]
+async fn test_09_backupdr_restore_operations() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        BACKUPDR_RESTORE_OPERATIONS
+    ));
+
+    // Unset restore_test_interval_days -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        BACKUPDR_RESTORE_OPERATIONS
+    ));
+
+    // Fail: only restore operations in window failed with error
+    let mut failed_restore = e8_compliant();
+    failed_restore.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/{LOCATION}/operations"),
+        Ok(json!({ "operations": [{
+            "name": "op-fail",
+            "done": true,
+            "error": { "code": 13, "message": "restore failed" },
+            "metadata": { "verb": "restore", "endTime": (now() - Duration::days(5)).to_rfc3339() }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&failed_restore, project(), &params).await,
+        BACKUPDR_RESTORE_OPERATIONS
+    ));
+
+    // Insufficient evidence: no restore operation in window (bounded LRO retention)
+    let mut empty_ops = e8_compliant();
+    empty_ops.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/{LOCATION}/operations"),
+        Ok(json!({ "operations": [] })),
+    );
+    assert!(insufficient(
+        &run_with(&empty_ops, project(), &params).await,
+        BACKUPDR_RESTORE_OPERATIONS
+    ));
+}
+
+#[tokio::test]
+async fn test_10_backupdr_vault_immutability_lock() {
+    // Pass even when optional min_backup_retention_days is unset (per ISM-1708 ruling!)
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_IMMUTABILITY_LOCK
+    ));
+    // Also passes when min_backup_retention_days is set and satisfied
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &full_parameters()).await,
+        BACKUPDR_VAULT_IMMUTABILITY_LOCK
+    ));
+
+    // Fail: unlocked vault (no effectiveTime)
+    let mut unlocked = e8_compliant();
+    unlocked.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{
+            "name": "v1",
+            "state": "ACTIVE",
+            "backupMinimumEnforcedRetentionDuration": "2592000s"
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&unlocked, project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_IMMUTABILITY_LOCK
+    ));
+
+    // Fail: future effectiveTime (lock not yet active)
+    let mut future_lock = e8_compliant();
+    future_lock.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{
+            "name": "v1",
+            "state": "ACTIVE",
+            "backupMinimumEnforcedRetentionDuration": "2592000s",
+            "effectiveTime": (now() + Duration::days(3)).to_rfc3339()
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&future_lock, project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_IMMUTABILITY_LOCK
+    ));
+
+    // Insufficient evidence: no active BackupVaults
+    let mut no_vaults = e8_compliant();
+    no_vaults.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [] })),
+    );
+    assert!(insufficient(
+        &run_with(&no_vaults, project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_IMMUTABILITY_LOCK
+    ));
+}
+
+#[tokio::test]
+async fn test_11_backupdr_vault_security_and_resilience() {
+    let params = full_parameters();
+
+    // Pass
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
+    ));
+
+    // Unset resilience targets -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
+    ));
+
+    // Unconditional FAIL: UNRESTRICTED accessRestriction fails even with unset params
+    let mut unrestricted = e8_compliant();
+    unrestricted.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/v1"),
+            "state": "ACTIVE",
+            "accessRestriction": "UNRESTRICTED",
+            "backupMinimumEnforcedRetentionDuration": "2592000s"
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&unrestricted, project(), &Parameters::default()).await,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
+    ));
+
+    // Fail: missing CMEK when required
+    let mut no_cmek = e8_compliant();
+    no_cmek.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/v1"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_PROJECT",
+            "backupMinimumEnforcedRetentionDuration": "2592000s"
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&no_cmek, project(), &params).await,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
+    ));
+}
+
+#[tokio::test]
+async fn test_12_cloud_logging_app_control_events() {
+    let params = full_parameters();
+
+    // Pass (both allowed 3076 and blocked 3077 entries + enabled sink)
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+
+    // Unset lookback window -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+
+    // Fail: only blocked events received (missing allowed events)
+    let mut blocked_only = e8_compliant();
+    blocked_only.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({ "entries": [{
+            "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+            "timestamp": (now() - Duration::hours(1)).to_rfc3339(),
+            "jsonPayload": { "EventID": 3077 }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&blocked_only, project(), &params).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+
+    // Unconditional FAIL: all sinks disabled
+    let mut sinks_off = e8_compliant();
+    sinks_off.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{ "name": "siem", "disabled": true }] })),
+    );
+    assert!(failed(
+        &run_with(&sinks_off, project(), &Parameters::default()).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+
+    // Pass: Linux fapolicyd allow + deny entries
+    let mut fapolicyd = e8_compliant();
+    fapolicyd.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({ "entries": [
+            {
+                "logName": format!("projects/{PROJECT}/logs/fapolicyd"),
+                "timestamp": (now() - Duration::hours(1)).to_rfc3339(),
+                "textPayload": "rule=1 dec=allow perm=execute auid=0"
+            },
+            {
+                "logName": format!("projects/{PROJECT}/logs/fapolicyd"),
+                "timestamp": (now() - Duration::hours(1)).to_rfc3339(),
+                "textPayload": "rule=9 dec=deny perm=execute auid=1000"
+            }
+        ] })),
+    );
+    assert!(passed(
+        &run_with(&fapolicyd, project(), &params).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+
+    // Insufficient evidence: allowed-only events (zero blocked attempts observed in window)
+    let mut allowed_only = e8_compliant();
+    allowed_only.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({ "entries": [{
+            "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+            "timestamp": (now() - Duration::hours(1)).to_rfc3339(),
+            "jsonPayload": { "EventID": 3076 }
+        }] })),
+    );
+    assert!(insufficient(
+        &run_with(&allowed_only, project(), &params).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+
+    // Insufficient evidence: permission denied
+    let mut denied = e8_compliant();
+    denied.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Err(SourceError::PermissionDenied),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&denied, project(), &params).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS,
+        CoverageReason::MissingPermission
+    ));
+}
+
+#[tokio::test]
+async fn test_13_storage_bucket_lock_immutability() {
+    let params = full_parameters();
+
+    // Pass (non-backup bucket without lock does not fail)
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        STORAGE_BUCKET_LOCK_IMMUTABILITY
+    ));
+
+    // Unset backup_buckets -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        STORAGE_BUCKET_LOCK_IMMUTABILITY
+    ));
+
+    // Fail: designated backup bucket unlocked
+    let mut unlocked = e8_compliant();
+    unlocked.set(
+        format!("{STORAGE}/b?project={PROJECT}&projection=full"),
+        Ok(json!({ "items": [{
+            "name": "northwind-backups",
+            "retentionPolicy": { "retentionPeriod": "2592000", "isLocked": false }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&unlocked, project(), &params).await,
+        STORAGE_BUCKET_LOCK_IMMUTABILITY
+    ));
+
+    // Insufficient evidence: API error on buckets.list
+    let mut err = e8_compliant();
+    err.set(
+        format!("{STORAGE}/b?project={PROJECT}&projection=full"),
+        Err(SourceError::PermissionDenied),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&err, project(), &params).await,
+        STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        CoverageReason::MissingPermission
+    ));
+}
+
+#[tokio::test]
+async fn test_14_unsupported_online_service_runtimes() {
+    let params = full_parameters();
+
+    // Pass (stopped App Engine nodejs16 version ignored; active python312/nodejs22/gke:1.33 pass)
+    assert!(passed(
+        &run_with(&e8_compliant(), project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Unset catalogs -> insufficient_evidence
+    assert!(insufficient(
+        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Fail: Cloud Function uses unsupported runtime python38
+    let mut old_fn = e8_compliant();
+    old_fn.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": "fn-old",
+            "state": "ACTIVE",
+            "buildConfig": { "runtime": "python38" }
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&old_fn, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Fail: GKE cluster uses unsupported minor version 1.29
+    let mut old_gke = e8_compliant();
+    old_gke.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Ok(json!({ "clusters": [{ "name": "legacy-gke", "currentMasterVersion": "1.29.4-gke.100" }] })),
+    );
+    assert!(failed(
+        &run_with(&old_gke, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Fail: GKE cluster master upgraded, but node pool runs unsupported version 1.29
+    let mut old_pool = e8_compliant();
+    old_pool.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Ok(json!({ "clusters": [{
+            "name": "prod-gke",
+            "currentMasterVersion": "1.33.2-gke.1100",
+            "nodePools": [
+                { "name": "default-pool", "status": "RUNNING", "version": "1.33.2-gke.1100" },
+                { "name": "legacy-pool", "status": "RUNNING", "version": "1.29.4-gke.100" }
+            ]
+        }] })),
+    );
+    assert!(failed(
+        &run_with(&old_pool, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Insufficient evidence: unmapped runtime & 404 NotFound
+    let mut unmapped = e8_compliant();
+    unmapped.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": "fn-ruby",
+            "state": "ACTIVE",
+            "buildConfig": { "runtime": "ruby33" }
+        }] })),
+    );
+    assert!(insufficient(
+        &run_with(&unmapped, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    let mut not_found = e8_compliant();
+    not_found.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Err(SourceError::NotFound),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&not_found, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        CoverageReason::SourceUnavailable
+    ));
+}
+
+#[test]
+fn config_parses_and_validates_essential_eight_operator_parameters() {
+    let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let base: HashMap<String, String> = [
+        ("WORKSPACE", "northwind"),
+        ("PROJECTS", PROJECT),
+        ("SERVICE_ACCOUNT", "oc-reader@northwind-ops.iam.gserviceaccount.com"),
+        ("APPROVED_BACKUP_ADMIN_PRINCIPALS", " Group:B@ex.com , group:a@ex.com , group:b@ex.com "),
+        ("MIN_BACKUP_RETENTION_DAYS", "30"),
+        ("REQUIRE_BACKUP_VAULT_CMEK", "TRUE"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let cfg = Config::from_settings(&policy, true, |k| base.get(k).cloned())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        cfg.parameters.approved_backup_admin_principals,
+        Some(vec!["group:a@ex.com".to_owned(), "group:b@ex.com".to_owned()])
+    );
+    assert_eq!(cfg.parameters.min_backup_retention_days, Some(30));
+    assert_eq!(cfg.parameters.require_backup_vault_cmek, Some(true));
+    assert_eq!(cfg.parameters.restore_test_interval_days, None);
+
+    let mut bad = base.clone();
+    bad.insert("RESTORE_TEST_INTERVAL_DAYS".to_owned(), "0".to_owned());
+    let err = Config::from_settings(&policy, true, |k| bad.get(k).cloned())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(err.contains("OPEN_COMPLIANCE_GCP_RESTORE_TEST_INTERVAL_DAYS"));
+
+    let mut bad_bool = base.clone();
+    bad_bool.insert("REQUIRE_BACKUP_VAULT_CMEK".to_owned(), "maybe".to_owned());
+    let err = Config::from_settings(&policy, true, |k| bad_bool.get(k).cloned())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(err.contains("OPEN_COMPLIANCE_GCP_REQUIRE_BACKUP_VAULT_CMEK"));
+
+    let mut blank_list = base;
+    blank_list.insert("ALLOWED_BACKUP_VAULT_LOCATIONS".to_owned(), " ,  ".to_owned());
+    let err = Config::from_settings(&policy, true, |k| blank_list.get(k).cloned())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(err.contains("OPEN_COMPLIANCE_GCP_ALLOWED_BACKUP_VAULT_LOCATIONS"));
+}
+
+#[tokio::test]
+async fn whitespace_only_parameter_lists_never_bypass_insufficient_evidence() {
+    let source = e8_compliant();
+    let blank_params = Parameters {
+        approved_backup_admin_principals: Some(vec!["  ".to_owned()]),
+        app_control_policy_assignment_ids: Some(vec!["  ".to_owned()]),
+        supported_os_releases: Some(vec!["  ".to_owned()]),
+        allowed_backup_vault_locations: Some(vec!["  ".to_owned()]),
+        require_backup_vault_cmek: Some(true),
+        backup_buckets: Some(vec!["  ".to_owned()]),
+        supported_online_service_runtimes: Some(vec!["  ".to_owned()]),
+        ..Parameters::default()
+    };
+    let results = run_with(&source, org_project(), &blank_params).await;
+    for rule in [
+        BACKUPDR_VAULT_IAM_CONTROLS,
+        OSCONFIG_APP_CONTROL_POLICIES,
+        VM_OS_VERSION_AND_EOL,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+        STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ] {
+        assert!(
+            insufficient(&results, rule),
+            "{} bypassed insufficient_evidence with whitespace-only parameter list",
+            rule.id
+        );
+    }
+}
+
+#[tokio::test]
+async fn malformed_provider_resource_paths_are_rejected_and_never_fetched() {
+    let mut source = e8_compliant();
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{ "name": "projects/other-proj/locations/us-central1" }] })),
+    );
+    source.set(
+        format!("{WEB_SECURITY_SCANNER}/projects/{PROJECT}/scanConfigs"),
+        Ok(json!({ "scanConfigs": [{ "name": format!("projects/{PROJECT}/scanConfigs/../evil"), "schedule": { "intervalDurationDays": 1 } }] })),
+    );
+    source.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Ok(json!({ "services": [{ "id": "default?inject=1" }] })),
+    );
+    let results = run_with(&source, project(), &full_parameters()).await;
+    assert!(insufficient_with_reason(
+        &results,
+        BACKUPDR_RESTORE_OPERATIONS,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(insufficient_with_reason(
+        &results,
+        VULNERABILITY_SCANNING_CADENCE,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(insufficient_with_reason(
+        &results,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(!source.sent().iter().any(|req| {
+        req.url().contains("other-proj")
+            || req.url().contains("..")
+            || req.url().contains("inject=1")
+    }));
+}

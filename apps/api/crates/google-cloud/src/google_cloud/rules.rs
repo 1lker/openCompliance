@@ -8,7 +8,23 @@ use serde_json::Value;
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot},
+    essential_eight,
     source::{Listing, SourceError},
+};
+pub use super::essential_eight::{
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS, CATALOG_BACKUPDR_RESTORE_OPERATIONS,
+    CATALOG_BACKUPDR_VAULT_IAM_CONTROLS, CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+    CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE, CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS,
+    CATALOG_OSCONFIG_APP_CONTROL_POLICIES, CATALOG_OSCONFIG_WINDOWS_INVENTORY,
+    CATALOG_SCC_VULNERABILITY_SLA, CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, CATALOG_VM_OS_VERSION_AND_EOL,
+    CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA, CATALOG_VULNERABILITY_SCANNING_CADENCE,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG, OSCONFIG_APP_CONTROL_POLICIES,
+    OSCONFIG_WINDOWS_INVENTORY, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
+    VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
 };
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,
@@ -17,7 +33,7 @@ use crate::connector_contract::{
 
 pub(crate) const COLLECTOR_VERSION: &str = "google-cloud-collector@1";
 
-const fn rule(
+pub(crate) const fn rule(
     id: &'static str,
     version: &'static str,
     permissions: &'static [&'static str],
@@ -130,6 +146,20 @@ pub const RULES: &[RuleIdentity] = &[
     NO_PUBLIC_RDP,
     SQL_NOT_OPEN,
     SQL_SSL_ENFORCED,
+    BACKUPDR_VAULT_IAM_CONTROLS,
+    VM_OS_VULNERABILITY_REMEDIATION_SLA,
+    VULNERABILITY_SCANNING_CADENCE,
+    SCC_VULNERABILITY_SLA,
+    OSCONFIG_APP_CONTROL_POLICIES,
+    OSCONFIG_WINDOWS_INVENTORY,
+    VM_OS_VERSION_AND_EOL,
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+    BACKUPDR_RESTORE_OPERATIONS,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+    BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS,
+    STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
 
 /// Whether a permission is checked on a folder or the organization above a project rather
@@ -157,26 +187,26 @@ const OPEN_SQL_NETWORKS: &[&str] = &["0.0.0.0/0", "::/0"];
 const ENCRYPTED_SSL_MODES: &[&str] = &["ENCRYPTED_ONLY", "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"];
 const UNSPECIFIED_SSL_MODE: &str = "SSL_MODE_UNSPECIFIED";
 
-struct Fact {
-    key: String,
-    label: &'static str,
-    detail: String,
-    source: &'static str,
+pub(crate) struct Fact {
+    pub(crate) key: String,
+    pub(crate) label: &'static str,
+    pub(crate) detail: String,
+    pub(crate) source: &'static str,
 }
 
-struct Evaluation {
-    outcome: Outcome,
-    coverage: Coverage,
-    facts: Vec<Fact>,
+pub(crate) struct Evaluation {
+    pub(crate) outcome: Outcome,
+    pub(crate) coverage: Coverage,
+    pub(crate) facts: Vec<Fact>,
 }
 
-fn coverage(observed_any: bool, gaps: &[SourceError]) -> Coverage {
+pub(crate) fn coverage(observed_any: bool, gaps: &[SourceError]) -> Coverage {
     gaps.iter().fold(Coverage::complete(), |coverage, gap| {
         coverage.and(observed_any, gap.reason())
     })
 }
 
-fn gap_facts(source: &'static str, gaps: &[SourceError]) -> Vec<Fact> {
+pub(crate) fn gap_facts(source: &'static str, gaps: &[SourceError]) -> Vec<Fact> {
     gaps.iter()
         .enumerate()
         .map(|(index, gap)| Fact {
@@ -196,7 +226,7 @@ fn verdict(failed: bool) -> Outcome {
     }
 }
 
-fn listed(listing: &Listing) -> impl Iterator<Item = &Value> {
+pub(crate) fn listed(listing: &Listing) -> impl Iterator<Item = &Value> {
     listing.items.iter()
 }
 
@@ -669,7 +699,7 @@ fn evaluate(
         id if id == NO_PUBLIC_RDP.id => open_firewall(snapshot, parameters, RDP_PROTOCOL_PORTS),
         id if id == SQL_NOT_OPEN.id => sql_not_open(snapshot),
         id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot),
-        _ => return None,
+        _ => return essential_eight::evaluate(rule, snapshot, parameters, now),
     })
 }
 
@@ -709,6 +739,26 @@ pub fn unread(
         networks: Listing::failed(error),
         firewalls: Listing::failed(error),
         sql_instances: Listing::failed(error),
+        backup_vaults: Listing::failed(error),
+        backup_plans: Listing::failed(error),
+        backup_plan_associations: Listing::failed(error),
+        backup_locations: Listing::failed(error),
+        backup_operations: Listing::failed(error),
+        compute_instances: Listing::failed(error),
+        osconfig_vuln_reports: Listing::failed(error),
+        osconfig_inventories: Listing::failed(error),
+        osconfig_policy_assignments: Listing::failed(error),
+        osconfig_policy_reports: Listing::failed(error),
+        enabled_services: Listing::failed(error),
+        web_scanner_configs: Listing::failed(error),
+        web_scanner_runs: Vec::new(),
+        scc_findings: Listing::failed(error),
+        logging_sinks: Listing::failed(error),
+        logging_app_control_entries: Listing::failed(error),
+        cloud_functions: Listing::failed(error),
+        app_engine_services: Listing::failed(error),
+        app_engine_versions: Listing::failed(error),
+        gke_clusters: Listing::failed(error),
     };
     results(
         &snapshot,
