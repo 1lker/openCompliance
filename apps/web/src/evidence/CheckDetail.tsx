@@ -152,7 +152,7 @@ export function CheckDetail({
       {canReviewCheck && access && onAccessChange && check.status === "failed"
         && (access.role !== "operator"
           || (reachesSection(access, "githubRemediations") && reachesSection(access, "githubSchedule")))
-        && (!check.source || check.source.provider === "github") && (
+        && !check.selfReported && (!check.source || check.source.provider === "github") && (
         <EvidenceRemediationWorkflow
           key={JSON.stringify([...sessionScopeKey(access), check.id])}
           check={check}
