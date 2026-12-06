@@ -85,7 +85,6 @@ export default function ControlRegister({
     save,
     revise,
     loadLatest,
-    rememberControl,
     handleHistoryError,
     staleSince,
     relisting,
