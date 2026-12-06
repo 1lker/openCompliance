@@ -226,6 +226,11 @@
   }
 }
 
+/* A region whose heading row holds only its menu: the title takes the space the menu leaves and wraps inside it. */
+.oc-region-menu-only > .oc-region-header > .oc-region-title-row > :first-child {
+  flex: 1 1 0;
+}
+
 /* DESIGN.md 4.1: the one frame of a region. Nothing inside it draws a border of its own. */
 .oc-panel {
   box-sizing: border-box;

@@ -427,6 +427,19 @@ mod tests {
             let guide = ("tr-big-rehberi".to_owned(), code.to_owned());
             assert!(!direct_codes(rule).contains(&guide), "{rule}: {code}");
         }
+        // The same network reads no firewall rule either, which CC6.6 and A.8.20 are about and
+        // other checks read. It supports neither, and so no requirement at all.
+        for (framework, code) in [
+            ("aicpa-soc2-security", "CC6.6"),
+            ("iso-iec-27001", "A.8.20"),
+        ] {
+            let pair = (framework.to_owned(), code.to_owned());
+            assert!(
+                !direct_codes("google-cloud.no-default-network").contains(&pair),
+                "google-cloud.no-default-network: {framework} {code}"
+            );
+        }
+        assert!(mappings().of("google-cloud.no-default-network").is_empty());
     }
 
     #[test]
@@ -439,6 +452,84 @@ mod tests {
             "github.secret-alerts-resolved",
         ] {
             assert!(direct_codes(rule).contains(&guide), "{rule}");
+        }
+    }
+
+    #[test]
+    fn the_aws_data_store_tests_support_the_guide_measures_their_sister_tests_support() {
+        // Encryption at rest of a database, a data warehouse, a key-value store or a search
+        // domain is the guide's data at rest on database servers, as for the RDS encryption
+        // test; a Redshift endpoint or port open to the internet is its access from the
+        // internet and remote database connections, as for the RDS public access test; DAX's
+        // TLS endpoint is its encrypted client connections, as for the Cloud SQL TLS test.
+        for (rule, code) in [
+            ("aws-redshift-encrypted-at-rest", "5.2.1.20"),
+            (
+                "aws-elasticache-replication-group-encrypted-at-rest",
+                "3.2.7.22",
+            ),
+            ("aws-opensearch-encrypted-at-rest", "5.2.1.20"),
+            ("aws-dax-encryption", "5.2.1.21"),
+            ("aws-redshift-not-public", "3.2.7.11"),
+            ("aws-redshift-port-not-open-to-internet", "5.2.1.5"),
+            ("aws-redshiftserverless-not-public", "3.1.6.8"),
+        ] {
+            let guide = ("tr-big-rehberi".to_owned(), code.to_owned());
+            assert!(direct_codes(rule).contains(&guide), "{rule}: {code}");
+        }
+        // KVKK MADDE-12-1 stands where the research names GDPR ART-32; no shipped test reads
+        // what an Essential Eight control asks.
+        let kvkk = ("tr-kvkk".to_owned(), "MADDE-12-1".to_owned());
+        for rule in [
+            "aws-efs-encrypted",
+            "aws-elasticache-replication-group-encrypted-at-rest",
+            "aws-opensearch-encrypted-at-rest",
+            "aws-redshift-encrypted-at-rest",
+            "aws-dax-encryption",
+            "aws-backup-recovery-points-encrypted",
+            "aws-redshift-not-public",
+            "aws-redshift-port-not-open-to-internet",
+            "aws-redshiftserverless-not-public",
+        ] {
+            let supported = direct_codes(rule);
+            assert!(supported.contains(&kvkk), "{rule}");
+            assert!(
+                supported
+                    .iter()
+                    .all(|(framework, _)| framework != "au-essential-eight"),
+                "{rule}"
+            );
+        }
+        // Next to a measure they do not read: a network file system is not the disk of a
+        // machine (5.1.1.22); recovery points that mix volumes and file systems with databases
+        // are not database backups (5.2.1.11), and encryption alone does not keep a backup
+        // from being changed or deleted (4.1.5.5, ISM-1811); data at rest in the guide's data
+        // leakage domain asks for a second authenticated tool and a log of every view (3.1.7.9).
+        for (rule, framework, code) in [
+            ("aws-efs-encrypted", "tr-big-rehberi", "5.1.1.22"),
+            (
+                "aws-backup-recovery-points-encrypted",
+                "tr-big-rehberi",
+                "5.2.1.11",
+            ),
+            (
+                "aws-backup-recovery-points-encrypted",
+                "tr-big-rehberi",
+                "4.1.5.5",
+            ),
+            (
+                "aws-backup-recovery-points-encrypted",
+                "au-essential-eight",
+                "ISM-1811",
+            ),
+            (
+                "aws-redshift-encrypted-at-rest",
+                "tr-big-rehberi",
+                "3.1.7.9",
+            ),
+        ] {
+            let pair = (framework.to_owned(), code.to_owned());
+            assert!(!direct_codes(rule).contains(&pair), "{rule}: {code}");
         }
     }
 
