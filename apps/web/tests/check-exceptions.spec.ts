@@ -323,7 +323,7 @@ test("an approver refused as a control owner of an exception with a compensating
   await form.getByRole("button", { name: "Save exception decision" }).click();
   const alone = form.getByRole("checkbox", { name: /^Approve without an independent approver/ });
   await expect(alone).toHaveAttribute("aria-invalid", "true");
-  await expect(form.getByText(compensating.title, { exact: false })).toBeVisible();
+  await expect(form.locator("form").getByText(compensating.title, { exact: false })).toBeVisible();
 });
 
 test("an approver the server refused as a control owner decides again once the refusal no longer holds", async ({ page }) => {

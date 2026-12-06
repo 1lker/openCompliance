@@ -158,16 +158,16 @@ pub(crate) async fn covering(
         }
     };
     sqlx::query_as(&covering_sql())
-    .bind(&member.workspace_id)
-    .bind(check_id)
-    .bind(reviewer)
-    .fetch_optional(connection)
-    .await
-    .map(|mut covering| {
-        people::as_seen_by(member.role, &mut covering);
-        covering
-    })
-    .map_err(database_error)
+        .bind(&member.workspace_id)
+        .bind(check_id)
+        .bind(reviewer)
+        .fetch_optional(connection)
+        .await
+        .map(|mut covering| {
+            people::as_seen_by(member.role, &mut covering);
+            covering
+        })
+        .map_err(database_error)
 }
 
 #[utoipa::path(
