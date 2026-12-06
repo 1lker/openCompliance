@@ -986,6 +986,310 @@ async fn the_turkish_and_australian_packs_activate_with_their_edition_and_levels
     }
 }
 
+#[derive(Clone, Copy)]
+struct ShippedNoteCopy {
+    framework: &'static str,
+    edition: &'static str,
+    name: &'static str,
+    legacy_framework: Option<&'static str>,
+    old_source_note: &'static str,
+    old_licence_note: &'static str,
+    old_digest: &'static str,
+    new_digest: &'static str,
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() {
+    let base = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    let name: String = format!(
+        "oc_pack_notes_migration_{}",
+        access::random_token().unwrap().to_lowercase()
+    )
+    .chars()
+    .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+    .take(48)
+    .collect();
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&base)
+        .await
+        .unwrap();
+    let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
+        .await
+        .unwrap();
+
+    let body = async {
+        let full = &open_compliance_migrations::MIGRATOR;
+        let is_notes_migration = |migration: &sqlx::migrate::Migration| {
+            migration.description.replace('_', " ") == "framework pack notes"
+        };
+        let notes_sql = full
+            .migrations
+            .iter()
+            .find(|migration| is_notes_migration(migration))
+            .map(|migration| migration.sql.clone());
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = std::borrow::Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| !is_notes_migration(migration))
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+
+        let packs = [
+            ShippedNoteCopy {
+                framework: "aicpa-soc2-security",
+                edition: "2017",
+                name: "SOC 2 Security (Common Criteria)",
+                legacy_framework: Some("soc2"),
+                old_source_note: "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
+                old_licence_note: "The Trust Services Criteria are copyrighted by the AICPA. This pack contains identifiers and project-written titles only.",
+                old_digest: "bb6dcae493a0b76e7e3c79037ac38bafd32455458607b944632f334b7447f68c",
+                new_digest: "72f1001b82241c57c5d7ef15a6fafa615a9eac5ddf8e17b134d3b478afcd1b67",
+            },
+            ShippedNoteCopy {
+                framework: "iso-iec-27001",
+                edition: "2022",
+                name: "ISO/IEC 27001",
+                legacy_framework: Some("iso27001"),
+                old_source_note: "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
+                old_licence_note: "The standard is copyrighted by ISO and IEC. This pack contains identifiers and project-written titles only.",
+                old_digest: "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
+                new_digest: "b252fd82e167bd1d69f334d86b4eeb29f4faaee20349471f7085b4ed78870bab",
+            },
+            ShippedNoteCopy {
+                framework: "eu-gdpr",
+                edition: "2016-679",
+                name: "GDPR",
+                legacy_framework: None,
+                old_source_note: "Identifiers are article numbers of Regulation (EU) 2016/679, grouped into project-defined sections. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
+                old_licence_note: "The regulation text is published by the European Union. This pack contains article numbers and project-written titles only.",
+                old_digest: "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
+                new_digest: "d9fb9053f3600298250df5c88dd15f9c61591c807555397f55bd7aacfd5c027f",
+            },
+        ];
+
+        for workspace in ["legacy", "edited", "fresh"] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let insert = "INSERT INTO framework_packs
+            (workspace_id, origin, framework, edition, name, source_note, licence_note,
+             legacy_framework, content_digest, recorded_by_member_id, request_id)
+            VALUES ($1, $2::framework_pack_origin, $3, $4, $5, $6, $7, $8::control_framework,
+                    $9, 'operator', $10)";
+
+        // Pre-migration shipped copies for all three packs, plus a custom pack carrying the exact
+        // same framework, edition, notes and digest as the old ISO/IEC 27001 copy.
+        for pack in packs {
+            sqlx::query(insert)
+                .bind("legacy")
+                .bind("shipped")
+                .bind(pack.framework)
+                .bind(pack.edition)
+                .bind(pack.name)
+                .bind(pack.old_source_note)
+                .bind(pack.old_licence_note)
+                .bind(pack.legacy_framework)
+                .bind(pack.old_digest)
+                .bind(format!("shipped-{}", pack.framework))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let iso = packs[1];
+        sqlx::query(insert)
+            .bind("legacy")
+            .bind("custom")
+            .bind(iso.framework)
+            .bind(iso.edition)
+            .bind(iso.name)
+            .bind(iso.old_source_note)
+            .bind(iso.old_licence_note)
+            .bind(None::<&str>)
+            .bind(iso.old_digest)
+            .bind("custom-iso")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // Shipped copies whose source_note, licence_note or content_digest differs from main's
+        // shipped values must stay untouched.
+        let edited_cases = [
+            (
+                packs[0],
+                "Custom SOC 2 source note.",
+                packs[0].old_licence_note,
+                packs[0].old_digest,
+                "edited-source",
+            ),
+            (
+                packs[1],
+                packs[1].old_source_note,
+                "Custom ISO licence note.",
+                packs[1].old_digest,
+                "edited-licence",
+            ),
+            (
+                packs[2],
+                packs[2].old_source_note,
+                packs[2].old_licence_note,
+                "0000000000000000000000000000000000000000000000000000000000000000",
+                "edited-digest",
+            ),
+        ];
+        for (pack, source_note, licence_note, digest, request_id) in edited_cases {
+            sqlx::query(insert)
+                .bind("edited")
+                .bind("shipped")
+                .bind(pack.framework)
+                .bind(pack.edition)
+                .bind(pack.name)
+                .bind(source_note)
+                .bind(licence_note)
+                .bind(pack.legacy_framework)
+                .bind(digest)
+                .bind(request_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        full.run(&pool).await.unwrap();
+
+        let app = crate::app(
+            AppState {
+                pool: pool.clone(),
+                evidence_store: None,
+                access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+                oidc: None,
+                github: None,
+            },
+            Path::new("unused"),
+        );
+        let fresh_op = sign_in(&pool, &app, "fresh", "operator", Role::Operator).await;
+        let legacy_op = sign_in(&pool, &app, "legacy", "operator", Role::Operator).await;
+        let (_, fresh_list) = call(&app, PACKS, Some(&fresh_op), None).await;
+        let fresh_notes = |framework: &str| {
+            let item = fresh_list["packs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|pack| pack["origin"] == "shipped" && pack["framework"] == framework)
+                .unwrap();
+            (
+                item["sourceNote"].as_str().unwrap().to_owned(),
+                item["licenceNote"].as_str().unwrap().to_owned(),
+            )
+        };
+
+        let read_row = |workspace: &'static str, origin: &'static str, framework: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (String, String, String)>(
+                    "SELECT source_note, licence_note, content_digest
+                     FROM framework_packs
+                     WHERE workspace_id = $1 AND origin = $2::framework_pack_origin
+                       AND framework = $3",
+                )
+                .bind(workspace)
+                .bind(origin)
+                .bind(framework)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+
+        for run in 0..2 {
+            if run > 0 {
+                let sql = notes_sql
+                    .as_deref()
+                    .expect("framework_pack_notes migration must exist");
+                let rerun = sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+                assert_eq!(
+                    rerun.rows_affected(),
+                    0,
+                    "second migration run changed rows"
+                );
+            }
+
+            let (_, legacy_list) = call(&app, PACKS, Some(&legacy_op), None).await;
+            for pack in packs {
+                let (expected_source, expected_licence) = fresh_notes(pack.framework);
+                let row = read_row("legacy", "shipped", pack.framework).await;
+                assert_eq!(
+                    row,
+                    (
+                        expected_source.clone(),
+                        expected_licence.clone(),
+                        pack.new_digest.to_owned(),
+                    ),
+                    "run {run}: shipped {}",
+                    pack.framework
+                );
+                let listed = legacy_list["packs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|item| item["origin"] == "shipped" && item["framework"] == pack.framework)
+                    .unwrap();
+                assert_eq!(
+                    listed["sourceNote"], expected_source,
+                    "run {run}: {}",
+                    pack.framework
+                );
+                assert_eq!(
+                    listed["licenceNote"], expected_licence,
+                    "run {run}: {}",
+                    pack.framework
+                );
+            }
+
+            assert_eq!(
+                read_row("legacy", "custom", iso.framework).await,
+                (
+                    iso.old_source_note.to_owned(),
+                    iso.old_licence_note.to_owned(),
+                    iso.old_digest.to_owned(),
+                ),
+                "run {run}: custom pack changed"
+            );
+
+            for (pack, source_note, licence_note, digest, label) in edited_cases {
+                assert_eq!(
+                    read_row("edited", "shipped", pack.framework).await,
+                    (
+                        source_note.to_owned(),
+                        licence_note.to_owned(),
+                        digest.to_owned(),
+                    ),
+                    "run {run}: {label}"
+                );
+            }
+        }
+    };
+
+    let outcome = futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(body)).await;
+    pool.close().await;
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .execute(&base)
+        .await
+        .unwrap();
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
+}
+
 const NIS2: &str = "/api/framework-packs/shipped/eu-nis2/2022-2555-2024-2690";
 
 #[tokio::test]
