@@ -960,7 +960,7 @@ async fn a_single_operator_accepts_a_risk_only_with_the_mark_and_the_auditor_rea
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{before_attach}");
-    assert!(before_attach["risks"].as_array().unwrap().is_empty());
+    assert!(before_attach.get("risks").is_none());
 
     let mut adding = binding.clone();
     adding["riskIds"] = json!([risk["id"]]);
