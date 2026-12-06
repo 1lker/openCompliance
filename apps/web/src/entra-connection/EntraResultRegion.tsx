@@ -1,15 +1,19 @@
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { reasonText } from "../test-catalog/display";
-import { ActionRegion } from "../ui/ActionRegion";
+import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 
@@ -24,65 +28,111 @@ function partText({ satisfied, total }: EntraEvidence["capability"]) {
   return `${satisfied} of ${total} ${total === 1 ? "account" : "accounts"}`;
 }
 
-function ResultSummary({ result }: { result: EntraResult }) {
-  const { evidence } = result;
+type TestRow = {
+  ruleId: string;
+  title: string;
+  result: EntraResult | null;
+};
+
+function AccountCounts({ evidence }: { evidence: EntraEvidence }) {
   return (
     <Panel>
-      <MetadataList orientation="horizontal">
-        <MetadataListItem label="Result"><CheckResultBadge result={result.result} /></MetadataListItem>
-        <MetadataListItem label="Coverage">
-          <CoverageText coverage={coverageKinds[result.coverage]}
-            detail={result.coverageReasons.length > 0 ? reasonText(result.coverageReasons) : undefined} />
-        </MetadataListItem>
-        {evidence && <MetadataListItem label="MFA capable">{partText(evidence.capability)}</MetadataListItem>}
-        {evidence && <MetadataListItem label="MFA enforced">{partText(evidence.enforcement)}</MetadataListItem>}
-        <MetadataListItem label="Checked"><DateText value={result.checkedAt} withTime /></MetadataListItem>
-      </MetadataList>
+      <ConnectionFacts>
+        <MetadataListItem label="MFA capable">{partText(evidence.capability)}</MetadataListItem>
+        <MetadataListItem label="MFA enforced">{partText(evidence.enforcement)}</MetadataListItem>
+      </ConnectionFacts>
     </Panel>
   );
 }
 
-/** The latest result of the Entra test with the outcome per selected account and the holders it leaves out. */
-export default function EntraResultRegion({ connection, action }: {
-  connection: EntraConnection;
-  action: ReactNode;
-}) {
+/** The Tests table (DESIGN.md pattern 18) and the accounts and role holders the latest run read. */
+export default function EntraResultRegion({ connection }: { connection: EntraConnection }) {
+  const isNarrow = useIsNarrow();
   const { result } = connection;
   const running = connection.lastRun?.running ?? false;
+  const rows: TestRow[] = [{ ruleId: connection.test.ruleId, title: connection.test.title, result }];
+
+  const resultCell = (row: TestRow) => (
+    row.result ? (
+      <VStack gap={0.5}>
+        <CheckResultBadge result={row.result.result} />
+        <CoverageText
+          coverage={coverageKinds[row.result.coverage]}
+          detail={row.result.coverageReasons.length > 0 ? reasonText(row.result.coverageReasons) : undefined}
+        />
+      </VStack>
+    ) : <CheckResultBadge result="not_run" />
+  );
+
+  const checkedCell = (row: TestRow) => (
+    row.result
+      ? <DateText value={row.result.checkedAt} withTime />
+      : running
+        ? <LifecycleText kind="connector_run" state="running" />
+        : <Text color="secondary">Not run</Text>
+  );
+
+  const columns: TableColumn<TestRow>[] = isNarrow ? [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => (
+      <VStack gap={1}>
+        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <Text type="supporting" color="secondary">{checkedCell(row)}</Text>
+        <HStack gap={3} vAlign="center" wrap="wrap">
+          {resultCell(row)}
+          {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
+        </HStack>
+      </VStack>
+    ),
+  }] : [
+    {
+      key: "test",
+      header: "Test",
+      width: proportional(2),
+      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+    },
+    { key: "result", header: "Result", width: proportional(1.5), renderCell: resultCell },
+    { key: "checked", header: "Checked", width: proportional(1), renderCell: checkedCell },
+    ...(result ? [{
+      key: "check",
+      header: "Evidence",
+      width: proportional(0.8),
+      renderCell: (row: TestRow) => row.result
+        ? <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
+        : null,
+    }] : []),
+  ];
+
   const scheduleOn = connection.schedule?.enabled ?? false;
   return (
-    <ActionRegion
-      title={connection.test.title}
-      description="The latest result for the tenant, with the outcome for each selected account that holds a directory role. An account Microsoft could not read in full is insufficient evidence, not a pass."
-      actions={(
+    <>
+      <Region
+        title="Tests"
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        description={result === null
+          ? running
+            ? "The first run is in progress. The result appears here when it finishes."
+            : scheduleOn
+              ? "No result yet. The first scheduled run records a result for the tenant."
+              : "No result yet. Run now, or enable the schedule, to record a result for the tenant."
+          : "The latest result for the tenant. An account Microsoft could not read in full is insufficient evidence, not a pass."}
+      >
+        <Table aria-label="Microsoft Entra ID tests" data={rows} idKey="ruleId"
+          density="compact" dividers="rows" hasHover verticalAlign="middle" columns={columns} />
+      </Region>
+
+      {result?.evidence && (
         <>
-          {result && <Button label="Open check" variant="secondary" href={evidenceHref(result.checkId)} />}
-          {action}
+          <EntraAccounts
+            accounts={result.evidence.accounts}
+            lagHours={connection.registrationLagHours}
+            summary={<AccountCounts evidence={result.evidence} />}
+          />
+          <EntraOtherHolders holders={result.evidence.otherHolders} />
         </>
       )}
-    >
-      {result === null ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={running ? "The first run is in progress" : "No result yet"}
-          description={running
-            ? "The result appears here when the run finishes."
-            : scheduleOn
-              ? "The first scheduled run records a result for the tenant."
-              : "Run now, or enable the schedule, to record a result for the tenant."}
-        />
-      ) : (
-        <VStack gap={5}>
-          <ResultSummary result={result} />
-          {result.evidence && (
-            <>
-              <EntraAccounts accounts={result.evidence.accounts} lagHours={connection.registrationLagHours} />
-              <EntraOtherHolders holders={result.evidence.otherHolders} />
-            </>
-          )}
-        </VStack>
-      )}
-    </ActionRegion>
+    </>
   );
 }

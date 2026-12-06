@@ -201,9 +201,6 @@ const running: Connection = {
   nextRunAt: null,
 };
 
-/** The fill of a button, which tells a primary action from a secondary one without reading its label. */
-const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
-
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
@@ -256,28 +253,26 @@ const permissionRow = (page: Page, permission: string) =>
 const attentionMark = '[data-status-form="attention"]';
 const isNarrowScreen = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640;
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const scheduleRegion = (page: Page) => section(page, "Schedule");
-/** The facts of a region: one horizontal MetadataList is one `dl`, and each fact has one `dt`. */
+const connectionRegion = (page: Page) => section(page, "Connection");
+const pageHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+/** The facts of a region: one MetadataList is one `dl`, and each fact has one `dt`. */
 async function factLabels(region: Locator) {
   await expect(region.locator("dl")).toHaveCount(1);
   return (await region.locator("dl dt").allInnerTexts()).map((label) => label.trim());
 }
-const scheduleMenuItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
-/** Opens the Schedule region's menu, the one place its schedule actions are. */
-async function openScheduleMenu(page: Page) {
-  await scheduleRegion(page).getByRole("button", { name: "Schedule actions", exact: true }).click();
-  await expect(scheduleMenuItem(page, "Disable schedule")).toBeVisible();
-}
-const centreY = (box: { y: number; height: number }) => box.y + box.height / 2;
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  return box!;
+const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+/** Opens the page header's connection actions menu. */
+async function openConnectionMenu(page: Page) {
+  await pageHeader(page).getByRole("button", { name: "Microsoft Entra ID connection actions", exact: true }).click();
+  await expect(menuItem(page, "Manage connectors")).toBeVisible();
 }
 
 test("an unconfigured connection says it is not set up and lists the permissions it would need", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, notConfigured);
-  await expectNotSetUp(page.getByRole("group", { name: "Microsoft Entra ID connection" }), { isOperator: true });
+  const group = page.getByRole("group", { name: "Microsoft Entra ID" });
+  await expectNotSetUp(group, { isOperator: true });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(group.getByRole("heading")).toHaveCount(0);
   const list = page.getByRole("list", { name: "Microsoft Entra ID permissions" });
   await expect(list.getByRole("listitem")).toHaveCount(6);
   await expect(list).toContainText("AuditLog.Read.All");
@@ -333,28 +328,30 @@ test("shows each selected account by name with its roles, capability and enforce
 
 test("the result keeps the outcome, coverage and the two MFA counts as separate facts", async ({ page }) => {
   await openConnection(page, configured);
-  const result = page.getByRole("region", { name: "Administrator MFA" });
-  await expect(result).toContainText("Failed");
-  await expect(result).toContainText("Partly covered");
-  await expect(result).toContainText("A permission is missing");
-  await expect(result).toContainText("Outside the provider licence");
-  await expect(result.locator("time").first()).toHaveAttribute("datetime", readAt);
-  await expect(result).toContainText(/MFA capable\s*2 of 4 accounts/);
-  await expect(result).toContainText(/MFA enforced\s*4 of 4 accounts/);
+  const tests = section(page, "Tests");
+  await expect(tests.getByRole("link", { name: "Administrator MFA" }))
+    .toHaveAttribute("href", "/tests?rule=microsoft-entra-id-admin-mfa");
+  await expect(tests).toContainText("Failed");
+  await expect(tests).toContainText("Partly covered");
+  await expect(tests).toContainText("A permission is missing");
+  await expect(tests).toContainText("Outside the provider licence");
+  await expect(tests.locator("time").first()).toHaveAttribute("datetime", readAt);
+  await expect(tests.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /\/evidence\?.*check=/);
+
+  const accounts = section(page, "Selected accounts");
+  await expect(accounts).toContainText(/MFA capable\s*2 of 4 accounts/);
+  await expect(accounts).toContainText(/MFA enforced\s*4 of 4 accounts/);
   // Registration details can be a day and a half old, and the screen says how old.
-  await expect(result).toContainText("up to 36 hours");
-  // No digest, no raw date, no percentage in the body; the check opens from its link.
-  const text = await result.innerText();
+  await expect(accounts).toContainText("up to 36 hours");
+  // No digest, no raw date, no percentage in the body.
+  const text = await tests.innerText();
   expect(text).not.toContain("check-microsoft-entra-id-admin-mfa-1");
   expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T|%/);
-  await expect(result.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /\/evidence\?.*check=/);
-  // The link is an action of the heading row, not one of the facts.
-  await expect(result.locator("dl").getByRole("link")).toHaveCount(0);
 });
 
 test("a read the tenant refused is marked on its own permission, with one banner, and is not a failure", { tag: "@matrix" }, async ({ page }) => {
   const { serve } = await openConnection(page, configured);
-  const result = page.getByRole("region", { name: "Administrator MFA" });
+  const tests = section(page, "Tests");
   const refusals: { permission: string; licence: string; overrides: Partial<Evidence> }[] = [
     { permission: "RoleEligibilitySchedule.Read.Directory", licence: "Microsoft Entra ID P2 or Microsoft Entra ID Governance",
       overrides: { registrationDetails: "read", eligibleAssignments: "refused" } },
@@ -373,7 +370,7 @@ test("a read the tenant refused is marked on its own permission, with one banner
     await expect(permissionList(page).locator(attentionMark)).toHaveCount(1);
     // One banner for the page, however many reads were not observed; a refusal is never a failure and never an alert.
     await expect(banners(page)).toHaveCount(1);
-    await expect(result.getByRole("alert")).toHaveCount(0);
+    await expect(tests.getByRole("alert")).toHaveCount(0);
   }
   // Every read refused still shows one banner, with one mark on each of the three permissions.
   serve(withEvidence({ eligibleAssignments: "refused", registrationDetails: "refused", conditionalAccess: "refused" }));
@@ -475,21 +472,24 @@ async function statusOf(region: Locator, label: string) {
 
 test("the latest run's coverage is the coverage of the check it stored", async ({ page }) => {
   const { serve } = await openConnection(page, nothingRead("unavailable"));
-  const result = section(page, "Administrator MFA");
+  const testCoverage = async () => {
+    const mark = section(page, "Tests").locator('[data-status-form]:not([data-status-form="badge"])').first();
+    return (await mark.innerText()).split("·")[0]?.trim();
+  };
   // Nothing was read: the latest run is not assessed, as the result is, never partly covered.
   await expect(accountsTable(page)).toBeVisible();
-  const notAssessed = await statusOf(result, "Coverage");
-  expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(notAssessed);
+  const notAssessed = await testCoverage();
+  expect(await statusOf(connectionRegion(page), "Latest run")).toBe(notAssessed);
   // A partial run reads as the partial result does.
   serve(configured);
   await page.reload();
   await expect(accountsTable(page)).toBeVisible();
-  expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(await statusOf(result, "Coverage"));
+  expect(await statusOf(connectionRegion(page), "Latest run")).toBe(await testCoverage());
   // A run that stored no check assessed nothing, whatever an earlier result says.
   serve({ ...configured, lastRun: { ...configured.lastRun!, complete: true, coverage: null } });
   await page.reload();
   await expect(accountsTable(page)).toBeVisible();
-  expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(notAssessed);
+  expect(await statusOf(connectionRegion(page), "Latest run")).toBe(notAssessed);
 });
 
 test("a role scoped to part of the directory is named as scoped on the account's row", { tag: "@matrix" }, async ({ page }) => {
@@ -576,44 +576,34 @@ test("lists every permission with the fact it unlocks and the licence it needs",
   await expect(list.getByRole("listitem").filter({ hasText: "Policy.Read.All" })).toContainText("Microsoft Entra ID P1");
 });
 
-test("shows the connection facts and the schedule beside the result", async ({ page }) => {
+test("shows the connection health in the header and the facts in the strip and Access section", async ({ page }) => {
   await openConnection(page, configured);
-  const connection = section(page, "Connection");
-  await expect(connection.locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
-  await expect(connection).toContainText("Client secret file");
-  await expect(connection).toContainText("5 accounts");
+  await expect(pageHeader(page).locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
+  const connection = connectionRegion(page);
   await expect(connection.getByRole("button", { name: "Copy tenant ID" })).toBeVisible();
-  await expect(connection.getByRole("button", { name: "Copy application client ID" })).toBeVisible();
-  // The latest run belongs to the schedule: its time and its coverage line sit with the schedule's own facts.
-  const schedule = scheduleRegion(page);
-  await expect(schedule).toContainText("Every 24 hours");
-  await expect(schedule.locator("time").first()).toHaveAttribute("datetime", readAt);
-  await expect(schedule.locator('[data-status-form="attention"]')).toHaveCount(1);
-  await expect(connection.locator("time")).toHaveCount(0);
+  await expect(connection).toContainText("Every 24 hours");
+  await expect(connection.locator("time").first()).toHaveAttribute("datetime", readAt);
+  await expect(connection.locator('[data-status-form="attention"]')).toHaveCount(1);
+  await expect(connection).toContainText("5 accounts");
+  const access = section(page, "Access");
+  await expect(access).toContainText("Client secret file");
+  await expect(access.getByRole("button", { name: "Copy application client ID" })).toBeVisible();
 });
 
-test("every region's facts are one horizontal list of at most five", { tag: "@matrix" }, async ({ page }) => {
+test("every region's facts are one list of at most five", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, configured);
-  expect(await factLabels(section(page, "Connection"))).toEqual([
-    "Connection", "Tenant", "Application", "Signs in with", "Accounts selected",
+  expect(await factLabels(connectionRegion(page))).toEqual([
+    "Tenant", "Schedule", "Latest run", "Next run", "Accounts selected",
   ]);
-  expect(await factLabels(scheduleRegion(page))).toEqual(["Schedule", "Latest run", "Next run"]);
-  expect(await factLabels(section(page, "Administrator MFA"))).toEqual([
-    "Result", "Coverage", "MFA capable", "MFA enforced", "Checked",
-  ]);
+  expect(await factLabels(section(page, "Selected accounts"))).toEqual(["MFA capable", "MFA enforced"]);
+  expect(await factLabels(section(page, "Access"))).toEqual(["Application", "Signs in with"]);
   const counts = await page.getByRole("main").locator("dl").evaluateAll((lists) =>
     lists.map((list) => list.querySelectorAll("dt").length));
   expect(counts).toHaveLength(3);
   for (const count of counts) expect(count).toBeLessThanOrEqual(5);
-  // The list is horizontal: each label is stacked over its value, and no fact is a side-by-side pair.
-  for (const list of await page.getByRole("main").locator("dl").all()) {
-    const label = await boxOf(list.locator("dt").first());
-    const value = await boxOf(list.locator("dd").first());
-    expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
-  }
 });
 
-test("has no primary action and runs again from the result region", { tag: "@matrix" }, async ({ page }) => {
+test("has no primary action and runs again from the page header", { tag: "@matrix" }, async ({ page }) => {
   const { reads, serve } = await openConnection(page, configured);
   let started = 0;
   await page.route("**/api/connectors/entra/runs", (route) => {
@@ -622,25 +612,22 @@ test("has no primary action and runs again from the result region", { tag: "@mat
     serve(running);
     return route.fulfill({ status: 202, json: { access: operator, runId: "7" } });
   });
-  // The schedule changes go through its menu, and the region's own actions are secondary: the same fill, and there
-  // is no Verify connection.
-  const run = page.getByRole("button", { name: "Run again" });
-  const labelled = await page.getByRole("main").getByRole("button").evaluateAll((buttons) =>
-    buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim() ?? ""));
-  expect(labelled.filter((label) => !label.startsWith("Copy "))).toEqual(["Schedule actions", "Run again"]);
-  expect(await fillOf(page.getByRole("link", { name: "Open check" }))).toBe(await fillOf(run));
+  const header = pageHeader(page);
+  const run = header.getByRole("button", { name: "Run again" });
+  await expect(run).toBeVisible();
+  await expect(run).toHaveAttribute("data-variant", "secondary");
   await run.click();
   await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
   expect(started).toBe(1);
-  await expect(scheduleRegion(page)).toContainText("Running since");
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(connectionRegion(page)).toContainText("Running since");
+  await expect(header.getByRole("button", { name: "Run again" })).toBeDisabled();
   expect(reads()).toBe(2);
 });
 
 test("a first run starts from Run now and records the result", async ({ page }) => {
   const { serve } = await openConnection(page, { ...configured, health: "configured", lastRun: null, result: null });
-  await expect(page.getByRole("heading", { name: "No result yet" })).toBeVisible();
-  await expect(scheduleRegion(page)).toContainText("No run yet");
+  await expect(section(page, "Tests")).toContainText("Not run");
+  await expect(connectionRegion(page)).toContainText("No run yet");
   await expect(accountsTable(page)).toHaveCount(0);
   let started = 0;
   await page.route("**/api/connectors/entra/runs", (route) => {
@@ -648,11 +635,11 @@ test("a first run starts from Run now and records the result", async ({ page }) 
     serve({ ...configured, result: null, lastRun: { ...running.lastRun!, startedAt: "2026-12-05T06:00:00Z" } });
     return route.fulfill({ status: 202, json: { access: operator, runId: "1" } });
   });
-  await page.getByRole("button", { name: "Run now" }).click();
+  await pageHeader(page).getByRole("button", { name: "Run now" }).click();
   await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
   expect(started).toBe(1);
-  await expect(page.getByRole("heading", { name: "The first run is in progress" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(section(page, "Tests")).toContainText("Run in progress");
+  await expect(pageHeader(page).getByRole("button", { name: "Run again" })).toBeDisabled();
 });
 
 test("a run already in progress says so, and the connection is read again", async ({ page }) => {
@@ -663,18 +650,18 @@ test("a run already in progress says so, and the connection is read again", asyn
     serve(running);
     return route.fulfill({ status: 409, json: { error: "entra_run_in_progress" } });
   });
-  await page.getByRole("button", { name: "Run again" }).click();
+  await pageHeader(page).getByRole("button", { name: "Run again" }).click();
   await expect(page.getByLabel("Notifications").getByText("A run is already in progress.")).toBeVisible();
   expect(attempts).toBe(1);
-  await expect(scheduleRegion(page)).toContainText("Running since");
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(connectionRegion(page)).toContainText("Running since");
+  await expect(pageHeader(page).getByRole("button", { name: "Run again" })).toBeDisabled();
   expect(reads()).toBe(2);
 });
 
 test("a run that is under way when the screen opens keeps the earlier result and cannot be started again", async ({ page }) => {
   await openConnection(page, running);
-  await expect(scheduleRegion(page)).toContainText("Running since");
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(connectionRegion(page)).toContainText("Running since");
+  await expect(pageHeader(page).getByRole("button", { name: "Run again" })).toBeDisabled();
   await expect(rowOf(accountsTable(page), "Priya Shah")).toBeVisible();
 });
 
@@ -682,13 +669,13 @@ test("a disconnected connector says the schedule stopped and cannot run", { tag:
   await openConnection(page, { ...configured, schedule: null, disconnected: true, nextRunAt: null });
   await expect(page.getByText("Microsoft Entra ID is disconnected")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
-  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Stopped");
+  await expect(pageHeader(page).getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+  await expect(connectionRegion(page)).toContainText("Stopped");
   await expectAccessible(page);
 });
 
-test("an operator enables the schedule from a day's interval, edits it and disables it, all through a menu and a dialog", { tag: "@matrix" }, async ({ page }) => {
+test("an operator enables the schedule from a day's interval, edits it and disables it, all through the shared header menu and dialog", { tag: "@matrix" }, async ({ page }) => {
   const { reads } = await openConnection(page, { ...configured, schedule: null, nextRunAt: null });
   const saved: unknown[] = [];
   await page.route("**/api/connectors/entra/schedule", (route) => {
@@ -701,28 +688,30 @@ test("an operator enables the schedule from a day's interval, edits it and disab
       nextRunAt: body.enabled ? "2026-12-05T06:00:00Z" : null,
     } });
   });
-  const schedule = scheduleRegion(page);
-  await expect(schedule).toContainText("Not set up");
-  // Turned off, the one next step is a visible secondary button, and there is no menu to open.
-  await expect(schedule.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
-  const enable = schedule.getByRole("button", { name: "Enable schedule" });
-  expect(await fillOf(enable)).toBe(await fillOf(page.getByRole("button", { name: "Run again" })));
+  const facts = connectionRegion(page);
+  const header = pageHeader(page);
+  await expect(facts).toContainText("Off");
+  // Turned off, Enable schedule is a visible secondary action in the header, and the menu has links out and Disconnect.
+  await openConnectionMenu(page);
+  await expect(menuItem(page, "Edit schedule")).toHaveCount(0);
+  await expect(menuItem(page, "Disable schedule")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const enable = header.getByRole("button", { name: "Enable schedule" });
+  await expect(enable).toHaveAttribute("data-variant", "secondary");
   await enable.click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
-  // The dialog holds the interval and nothing else.
   await expect(dialog.getByRole("textbox")).toHaveCount(1);
-  expect((await boxOf(dialog)).width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 1440);
   await expectAccessible(page);
   await dialog.getByRole("button", { name: "Enable schedule" }).click();
   await expect(dialog).toBeHidden();
-  await expect(schedule).toContainText("Every 24 hours");
+  await expect(facts).toContainText("Every 24 hours");
 
-  // Turned on, Edit schedule and Disable schedule are the two items of one menu, and no visible button.
-  await expect(schedule.getByRole("button", { name: /^(Edit|Disable|Enable) schedule$/ })).toHaveCount(0);
-  await openScheduleMenu(page);
-  await expect(page.getByRole("menuitem")).toHaveCount(2);
-  await scheduleMenuItem(page, "Edit schedule").click();
+  // Turned on, Edit schedule and Disable schedule move into the header menu.
+  await expect(header.getByRole("button", { name: /^(Edit|Disable|Enable) schedule$/ })).toHaveCount(0);
+  await openConnectionMenu(page);
+  await menuItem(page, "Edit schedule").click();
   const edit = page.getByRole("dialog", { name: "Edit schedule" });
   await expect(edit.getByRole("textbox")).toHaveCount(1);
   await expect(edit.getByLabel("Interval (hours)")).toHaveValue("24");
@@ -733,13 +722,12 @@ test("an operator enables the schedule from a day's interval, edits it and disab
   await edit.getByLabel("Interval (hours)").fill("12");
   await edit.getByRole("button", { name: "Save schedule" }).click();
   await expect(edit).toBeHidden();
-  await expect(schedule).toContainText("Every 12 hours");
+  await expect(facts).toContainText("Every 12 hours");
 
-  await openScheduleMenu(page);
-  await scheduleMenuItem(page, "Disable schedule").click();
-  await expect(schedule).toContainText("Off");
-  await expect(schedule.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-  await expect(schedule.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
+  await openConnectionMenu(page);
+  await menuItem(page, "Disable schedule").click();
+  await expect(facts).toContainText("Off");
+  await expect(header.getByRole("button", { name: "Enable schedule" })).toBeVisible();
   expect(saved).toEqual([
     { enabled: true, intervalHours: 24 },
     { enabled: true, intervalHours: 12 },
@@ -836,17 +824,17 @@ test("a Disable schedule that fails says so in an error toast and leaves the sch
     attempts += 1;
     return route.fulfill({ status: 500, json: { error: "internal_error" } });
   });
-  const schedule = scheduleRegion(page);
-  await openScheduleMenu(page);
-  await scheduleMenuItem(page, "Disable schedule").click();
+  const facts = connectionRegion(page);
+  await openConnectionMenu(page);
+  await menuItem(page, "Disable schedule").click();
   await expectOneToastOnly(page);
   expect(attempts).toBe(1);
   // No form is open to show it, the schedule is still on, and the menu item is usable again.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(schedule).toContainText("Every 24 hours");
+  await expect(facts).toContainText("Every 24 hours");
   await dismissToasts(page);
-  await openScheduleMenu(page);
-  await expect(scheduleMenuItem(page, "Disable schedule")).toBeEnabled();
+  await openConnectionMenu(page);
+  await expect(menuItem(page, "Disable schedule")).toBeEnabled();
 });
 
 test("a schedule that is on cannot be edited while the connector is disconnected, but can still be turned off", async ({ page }) => {
@@ -857,11 +845,11 @@ test("a schedule that is on cannot be edited while the connector is disconnected
     saved.push(body);
     return route.fulfill({ json: { ...configured, disconnected: true, schedule: body, nextRunAt: null } });
   });
-  await openScheduleMenu(page);
-  await expect(scheduleMenuItem(page, "Edit schedule")).toBeDisabled();
-  await expect(scheduleMenuItem(page, "Disable schedule")).toBeEnabled();
-  await scheduleMenuItem(page, "Disable schedule").click();
-  await expect(scheduleRegion(page)).toContainText("Off");
+  await openConnectionMenu(page);
+  await expect(menuItem(page, "Edit schedule")).toBeDisabled();
+  await expect(menuItem(page, "Disable schedule")).toBeEnabled();
+  await menuItem(page, "Disable schedule").click();
+  await expect(connectionRegion(page)).toContainText("Off");
   expect(saved).toEqual([{ enabled: false, intervalHours: 24 }]);
 });
 
@@ -917,46 +905,47 @@ test("fits a 360 px screen with long names and no horizontal scroll", { tag: "@m
   await expectAccessible(page);
 });
 
-test("the heading-row actions end the row, and take the full width under the heading on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
+test("the header menu links to Setup check and Connectors and confirms Disconnect", async ({ page }) => {
   const { serve } = await openConnection(page, configured);
-  const narrow = isNarrowScreen(page);
-  const result = section(page, "Administrator MFA");
-  const resultHeading = await boxOf(result.getByRole("heading", { name: "Administrator MFA", level: 2 }));
-  const resultArea = await boxOf(result);
-  const link = await boxOf(result.getByRole("link", { name: "Open check" }));
-  const run = await boxOf(result.getByRole("button", { name: "Run again" }));
-  const scheduleHeading = await boxOf(scheduleRegion(page).getByRole("heading", { name: "Schedule", level: 2 }));
-  const menu = await boxOf(scheduleRegion(page).getByRole("button", { name: "Schedule actions" }));
-  if (narrow) {
-    for (const action of [link, run]) {
-      expect(action.y).toBeGreaterThanOrEqual(resultHeading.y + resultHeading.height);
-      expect(action.width).toBeGreaterThanOrEqual(resultArea.width - 1);
-    }
-    // The menu is an icon button: it keeps the end of its heading row.
-    expect(Math.abs(centreY(menu) - centreY(scheduleHeading))).toBeLessThan(menu.height);
-    expect(menu.x).toBeGreaterThanOrEqual(scheduleHeading.x + scheduleHeading.width);
-  } else {
-    for (const action of [link, run]) {
-      expect(Math.abs(centreY(action) - centreY(resultHeading))).toBeLessThan(action.height);
-      expect(action.x).toBeGreaterThanOrEqual(resultHeading.x + resultHeading.width);
-    }
-    expect(link.x + link.width).toBeLessThanOrEqual(run.x);
-    expect(Math.abs(centreY(menu) - centreY(scheduleHeading))).toBeLessThan(menu.height);
-  }
-  // A schedule that is off offers Enable schedule in the same place, by the same rule.
-  serve({ ...configured, schedule: null, nextRunAt: null });
-  await page.reload();
-  const schedule = scheduleRegion(page);
-  const scheduleOffHeading = await boxOf(schedule.getByRole("heading", { name: "Schedule", level: 2 }));
-  const enable = await boxOf(schedule.getByRole("button", { name: "Enable schedule" }));
-  if (narrow) {
-    expect(enable.y).toBeGreaterThanOrEqual(scheduleOffHeading.y + scheduleOffHeading.height);
-    expect(enable.width).toBeGreaterThanOrEqual((await boxOf(schedule)).width - 1);
-  } else {
-    expect(Math.abs(centreY(enable) - centreY(scheduleOffHeading))).toBeLessThan(enable.height);
-    expect(enable.x).toBeGreaterThanOrEqual(scheduleOffHeading.x + scheduleOffHeading.width);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 1440);
+  let disconnected = 0;
+  await page.route("**/api/connectors/inventory/entra/disconnect", (route) => {
+    disconnected += 1;
+    expect(route.request().method()).toBe("POST");
+    serve({ ...configured, disconnected: true, nextRunAt: null });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "entra",
+          collection: "disconnected",
+          health: "disconnected",
+          healthReason: null,
+          resources: [tenant],
+          secretReference: { source: "file", reference: "/run/secrets/entra_client_secret" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+          lastAttemptAt: readAt,
+          lastCompleteRunAt: null,
+          lastRunCoverage: "incomplete",
+          nextRunAt: null,
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+  await openConnectionMenu(page);
+  await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/setup-check");
+  await expect(menuItem(page, "Manage connectors")).toHaveAttribute("href", "/connectors");
+  await menuItem(page, "Disconnect").click();
+  const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirm).toBeHidden();
+  expect(disconnected).toBe(1);
+  await expect(page.getByText("Microsoft Entra ID is disconnected")).toBeVisible();
 });
 
 test("is reached from Connectors for an operator, and is not offered to a reviewer", { tag: "@matrix" }, async ({ page }) => {
