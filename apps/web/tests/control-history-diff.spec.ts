@@ -69,10 +69,18 @@ function receiptDigest(workspaceId: string, evidence: Check, captureDigest: stri
   return `sha256:${createHash("sha256").update(`oc-check-revision-v1\0${tuple}`).digest("hex")}`;
 }
 
-async function mockControlRecord(page: Page, revisions: ControlRevision[], nextBefore: string | null = null) {
+async function mockControlRecord(
+  page: Page,
+  revisions: ControlRevision[],
+  nextBefore: string | null = null,
+  catalogEntries: components["schemas"]["TestCatalogEntry"][] = [],
+) {
   const latest = revisions[0]!;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/test-catalog", (route) =>
+    route.fulfill({ json: { access: operator, entries: catalogEntries, unknown: [] } }),
+  );
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, controls: [latest], nextBefore: null, hasMore: false, owners: [priya, daniel] } }),
   );
@@ -208,6 +216,99 @@ test("lists newer evidence schedule and automated rule diffs without server chan
   // Revision 2 is at the page boundary (rev 1 is not loaded yet) and still shows server-computed changes.
   const second = entries.nth(1);
   await expect(second.getByLabel("Changed fields").locator("dt")).toHaveText(["Owner", "Applicability"]);
+});
+
+test("shows the catalog display title for known automated rules in history diffs and falls back to the raw key only when unknown", async ({ page }) => {
+  const catalogEntries: components["schemas"]["TestCatalogEntry"][] = [
+    {
+      ruleId: "github.change-approval",
+      title: "Change approval",
+      provider: "github",
+      version: "github.change-approval@1",
+      permissions: [],
+      resourceScope: "Merged pull requests.",
+      cadence: { kind: "scheduled", intervalHours: 24 },
+      requirements: [],
+      howToFix: "Connect GitHub and run the test.",
+      versions: [{ version: "github.change-approval@1", checks: "Checks.", passesWhen: "Passes.", failsWhen: "Fails.", insufficientWhen: "Insufficient." }],
+      connectorHealth: "configured",
+      state: "never_run",
+      scopes: [],
+    },
+    {
+      ruleId: "google-workspace.selected-super-admin-2sv",
+      title: "Super admin 2-Step Verification",
+      provider: "google_workspace",
+      version: "google-workspace.selected-super-admin-2sv@1",
+      permissions: [],
+      resourceScope: "Super admins.",
+      cadence: { kind: "scheduled", intervalHours: 24 },
+      requirements: [],
+      howToFix: "Connect Google Workspace and run the test.",
+      versions: [{ version: "google-workspace.selected-super-admin-2sv@1", checks: "Checks.", passesWhen: "Passes.", failsWhen: "Fails.", insufficientWhen: "Insufficient." }],
+      connectorHealth: "configured",
+      state: "never_run",
+      scopes: [],
+    },
+  ];
+  const revWithKnownRule: ControlRevision = {
+    ...rev2,
+    revision: 3,
+    evidenceCadence: "continuous_automated",
+    automatedRule: "google-workspace.selected-super-admin-2sv@1",
+    revisedAt: "2026-12-04T11:30:00Z",
+    changes: [
+      {
+        field: "automated_rule",
+        before: "github.change-approval@1",
+        after: "google-workspace.selected-super-admin-2sv@1",
+      },
+    ],
+  };
+  const revWithUnknownRule: ControlRevision = {
+    ...revWithKnownRule,
+    revision: 4,
+    automatedRule: "legacy.retired-check@1",
+    revisedAt: "2026-12-05T11:30:00Z",
+    changes: [
+      {
+        field: "automated_rule",
+        before: "google-workspace.selected-super-admin-2sv@1",
+        after: "legacy.retired-check@1",
+      },
+    ],
+  };
+
+  await mockControlRecord(page, [revWithUnknownRule, revWithKnownRule, rev2], null, catalogEntries);
+
+  await page.goto("/controls/12?tab=history");
+  const history = page.getByRole("region", { name: "Revision history", exact: true });
+  const entries = history.getByRole("list", { name: "Control revisions", exact: true }).getByRole("listitem");
+  await expect(entries).toHaveCount(3);
+
+  // Known tests show catalog display titles rather than raw rule keys.
+  const knownDiff = entries.nth(1).getByLabel("Changed fields");
+  await expect(knownDiff.locator("dt")).toHaveText(["Automated test"]);
+  await expect(knownDiff).toContainText("Change approval");
+  await expect(knownDiff).toContainText("Super admin 2-Step Verification");
+  await expect(knownDiff).not.toContainText("github.change-approval@1");
+  await expect(knownDiff).not.toContainText("google-workspace.selected-super-admin-2sv@1");
+
+  await entries.nth(1).getByRole("button", { name: "Show full revision", exact: true }).click();
+  const knownFull = entries.nth(1).getByLabel("Full revision");
+  await expect(knownFull).toContainText("Super admin 2-Step Verification");
+  await expect(knownFull).not.toContainText("google-workspace.selected-super-admin-2sv@1");
+
+  // Unknown test keys fall back to the raw key while known keys still resolve.
+  const mixedDiff = entries.nth(0).getByLabel("Changed fields");
+  await expect(mixedDiff.locator("dt")).toHaveText(["Automated test"]);
+  await expect(mixedDiff).toContainText("Super admin 2-Step Verification");
+  await expect(mixedDiff).not.toContainText("google-workspace.selected-super-admin-2sv@1");
+  await expect(mixedDiff).toContainText("legacy.retired-check@1");
+
+  await entries.nth(0).getByRole("button", { name: "Show full revision", exact: true }).click();
+  const unknownFull = entries.nth(0).getByLabel("Full revision");
+  await expect(unknownFull).toContainText("legacy.retired-check@1");
 });
 
 test("opens Request evidence, Record manual evidence, Attach Prowler report in FormDrawers and receipt peek with shortened copyable Identifiers", async ({ page }) => {
