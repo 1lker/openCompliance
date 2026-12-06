@@ -1210,7 +1210,7 @@ async fn an_observation_time_outside_the_iso_years_is_refused_before_anything_is
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_server_error() {
+async fn a_nul_character_in_a_definition_or_a_result_is_refused() {
     let pool = database().await;
     let app = app(&pool, None);
     let workspace = access::random_token().unwrap();
@@ -1220,8 +1220,6 @@ async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_serve
         StatusCode::OK
     );
     let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
-
-    // In a definition's text.
     let defined = send(
         &app,
         Method::POST,
@@ -1236,7 +1234,6 @@ async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_serve
     .await;
     assert_eq!(defined.status, StatusCode::BAD_REQUEST, "{}", defined.text);
     assert_eq!(defined.error(), "invalid_custom_rule");
-    // In a pushed result's text.
     let pushed = push_value(
         &app,
         &value,
@@ -1247,18 +1244,43 @@ async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_serve
     .await;
     assert_eq!(pushed.status, StatusCode::BAD_REQUEST, "{}", pushed.text);
     assert_eq!(pushed.error(), "invalid_result");
-    // In the rules a token names.
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_that_names_a_rule_with_a_nul_character_is_refused() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
     let named = create_token(
         &app,
         &cookie,
         "Nul script",
         &["push_results"],
-        &["backups\u{0}restore"],
+        &[RULE_A, "backups\u{0}restore"],
     )
     .await;
     assert_eq!(named.status, StatusCode::BAD_REQUEST, "{}", named.text);
+    assert_eq!(named.error(), "invalid_custom_rules");
+}
 
-    // A push path that names no possible rule is refused as out of scope, and recorded.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_push_path_that_names_no_rule_is_refused_as_out_of_scope() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
     let refusals = |events: &[Value]| of_kind(events, "api_token_refused").len();
     let before = refusals(&events(&app, &cookie).await);
     let out_of_scope = push_value(
@@ -1291,8 +1313,19 @@ async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_serve
     // A token that is not one is refused first.
     let unknown = push(&app, "oc_not_a_token", "%ff", Some("k"), "{}").await;
     assert_eq!(unknown.status, StatusCode::UNAUTHORIZED, "{}", unknown.text);
+}
 
-    // A record path that names no possible rule reads like a missing rule.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_record_path_that_names_no_rule_reads_like_a_missing_rule() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
     let missing = get(&app, &cookie, &format!("{RULES}/no.such-rule")).await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
     for rule in ["foo%00bar", "%ff", "Not.A.Rule"] {
