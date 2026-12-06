@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { expect, test, type Download, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type {
   MigrationCounts,
@@ -1007,4 +1008,324 @@ test("migrations upload, preview, and report screens meet WCAG AA accessibility 
   await expect(page).toHaveURL(/\/migrations\?import=1$/);
   await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
   await checkA11y();
+});
+
+function buildReportSummary(id: string): MigrationImportSummary {
+  return {
+    id,
+    sourcePlatform: "ciso_assistant",
+    sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+    sourceWorkspaceName: "Northwind Security Program",
+    archiveFileName: syntheticArchive.fileName,
+    archiveDigest: syntheticArchive.archiveDigest,
+    observationPeriod: null,
+    includeOutsidePeriodEvidence: false,
+    defaultClassification: "confidential",
+    defaultNextReviewOn: "2027-03-01",
+    status: "completed",
+    importedAt: "2026-12-06T12:00:00Z",
+    importedByMemberId: operator.memberId,
+    importedBy: priya,
+    counts: sampleCounts,
+  };
+}
+
+function buildPagedSourceLinks(count: number): MigrationSourceLink[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = String(101 + index);
+    return {
+      id,
+      sourceEntityType: "control",
+      sourceId: `40000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+      sourceVersion: null,
+      sourceCode: `AC-${String(index + 1).padStart(2, "0")}`,
+      sourceLabel: `Migrated control ${index + 1}`,
+      targetEntityType: "program_control",
+      targetId: String(41 + index),
+      targetVersionOrRevision: "1",
+      contentDigest: null,
+      frameworkKey: null,
+      disposition: "created",
+    };
+  });
+}
+
+function buildPagedUnresolvedItems(count: number): MigrationUnresolvedItem[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = String(201 + index);
+    return {
+      id,
+      sourceEntityType: "control",
+      sourceId: `40000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
+      sourceLabel: `Unresolved item ${index + 1}`,
+      category: "unsupported_field",
+      reasonCode: "unsupported_field",
+      detail: `Unsupported field ${index + 1}`,
+      frameworkKey: null,
+      governingDate: null,
+    };
+  });
+}
+
+/** Mirrors backend cursor pagination (`execute.rs`): omitted cursor returns page 1 from the start. */
+function sliceCursorPage<T extends { id: string }>(
+  items: readonly T[],
+  afterId: string | null,
+  pageSize: number,
+): { items: T[]; nextAfterId: string | null } {
+  const afterNum = afterId ? Number(afterId) : null;
+  const matching = afterNum === null ? [...items] : items.filter((item) => Number(item.id) > afterNum);
+  if (matching.length > pageSize) {
+    const page = matching.slice(0, pageSize);
+    return { items: page, nextAfterId: page[page.length - 1]!.id };
+  }
+  return { items: matching, nextAfterId: null };
+}
+
+async function readDownloadedReportJson(download: Download): Promise<{
+  import: MigrationImportSummary;
+  sourceLinks: MigrationSourceLink[];
+  unresolvedItems: MigrationUnresolvedItem[];
+}> {
+  const filePath = await download.path();
+  expect(filePath).toBeTruthy();
+  return JSON.parse(await readFile(filePath!, "utf8")) as {
+    import: MigrationImportSummary;
+    sourceLinks: MigrationSourceLink[];
+    unresolvedItems: MigrationUnresolvedItem[];
+  };
+}
+
+test("exports complete JSON for a one-page migration report without extra pagination requests", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  const summary = buildReportSummary("1");
+  const onePageUnresolved = sampleUnresolvedItems.slice(0, 4);
+  const reportRequests: string[] = [];
+
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [summary],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/1(?:\?|$)/, (route) => {
+    reportRequests.push(route.request().url());
+    const report: MigrationReportResponse = {
+      access: operator,
+      alreadyImported: false,
+      import: summary,
+      sourceLinks: sampleSourceLinks,
+      nextAfterLinkId: null,
+      unresolvedItems: onePageUnresolved,
+      nextAfterUnresolvedId: null,
+    };
+    return route.fulfill({ status: 200, json: report });
+  });
+
+  await page.goto("/migrations?import=1");
+  await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+  expect(reportRequests).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  const detailsDrawer = page.getByRole("dialog", { name: "Report details" });
+  await expect(detailsDrawer).toBeVisible();
+
+  const linksRegion = detailsDrawer.getByRole("region", { name: "Migrated record identifiers" });
+  const unresolvedRegion = detailsDrawer.getByRole("region", { name: "Unresolved item identifiers" });
+  await expect(linksRegion).not.toContainText("shown");
+  await expect(unresolvedRegion).not.toContainText("shown");
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    detailsDrawer.getByRole("button", { name: "Export JSON", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("migration-report-1.json");
+  const exported = await readDownloadedReportJson(download);
+  expect(exported.import.id).toBe("1");
+  expect(exported.sourceLinks.map((item) => item.id)).toEqual(sampleSourceLinks.map((item) => item.id));
+  expect(exported.unresolvedItems.map((item) => item.id)).toEqual(onePageUnresolved.map((item) => item.id));
+  expect(reportRequests).toHaveLength(1);
+  await expectOneToastOnly(page);
+});
+
+test("loads every remaining page before exporting JSON for a paged migration report", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  const summary = buildReportSummary("2");
+  const allLinks = buildPagedSourceLinks(5);
+  const allUnresolved = buildPagedUnresolvedItems(3);
+  const pageSize = 2;
+  const reportRequests: Array<{ afterLinkId: string | null; afterUnresolvedId: string | null }> = [];
+  let markPage2Started = () => {};
+  const page2Started = new Promise<void>((resolve) => { markPage2Started = resolve; });
+  let releasePage2 = () => {};
+  const heldPage2 = new Promise<void>((resolve) => { releasePage2 = resolve; });
+  let heldFirstPagedFetch = false;
+  let downloads = 0;
+  page.on("download", () => { downloads += 1; });
+
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [summary],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/2(?:\?|$)/, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const afterLinkId = params.get("afterLinkId");
+    const afterUnresolvedId = params.get("afterUnresolvedId");
+    reportRequests.push({ afterLinkId, afterUnresolvedId });
+    if ((afterLinkId || afterUnresolvedId) && !heldFirstPagedFetch) {
+      heldFirstPagedFetch = true;
+      markPage2Started();
+      await heldPage2;
+    }
+    const linkPage = sliceCursorPage(allLinks, afterLinkId, pageSize);
+    const unresolvedPage = sliceCursorPage(allUnresolved, afterUnresolvedId, pageSize);
+    const report: MigrationReportResponse = {
+      access: operator,
+      alreadyImported: false,
+      import: summary,
+      sourceLinks: linkPage.items,
+      nextAfterLinkId: linkPage.nextAfterId,
+      unresolvedItems: unresolvedPage.items,
+      nextAfterUnresolvedId: unresolvedPage.nextAfterId,
+    };
+    return route.fulfill({ status: 200, json: report });
+  });
+
+  await page.goto("/migrations?import=2");
+  await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  const detailsDrawer = page.getByRole("dialog", { name: "Report details" });
+  await expect(detailsDrawer).toBeVisible();
+
+  const linksRegion = detailsDrawer.getByRole("region", { name: "Migrated record identifiers" });
+  const unresolvedRegion = detailsDrawer.getByRole("region", { name: "Unresolved item identifiers" });
+  await expect(linksRegion).toContainText("2 shown");
+  await expect(unresolvedRegion).toContainText("2 shown");
+
+  const exportButton = detailsDrawer.getByRole("button", { name: "Export JSON", exact: true });
+  let download: Download;
+  try {
+    await exportButton.click();
+    await expect(exportButton).toBeDisabled();
+    await expect(exportButton).toHaveAttribute("aria-busy", "true");
+    await page2Started;
+    expect(downloads).toBe(0);
+
+    const downloadPromise = page.waitForEvent("download");
+    releasePage2();
+    download = await downloadPromise;
+  } finally {
+    releasePage2();
+  }
+
+  expect(download.suggestedFilename()).toBe("migration-report-2.json");
+  const exported = await readDownloadedReportJson(download);
+  expect(exported.import.id).toBe("2");
+  expect(exported.sourceLinks.map((item) => item.id)).toEqual(allLinks.map((item) => item.id));
+  expect(exported.unresolvedItems.map((item) => item.id)).toEqual(allUnresolved.map((item) => item.id));
+  expect(reportRequests).toEqual([
+    { afterLinkId: null, afterUnresolvedId: null },
+    { afterLinkId: "102", afterUnresolvedId: "202" },
+    { afterLinkId: "104", afterUnresolvedId: null },
+  ]);
+  await expect(exportButton).toBeEnabled();
+  await expect(exportButton).not.toHaveAttribute("aria-busy", "true");
+  await expect(linksRegion).not.toContainText("shown");
+  await expect(unresolvedRegion).not.toContainText("shown");
+  await expectOneToastOnly(page);
+});
+
+test("shows an error banner with Retry without downloading when an export page fails, and recovers on Retry", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  const summary = buildReportSummary("3");
+  const allLinks = buildPagedSourceLinks(4);
+  const allUnresolved = buildPagedUnresolvedItems(4);
+  const pageSize = 2;
+  let failPagedRequest = true;
+  let downloads = 0;
+  page.on("download", () => { downloads += 1; });
+
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [summary],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/3(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const afterLinkId = params.get("afterLinkId");
+    const afterUnresolvedId = params.get("afterUnresolvedId");
+    if ((afterLinkId || afterUnresolvedId) && failPagedRequest) {
+      return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+    }
+    const linkPage = sliceCursorPage(allLinks, afterLinkId, pageSize);
+    const unresolvedPage = sliceCursorPage(allUnresolved, afterUnresolvedId, pageSize);
+    const report: MigrationReportResponse = {
+      access: operator,
+      alreadyImported: false,
+      import: summary,
+      sourceLinks: linkPage.items,
+      nextAfterLinkId: linkPage.nextAfterId,
+      unresolvedItems: unresolvedPage.items,
+      nextAfterUnresolvedId: unresolvedPage.nextAfterId,
+    };
+    return route.fulfill({ status: 200, json: report });
+  });
+
+  await page.goto("/migrations?import=3");
+  await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  const detailsDrawer = page.getByRole("dialog", { name: "Report details" });
+  await expect(detailsDrawer).toBeVisible();
+
+  const exportButton = detailsDrawer.getByRole("button", { name: "Export JSON", exact: true });
+  await exportButton.click();
+
+  const alert = detailsDrawer.getByRole("alert");
+  await expect(alert).toBeVisible();
+  const retryButton = alert.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+  expect(downloads).toBe(0);
+  await expect(exportButton).toBeEnabled();
+
+  failPagedRequest = false;
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    retryButton.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("migration-report-3.json");
+  const exported = await readDownloadedReportJson(download);
+  expect(exported.import.id).toBe("3");
+  expect(exported.sourceLinks.map((item) => item.id)).toEqual(allLinks.map((item) => item.id));
+  expect(exported.unresolvedItems.map((item) => item.id)).toEqual(allUnresolved.map((item) => item.id));
+  await expect(detailsDrawer.getByRole("alert")).toHaveCount(0);
+  expect(downloads).toBe(1);
 });
