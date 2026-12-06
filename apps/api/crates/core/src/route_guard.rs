@@ -217,6 +217,20 @@ pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement
 pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
 /// Test settings: the parameters each test judges with.
 pub const SET_TEST_SETTINGS: Admits = Admits::holding(Capability::TestSettings, Reach::Workspace);
+/// Privacy: reading restricted identifying requester details and managing data subject requests.
+pub const PRIVACY: Admits = Admits::holding(Capability::Privacy, Reach::Workspace);
+/// Reads of the data subject requests register: privacy holders read full records; other admitted
+/// internal operators read counts, status and pseudonymous references; external reviewers read
+/// only selected, pseudonymised rows in their open audit engagements.
+pub const READ_DATA_SUBJECT_REQUESTS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::Privacy, Reach::Workspace),
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[Role::Reviewer],
+};
 /// Contribution that reads every control and changes the member's own.
 pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach::OwnControls);
 /// Contribution to the work assigned to the member.
@@ -556,6 +570,14 @@ impl Endpoint {
         T: 'static,
     {
         self.and(post(requirement, handler))
+    }
+
+    pub fn put<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(put(requirement, handler))
     }
 
     pub fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self

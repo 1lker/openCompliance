@@ -306,6 +306,22 @@ impl Member {
         (!self.is_operator() && self.reach(Capability::Contribution) == Some(Reach::AssignedWork))
             .then_some(self.member_id.as_str())
     }
+
+    /// Reads restricted identifying requester details and manages data subject requests.
+    pub fn has_privacy(&self) -> bool {
+        self.reach(Capability::Privacy) == Some(Reach::Workspace)
+    }
+
+    /// Reads workspace-wide data subject request counts and pseudonymised status records.
+    pub fn is_dsr_operator(&self) -> bool {
+        self.role == Role::Operator
+            && (self.reach(Capability::Privacy).is_some()
+                || self.reach(Capability::ProgramManagement).is_some()
+                || self.reach(Capability::WorkspaceAdministration).is_some()
+                || self
+                    .reach(Capability::Contribution)
+                    .is_some_and(|reach| reach >= Reach::OwnControls))
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
