@@ -13,7 +13,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -82,9 +82,11 @@ const TIMELINESS_OPTIONS = VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ va
 function SummaryStrip({
   summary,
   route,
+  stacked,
 }: {
   summary: VulnerabilitySummary;
   route: VulnerabilityRegisterRoute;
+  stacked: boolean;
 }) {
   const filterHref = (patch: Partial<VulnerabilityListFilters>) =>
     vulnerabilityRegisterHref({
@@ -96,7 +98,7 @@ function SummaryStrip({
 
   return (
     <VStack as="section" aria-label="Vulnerability summary">
-      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+      <MetadataList columns={stacked ? 2 : 5} orientation="vertical" label={{ position: "top" }}>
         <MetadataListItem label="Open">
           <Link
             href={filterHref({ status: "open", timeliness: undefined })}
@@ -285,100 +287,6 @@ export default function VulnerabilitiesView({
       includeStatusToggle: false,
     });
 
-  const columns: TableColumn<Vulnerability>[] = stacked ? [
-    {
-      key: "vulnerability",
-      header: "Vulnerability",
-      width: proportional(1),
-      renderCell: (item) => {
-        // DESIGN.md 1.2: below 640 px a heavy record title links straight to its full page.
-        const recordHref = vulnerabilityFullRecordHref(item.id, { from: fromSearch });
-        return (
-          <VStack gap={1}>
-            <Link href={recordHref} hasUnderline>{item.title}</Link>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{severityLabels[item.severity]}</Fact>
-              <Fact><bdi>{personName(item.owner)}</bdi></Fact>
-              {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
-            </Text>
-            <HStack gap={3} wrap="wrap" vAlign="center">
-              <VulnerabilityStatusText status={item.status} />
-              <VulnerabilityDueCell vulnerability={item} />
-            </HStack>
-          </VStack>
-        );
-      },
-    },
-  ] : [
-    {
-      key: "vulnerability",
-      header: "Vulnerability",
-      width: proportional(2.6),
-      renderCell: (item) => {
-        const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
-        const isCurrent = route.peekId === item.id;
-        return (
-          <VStack gap={0.5}>
-            <Link
-              href={peekHref}
-              hasUnderline
-              aria-current={isCurrent ? "true" : undefined}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                event.preventDefault();
-                openPeek(item.id, false);
-              }}
-            >
-              {item.title}
-            </Link>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{sourceLabels[item.source]}</Fact>
-              {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
-              {item.scannerName && <Fact>{item.scannerName}</Fact>}
-            </Text>
-          </VStack>
-        );
-      },
-    },
-    {
-      key: "severity",
-      header: "Severity",
-      width: proportional(1.15),
-      renderCell: (item) => <VulnerabilitySeverityText vulnerability={item} />,
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.1),
-      renderCell: (item) => <Person person={item.owner} operator={item.ownerActive} />,
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.05),
-      renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
-    },
-    {
-      key: "deadline",
-      header: "Deadline",
-      width: proportional(1.45),
-      renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
-    },
-    ...(operator ? [{
-      key: "actions",
-      header: "",
-      width: proportional(0.45),
-      renderCell: (item: Vulnerability) => (
-        <MoreMenu
-          label={`More actions for ${item.title}`}
-          size="sm"
-          alignment="end"
-          items={rowMenuItems(item)}
-        />
-      ),
-    }] : []),
-  ];
-
   const searchInput = (
     <TextInput
       label="Search"
@@ -386,7 +294,7 @@ export default function VulnerabilitiesView({
       type="search"
       startIcon="search"
       hasClear
-      placeholder="Search title, CVE, or key"
+      placeholder="Search title or CVE"
       value={searchDraft}
       onChange={(value) => {
         setSearchDraft(value);
@@ -474,7 +382,7 @@ export default function VulnerabilitiesView({
 
       {pageData && (
         <>
-          <SummaryStrip summary={pageData.summary} route={route} />
+          <SummaryStrip summary={pageData.summary} route={route} stacked={stacked} />
           <Divider />
         </>
       )}
@@ -555,14 +463,100 @@ export default function VulnerabilitiesView({
             <VStack gap={3} className="oc-whole-times">
               <Table
                 aria-label="Vulnerabilities"
-                data={rows}
-                idKey="id"
                 density="compact"
                 dividers="rows"
                 hasHover
                 verticalAlign="middle"
-                columns={columns}
-              />
+              >
+                <TableHeader>
+                  <TableRow>
+                    <TableHeaderCell scope="col">Vulnerability</TableHeaderCell>
+                    {!stacked && (
+                      <>
+                        <TableHeaderCell scope="col">Severity</TableHeaderCell>
+                        <TableHeaderCell scope="col">Owner</TableHeaderCell>
+                        <TableHeaderCell scope="col">Status</TableHeaderCell>
+                        <TableHeaderCell scope="col">Deadline</TableHeaderCell>
+                        {operator && <TableHeaderCell scope="col" aria-label="Actions" />}
+                      </>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((item) => {
+                    if (stacked) {
+                      const recordHref = vulnerabilityFullRecordHref(item.id, { from: fromSearch });
+                      return (
+                        <TableRow key={item.id}>
+                          <TableCell>
+                            <VStack gap={1}>
+                              <Link href={recordHref} hasUnderline>{item.title}</Link>
+                              <Text type="supporting" color="secondary" className="oc-facts-line">
+                                <Fact>{severityLabels[item.severity]}</Fact>
+                                <Fact><bdi>{personName(item.owner)}</bdi></Fact>
+                                {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
+                              </Text>
+                              <HStack gap={3} wrap="wrap" vAlign="center">
+                                <VulnerabilityStatusText status={item.status} />
+                                <VulnerabilityDueCell vulnerability={item} />
+                              </HStack>
+                            </VStack>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+                    const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
+                    const isCurrent = route.peekId === item.id;
+                    return (
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          <VStack gap={0.5}>
+                            <Link
+                              href={peekHref}
+                              hasUnderline
+                              aria-current={isCurrent ? "true" : undefined}
+                              onClick={(event) => {
+                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                                event.preventDefault();
+                                openPeek(item.id, false);
+                              }}
+                            >
+                              {item.title}
+                            </Link>
+                            <Text type="supporting" color="secondary" className="oc-facts-line">
+                              <Fact>{sourceLabels[item.source]}</Fact>
+                              {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
+                              {item.scannerName && <Fact>{item.scannerName}</Fact>}
+                            </Text>
+                          </VStack>
+                        </TableCell>
+                        <TableCell>
+                          <VulnerabilitySeverityText vulnerability={item} />
+                        </TableCell>
+                        <TableCell>
+                          <Person person={item.owner} operator={item.ownerActive} />
+                        </TableCell>
+                        <TableCell>
+                          <VulnerabilityStatusText status={item.status} />
+                        </TableCell>
+                        <TableCell>
+                          <VulnerabilityDueCell vulnerability={item} />
+                        </TableCell>
+                        {operator && (
+                          <TableCell>
+                            <MoreMenu
+                              label={`More actions for ${item.title}`}
+                              size="sm"
+                              alignment="end"
+                              items={rowMenuItems(item)}
+                            />
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
               {(route.page > 1 || nextBefore !== null) && (
                 <Pagination
                   variant="none"
