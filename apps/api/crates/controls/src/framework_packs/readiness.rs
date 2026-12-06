@@ -376,6 +376,17 @@ impl FrameworkReadiness {
     pub fn judged_on(&self) -> NaiveDate {
         self.judged_on
     }
+
+    /// The policies part as a count: policies in force out of those it counts.
+    pub fn policies_in_force(&self) -> (i64, i64) {
+        (self.policies.met, self.policies.total)
+    }
+
+    /// The evidence documents part as a count: required evidence items with a current document
+    /// out of the required items of applicable mapped controls.
+    pub fn documents_collected(&self) -> (i64, i64) {
+        (self.evidence_documents.met, self.evidence_documents.total)
+    }
 }
 
 /// Everything [`compute`] judged: the report, and each requirement's and control's standing for

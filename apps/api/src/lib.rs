@@ -327,6 +327,12 @@ mod connector_coverage {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_views::setup_checklist`, with the checklist tests that drive the router.
+mod setup_checklist {
+    pub(crate) use open_compliance_views::setup_checklist::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_connectors::checks`, with the check tests that drive the router.
 mod checks {
     pub(crate) use open_compliance_connectors::checks::*;
@@ -517,6 +523,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::evidence_requests::register::change_due_date,
         control_register::readiness::list,
         needs_attention::list,
+        setup_checklist::read,
         control_register::evidence_requests::create,
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
@@ -2443,6 +2450,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/workspace/readiness/needs-attention",
             route_guard::get(Members(MANAGE_PROGRAM), needs_attention::list),
+        )
+        .route(
+            "/workspace/setup-checklist",
+            route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
         )
         .route(
             "/workspace/readiness/exceptions",

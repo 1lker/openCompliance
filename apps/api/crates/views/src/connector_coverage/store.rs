@@ -6,12 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, assemble,
+    ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, assemble,
+    connector_states,
     scopes::{Configured, Scopes},
 };
 use crate::{
     access::Member,
-    connector_contract::{CoverageReason, CoverageState},
+    connector_contract::{CoverageReason, CoverageState, Provider},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
     test_catalog::{CatalogRule, DirectMappings},
@@ -179,6 +180,23 @@ async fn controls(
         by_rule.entry(rule).or_default().intended.push(control);
     }
     Ok(by_rule)
+}
+
+/// Where each connector stands for one workspace, read without the framework counts and controls
+/// the coverage view adds.
+pub(crate) async fn states(
+    connection: &mut PgConnection,
+    workspace: &str,
+    sources: &Sources,
+    configured: &Configured,
+    rules: &[CatalogRule],
+) -> Result<Vec<(Provider, ConnectorState)>, sqlx::Error> {
+    let viewer = Viewer {
+        workspace,
+        reviewer: None,
+    };
+    let progress = progress(connection, viewer, sources, configured, rules).await?;
+    Ok(connector_states(rules, &progress))
 }
 
 /// The connector coverage of one workspace: operators only, so every control is visible.
