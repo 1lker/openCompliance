@@ -8,6 +8,9 @@ import { listPacks, packKey, readReadiness, type PackKey } from "./transport";
 export const packKeys = {
   all: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access)] as const,
   list: (access: WorkspaceAccess) => [...packKeys.all(access), "list"] as const,
+  /** Keyed by the mapped controls too, so mapping a control reads the tests again. */
+  controlTests: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
+    [...packKeys.all(access), "control-tests", packKey(pack), identifier, ...controlIds] as const,
   readiness: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "readiness", packKey(pack)] as const,
 };
 

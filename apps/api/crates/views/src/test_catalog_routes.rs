@@ -23,7 +23,7 @@ use crate::{
     github_inventory as github, google_cloud, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
-    test_catalog::SHIPPED,
+    test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
 };
 
@@ -339,7 +339,7 @@ pub(crate) async fn sources(
     operation_id = "listTestCatalog",
     tag = OPENAPI_TAG,
     responses(
-        (status = 200, description = "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules", body = Catalog),
+        (status = 200, description = "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules", body = Catalog),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
@@ -358,7 +358,7 @@ pub async fn list(
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let library = library::shipped()?;
+    let direct = direct::shipped()?;
     let sources = sources(
         &state,
         &google_cloud,
@@ -371,7 +371,7 @@ pub async fn list(
         &member.workspace_id,
     )
     .await?;
-    let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
+    let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, direct)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -414,6 +414,7 @@ pub async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
+    let direct = direct::shipped()?;
     let sources = sources(
         &state,
         &google_cloud,
@@ -432,6 +433,7 @@ pub async fn read(
         &sources,
         SHIPPED,
         library,
+        direct,
         &rule_id,
         after.as_deref(),
     )

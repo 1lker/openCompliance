@@ -1,13 +1,20 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
-import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE } from "../src/connector-coverage/counting";
+import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE, NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import {
   coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage, nothingConnected, operator,
 } from "./support/connectorCoverage";
 
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
 const tester = { workspaceId: "northwind", memberId: "mara-lindqvist", role: "tester" } satisfies WorkspaceAccess;
+const complianceManager = {
+  ...operator, presets: ["compliance_manager"], capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+} satisfies WorkspaceAccess;
 
 async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -47,6 +54,25 @@ test("an operator sees the counts of each active framework and each connector's 
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
+test("a framework no test maps to directly says it has no automated test yet in place of that count", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  const view = coverage();
+  await mockConnectorCoverage(page, {
+    ...view,
+    frameworks: view.frameworks.map((framework) => framework.framework === "eu-gdpr"
+      ? { ...framework, withTest: 0, manualOnly: framework.requirementCount, covered: 0 }
+      : framework),
+  });
+  await page.goto("/connector-coverage");
+  const frameworks = page.getByRole("region", { name: "Frameworks" });
+  const row = (name: string) => frameworks.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  await expect(row("GDPR")).toContainText(NO_AUTOMATED_TEST);
+  await expect(row("GDPR")).toContainText("43 of 43");
+  await expect(row("ISO/IEC 27001")).not.toContainText(NO_AUTOMATED_TEST);
+  await expect(row("ISO/IEC 27001")).toContainText("3 of 100");
+  expect((await scanPage(page)).violations).toEqual([]);
+});
+
 test("a connector opens its tests, controls and requirements in a side panel the URL names", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
@@ -75,6 +101,22 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "GitHub" })).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
+});
+
+test("a compliance manager reads each connector's tests and is offered no connector setup", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, complianceManager);
+  await mockConnectorCoverage(page);
+  await page.goto("/connector-coverage?connector=github");
+  const panel = page.getByRole("dialog", { name: "GitHub" });
+  await expect(panel.getByRole("link", { name: "Change approval" })).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await expect(panel.getByRole("link", { name: "Setup guide" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Open GitHub connection" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(heading(page)).toBeVisible();
+  await expect(connectorRow(page, "GitHub")).toContainText("Connected");
+  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("link", { name: "Connector coverage", exact: true }).first()).toHaveAttribute("href", "/connector-coverage");
 });
 
 test("a connector that is not set up lists what it would test and says none of its tests has run yet", async ({ page }) => {

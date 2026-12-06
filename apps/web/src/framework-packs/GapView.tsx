@@ -18,6 +18,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import RequirementControlTests from "./RequirementControlTests";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
@@ -124,8 +125,8 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
   return (
     <VStack as="section" gap={2} aria-labelledby="framework-mapped-heading">
       <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
-        <Heading id="framework-mapped-heading" level={4}>Mapped controls</Heading>
-        <Button label="Map control" variant="secondary" size="sm" onClick={onMap} />
+        <Text id="framework-mapped-heading" type="label" weight="semibold">Mapped controls</Text>
+        <Button label="Map control" variant="secondary" onClick={onMap} />
       </HStack>
       <Table
         data={rows}
@@ -173,9 +174,9 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   const { policies } = requirement;
   return (
     <VStack as="section" gap={2} aria-labelledby="framework-policies-heading">
-      <Heading id="framework-policies-heading" level={4}>Linked policies</Heading>
+      <Text id="framework-policies-heading" type="label" weight="semibold">Linked policies</Text>
       {policies.length === 0 ? (
-        <Text type="supporting">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} hasUnderline>Link one from Policies</Link></Text>
+        <Text type="supporting" color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
       ) : (
         <VStack as="ul" gap={2} aria-label="Linked policies">
           {policies.map((policy) => (
@@ -383,6 +384,12 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
             {selected.state !== "section" && pack.origin === "shipped" && (
               <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
                 identifier={selected.identifier} onAccessChange={onAccessChange} />
+            )}
+            {selected.state !== "section" && (
+              <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
+                controlIds={selected.controls.map((control) => control.controlId)}
+                frameworkLoadedAt={gaps.data?.loadedAt.getTime() ?? 0} onAccessChange={onAccessChange}
+                onFrameworkChanged={gaps.load} />
             )}
           </VStack>
         )}

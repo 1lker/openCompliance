@@ -5009,7 +5009,7 @@
         "operationId": "readConnectorCoverage",
         "responses": {
           "200": {
-            "description": "Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope in every scope the connector reads now",
+            "description": "Every connector the release supports with its state and tests, and for each active framework how many requirements a shipped test maps to directly, how many have only manual evidence, and how many are covered by such a test whose connector is connected and whose latest run read its whole scope in every scope the connector reads now",
             "content": {
               "application/json": {
                 "schema": {
@@ -5059,7 +5059,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
     "/api/connectors/aws": {
@@ -15798,6 +15798,115 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests": {
+      "get": {
+        "tags": [
+          "framework_packs::control_tests"
+        ],
+        "operationId": "listRequirementControlTests",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "Requirement identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tests of the controls mapped to the requirement that do not map to it directly, so do not count as its automated tests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementControlTests"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or requirement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The tests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/handoff-signing-keys": {
       "get": {
         "tags": [
@@ -23003,7 +23112,7 @@
         "operationId": "listTestCatalog",
         "responses": {
           "200": {
-            "description": "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules",
+            "description": "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules",
             "content": {
               "application/json": {
                 "schema": {
@@ -29897,7 +30006,7 @@
           "covered": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements covered by a test whose connector is set up and not failing and whose latest\nresult read its whole scope in every scope the connector reads now."
+            "description": "Requirements covered by a shipped test that maps to them directly, whose connector is set\nup and not failing and whose latest result read its whole scope in every scope the\nconnector reads now."
           },
           "edition": {
             "type": "string"
@@ -29908,7 +30017,7 @@
           "manualOnly": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements with no intended automated test, so with manual evidence only."
+            "description": "Requirements no shipped test maps to directly, so with manual evidence only."
           },
           "name": {
             "type": "string"
@@ -29923,7 +30032,7 @@
           "withTest": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements with at least one intended automated test."
+            "description": "Requirements a shipped test maps to directly, whether or not its connector is connected."
           }
         }
       },
@@ -45150,6 +45259,75 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "RequirementControlTest": {
+        "type": "object",
+        "description": "A shipped test of a control mapped to the requirement. It does not count as an automated\ntest of the requirement.",
+        "required": [
+          "ruleId",
+          "title",
+          "provider",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementControlTestControl"
+            },
+            "description": "The mapped controls whose current revision names the test, or that were adopted from a\nstarter entry naming it among its connector tests, in mapping order."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementControlTestControl": {
+        "type": "object",
+        "description": "A mapped control that a test checks.",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision, whose title is given."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementControlTests": {
+        "type": "object",
+        "required": [
+          "access",
+          "tests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementControlTest"
+            },
+            "description": "In catalog order. A test that maps to the requirement directly is not listed here."
           }
         }
       },

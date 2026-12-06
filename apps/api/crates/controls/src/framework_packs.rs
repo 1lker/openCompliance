@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub mod catalogue;
+pub mod control_tests;
 pub mod format;
 pub mod gaps;
 pub mod packs;

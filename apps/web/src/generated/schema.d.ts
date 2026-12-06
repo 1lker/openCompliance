@@ -2468,6 +2468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequirementControlTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/handoff-signing-keys": {
         parameters: {
             query?: never;
@@ -5133,15 +5149,16 @@ export interface components {
         ConnectorCoverageViewFramework: {
             /**
              * Format: int64
-             * @description Requirements covered by a test whose connector is set up and not failing and whose latest
-             *     result read its whole scope in every scope the connector reads now.
+             * @description Requirements covered by a shipped test that maps to them directly, whose connector is set
+             *     up and not failing and whose latest result read its whole scope in every scope the
+             *     connector reads now.
              */
             covered: number;
             edition: string;
             framework: string;
             /**
              * Format: int64
-             * @description Requirements with no intended automated test, so with manual evidence only.
+             * @description Requirements no shipped test maps to directly, so with manual evidence only.
              */
             manualOnly: number;
             name: string;
@@ -5150,7 +5167,7 @@ export interface components {
             requirementCount: number;
             /**
              * Format: int64
-             * @description Requirements with at least one intended automated test.
+             * @description Requirements a shipped test maps to directly, whether or not its connector is connected.
              */
             withTest: number;
         };
@@ -9638,6 +9655,35 @@ export interface components {
             readiness?: null | components["schemas"]["RequirementReadiness"];
             state: components["schemas"]["RequirementState"];
             title: string;
+        };
+        /**
+         * @description A shipped test of a control mapped to the requirement. It does not count as an automated
+         *     test of the requirement.
+         */
+        RequirementControlTest: {
+            /**
+             * @description The mapped controls whose current revision names the test, or that were adopted from a
+             *     starter entry naming it among its connector tests, in mapping order.
+             */
+            controls: components["schemas"]["RequirementControlTestControl"][];
+            provider: components["schemas"]["ConnectorProvider"];
+            ruleId: string;
+            title: string;
+        };
+        /** @description A mapped control that a test checks. */
+        RequirementControlTestControl: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision, whose title is given.
+             */
+            controlRevision: number;
+            title: string;
+        };
+        RequirementControlTests: {
+            access: components["schemas"]["Member"];
+            /** @description In catalog order. A test that maps to the requirement directly is not listed here. */
+            tests: components["schemas"]["RequirementControlTest"][];
         };
         /**
          * @description What a pack's source says about a requirement: from when and to whom it applies, how the
@@ -15437,7 +15483,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope in every scope the connector reads now */
+            /** @description Every connector the release supports with its state and tests, and for each active framework how many requirements a shipped test maps to directly, how many have only manual evidence, and how many are covered by such a test whose connector is connected and whose latest run read its whole scope in every scope the connector reads now */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -24326,6 +24372,80 @@ export interface operations {
             };
         };
     };
+    listRequirementControlTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+                /** @description Requirement identifier */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tests of the controls mapped to the requirement that do not map to it directly, so do not count as its automated tests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementControlTests"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack or requirement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The tests could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listHandoffSigningKeys: {
         parameters: {
             query?: {
@@ -30165,7 +30285,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules */
+            /** @description Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules */
             200: {
                 headers: {
                     [name: string]: unknown;
