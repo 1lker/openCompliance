@@ -731,6 +731,121 @@ test("a connection that could not be loaded loads on Retry", async ({ page }) =>
   await expect(failure).toHaveCount(0);
 });
 
+test("surfaces test-catalog load and refresh failures in the page notice without false Not run rows and recovers on Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  let catalogReads = 0;
+  let releaseFirstRead: (() => void) | null = null;
+  let failCatalog = true;
+  await page.route(catalogPath, async (route) => {
+    catalogReads += 1;
+    if (catalogReads === 1) {
+      await new Promise<void>((resolve) => { releaseFirstRead = resolve; });
+    }
+    if (failCatalog) {
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    return route.fulfill({ json: defaultCatalog(operator) });
+  });
+
+  await page.goto("/rippling");
+  await expect(page.getByRole("region", { name: "Tests" })).toBeVisible();
+  // While the tests catalog is still loading, leaver tests must never appear as Not run.
+  await expect(testRow(page, "People who left have an end date recorded")).not.toContainText("Not run");
+  await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
+
+  releaseFirstRead!();
+  const loadNotice = page.getByRole("main").getByRole("alert").filter({ hasText: /tests catalog/i });
+  await expect(loadNotice).toBeVisible();
+  await expect(testRow(page, "People who left have an end date recorded")).not.toContainText("Not run");
+  await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
+
+  failCatalog = false;
+  await loadNotice.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => catalogReads).toBe(2);
+  await expect(loadNotice).toHaveCount(0);
+  await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
+  await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+});
+
+test("compares run and catalog timestamps numerically when choosing the latest result", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({
+    json: connection({
+      latestRun: run({
+        finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "failed",
+        checkId: "check-device-whole-second-older",
+      }),
+    }),
+  }));
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: {
+      access: operator,
+      entries: [
+        catalogEntry(
+          "rippling.device-disk-encryption",
+          "Disk encryption of computers managed through Rippling",
+          "rippling",
+          { result: "passed", checkId: "check-device-fractional-newer", checkedAt: "2026-12-05T09:00:00.500Z" },
+        ),
+        {
+          ...catalogEntry(
+            "rippling.leavers-have-end-date",
+            "People who left have an end date recorded",
+            "rippling",
+          ),
+          state: "run",
+          scopes: [
+            {
+              targetId: "rippling-company",
+              targetName: "Rippling",
+              result: "failed",
+              ruleVersion: "rippling.leavers-have-end-date@1",
+              versionKnown: true,
+              checkId: "check-leaver-whole-second-older",
+              checkedAt: "2026-12-05T08:00:00Z",
+              coverage: "complete",
+              coverageReasons: [],
+              runReason: null,
+              lastCompleteRunAt: "2026-12-05T08:00:00Z",
+            },
+            {
+              targetId: "rippling-company",
+              targetName: "Rippling",
+              result: "passed",
+              ruleVersion: "rippling.leavers-have-end-date@1",
+              versionKnown: true,
+              checkId: "check-leaver-fractional-newer",
+              checkedAt: "2026-12-05T08:00:00.500Z",
+              coverage: "complete",
+              coverageReasons: [],
+              runReason: null,
+              lastCompleteRunAt: "2026-12-05T08:00:00.500Z",
+            },
+          ],
+        },
+        catalogEntry(
+          "google-workspace.leavers-suspended",
+          "Accounts of people who left are suspended",
+          "google_workspace",
+          { result: "passed", checkId: "check-google-leavers", checkedAt: "2026-12-05T08:00:00Z" },
+        ),
+      ],
+      unknown: [],
+    } satisfies TestCatalog,
+  }));
+
+  await page.goto("/rippling");
+  const deviceRow = testRow(page, "Disk encryption of computers managed through Rippling");
+  await expect(deviceRow).toContainText("Passed");
+  await expect(deviceRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-device-fractional-newer/);
+
+  const leaverRow = testRow(page, "People who left have an end date recorded");
+  await expect(leaverRow).toContainText("Passed");
+  await expect(leaverRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-leaver-fractional-newer/);
+});
+
 test("a connection the page cannot read in full is a load failure, and the undecided standings it adds are listed", async ({ page }) => {
   await mockSession(page, operator);
   const latest = run();

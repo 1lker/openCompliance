@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { AwsConnection, AwsTest, AwsVerification } from "../src/aws-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
-import { disconnected } from "./support/connectorInventory";
+import { connector, disconnected } from "./support/connectorInventory";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
@@ -307,6 +307,44 @@ test("disconnects AWS from the header menu only after confirming", async ({ page
   await expect.poll(() => disconnects).toBe(1);
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: "AWS is disconnected" })).toBeVisible();
   await expect(header.getByRole("button", { name: "Run again" })).toBeDisabled();
+});
+
+test("loads the disconnected state from the server across reloads and can reconnect from the menu", async ({ page }) => {
+  await mockSession(page, operator);
+  let isDisconnected = true;
+  let reconnects = 0;
+  await page.route(path, (route) => route.fulfill({
+    json: {
+      ...connection({
+        schedule: { intervalHours: 24, enabled: true, nextRunAt: isDisconnected ? null : nextRun },
+      }),
+      disconnected: isDisconnected,
+    } as unknown as AwsConnection,
+  }));
+  await page.route("**/api/connectors/inventory/aws/reconnect", (route) => {
+    reconnects += 1;
+    isDisconnected = false;
+    return route.fulfill({ json: { access: operator, connector: connector("aws") } });
+  });
+
+  await page.goto("/aws");
+  const header = pageHeader(page);
+  await expect(header.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect(header.getByText("Connected", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "AWS is disconnected" })).toBeVisible();
+  await expect(fact(page, "Next run")).toHaveText("Stopped");
+  await expect(header.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" })).toBeDisabled();
+
+  await header.getByRole("button", { name: "AWS connection actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Disconnect" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => reconnects).toBe(1);
+  await expect(header.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "AWS is disconnected" })).toHaveCount(0);
+  await expect(fact(page, "Next run").locator(`time[datetime="${nextRun}"]`)).toBeVisible();
+  await expect(header.getByRole("button", { name: "Run again" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" })).toBeEnabled();
 });
 
 test("an operator whose server has no AWS account sees Not set up without repeating the page title", { tag: "@matrix" }, async ({ page }) => {

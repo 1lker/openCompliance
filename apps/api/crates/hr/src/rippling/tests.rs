@@ -654,6 +654,30 @@ fn recorded_check_replays_from_its_recorded_settings_and_refuses_tampering() {
             .replay_judged(rules, &judges)
             .is_err()
     );
+
+    // An earlier @1 record without settings or judged inputs still replays; one with judged does not.
+    let legacy_v1 = crate::connector_contract::RuleIdentity {
+        version: "rippling.device-disk-encryption@1",
+        ..rules::RULE
+    };
+    let replay_rules = [rules::RULE, legacy_v1];
+    let mut v1_record = base_record.clone();
+    v1_record["rule"]["version"] = json!("rippling.device-disk-encryption@1");
+    v1_record.as_object_mut().unwrap().remove("settings");
+    v1_record.as_object_mut().unwrap().remove("judged");
+    assert_eq!(
+        exported_for(legacy_v1, v1_record.clone())
+            .replay_judged(replay_rules, &judges)
+            .unwrap()
+            .outcome,
+        Outcome::Failed.contract()
+    );
+    v1_record["judged"] = base_record["judged"].clone();
+    assert!(
+        exported_for(legacy_v1, v1_record)
+            .replay_judged(replay_rules, &judges)
+            .is_err()
+    );
 }
 
 /// A managed, active macOS computer that reports its disk encrypted and synced a day ago.
