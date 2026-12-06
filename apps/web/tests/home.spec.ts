@@ -202,6 +202,22 @@ async function rowTitles(rows: Locator) {
   return rows.locator(".my-work-title").allInnerTexts();
 }
 
+test("Home opens with a one-line description under its heading", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.goto("/");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
+  await expect(header).toBeVisible();
+  const readDescription = async () => {
+    const text = (await header.locator(".oc-page-header-text").textContent()) ?? "";
+    const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
+    return text.replace(title, "").trim();
+  };
+  await expect.poll(readDescription).toMatch(/^[^\n]+\.$/);
+  const description = await readDescription();
+  expect(description.length).toBeLessThanOrEqual(90);
+  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
+});
+
 test("lists a failed check in the queue with Open check, the queue first on Home", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
@@ -535,7 +551,13 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
   await routeWorkspace(page, reviewer);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
+  await expect(header).toBeVisible();
+  await expect.poll(async () => {
+    const text = (await header.locator(".oc-page-header-text").textContent()) ?? "";
+    const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
+    return text.replace(title, "").trim();
+  }).toMatch(/^[^\n]+\.$/);
   await expect(queue(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
 });

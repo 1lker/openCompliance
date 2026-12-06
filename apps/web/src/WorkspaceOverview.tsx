@@ -3,9 +3,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Overview } from "./api";
-import { checkSubjectText } from "./evidence/CheckSourceFacts";
+import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
+import { PageHeaderDescription } from "./ui/PageHeader";
 import { Panel } from "./ui/Panel";
 import { Region } from "./ui/Region";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
@@ -94,6 +95,9 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
 
   return (
     <VStack gap={6} className="workspace-overview">
+      <PageHeaderDescription>
+        Recorded check results and recent checks for this workspace.
+      </PageHeaderDescription>
       <Region
         title="Check results"
         headingId="check-results-heading"
@@ -154,7 +158,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
             <div className="overview-ledger-primary">
               <Link
                 href={evidenceHref(check.id)}
-                label={`${check.title} ${check.repository}`}
+                label={check.selfReported ? `${check.title} ${check.repository} ${SELF_REPORTED}` : `${check.title} ${check.repository}`}
                 hasUnderline
                 className="overview-ledger-link"
               >
@@ -163,7 +167,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
               <Text
                 type="supporting"
                 color="secondary"
-                className={check.provider === "github" ? "overview-identifier" : undefined}
+                className={!check.selfReported && check.provider === "github" ? "overview-identifier" : undefined}
               >
                 <bdi>{checkSubjectText(check)}</bdi>
               </Text>
