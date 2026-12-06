@@ -1972,7 +1972,9 @@ test("cancels an in-flight chunked upload, cleans up the staged session, and all
     releaseChunk2();
   }
 
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
   await expect(page.getByRole("button", { name: "Preview migration", exact: true })).toBeEnabled();
 

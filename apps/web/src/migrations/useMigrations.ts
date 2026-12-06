@@ -32,7 +32,10 @@ function isAccessDenied(failure: unknown): boolean {
 }
 
 export function isAbortFailure(failure: unknown): boolean {
-  return (failure instanceof DOMException || failure instanceof Error) && failure.name === "AbortError";
+  return typeof failure === "object"
+    && failure !== null
+    && "name" in failure
+    && (failure as { name?: unknown }).name === "AbortError";
 }
 
 /** Cursor-paged list of past workspace migrations (newest first) plus server storage limits. */
@@ -546,6 +549,11 @@ export function useMigrationRehearsal(
           }
           throw failure;
         }
+      } catch (failure) {
+        if (controller.signal.aborted && !isAbortFailure(failure)) {
+          throw new DOMException("Upload cancelled", "AbortError");
+        }
+        throw failure;
       } finally {
         finishOperation(controller);
       }
@@ -583,6 +591,11 @@ export function useMigrationRehearsal(
           requestIdRef.current,
           signal,
         );
+      } catch (failure) {
+        if (controller.signal.aborted && !isAbortFailure(failure)) {
+          throw new DOMException("Upload cancelled", "AbortError");
+        }
+        throw failure;
       } finally {
         finishOperation(controller);
       }
