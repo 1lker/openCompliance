@@ -1842,10 +1842,7 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{unsel_nc}");
-    let nc_unsel_id = unsel_nc["nonconformity"]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let nc_unsel_id = unsel_nc["nonconformity"]["id"].as_str().unwrap().to_owned();
 
     // Management review links BOTH selected and unselected audits and nonconformities.
     let (status, sel_review) = post(
@@ -1942,8 +1939,12 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     assert_eq!(status, StatusCode::CREATED);
 
     // Operator sees all linked/source records at their latest revisions.
-    let (status, op_review) =
-        get(&app, &format!("/api/management-reviews/{review_sel_id}"), &priya).await;
+    let (status, op_review) = get(
+        &app,
+        &format!("/api/management-reviews/{review_sel_id}"),
+        &priya,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{op_review}");
     assert_eq!(
         op_review["review"]["linkedAudits"]
@@ -1968,8 +1969,12 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     );
 
     // Reviewer standalone endpoints & engagement detail see ONLY selected linked/source records at rev 1.
-    let (status, rev_review) =
-        get(&app, &format!("/api/management-reviews/{review_sel_id}"), &ines).await;
+    let (status, rev_review) = get(
+        &app,
+        &format!("/api/management-reviews/{review_sel_id}"),
+        &ines,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{rev_review}");
     let (status, eng_detail) = get(&app, &format!("/api/audit-engagements/{eng_id}"), &ines).await;
     assert_eq!(status, StatusCode::OK, "{eng_detail}");

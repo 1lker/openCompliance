@@ -932,8 +932,14 @@ async fn load_detail(
     .map(|(id, name)| AuditScopeEntryRef { id, name })
     .collect();
 
-    let findings =
-        load_findings(connection, workspace_id, audit_id, max_finding_revision, scope).await?;
+    let findings = load_findings(
+        connection,
+        workspace_id,
+        audit_id,
+        max_finding_revision,
+        scope,
+    )
+    .await?;
 
     Ok(Some(InternalAuditDetail {
         id: summary.id,
@@ -1490,9 +1496,16 @@ pub async fn read(
     } else {
         ReadScope::Operator
     };
-    let mut audit = load_detail(&mut tx, &member.workspace_id, audit_id, pinned, pinned, scope)
-        .await?
-        .ok_or_else(not_found)?;
+    let mut audit = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        audit_id,
+        pinned,
+        pinned,
+        scope,
+    )
+    .await?
+    .ok_or_else(not_found)?;
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, [&mut audit]);
     Ok(Json(InternalAuditResponse {

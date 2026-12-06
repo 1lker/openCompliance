@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
+use crate::my_work::sources::governance::{
+    EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -18,9 +21,6 @@ use crate::{
     people::{PersonRef, person_json},
     remediation_tasks::{self, REMEDIATION_OWNERS},
     vendors,
-};
-use crate::my_work::sources::governance::{
-    EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
 };
 
 /// The OpenAPI tag the published contract groups this route under.

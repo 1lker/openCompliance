@@ -983,14 +983,9 @@ async fn load_detail(
     let actions = load_actions(connection, workspace_id, review_id).await?;
     let linked_audits =
         load_linked_audits(connection, workspace_id, review_id, summary.revision, scope).await?;
-    let linked_nonconformities = load_linked_nonconformities(
-        connection,
-        workspace_id,
-        review_id,
-        summary.revision,
-        scope,
-    )
-    .await?;
+    let linked_nonconformities =
+        load_linked_nonconformities(connection, workspace_id, review_id, summary.revision, scope)
+            .await?;
 
     Ok(Some(ManagementReviewDetail {
         id: summary.id,

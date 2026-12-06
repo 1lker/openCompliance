@@ -1651,14 +1651,9 @@ pub async fn selected_for_engagement(
         let scope = ReadScope::Engagement(engagement_id);
         let (internal_audit_source, engagement_source, check_source, management_review_source) =
             load_sources(connection, workspace_id, &item, scope).await?;
-        let effectiveness_reviews = load_effectiveness_reviews(
-            connection,
-            workspace_id,
-            nc_id,
-            Some(item.revision),
-            scope,
-        )
-        .await?;
+        let effectiveness_reviews =
+            load_effectiveness_reviews(connection, workspace_id, nc_id, Some(item.revision), scope)
+                .await?;
         out.push(SelectedNonconformity {
             id: item.id,
             revision: item.revision,
