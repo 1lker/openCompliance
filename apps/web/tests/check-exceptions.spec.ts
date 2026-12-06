@@ -1160,3 +1160,53 @@ test("renders a pre-migration exception with null reasonCode cleanly", async ({ 
   await expect(section).toContainText(proposal.reason);
   await expect(section.getByRole("alert")).toHaveCount(0);
 });
+
+test("opens exception proposal in a FormDrawer with dirty-close confirmation", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(operator, null) }));
+  await page.goto(route);
+
+  const section = governance(page);
+  await section.getByRole("button", { name: "Propose exception", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Propose exception", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Submit exception proposal", exact: true })).toBeVisible();
+
+  // Closing an untouched proposal drawer does not prompt.
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
+
+  // Closing after entering input prompts before discarding.
+  await section.getByRole("button", { name: "Propose exception", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("textbox", { name: /^Proposal rationale/ }).fill("Temporary deployment mitigation.");
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toHaveCount(0);
+  await expect(drawer.getByRole("textbox", { name: /^Proposal rationale/ })).toHaveValue("Temporary deployment mitigation.");
+
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+});
+
+test("pending exception keeps decision action in the heading row and opens verified retest drawer from MoreMenu", async ({ page }) => {
+  await mockWorkspace(page, () => approver);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
+  await page.goto(route);
+
+  const section = governance(page);
+  await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Choose verified retest", exact: true })).toHaveCount(0);
+
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Choose verified retest", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+});

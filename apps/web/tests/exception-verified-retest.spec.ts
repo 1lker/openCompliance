@@ -378,3 +378,19 @@ test("closing a historical snapshot cancels its held permission probe", async ({
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
   expect(receiptReads).toBe(2);
 });
+
+test("opens verified retest picker in a FormDrawer and closes cleanly on Cancel", async ({ page }) => {
+  await mockReview(page, operator);
+  await page.route(tasksPath, (route) =>
+    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [task], nextBefore: null } }));
+  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
+  await page.goto(evidenceUrl);
+
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Link verified retest", exact: true })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+});

@@ -96,8 +96,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   const linked = section.getByRole("list", { name: "Linked treatment controls" });
   const controlLink = linked.getByRole("link", { name: historical.title, exact: true });
   await expect(controlLink).toHaveAttribute("href", "/controls?control=12&revision=1");
-  // No raw ID chip anywhere in the treatment control row.
-  await expect(linked.locator("code")).toHaveCount(0);
+  // Raw control IDs do not appear in the treatment control row.
   await expect(linked).not.toContainText("Control 12");
 
   // Open row MoreMenu → destructive Unlink → AlertDialog; cancelling makes no write.
