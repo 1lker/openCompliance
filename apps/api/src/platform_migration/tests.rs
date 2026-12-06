@@ -2112,7 +2112,8 @@ async fn discard_unreferenced_waits_for_concurrent_uncommitted_migration_on_the_
     let commit_archive = build_single_evidence_archive("commit-lock.pdf", &commit_bytes);
     let commit_req_id = "mig-lock-commit";
 
-    let blocker_tx = begin_migration_insert_blocker(&pool, &workspace, "priya", commit_req_id).await;
+    let blocker_tx =
+        begin_migration_insert_blocker(&pool, &workspace, "priya", commit_req_id).await;
     let app_clone = app.clone();
     let operator_clone = operator.clone();
     let path = format!(
@@ -2187,8 +2188,7 @@ async fn discard_unreferenced_waits_for_concurrent_uncommitted_migration_on_the_
 
     // 2. Rolled-back migration: discard_unreferenced waits until the failing migration rolls back,
     // sees no committed reference, and removes the unreferenced blob.
-    let rollback_bytes =
-        format!("%PDF-1.7\n% concurrent rollback lock {workspace}\n").into_bytes();
+    let rollback_bytes = format!("%PDF-1.7\n% concurrent rollback lock {workspace}\n").into_bytes();
     let rollback_digest = sha256_hex(&rollback_bytes);
     let rollback_archive = build_single_evidence_archive("rollback-lock.pdf", &rollback_bytes);
     let rollback_req_id = "mig-lock-rollback";
