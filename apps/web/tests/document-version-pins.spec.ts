@@ -379,14 +379,15 @@ test("the operator adds a policy and a document to a released engagement, and bo
 });
 
 const olderPolicy = { ...changePolicy, id: "5", title: "Vendor management" };
-const otherPin = {
+const otherPin: components["schemas"]["DocumentPin"] = {
   ...pin, id: "44", documentId: "9", documentTitle: "Firewall rule review", fileName: "firewall-q3.pdf", evidenceOn: "2026-08-14",
   latestVersion: 1, newerVersionExists: false,
-} satisfies components["schemas"]["DocumentPin"];
+};
 
 /** An operator on `current`, whose detail adds `detail()` to what it holds; the control holds `pins`. */
 async function mockEngagementForEvidence(
-  page: Page, current: Record<string, unknown>, detail: () => Record<string, unknown> = () => ({}), pins = [pin],
+  page: Page, current: Record<string, unknown>, detail: () => Record<string, unknown> = () => ({}),
+  pins: components["schemas"]["DocumentPin"][] = [pin],
 ) {
   await mockSession(page, operator);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
@@ -473,8 +474,9 @@ test("the drawer reads only policies, every page of them, shows the read in prog
   await addEvidence.click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   // Policies and documents are sections of the drawer at the same depth.
-  await expect(drawer.getByRole("heading", { name: "Policies", level: 2 })).toBeVisible();
-  await expect(drawer.getByRole("heading", { name: "Documents", level: 2 })).toBeVisible();
+  for (const name of ["Policies", "Documents"]) {
+    await expect(drawer.getByRole("heading", { name, exact: true })).toHaveAttribute("aria-level", "2");
+  }
   const policies = drawer.getByRole("combobox", { name: /^Policies/ });
   await expect(policies).toHaveAttribute("aria-busy", "true");
   release();
