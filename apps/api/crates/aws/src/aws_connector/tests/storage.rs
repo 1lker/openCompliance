@@ -82,7 +82,7 @@ pub(super) fn redshift_cluster(id: &str, encrypted: Option<bool>) -> RedshiftClu
         encrypted,
         public: Some(false),
         port: Some(REDSHIFT_PORT),
-        security_groups: vec![WAREHOUSE_GROUP.to_owned()],
+        security_groups: Some(vec![WAREHOUSE_GROUP.to_owned()]),
     }
 }
 
@@ -465,11 +465,19 @@ async fn a_domain_describe_domain_did_not_settle_is_a_gap_never_a_pass() {
             "OpenSearch DescribeDomain for domain search (OpenSearch)",
         ),
     ] {
+        let reason = match answer {
+            Err(CallError::Denied) => CoverageReason::MissingPermission,
+            _ => CoverageReason::SourceUnavailable,
+        };
         fake.domain_encryption
             .insert((US.to_owned(), SEARCH.to_owned()), answer);
         assert_eq!(
-            settled(&fake, rules::OPENSEARCH_ENCRYPTED).await.0,
-            Outcome::InsufficientEvidence,
+            settled(&fake, rules::OPENSEARCH_ENCRYPTED).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![reason]
+            ),
             "{says}"
         );
         let evaluation = evaluated(&fake, rules::OPENSEARCH_ENCRYPTED).await;
@@ -488,9 +496,24 @@ async fn a_domain_describe_domain_did_not_settle_is_a_gap_never_a_pass() {
     fake.domain_encryption
         .insert((US.to_owned(), PLAIN_DOMAIN.to_owned()), Ok(Some(false)));
     assert_eq!(
-        settled(&fake, rules::OPENSEARCH_ENCRYPTED).await.0,
-        Outcome::Failed
+        settled(&fake, rules::OPENSEARCH_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
     );
+    let evaluation = evaluated(&fake, rules::OPENSEARCH_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("The domain legacy-logs (Elasticsearch) is not encrypted at rest."),
+        "{us}"
+    );
+    assert!(
+        us.contains("OpenSearch DescribeDomain for domain search (OpenSearch) was denied."),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
 }
 
 /// A Redshift cluster that is not encrypted fails and is named, on the second page of its
@@ -547,6 +570,41 @@ async fn an_unencrypted_redshift_cluster_fails_and_an_unreported_one_is_a_gap() 
         "{us}"
     );
     assert_eq!(evaluation.unread, vec![US.to_owned()]);
+
+    // A cluster that fails next to one Redshift said nothing about, in the same Region: the
+    // failure stands and the gap stays.
+    fake.redshift_clusters.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![redshift_cluster(WAREHOUSE, None)],
+            next: Some("marker-2".to_owned()),
+        }),
+    );
+    fake.redshift_clusters.insert(
+        (US.to_owned(), Some("marker-2".to_owned())),
+        page(vec![redshift_cluster(PLAIN_WAREHOUSE, Some(false))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("The cluster staging-warehouse is not encrypted at rest."),
+        "{us}"
+    );
+    assert!(
+        us.contains(
+            "Redshift DescribeClusters did not say whether the cluster warehouse is encrypted at rest."
+        ),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
 }
 
 /// Each DAX setting is judged on its own: a documented SSE state other than ENABLED fails,
@@ -565,6 +623,11 @@ async fn a_dax_cluster_fails_on_either_setting_and_names_it() {
             "ENABLING",
             "TLS",
             "The DAX cluster orders-cache is not encrypted at rest: its SSEDescription status is ENABLING.",
+        ),
+        (
+            "DISABLING",
+            "TLS",
+            "The DAX cluster orders-cache is not encrypted at rest: its SSEDescription status is DISABLING.",
         ),
         (
             "ENABLED",
@@ -592,6 +655,31 @@ async fn a_dax_cluster_fails_on_either_setting_and_names_it() {
         let us = region_fact(&evaluation, US);
         assert!(us.contains(says), "{us}");
     }
+
+    // A cluster that fails both settings is named for each.
+    fake.dax_clusters.insert(
+        (US.to_owned(), Some("token-2".to_owned())),
+        page(vec![dax_cluster(Some("DISABLED"), Some("NONE"))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::DAX_ENCRYPTED).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::DAX_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains(
+            "The DAX cluster orders-cache is not encrypted at rest: its SSEDescription status is DISABLED."
+        ),
+        "{us}"
+    );
+    assert!(
+        us.contains(
+            "The DAX cluster orders-cache endpoint does not use TLS: its ClusterEndpointEncryptionType is NONE."
+        ),
+        "{us}"
+    );
+
     fake.dax_clusters.insert(
         (US.to_owned(), Some("token-2".to_owned())),
         page(vec![dax_cluster(Some("ENABLED"), Some("TLS"))]),
@@ -605,6 +693,16 @@ async fn a_dax_cluster_fails_on_either_setting_and_names_it() {
         region_fact(&evaluation, US),
         "1 DAX cluster read; each is encrypted at rest and its endpoint uses TLS."
     );
+
+    // A Region without a DAX cluster passes and says so.
+    fake.dax_clusters
+        .insert((EU.to_owned(), None), page(Vec::new()));
+    assert_eq!(
+        settled(&fake, rules::DAX_ENCRYPTED).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::DAX_ENCRYPTED).await;
+    assert_eq!(region_fact(&evaluation, EU), "No DAX cluster.");
 }
 
 /// A DAX setting that is missing, or holds a value DAX does not document, is a gap that names
@@ -651,9 +749,28 @@ async fn a_dax_setting_dax_did_not_settle_is_a_gap_never_a_pass() {
         page(vec![dax_cluster(None, Some("NONE"))]),
     );
     assert_eq!(
-        settled(&fake, rules::DAX_ENCRYPTED).await.0,
-        Outcome::Failed
+        settled(&fake, rules::DAX_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
     );
+    let evaluation = evaluated(&fake, rules::DAX_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains(
+            "The DAX cluster orders-cache endpoint does not use TLS: its ClusterEndpointEncryptionType is NONE."
+        ),
+        "{us}"
+    );
+    assert!(
+        us.contains(
+            "DAX DescribeClusters did not say whether the DAX cluster orders-cache is encrypted at rest."
+        ),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
 }
 
 /// Every vault is read to its last page: a recovery point that is not encrypted fails and is
@@ -734,8 +851,12 @@ async fn a_vault_whose_recovery_points_were_not_read_is_a_gap_never_a_pass() {
         Err(CallError::Throttled),
     );
     assert_eq!(
-        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await.0,
-        Outcome::InsufficientEvidence
+        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
     );
     let evaluation = evaluated(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await;
     let us = region_fact(&evaluation, US);
@@ -750,9 +871,28 @@ async fn a_vault_whose_recovery_points_were_not_read_is_a_gap_never_a_pass() {
         page(vec![recovery_point("snap-0fedcba9876543210", false)]),
     );
     assert_eq!(
-        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await.0,
-        Outcome::Failed
+        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
     );
+    let evaluation = evaluated(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains(
+            "The recovery point snap-0fedcba9876543210 (EBS) in vault Default is not encrypted."
+        ),
+        "{us}"
+    );
+    assert!(
+        us.contains(
+            "Backup ListRecoveryPointsByBackupVault for vault compliance-vault was rate limited."
+        ),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
 }
 
 /// A publicly accessible cluster fails and is named; one Redshift did not say about is a gap,
@@ -807,11 +947,49 @@ async fn a_publicly_accessible_redshift_cluster_fails_and_an_unreported_one_is_a
             "Redshift DescribeClusters did not say whether the cluster warehouse is publicly accessible."
         )
     );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+
+    // A public cluster next to one Redshift said nothing about, in the same Region: the
+    // failure stands and the gap stays.
+    fake.redshift_clusters.insert(
+        (US.to_owned(), None),
+        page(vec![
+            RedshiftCluster {
+                public: None,
+                ..redshift_cluster(WAREHOUSE, Some(true))
+            },
+            RedshiftCluster {
+                public: Some(true),
+                ..redshift_cluster(PLAIN_WAREHOUSE, Some(true))
+            },
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_NOT_PUBLIC).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_NOT_PUBLIC).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("The cluster staging-warehouse is publicly accessible."),
+        "{us}"
+    );
+    assert!(
+        us.contains(
+            "Redshift DescribeClusters did not say whether the cluster warehouse is publicly accessible."
+        ),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
 }
 
-/// An inbound rule from the whole internet on a cluster's security group fails when it covers
-/// the cluster port, by its own range, by having none, or by allowing every protocol; a rule
-/// that opens another port, or only a private range, does not.
+/// An inbound rule from the whole internet on a cluster's security group fails when it admits
+/// TCP and covers the cluster port, by its own range, by having none, or by allowing every
+/// protocol; a rule that opens another port, only UDP, or only a private range, does not.
 #[tokio::test]
 async fn a_rule_that_opens_the_cluster_port_to_the_internet_fails_and_names_the_group() {
     for (rule, fails) in [
@@ -828,6 +1006,15 @@ async fn a_rule_that_opens_the_cluster_port_to_the_internet_fails_and_names_the_
         ),
         (
             warehouse_rule("tcp", Some((5432, 5432)), "0.0.0.0/0"),
+            false,
+        ),
+        // Clients reach a cluster over TCP: a UDP rule does not open its port.
+        (
+            warehouse_rule("udp", Some((1024, 65535)), "0.0.0.0/0"),
+            false,
+        ),
+        (
+            warehouse_rule("17", Some((REDSHIFT_PORT, REDSHIFT_PORT)), "0.0.0.0/0"),
             false,
         ),
         (
@@ -872,49 +1059,104 @@ async fn a_rule_that_opens_the_cluster_port_to_the_internet_fails_and_names_the_
     }
 }
 
-/// A cluster without its port or security group, or in a Region whose security group rules
-/// could not be read, is a gap that names it, never a pass.
+/// A cluster without its port or security group, with a security group Redshift listed
+/// without its ID, or in a Region whose security group rules could not be read, is a gap that
+/// names it, never a pass; the other Redshift tests still judge the cluster, and a cluster
+/// whose port is open next to the gap still fails.
 #[tokio::test]
 async fn a_cluster_port_the_test_cannot_check_is_a_gap_never_a_pass() {
-    for (cluster, rules_denied, says) in [
+    for (cluster, rules_denied, reason, says) in [
         (
             RedshiftCluster {
                 port: None,
                 ..redshift_cluster(WAREHOUSE, Some(true))
             },
             false,
+            CoverageReason::SourceUnavailable,
             "Redshift DescribeClusters did not give the port of the cluster warehouse.",
         ),
         (
             RedshiftCluster {
-                security_groups: Vec::new(),
+                security_groups: Some(Vec::new()),
                 ..redshift_cluster(WAREHOUSE, Some(true))
             },
             false,
+            CoverageReason::SourceUnavailable,
             "Redshift DescribeClusters named no VPC security group of the cluster warehouse.",
+        ),
+        (
+            RedshiftCluster {
+                security_groups: None,
+                ..redshift_cluster(WAREHOUSE, Some(true))
+            },
+            false,
+            CoverageReason::SourceUnavailable,
+            "Redshift DescribeClusters listed a VPC security group of the cluster warehouse without its ID.",
         ),
         (
             redshift_cluster(WAREHOUSE, Some(true)),
             true,
-            "EC2 DescribeSecurityGroupRules for cluster warehouse",
+            CoverageReason::MissingPermission,
+            "EC2 DescribeSecurityGroupRules for cluster warehouse was denied.",
         ),
     ] {
         let mut fake = healthy();
         fake.redshift_clusters
-            .insert((US.to_owned(), None), page(vec![cluster]));
+            .insert((US.to_owned(), None), page(vec![cluster.clone()]));
         if rules_denied {
             fake.group_rules
                 .insert((US.to_owned(), None), Err(CallError::Denied));
         }
         assert_eq!(
-            settled(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await.0,
-            Outcome::InsufficientEvidence,
+            settled(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![reason]
+            ),
             "{says}"
         );
         let evaluation = evaluated(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await;
         let us = region_fact(&evaluation, US);
         assert!(us.contains(says), "{us}");
         assert_eq!(evaluation.unread, vec![US.to_owned()]);
+        for other in [rules::REDSHIFT_ENCRYPTED, rules::REDSHIFT_NOT_PUBLIC] {
+            assert_eq!(
+                settled(&fake, other).await,
+                (Outcome::Passed, CoverageState::Complete, Vec::new()),
+                "{}: {says}",
+                other.id
+            );
+        }
+
+        // A cluster whose port is open, next to the one the test cannot check, in the same
+        // Region: the failure stands and the gap stays.
+        if !rules_denied {
+            fake.redshift_clusters.insert(
+                (US.to_owned(), None),
+                page(vec![cluster, redshift_cluster(PLAIN_WAREHOUSE, Some(true))]),
+            );
+            add_rule(
+                &mut fake,
+                US,
+                warehouse_rule("tcp", Some((REDSHIFT_PORT, REDSHIFT_PORT)), "0.0.0.0/0"),
+            );
+            assert_eq!(
+                settled(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await,
+                (Outcome::Failed, CoverageState::Partial, vec![reason]),
+                "{says}"
+            );
+            let evaluation = evaluated(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await;
+            let us = region_fact(&evaluation, US);
+            assert!(
+                us.contains(
+                    "The cluster staging-warehouse accepts its port 5439 from the whole internet through security group sg-0aaaaaaaaaaaaaaa1: rule sgr-0warehouse00000001 allows tcp port 5439 from 0.0.0.0/0."
+                ),
+                "{us}"
+            );
+            assert!(us.contains(says), "{us}");
+            assert_eq!(evaluation.unread, vec![US.to_owned()]);
+        }
     }
 }
 
@@ -968,6 +1210,38 @@ async fn a_publicly_accessible_workgroup_fails_and_an_unreported_one_is_a_gap() 
             "Redshift Serverless ListWorkgroups did not say whether the workgroup reports is publicly accessible."
         )
     );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+
+    // A public workgroup next to one the service said nothing about, in the same Region: the
+    // failure stands and the gap stays.
+    fake.workgroups.insert(
+        (US.to_owned(), Some("token-2".to_owned())),
+        page(vec![
+            workgroup("public-analytics", Some(true)),
+            workgroup("reports", None),
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("The workgroup public-analytics is publicly accessible."),
+        "{us}"
+    );
+    assert!(
+        us.contains(
+            "Redshift Serverless ListWorkgroups did not say whether the workgroup reports is publicly accessible."
+        ),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
     fake.workgroups
         .insert((EU.to_owned(), None), page(Vec::new()));
     let evaluation = evaluated(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await;
@@ -998,8 +1272,12 @@ async fn every_new_test_names_the_listing_it_could_not_read() {
         ),
     ] {
         assert_eq!(
-            settled(&fake, rule).await.0,
-            Outcome::InsufficientEvidence,
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::MissingPermission]
+            ),
             "{}",
             rule.id
         );

@@ -311,7 +311,8 @@ fn redshift_clusters_probe(client: &aws_sdk_redshift::Client) -> DescribeCluster
 }
 
 /// The clusters of one page of DescribeClusters, with the settings the Redshift tests judge;
-/// one without its identifier leaves the page unreadable.
+/// one without its identifier leaves the page unreadable. A VPC security group membership
+/// without its group ID leaves that cluster's security groups unknown, never one fewer.
 fn redshift_clusters_listing(
     output: &DescribeClustersOutput,
 ) -> Result<Page<RedshiftCluster>, CallError> {
@@ -328,9 +329,12 @@ fn redshift_clusters_listing(
                     security_groups: cluster
                         .vpc_security_groups()
                         .iter()
-                        .filter_map(|group| group.vpc_security_group_id())
-                        .filter(|group| !group.is_empty())
-                        .map(str::to_owned)
+                        .map(|group| {
+                            group
+                                .vpc_security_group_id()
+                                .filter(|group| !group.is_empty())
+                                .map(str::to_owned)
+                        })
                         .collect(),
                 })
             })
@@ -415,6 +419,11 @@ fn backup_vaults_page(
         .set_next_token(token)
 }
 
+/// The ListBackupVaults probe reads at most one vault.
+fn backup_vaults_probe(client: &aws_sdk_backup::Client) -> ListBackupVaultsFluentBuilder {
+    client.list_backup_vaults().max_results(PROBE_PAGE)
+}
+
 /// The vault names of one page of ListBackupVaults; a vault without its name leaves the page
 /// unreadable.
 fn backup_vaults_listing(output: &ListBackupVaultsOutput) -> Result<Page<String>, CallError> {
@@ -453,14 +462,26 @@ fn recovery_points_page(
         .set_next_token(token)
 }
 
-/// A recovery point as the listing gives it, named by the last segment of its ARN, which
-/// holds no account ID; one without an ARN, or whose ARN ends empty, is unreadable.
+/// The ListRecoveryPointsByBackupVault probe names one vault by [`PROBE_NAME`], which no vault
+/// of the account is expected to carry, and reads at most one recovery point, so a probe that
+/// is allowed reads nothing: AWS Backup answers that no such vault exists.
+fn recovery_points_probe(
+    client: &aws_sdk_backup::Client,
+) -> ListRecoveryPointsByBackupVaultFluentBuilder {
+    recovery_points_page(client, PROBE_NAME, None).max_results(PROBE_PAGE)
+}
+
+/// A recovery point as the listing gives it, named by the last segment of its ARN's resource,
+/// the part after the account ID, so the name never holds the account; one without an ARN,
+/// whose ARN has no resource part, or whose resource ends empty, is unreadable.
+/// https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html
 fn listed_recovery_point(
     point: &aws_sdk_backup::types::RecoveryPointByBackupVault,
 ) -> Result<RecoveryPoint, CallError> {
     let arn = named(point.recovery_point_arn())?;
+    let resource = named(arn.splitn(6, ':').nth(5))?;
     Ok(RecoveryPoint {
-        id: named(arn.rsplit([':', '/']).next())?,
+        id: named(resource.rsplit([':', '/']).next())?,
         resource_type: point
             .resource_type()
             .filter(|kind| !kind.is_empty())
@@ -505,6 +526,11 @@ fn workgroups_page(
         .list_workgroups()
         .max_results(WORKGROUPS_PAGE)
         .set_next_token(token)
+}
+
+/// The ListWorkgroups probe reads at most one workgroup.
+fn workgroups_probe(client: &aws_sdk_redshiftserverless::Client) -> ListWorkgroupsFluentBuilder {
+    client.list_workgroups().max_results(PROBE_PAGE)
 }
 
 /// The workgroups of one page of ListWorkgroups; one without its name leaves the page
@@ -584,28 +610,25 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| granted_or_not_found(&error, missing::DAX_CLUSTER)),
-        StorageProbe::BackupVaults => aws_sdk_backup::Client::new(&config)
-            .list_backup_vaults()
-            .max_results(PROBE_PAGE)
+        StorageProbe::BackupVaults => backup_vaults_probe(&aws_sdk_backup::Client::new(&config))
             .send()
             .await
             .map(drop)
             .map_err(|error| classify(&error)),
         StorageProbe::RecoveryPoints => {
-            recovery_points_page(&aws_sdk_backup::Client::new(&config), PROBE_NAME, None)
-                .max_results(PROBE_PAGE)
+            recovery_points_probe(&aws_sdk_backup::Client::new(&config))
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| granted_or_not_found(&error, missing::BACKUP_VAULT))
         }
-        StorageProbe::Workgroups => aws_sdk_redshiftserverless::Client::new(&config)
-            .list_workgroups()
-            .max_results(PROBE_PAGE)
-            .send()
-            .await
-            .map(drop)
-            .map_err(|error| classify(&error)),
+        StorageProbe::Workgroups => {
+            workgroups_probe(&aws_sdk_redshiftserverless::Client::new(&config))
+                .send()
+                .await
+                .map(drop)
+                .map_err(|error| classify(&error))
+        }
     }
 }
 
@@ -633,12 +656,13 @@ mod tests {
     use aws_sdk_dax::types::{ClusterEndpointEncryptionType, SseDescription, SseStatus};
 
     use super::{
-        BACKUP_PAGE, ListBackupVaultsOutput, ListRecoveryPointsByBackupVaultOutput, RecoveryPoint,
-        backup_vaults_listing, backup_vaults_page, recovery_points_listing, recovery_points_page,
+        BACKUP_PAGE, ListBackupVaultsOutput, ListRecoveryPointsByBackupVaultOutput, PROBE_PAGE,
+        RecoveryPoint, backup_vaults_listing, backup_vaults_page, backup_vaults_probe,
+        recovery_points_listing, recovery_points_page, recovery_points_probe,
     };
     use super::{
         ListWorkgroupsOutput, WORKGROUPS_PAGE, Workgroup, granted_or_not_found, missing,
-        workgroups_listing, workgroups_page,
+        workgroups_listing, workgroups_page, workgroups_probe,
     };
 
     fn elasticache_client() -> aws_sdk_elasticache::Client {
@@ -963,10 +987,17 @@ mod tests {
     }
 
     /// A cluster carries its identifier, encryption, public access, port and security groups
-    /// into the listing; a missing setting stays unknown, and a cluster without its identifier
-    /// leaves the page unreadable.
+    /// into the listing; a missing setting stays unknown, a security group membership without
+    /// its group ID leaves the cluster's groups unknown rather than one fewer, and a cluster
+    /// without its identifier leaves the page unreadable.
     #[test]
     fn a_redshift_cluster_keeps_its_settings_unknown_when_redshift_did_not_say() {
+        let membership = |id: Option<&str>| {
+            aws_sdk_redshift::types::VpcSecurityGroupMembership::builder()
+                .set_vpc_security_group_id(id.map(str::to_owned))
+                .status("active")
+                .build()
+        };
         let output = DescribeClustersOutput::builder()
             .clusters(
                 aws_sdk_redshift::types::Cluster::builder()
@@ -978,17 +1009,7 @@ mod tests {
                             .port(5439)
                             .build(),
                     )
-                    .vpc_security_groups(
-                        aws_sdk_redshift::types::VpcSecurityGroupMembership::builder()
-                            .vpc_security_group_id("sg-0123456789abcdef0")
-                            .status("active")
-                            .build(),
-                    )
-                    .vpc_security_groups(
-                        aws_sdk_redshift::types::VpcSecurityGroupMembership::builder()
-                            .status("adding")
-                            .build(),
-                    )
+                    .vpc_security_groups(membership(Some("sg-0123456789abcdef0")))
                     .build(),
             )
             .clusters(
@@ -1003,6 +1024,19 @@ mod tests {
                     .cluster_identifier("reports")
                     .build(),
             )
+            .clusters(
+                aws_sdk_redshift::types::Cluster::builder()
+                    .cluster_identifier("archive")
+                    .vpc_security_groups(membership(Some("sg-0123456789abcdef0")))
+                    .vpc_security_groups(membership(None))
+                    .build(),
+            )
+            .clusters(
+                aws_sdk_redshift::types::Cluster::builder()
+                    .cluster_identifier("events")
+                    .vpc_security_groups(membership(Some("")))
+                    .build(),
+            )
             .marker("marker-2")
             .build();
         let page = redshift_clusters_listing(&output).unwrap();
@@ -1014,21 +1048,35 @@ mod tests {
                     encrypted: Some(true),
                     public: Some(false),
                     port: Some(5439),
-                    security_groups: vec!["sg-0123456789abcdef0".to_owned()],
+                    security_groups: Some(vec!["sg-0123456789abcdef0".to_owned()]),
                 },
                 RedshiftCluster {
                     id: "staging".to_owned(),
                     encrypted: Some(false),
                     public: Some(true),
                     port: None,
-                    security_groups: Vec::new(),
+                    security_groups: Some(Vec::new()),
                 },
                 RedshiftCluster {
                     id: "reports".to_owned(),
                     encrypted: None,
                     public: None,
                     port: None,
-                    security_groups: Vec::new(),
+                    security_groups: Some(Vec::new()),
+                },
+                RedshiftCluster {
+                    id: "archive".to_owned(),
+                    encrypted: None,
+                    public: None,
+                    port: None,
+                    security_groups: None,
+                },
+                RedshiftCluster {
+                    id: "events".to_owned(),
+                    encrypted: None,
+                    public: None,
+                    port: None,
+                    security_groups: None,
                 },
             ]
         );
@@ -1119,6 +1167,15 @@ mod tests {
         assert_eq!(dax_clusters_listing(&unnamed), Err(CallError::Unavailable));
     }
 
+    fn redshift_serverless_client() -> aws_sdk_redshiftserverless::Client {
+        aws_sdk_redshiftserverless::Client::from_conf(
+            aws_sdk_redshiftserverless::Config::builder()
+                .behavior_version(aws_sdk_redshiftserverless::config::BehaviorVersion::latest())
+                .region(aws_sdk_redshiftserverless::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
     fn backup_client() -> aws_sdk_backup::Client {
         aws_sdk_backup::Client::from_conf(
             aws_sdk_backup::Config::builder()
@@ -1157,6 +1214,37 @@ mod tests {
             StorageProbe::of("backup:ListRecoveryPointsByBackupVault"),
             Some(StorageProbe::RecoveryPoints)
         );
+    }
+
+    /// The vault name ListRecoveryPointsByBackupVault takes: 2 to 50 letters, digits, hyphens
+    /// and underscores.
+    /// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListRecoveryPointsByBackupVault.html
+    const VAULT_NAME_LENGTH: std::ops::RangeInclusive<usize> = 2..=50;
+
+    /// The Backup and Redshift Serverless probes read at most one item, and the recovery point
+    /// probe names one vault by the probe name, which is a vault name the API takes.
+    #[test]
+    fn the_backup_and_workgroup_probes_read_at_most_one_item() {
+        let client = backup_client();
+        let vaults = backup_vaults_probe(&client);
+        assert_eq!(*vaults.as_input().get_max_results(), Some(PROBE_PAGE));
+        assert!(vaults.as_input().get_next_token().is_none());
+        let points = recovery_points_probe(&client);
+        assert_eq!(*points.as_input().get_max_results(), Some(PROBE_PAGE));
+        assert!(points.as_input().get_next_token().is_none());
+        assert_eq!(
+            points.as_input().get_backup_vault_name().as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert!(VAULT_NAME_LENGTH.contains(&PROBE_NAME.len()));
+        assert!(
+            PROBE_NAME
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        );
+        let workgroups = workgroups_probe(&redshift_serverless_client());
+        assert_eq!(*workgroups.as_input().get_max_results(), Some(PROBE_PAGE));
+        assert!(workgroups.as_input().get_next_token().is_none());
     }
 
     /// Vaults are listed by name; a recovery point is named by the last segment of its ARN,
@@ -1240,6 +1328,12 @@ mod tests {
             ListRecoveryPointsByBackupVaultOutput::builder()
                 .recovery_points(point("arn:aws:backup:us-east-1:111122223333:", None, true))
                 .build(),
+            ListRecoveryPointsByBackupVaultOutput::builder()
+                .recovery_points(point("arn:aws:backup:us-east-1:111122223333", None, true))
+                .build(),
+            ListRecoveryPointsByBackupVaultOutput::builder()
+                .recovery_points(point("111122223333", None, true))
+                .build(),
         ] {
             assert_eq!(
                 recovery_points_listing(&broken),
@@ -1253,12 +1347,7 @@ mod tests {
     /// its name leaves the page unreadable.
     #[test]
     fn a_workgroup_keeps_its_public_access_unknown_when_the_service_did_not_say() {
-        let client = aws_sdk_redshiftserverless::Client::from_conf(
-            aws_sdk_redshiftserverless::Config::builder()
-                .behavior_version(aws_sdk_redshiftserverless::config::BehaviorVersion::latest())
-                .region(aws_sdk_redshiftserverless::config::Region::new("us-east-1"))
-                .build(),
-        );
+        let client = redshift_serverless_client();
         let next = workgroups_page(&client, Some("token-2".to_owned()));
         assert_eq!(*next.as_input().get_max_results(), Some(WORKGROUPS_PAGE));
         assert_eq!(next.as_input().get_next_token().as_deref(), Some("token-2"));

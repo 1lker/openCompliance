@@ -17,6 +17,11 @@ use crate::aws_connector::source::{
 
 pub(super) const CLUSTERS_CALL: &str = "Redshift DescribeClusters";
 const WORKGROUPS_CALL: &str = "Redshift Serverless ListWorkgroups";
+/// The protocols of a rule that can admit a client to a cluster port: TCP, by name and by
+/// protocol number, and every protocol. Clients reach a cluster over TCP/IP on its port, so a
+/// UDP rule does not open it.
+/// https://docs.aws.amazon.com/redshift/latest/mgmt/connecting-refusal-failure-issues.html
+const CLUSTER_PROTOCOLS: &[&str] = &["tcp", "6", "-1"];
 
 /// Every selected Region's provisioned Redshift clusters, read once for the three tests that
 /// judge them.
@@ -105,8 +110,9 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
 }
 
 /// What the security groups of one cluster allow on its port from the whole internet, as
-/// failures and gaps: a cluster without its port or without a security group is a gap, and so
-/// is one whose Region's security group rules could not be read.
+/// failures and gaps: a cluster without its port, without a security group or with one
+/// Redshift did not name is a gap, and so is one whose Region's security group rules could not
+/// be read.
 fn cluster_port(
     cluster: &RedshiftCluster,
     rules: Option<&Result<Vec<SecurityGroupRule>, CallError>>,
@@ -121,7 +127,14 @@ fn cluster_port(
         ));
         return;
     };
-    if cluster.security_groups.is_empty() {
+    let Some(groups) = &cluster.security_groups else {
+        gaps.push(Gap::unreadable_for(
+            CLUSTERS_CALL,
+            format!("{CLUSTERS_CALL} listed a VPC security group of the {name} without its ID."),
+        ));
+        return;
+    };
+    if groups.is_empty() {
         gaps.push(Gap::unreadable_for(
             CLUSTERS_CALL,
             format!("{CLUSTERS_CALL} named no VPC security group of the {name}."),
@@ -132,7 +145,10 @@ fn cluster_port(
         Some(Ok(rules)) => {
             let attached: Vec<SecurityGroupRule> = rules
                 .iter()
-                .filter(|rule| cluster.security_groups.contains(&rule.group_id))
+                .filter(|rule| {
+                    groups.contains(&rule.group_id)
+                        && CLUSTER_PROTOCOLS.contains(&rule.protocol.as_str())
+                })
                 .cloned()
                 .collect();
             for (group, found) in open_rules(&attached, &[port]) {
@@ -150,7 +166,8 @@ fn cluster_port(
 /// `aws-redshift-port-not-open-to-internet`: the inbound rules of every VPC security group of
 /// every provisioned cluster, against the cluster's port, in every selected Region (Security
 /// Hub CSPM Redshift.15). The rules are the Region's DescribeSecurityGroupRules read that the
-/// EC2 port tests use; a rule for every protocol, or without a port range, covers the port.
+/// EC2 port tests use; only a TCP rule or a rule for every protocol can admit a client, and a
+/// rule for every protocol, or without a port range, covers the port.
 pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluation {
     let verdicts = clusters
         .iter()

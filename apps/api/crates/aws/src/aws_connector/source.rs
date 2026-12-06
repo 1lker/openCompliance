@@ -260,8 +260,9 @@ pub(crate) struct RedshiftCluster {
     pub(crate) public: Option<bool>,
     /// `Endpoint.Port`; None when Redshift did not say, as for a cluster still being created.
     pub(crate) port: Option<i32>,
-    /// The IDs of its VPC security groups.
-    pub(crate) security_groups: Vec<String>,
+    /// The IDs of its VPC security groups; None when Redshift listed a membership without
+    /// the ID of its group, so the groups cannot all be checked.
+    pub(crate) security_groups: Option<Vec<String>>,
 }
 
 /// An AWS Backup recovery point as ListRecoveryPointsByBackupVault lists it.

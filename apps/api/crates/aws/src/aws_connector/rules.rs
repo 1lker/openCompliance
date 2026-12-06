@@ -1156,8 +1156,8 @@ pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
         version: "aws-backup-recovery-points-encrypted@1",
         checks: "IsEncrypted of every recovery point Backup ListRecoveryPointsByBackupVault lists in every vault Backup ListBackupVaults lists, in each selected Region (Security Hub CSPM Backup.1).",
         passes_when: "Every recovery point is encrypted, or there is none, in every selected Region.",
-        fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault.",
-        insufficient_when: AT_REST_READ_FAILURE,
+        fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault. The SDK reads a missing IsEncrypted as false, so a recovery point without it fails too.",
+        insufficient_when: "A call that lists the vaults of a Region or the recovery points of one vault was denied, for example because the role lacks a permission or a service control policy blocks it, or AWS limited requests, did not answer, or answered with a vault or recovery point without its name or ARN. The result names the call, the vault and every Region that could not be read.",
     }],
 );
 
@@ -1182,7 +1182,7 @@ pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
     "Remove or narrow each listed inbound rule so the cluster port is open only to the networks that need it.",
     &[RuleVersion {
         version: "aws-redshift-port-not-open-to-internet@1",
-        checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). A rule for every protocol, or without a port range, covers the port.",
+        checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
         passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, or there is no cluster, in every selected Region.",
         fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
         insufficient_when: REDSHIFT_READ_FAILURE,
