@@ -12722,10 +12722,12 @@ export interface components {
         VendorPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
+            /** @description Every member who owns a vendor in this view, for the owner filter. */
+            owners: components["schemas"]["PersonRef"][];
             tiering: components["schemas"]["Tiering"];
             /**
              * Format: int64
-             * @description Vendors matching the view and search across all pages.
+             * @description Vendors matching the view, search and filters across all pages.
              */
             total: number;
             vendors: components["schemas"]["Vendor"][];
@@ -33726,6 +33728,12 @@ export interface operations {
                 view?: components["schemas"]["VendorView"];
                 /** @description Starter catalog vendor ID to match exactly */
                 catalogVendorId?: string;
+                /** @description Comma-separated statuses: proposed, approved, in_use, ended */
+                status?: string;
+                /** @description Comma-separated tiers: low, medium, high, or none for untiered vendors */
+                tier?: string;
+                /** @description Comma-separated owner member IDs */
+                owner?: string;
             };
             header?: never;
             path?: never;
@@ -33742,7 +33750,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorPage"];
                 };
             };
-            /** @description Invalid page cursor, view or catalog vendor ID */
+            /** @description Invalid page cursor, view, filter or catalog vendor ID */
             400: {
                 headers: {
                     [name: string]: unknown;
