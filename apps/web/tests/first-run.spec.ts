@@ -166,7 +166,7 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
 
   await expect(drawer).toBeHidden();
   await expect(page).toHaveURL(/\/controls$/);
-  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Periodic access review" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No controls yet" })).toHaveCount(0);
   // One more click opens the list.
   expect(counter.clicks).toBe(7);
@@ -184,7 +184,7 @@ test("with a framework already active the path from empty Controls to the list i
   await click(drawer.getByRole("button", { name: "Create 3 controls" }));
   expect(counter.clicks).toBe(4);
   await click(drawer.getByRole("button", { name: "Open controls" }));
-  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Periodic access review" })).toBeVisible();
   expect(counter.clicks).toBe(5);
 });
 
@@ -215,7 +215,7 @@ test("closing the review keeps a link to the new controls", async ({ page }) => 
   await expect(drawer).toBeHidden();
   await notifications(page).getByRole("link", { name: "View" }).click();
   await expect(page).toHaveURL(/\/controls$/);
-  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Periodic access review" })).toBeVisible();
 });
 
 test("cancelling the activation changes nothing and keeps the choice", async ({ page }) => {
@@ -392,7 +392,7 @@ test("Open controls from Frameworks leaves the flow and lands on the new control
   await drawer.getByRole("button", { name: "Open controls" }).click();
   await expect(drawer).toBeHidden();
   await expect(page).toHaveURL(/\/controls$/);
-  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Periodic access review" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/frameworks$/);
   await expect(drawer).toBeHidden();
@@ -437,7 +437,7 @@ test("following the review's link to the requirements closes the flow and leaves
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(drawer).toBeHidden();
-  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Periodic access review" })).toBeVisible();
 });
 
 test("closing with choices made asks before discarding them", async ({ page }) => {

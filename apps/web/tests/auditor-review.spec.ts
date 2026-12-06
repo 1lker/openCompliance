@@ -133,7 +133,7 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
     await expect(sidebar.getByText("approval-example")).toHaveCount(0);
-    await expect(sidebar.locator(".workspace-identity-name")).toHaveText(role);
+    await expect(sidebar.getByRole("button", { name: role, exact: true })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
     await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
     if (role === "Reviewer") await expect(sidebar.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
@@ -146,7 +146,7 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
   await expect(drawer.getByText("approval-example")).toHaveCount(0);
-  await expect(drawer.locator(".workspace-identity-name")).toHaveText(role);
+  await expect(drawer.getByRole("button", { name: role, exact: true })).toBeVisible();
   await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
   if (role === "Reviewer") await expect(drawer.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
@@ -159,10 +159,12 @@ async function switchAppearance(page: Page, mode: "Light" | "Dark", accent: "Mon
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (!compact) {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    const appearanceButton = sidebar.getByRole("button", { name: "Appearance", exact: true });
-    await appearanceButton.click();
+    const accountTrigger = sidebar.getByRole("button", { name: /^(Operator|Reviewer|Tester|Participant)/ });
+    await accountTrigger.click();
+    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: mode, exact: true }).click();
-    await appearanceButton.click();
+    await accountTrigger.click();
+    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: accent, exact: true }).click();
     return;
   }
@@ -171,10 +173,12 @@ async function switchAppearance(page: Page, mode: "Light" | "Dark", accent: "Mon
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
-  const appearanceButton = drawer.getByRole("button", { name: "Appearance", exact: true });
-  await appearanceButton.click();
+  const accountTrigger = drawer.getByRole("button", { name: /^(Operator|Reviewer|Tester|Participant)/ });
+  await accountTrigger.click();
+  await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
   await page.getByRole("menuitemradio", { name: mode, exact: true }).click();
-  await appearanceButton.click();
+  await accountTrigger.click();
+  await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
   await page.getByRole("menuitemradio", { name: accent, exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();

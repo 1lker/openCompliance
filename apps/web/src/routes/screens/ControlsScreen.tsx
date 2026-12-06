@@ -17,7 +17,6 @@ export default function ControlsScreen() {
   /** Counts the times the flow added controls, so the register loads them instead of showing what it had. */
   const [additions, setAdditions] = useState(0);
   if (!isOperator) return <OverviewFallback overview={overview} />;
-  if (verifyingNavigation) return <WorkspacePending view="controls" />;
   if (route.kind === "catalogue") {
     return (
       <>
@@ -25,17 +24,21 @@ export default function ControlsScreen() {
           key={`${sessionKey}:${additions}`}
           access={access}
           search={search}
+          verifyingNavigation={verifyingNavigation}
           createRequest={controlCreateRequest}
           onAddStarter={starter.open}
           onNavigateSearch={onNavigateSearch}
           onAccessChange={onAccessChange}
         />
-        <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
-          onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        {(!verifyingNavigation || starter.openOn !== undefined) && (
+          <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
+            onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
+            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        )}
       </>
     );
   }
+  if (verifyingNavigation) return <WorkspacePending view="controls" />;
   if (route.kind === "evidence-request") {
     return <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />;
   }

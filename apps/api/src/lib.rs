@@ -441,8 +441,8 @@ use checks::{
 use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
-    ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits, ApiRoutes,
-    MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
+    ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -535,8 +535,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_risks::revisions::append,
         control_register::program_risks::treatment_controls::list,
         control_register::program_risks::treatment_controls::attach,
+        control_register::program_risks::treatment_controls::unlink,
         control_register::program_risks::acceptances::propose,
         control_register::program_risks::acceptances::decide,
+        control_register::program_risks::acceptances::accept_by_owner,
         control_register::scope_links::list,
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
@@ -750,6 +752,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
         platform_migration::routes::list,
+        platform_migration::routes::create_upload,
+        platform_migration::routes::append_upload_chunk,
+        platform_migration::routes::delete_upload,
         platform_migration::routes::preview,
         platform_migration::routes::run,
         platform_migration::routes::detail,
@@ -849,6 +854,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     {
         std::process::exit(handoff_package::verify::command(&arguments[1..]));
     }
+    if let Some(command) = arguments.first()
+        && command == "fetch-drata-snapshot"
+    {
+        std::process::exit(platform_migration::drata_fetch::run_cli(&arguments[1..]).await);
+    }
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-google-directory"
     {
@@ -933,6 +943,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     let document_limits = if command.is_none() {
         Some(evidence_documents::settings::configure()?)
+    } else {
+        None
+    };
+    let migration_uploads = if command.is_none() {
+        Some(platform_migration::uploads::configure()?)
     } else {
         None
     };
@@ -1143,6 +1158,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(limits) = document_limits {
         router = router.layer(Extension(limits));
     }
+    if let Some(config) = migration_uploads {
+        router = router.layer(Extension(config));
+    }
     if let Some(window) = due_soon {
         router = router.layer(Extension(window));
     }
@@ -1336,7 +1354,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -2233,6 +2251,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/program/risks/{id}/owner-acceptance",
+            route_guard::post(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::acceptances::accept_by_owner,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
             "/program/risks/{id}/treatment-controls",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -2241,6 +2267,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .post(
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::treatment_controls::attach,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-controls/{link_id}/unlink",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_controls::unlink,
             )
             .layer(DefaultBodyLimit::max(2 * 1024)),
         )
@@ -3044,6 +3078,28 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::list)
                 .post(Members(MANAGE_PROGRAM), platform_migration::routes::run)
                 .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::create_upload,
+            ),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}/chunks",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::append_upload_chunk,
+            )
+            .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::delete_upload,
+            ),
         )
         .route(
             "/migrations/preview",

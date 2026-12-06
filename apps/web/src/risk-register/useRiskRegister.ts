@@ -4,11 +4,12 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { bounded } from "../program-scope/useScopeRecords";
-import { riskRegisterKeys } from "./queries";
-import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
 import { useActionToast } from "../ui/feedback";
+import { riskRegisterKeys } from "./queries";
+import { riskRecordHref } from "./route";
+import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
 
-type Receipt = { risk: Risk; confirmation: string; state: "loading" | "error" };
+type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
 
 /** A fresh request ID for a risk write; an exact retry of the same input reuses it. */
 export function riskRequestId() {
@@ -40,7 +41,6 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     onSuccess: ({ risk }) => queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, risk.id), exact: true }),
   });
   const [form, setForm] = useState<"new" | Risk>();
-  const [historyId, setHistoryId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const toast = useActionToast();
   const [error, setError] = useState("");
@@ -50,10 +50,13 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   const stale = useRef(new Set<string>());
   const initial = form === "new" ? undefined : form;
   const conflict = initial ? stale.current.has(riskPin(initial)) : false;
-  const history = records.page?.items.find(({ id }) => id === historyId);
 
   function remember(risk: Risk) {
-    records.remember(keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id)));
+    const kept = keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id));
+    records.remember(kept);
+    if (queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
+      queryClient.setQueryData(riskRegisterKeys.detail(access, kept.id), kept);
+    }
   }
 
   async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
@@ -95,7 +98,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
       remember(latest);
-      toast.done(saved.confirmation);
+      toast.done(saved.confirmation, saved.href ? { href: saved.href } : undefined);
       setReceipt(undefined);
     } catch (failure) {
       if (!signal.aborted && !records.rejectScope(failure)) setReceipt({ ...saved, state: "error" });
@@ -115,12 +118,13 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       if (signal.aborted) return;
       requests.current.delete(key);
       const message = initial ? "Risk reassessment saved." : "Risk saved.";
+      const href = initial ? undefined : riskRecordHref(result.risk.id);
       setForm(undefined);
       if (result.status === 200) {
-        await confirmReceipt({ risk: result.risk, confirmation: message, state: "loading" }, signal);
+        await confirmReceipt({ risk: result.risk, confirmation: message, href, state: "loading" }, signal);
       } else {
         remember(result.risk);
-        toast.done(message);
+        toast.done(message, href ? { href } : undefined);
       }
     }, (failure) => {
       if (failure instanceof ControlApiError && failure.code === "request_id_reused") {
@@ -147,14 +151,12 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   return {
-    records, form, initial, history, busy, error, conflict, receipt, save, reload, reloadRisk, remember,
+    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
-      setHistoryId(undefined);
       setError("");
       setForm(risk);
     },
     closeForm: () => setForm(undefined),
-    toggleHistory: (id: string) => setHistoryId((current) => current === id ? undefined : id),
   };
 }

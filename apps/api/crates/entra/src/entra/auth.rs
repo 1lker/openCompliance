@@ -197,6 +197,35 @@ pub(crate) fn token_status(status: reqwest::StatusCode) -> Result<(), AuthError>
     }
 }
 
+/// What the token endpoint's status and OAuth error body say about the credential. Transient
+/// server errors stay `Unavailable`, never `Refused`.
+pub(crate) fn token_error_status(
+    status: reqwest::StatusCode,
+    body: Option<&serde_json::Value>,
+) -> Result<(), AuthError> {
+    if status.is_success() {
+        return Ok(());
+    }
+    if let Some(code) = body
+        .and_then(|value| value.get("error"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+    {
+        if code.eq_ignore_ascii_case("temporarily_unavailable")
+            || code.eq_ignore_ascii_case("server_error")
+        {
+            return Err(AuthError::Unavailable);
+        }
+        if code.eq_ignore_ascii_case("invalid_client")
+            || code.eq_ignore_ascii_case("invalid_grant")
+            || code.eq_ignore_ascii_case("unauthorized_client")
+        {
+            return Err(AuthError::Refused);
+        }
+    }
+    token_status(status)
+}
+
 async fn client_credentials(
     client: &reqwest::Client,
     tenant: &str,
@@ -215,7 +244,13 @@ async fn client_credentials(
         .send()
         .await
         .map_err(|_| AuthError::Unavailable)?;
-    token_status(response.status())?;
+    let status = response.status();
+    if !status.is_success() {
+        let error_body = response.json::<serde_json::Value>().await.ok();
+        return Err(token_error_status(status, error_body.as_ref())
+            .err()
+            .unwrap_or(AuthError::Unavailable));
+    }
     response
         .json::<TokenResponse>()
         .await

@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { VStack } from "@astryxdesign/core/VStack";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -13,18 +12,30 @@ import { useActionToast } from "../ui/feedback";
 import { PageHeader } from "../ui/PageHeader";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
-import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
-import { controlSearch } from "./links";
+import ControlDetailSection, { useStaleControlPins } from "./ControlDetailSection";
+import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
+import {
+  controlLegacyRecordSearch, controlRecordSearch, controlsBackHref, isControlTab, sanitizeControlsFrom, type ControlTab,
+} from "./links";
 import { ControlSectionLevel } from "./outline";
 import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import {
   CONTROL_REQUEST_TIMEOUT_MS, ControlScopeError, listControlRevisions, reviseControl, type Control, type ControlDefinition,
 } from "./transport";
-import { workspaceHref } from "../routes/paths";
 
 /** The control a link opens. A link that names no revision opens the current one. */
-export type FocusedControlTarget = { controlId: string; expectedRevision?: number };
+export type FocusedControlTarget = {
+  controlId: string;
+  expectedRevision?: number;
+  tab: ControlTab;
+  /** True when the URL carried an explicit `tab=` parameter. */
+  hasExplicitTab: boolean;
+  /** True when opened at canonical `/controls/$controlId`, false at legacy `/controls?control=<id>`. */
+  canonicalPath: boolean;
+  /** Sanitized controls-register query params preserved for the Controls breadcrumb. */
+  from?: string;
+};
 export type FocusedEvidenceRequestTarget = { controlId: string; requestId: string };
 
 export type ControlsRoute =
@@ -38,21 +49,25 @@ function parseControlRevision(value: string): number | undefined {
   return revision >= 1 && revision <= 2147483647 ? revision : undefined;
 }
 
+const CONTROL_ROUTE_KEYS: ReadonlySet<string> = new Set(["view", "control", "controlId", "revision", "tab", "from"]);
+
 export function parseControlsRoute(search: string): ControlsRoute {
   const params = new URLSearchParams(search);
   const keys = [...params.keys()];
   const hasSingleView = params.getAll("view").length === 1;
 
-  if (!params.has("control") && !params.has("request") && !params.has("revision")) {
+  if (!params.has("control") && !params.has("controlId") && !params.has("request") && !params.has("revision")) {
     return { kind: "catalogue" };
   }
 
   const controls = params.getAll("control");
+  const controlIds = params.getAll("controlId");
   if (params.has("request")) {
     const requests = params.getAll("request");
     const valid = keys.every((k) => k === "view" || k === "control" || k === "request")
       && hasSingleView
       && controls.length === 1
+      && controlIds.length === 0
       && requests.length === 1
       && isProgramRecordId(controls[0])
       && isProgramRecordId(requests[0]);
@@ -62,16 +77,29 @@ export function parseControlsRoute(search: string): ControlsRoute {
     };
   }
 
+  const canonicalPath = controlIds.length === 1 && controls.length === 0;
+  const rawControlId = canonicalPath ? controlIds[0] : (controlIds.length === 0 && controls.length === 1 ? controls[0] : undefined);
   const revisions = params.getAll("revision");
   const expectedRevision = revisions.length === 1 ? parseControlRevision(revisions[0]!) : undefined;
-  const valid = keys.every((k) => k === "view" || k === "control" || k === "revision")
+  const rawTab = params.get("tab");
+  const tab: ControlTab = isControlTab(rawTab) ? rawTab : "evidence";
+  const hasExplicitTab = params.has("tab");
+  const from = sanitizeControlsFrom(params.get("from"));
+  const valid = keys.every((k) => CONTROL_ROUTE_KEYS.has(k))
     && hasSingleView
-    && controls.length === 1
+    && rawControlId !== undefined
     && (revisions.length === 0 || expectedRevision !== undefined)
-    && isProgramRecordId(controls[0]);
+    && isProgramRecordId(rawControlId);
   return {
     kind: "control",
-    focus: valid ? { controlId: controls[0]!, ...(expectedRevision === undefined ? {} : { expectedRevision }) } : null,
+    focus: valid ? {
+      controlId: rawControlId!,
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
+      tab,
+      hasExplicitTab,
+      canonicalPath,
+      ...(from ? { from } : {}),
+    } : null,
   };
 }
 
@@ -109,7 +137,6 @@ export default function FocusedControl({
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
-  const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
   const [editing, setEditing] = useState<Control>();
   /** A replayed save's receipt while the page reads the control's current revision, and whether that read failed. */
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
@@ -122,6 +149,7 @@ export default function FocusedControl({
   const lifetime = useRef<AbortController | null>(null);
   const controlId = focus?.controlId;
   const expectedRevision = focus?.expectedRevision;
+  const activeTab: ControlTab = focus?.tab ?? "evidence";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -188,7 +216,7 @@ export default function FocusedControl({
     });
 
     return () => controller.abort();
-    // The link's revision is not a dependency: the page follows the revisions saved on it without reading it again.
+    // The link's revision and tab are not dependencies: switching tabs or following a saved revision keeps the loaded control.
   }, [controlId, attempt, readCurrent, onAccessChange]);
 
   useLayoutEffect(() => {
@@ -254,13 +282,26 @@ export default function FocusedControl({
     }
   }
 
+  function navigateRecord(next: { tab?: ControlTab; revision?: number }) {
+    if (!controlId || !focus) return;
+    const nextSearch = focus.canonicalPath
+      ? controlRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from })
+      : controlLegacyRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from });
+    onNavigateSearch(nextSearch, { replace: true, settled: true });
+  }
+
   /**
    * A page opened from a link that named a revision follows the revisions saved on it: the link names the revision
    * the page shows, so neither the page nor a reload says the control changed since the operator's own save.
    */
   function follow(revision: number) {
     if (!controlId || expectedRevision === undefined || expectedRevision === revision) return;
-    onNavigateSearch(controlSearch(controlId, revision), { replace: true, settled: true });
+    navigateRecord({ tab: focus?.hasExplicitTab ? activeTab : undefined, revision });
+  }
+
+  function selectTab(nextTab: ControlTab) {
+    if (!controlId || (nextTab === activeTab && focus?.hasExplicitTab)) return;
+    navigateRecord({ tab: nextTab, revision: expectedRevision });
   }
 
   function showSaved(saved: Control) {
@@ -291,17 +332,22 @@ export default function FocusedControl({
 
   // A link that names a revision newer than the control's current one names no revision the control has.
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
-  // The page names the control in its own header while it shows the control; whenever it shows no control (while it
-  // loads, while a replayed save reads the current revision, and when the control cannot be shown) the Controls
-  // header stays, so the page always has one title and none of it is a revision the page no longer holds.
-  useOwnPageHeader(focus !== null && !ahead && status === "ready" && control !== undefined && !receiptRefresh);
+  // While loading a valid control or showing it, the control page owns its header (companion skeleton while loading,
+  // control title once ready). When unavailable, failed, or waiting on a replayed-save refresh, the Controls header stays.
+  useOwnPageHeader(
+    focus !== null
+    && !ahead
+    && !receiptRefresh
+    && (status === "loading" || (status === "ready" && control !== undefined)),
+  );
+  const backHref = controlsBackHref(focus?.from);
   const crumbs = (
     <Breadcrumbs label="Control navigation">
-      <BreadcrumbItem href={workspaceHref("controls")}>Controls</BreadcrumbItem>
+      <BreadcrumbItem href={backHref}>Controls</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{receiptRefresh ? "Control" : control?.title ?? "Control"}</BreadcrumbItem>
     </Breadcrumbs>
   );
-  const back = <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>;
+  const back = <VStack hAlign="start"><Link href={backHref} hasUnderline>Back to controls</Link></VStack>;
   const openedFrom = control && expectedRevision !== undefined && control.revision > expectedRevision
     ? expectedRevision
     : undefined;
@@ -317,12 +363,12 @@ export default function FocusedControl({
           status="error"
           role="alert"
           title="Could not load the control."
-          endContent={<Button label="Retry" onClick={() => setAttempt((n) => n + 1)} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((n) => n + 1)} />}
         />
       </>
     );
   } else if (status === "loading" || !control) {
-    content = <>{crumbs}<Spinner label="Loading control detail" /></>;
+    content = <ControlRecordSkeleton />;
   } else if (receiptRefresh) {
     content = (
       <>
@@ -335,10 +381,14 @@ export default function FocusedControl({
     content = (
       <>
         {crumbs}
-        <PageHeader title={control.title} description={`Revision ${control.revision}`} headingRef={detailHeading}
+        <PageHeader
+          title={control.title}
+          description={control.objective}
+          headingRef={detailHeading}
           primaryAction={changesControl(access, control)
             ? <Button label="Edit control" variant="primary" isDisabled={Boolean(editing)} onClick={() => setEditing(control)} />
-            : undefined} />
+            : undefined}
+        />
         {editing && (
           <ControlDefinitionForm
             key={`${editing.id}:${editing.revision}`}
@@ -361,9 +411,9 @@ export default function FocusedControl({
             access={access}
             control={control}
             openedFromRevision={openedFrom}
+            activeTab={activeTab}
+            onTabChange={selectTab}
             titleInPageHeader
-            panels={panels}
-            setPanels={setPanels}
             stalePins={stalePins}
             onAccessError={handleAccessError}
             onReloadControl={reloadSelectedControl}
@@ -385,5 +435,5 @@ export default function FocusedControl({
     );
   }
 
-  return <VStack gap={4} style={{ overflowWrap: "anywhere" }}>{content}</VStack>;
+  return <VStack gap={4}>{content}</VStack>;
 }

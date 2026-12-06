@@ -26,6 +26,17 @@ use crate::connector_contract::{
 const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
 const SOURCE: &str = "Microsoft Graph";
 
+pub use super::constants::{
+    BACKUP_CONFIGURATION, BACKUP_CONTROL, BACKUP_RESTORE, DEVICES, M365_BACKUP_LICENCE,
+};
+pub use super::essential_eight::{
+    BACKUP_ROLE_ASSIGNMENT_CONTROLS, CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
+    CATALOG_DEVICE_OS_VERSION_INVENTORY, CATALOG_M365_BACKUP_POLICIES,
+    CATALOG_M365_BACKUP_RESTORE_SESSIONS, DEVICE_OS_VERSION_INVENTORY, ESSENTIAL_EIGHT_CATALOG,
+    ESSENTIAL_EIGHT_RULES, EssentialEightSettings, JUDGES, M365_BACKUP_POLICIES,
+    M365_BACKUP_RESTORE_SESSIONS, PARAMETERS, results as essential_eight_results,
+};
+
 pub const ROLE_MANAGEMENT: &str = "RoleManagement.Read.Directory";
 pub const ROLE_ELIGIBILITY: &str = "RoleEligibilitySchedule.Read.Directory";
 pub const GROUP_MEMBERS: &str = "GroupMember.ReadBasic.All";
@@ -57,7 +68,7 @@ pub struct Permission {
     pub licence: Option<&'static str>,
 }
 
-pub const PERMISSIONS: [Permission; 6] = [
+pub const PERMISSIONS: [Permission; 10] = [
     Permission {
         permission: ROLE_MANAGEMENT,
         unlocks: "Active directory role assignments and role names",
@@ -88,6 +99,44 @@ pub const PERMISSIONS: [Permission; 6] = [
         unlocks: "Security defaults and Conditional Access policies, which say whether MFA is enforced",
         licence: Some(CONDITIONAL_ACCESS_LICENCE),
     },
+    Permission {
+        permission: DEVICES,
+        unlocks: "Directory device operating systems, versions and approximate last sign-in times",
+        licence: None,
+    },
+    Permission {
+        permission: BACKUP_CONTROL,
+        unlocks: "Microsoft 365 Backup Storage service status",
+        licence: Some(M365_BACKUP_LICENCE),
+    },
+    Permission {
+        permission: BACKUP_CONFIGURATION,
+        unlocks: "Microsoft 365 Backup protection policies and retention settings",
+        licence: Some(M365_BACKUP_LICENCE),
+    },
+    Permission {
+        permission: BACKUP_RESTORE,
+        unlocks: "Microsoft 365 Backup restore sessions and artifact outcomes",
+        licence: Some(M365_BACKUP_LICENCE),
+    },
+];
+
+/// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the four Essential Eight rules.
+pub const RULES: [RuleIdentity; 5] = [
+    RULE,
+    BACKUP_ROLE_ASSIGNMENT_CONTROLS,
+    DEVICE_OS_VERSION_INVENTORY,
+    M365_BACKUP_POLICIES,
+    M365_BACKUP_RESTORE_SESSIONS,
+];
+
+/// Every shipped Microsoft Entra ID catalog entry.
+pub const CATALOG_ALL: [CatalogRule; 5] = [
+    CATALOG,
+    CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
+    CATALOG_DEVICE_OS_VERSION_INVENTORY,
+    CATALOG_M365_BACKUP_POLICIES,
+    CATALOG_M365_BACKUP_RESTORE_SESSIONS,
 ];
 
 pub const RULE: RuleIdentity = RuleIdentity {
@@ -865,6 +914,10 @@ fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) 
             ),
             None => format!("Not observed: Microsoft Graph refused it. It needs {permission}."),
         },
+        Some(SourceError::Unauthorized) => {
+            "Not observed: Microsoft Graph rejected the access token as expired or invalid."
+                .to_owned()
+        }
         Some(SourceError::NoToken) => {
             "Not observed: the app registration had no token, so Microsoft Graph was not asked."
                 .to_owned()
