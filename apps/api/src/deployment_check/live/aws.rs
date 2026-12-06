@@ -13,7 +13,7 @@ pub(super) async fn probes(
     scope: Scope<'_>,
 ) -> Vec<Probe> {
     match setup {
-        Err(error) => vec![refusal(*error)],
+        Err(error) => vec![refusal(error.clone())],
         Ok(Some(config)) if scope.includes(config.workspace()) => {
             vec![session(Session::open(config).await.map(drop))]
         }
@@ -39,7 +39,7 @@ pub(super) fn refusal(error: ConfigError) -> Probe {
             "shared_sign_in_required",
             "Configure shared OIDC sign-in before enabling the AWS connector.",
         ),
-        ConfigError::Invalid(_) => Probe::failed(
+        ConfigError::Invalid(_) | ConfigError::InvalidEntry { .. } => Probe::failed(
             ProbeId::AwsAccount,
             "invalid_configuration",
             FIX_CONFIGURATION,
