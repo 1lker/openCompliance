@@ -118,7 +118,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       <PageHeaderActions>
         <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
       </PageHeaderActions>
-      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
+      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
         canAct={vm.canChoose && records.page !== undefined}
         onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
         createdFromRow={createdFromRow}
@@ -129,14 +129,17 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
           setStarterEntry(entryId);
         }}
         onRetry={required.refetch} />
-      <Region title="All policies" headingId="all-policies-heading">
-        {records.page && (
-          <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
-            onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />
-        )}
-        <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
-          disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
-      </Region>
+      {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
+      {requiredState.status !== "loading" && (
+        <Region title="All policies" headingId="all-policies-heading">
+          {records.page && (
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
+              onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />
+          )}
+          <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
+            disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
+        </Region>
+      )}
       <LinkControlsDrawer access={access} isOpen={linkStart !== undefined}
         start={linkStart ?? { controls: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
         onLinked={(links) => {
