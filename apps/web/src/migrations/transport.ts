@@ -2,151 +2,28 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import type { Classification } from "../evidence-documents/transport";
+import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import type { PersonRecord } from "../ui/Person";
 
-export type SourcePlatform = "ciso_assistant";
-
-export type ObservationPeriod =
-  | { kind: "period"; periodFrom: string; periodUntil: string }
-  | { kind: "as_of"; asOfOn: string };
-
-export type MigrationFindingCategory =
-  | "missing_link"
-  | "unsupported_field"
-  | "unsupported_entity"
-  | "outside_period"
-  | "validation_rejected"
-  | "no_inferred_pass";
-
-export type MigrationCounts = {
-  controlsCreated: number;
-  controlsReused: number;
-  evidenceDocumentsCreated: number;
-  evidenceDocumentsReused: number;
-  evidenceVersionsCreated: number;
-  evidenceVersionsReused: number;
-  controlDocumentPinsCreated: number;
-  controlDocumentPinsReused: number;
-  policiesCreated: number;
-  policiesReused: number;
-  requirementMappingsCreated: number;
-  requirementMappingsReused: number;
-  policyControlLinksCreated: number;
-  policyControlLinksReused: number;
-  missingLinks: number;
-  unsupportedItems: number;
-  outsidePeriodEvidence: number;
-  provenanceOnlyItems: number;
-}
-
-export type MigrationImportSummary = {
-  id: string;
-  sourcePlatform: SourcePlatform;
-  sourceWorkspaceId: string;
-  sourceWorkspaceName: string | null;
-  archiveFileName: string | null;
-  archiveDigest: string;
-  observationPeriod: ObservationPeriod | null;
-  includeOutsidePeriodEvidence: boolean;
-  defaultClassification: Classification;
-  defaultNextReviewOn: string;
-  status: "completed";
-  importedAt: string;
-  importedByMemberId: string;
+export type SourcePlatform = components["schemas"]["MigrationSourcePlatform"];
+export type ObservationPeriod = components["schemas"]["MigrationObservationPeriod"];
+export type MigrationFindingCategory = components["schemas"]["MigrationFindingCategory"];
+export type MigrationCounts = components["schemas"]["MigrationCounts"];
+export type MigrationImportSummary = Omit<components["schemas"]["MigrationImportSummary"], "importedBy"> & {
   importedBy: PersonRecord | null;
-  counts: MigrationCounts;
-}
-
-export type MigrationListPage = {
-  access: WorkspaceAccess;
-  documentStorageAvailable: boolean;
-  maxArchiveBytes: number;
-  maxEvidenceFileBytes: number;
-  allowedEvidenceTypes: string[];
+};
+export type MigrationListPage = Omit<components["schemas"]["MigrationImportPage"], "imports"> & {
   imports: MigrationImportSummary[];
-  nextBefore: string | null;
-}
-
-export type MigrationPreviewPreservedItem = {
-  sourceEntityType: string;
-  sourceId: string;
-  sourceVersion: string | null;
-  sourceCode: string | null;
-  label: string;
-  targetEntityType: string;
-  action: "create" | "reuse";
-  existingTargetId: string | null;
-  governingDate: string | null;
-  contentDigest: string | null;
-  detail: string | null;
-}
-
-export type MigrationFindingItem = {
-  sourceEntityType: string;
-  sourceId: string;
-  sourceLabel: string | null;
-  category: MigrationFindingCategory;
-  reasonCode: string;
-  detail: string;
-  governingDate: string | null;
-}
-
-export type MigrationPreviewResponse = {
-  access: WorkspaceAccess;
-  sourcePlatform: SourcePlatform;
-  sourceWorkspaceId: string;
-  sourceWorkspaceName: string | null;
-  archiveFileName: string | null;
-  archiveDigest: string;
-  alreadyImported: boolean;
-  existingImportId: string | null;
-  observationPeriod: ObservationPeriod | null;
-  includeOutsidePeriodEvidence: boolean;
-  defaultClassification: Classification;
-  defaultNextReviewOn: string;
-  counts: MigrationCounts;
-  preservedRecords: MigrationPreviewPreservedItem[];
-  missingLinks: MigrationFindingItem[];
-  unsupportedItems: MigrationFindingItem[];
-  outsidePeriodEvidence: MigrationFindingItem[];
-  provenanceOnlyItems: MigrationFindingItem[];
-}
-
-export type MigrationSourceLink = {
-  id: string;
-  sourceEntityType: string;
-  sourceId: string;
-  sourceVersion: string | null;
-  sourceCode: string | null;
-  sourceLabel: string | null;
-  targetEntityType: string;
-  targetId: string;
-  targetVersionOrRevision: string | null;
-  contentDigest: string | null;
-  disposition: "created" | "reused";
-}
-
-export type MigrationUnresolvedItem = {
-  id: string;
-  sourceEntityType: string;
-  sourceId: string;
-  sourceLabel: string | null;
-  category: MigrationFindingCategory;
-  reasonCode: string;
-  detail: string;
-  governingDate: string | null;
-}
-
-export type MigrationReportResponse = {
-  access: WorkspaceAccess;
-  alreadyImported: boolean;
+};
+export type MigrationPreviewPreservedItem = components["schemas"]["MigrationPreviewPreservedItem"];
+export type MigrationFindingItem = components["schemas"]["MigrationFindingItem"];
+export type MigrationPreviewResponse = components["schemas"]["MigrationPreviewResponse"];
+export type MigrationSourceLink = components["schemas"]["MigrationSourceLink"];
+export type MigrationUnresolvedItem = components["schemas"]["MigrationUnresolvedItem"];
+export type MigrationReportResponse = Omit<components["schemas"]["MigrationReportResponse"], "import"> & {
   import: MigrationImportSummary;
-  sourceLinks: MigrationSourceLink[];
-  nextAfterLinkId: string | null;
-  unresolvedItems: MigrationUnresolvedItem[];
-  nextAfterUnresolvedId: string | null;
-}
+};
 
 export type MigrationOptions = {
   sourcePlatform: SourcePlatform;
@@ -332,6 +209,7 @@ function decodePreservedItem(value: unknown): MigrationPreviewPreservedItem | un
   const sourceVersion = optionalString(value.sourceVersion);
   const sourceCode = optionalString(value.sourceCode);
   const existingTargetId = optionalString(value.existingTargetId);
+  const frameworkKey = optionalString(value.frameworkKey);
   const governingDate = optionalDate(value.governingDate);
   const contentDigest = optionalString(value.contentDigest);
   const detail = optionalString(value.detail);
@@ -339,6 +217,7 @@ function decodePreservedItem(value: unknown): MigrationPreviewPreservedItem | un
     sourceVersion === undefined
     || sourceCode === undefined
     || existingTargetId === undefined
+    || frameworkKey === undefined
     || governingDate === undefined
     || contentDigest === undefined
     || detail === undefined
@@ -354,6 +233,7 @@ function decodePreservedItem(value: unknown): MigrationPreviewPreservedItem | un
     targetEntityType: value.targetEntityType,
     action: value.action,
     existingTargetId,
+    frameworkKey,
     governingDate,
     contentDigest,
     detail,
@@ -365,22 +245,24 @@ function decodeFindingItem(value: unknown): MigrationFindingItem | undefined {
   if (
     typeof value.sourceEntityType !== "string"
     || typeof value.sourceId !== "string"
+    || typeof value.sourceLabel !== "string"
     || !isFindingCategory(value.category)
     || typeof value.reasonCode !== "string"
     || typeof value.detail !== "string"
   ) {
     return undefined;
   }
-  const sourceLabel = optionalString(value.sourceLabel);
+  const frameworkKey = optionalString(value.frameworkKey);
   const governingDate = optionalDate(value.governingDate);
-  if (sourceLabel === undefined || governingDate === undefined) return undefined;
+  if (frameworkKey === undefined || governingDate === undefined) return undefined;
   return {
     sourceEntityType: value.sourceEntityType,
     sourceId: value.sourceId,
-    sourceLabel,
+    sourceLabel: value.sourceLabel,
     category: value.category,
     reasonCode: value.reasonCode,
     detail: value.detail,
+    frameworkKey,
     governingDate,
   };
 }
@@ -391,6 +273,7 @@ function decodeSourceLink(value: unknown): MigrationSourceLink | undefined {
     !isId(value.id)
     || typeof value.sourceEntityType !== "string"
     || typeof value.sourceId !== "string"
+    || typeof value.sourceLabel !== "string"
     || typeof value.targetEntityType !== "string"
     || typeof value.targetId !== "string"
     || (value.disposition !== "created" && value.disposition !== "reused")
@@ -399,15 +282,15 @@ function decodeSourceLink(value: unknown): MigrationSourceLink | undefined {
   }
   const sourceVersion = optionalString(value.sourceVersion);
   const sourceCode = optionalString(value.sourceCode);
-  const sourceLabel = optionalString(value.sourceLabel);
   const targetVersionOrRevision = optionalString(value.targetVersionOrRevision);
   const contentDigest = optionalString(value.contentDigest);
+  const frameworkKey = optionalString(value.frameworkKey);
   if (
     sourceVersion === undefined
     || sourceCode === undefined
-    || sourceLabel === undefined
     || targetVersionOrRevision === undefined
     || contentDigest === undefined
+    || frameworkKey === undefined
   ) {
     return undefined;
   }
@@ -417,11 +300,12 @@ function decodeSourceLink(value: unknown): MigrationSourceLink | undefined {
     sourceId: value.sourceId,
     sourceVersion,
     sourceCode,
-    sourceLabel,
+    sourceLabel: value.sourceLabel,
     targetEntityType: value.targetEntityType,
     targetId: value.targetId,
     targetVersionOrRevision,
     contentDigest,
+    frameworkKey,
     disposition: value.disposition,
   };
 }

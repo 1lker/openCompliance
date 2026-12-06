@@ -12,7 +12,6 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
-import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -596,9 +595,12 @@ export default function MigrationRehearsal({
           <FindingsTable items={preview.provenanceOnlyItems} ariaLabel="Provenance only items" />
         ) : (
           <Panel layout="padded">
-            <Text color="secondary">
-              No source test verdicts or completed task results were present in this archive.
-            </Text>
+            <EmptyState
+              headingLevel={3}
+              isCompact
+              title="No provenance-only items"
+              description="No source test verdicts or completed task results were present in this archive."
+            />
           </Panel>
         )}
       </Region>

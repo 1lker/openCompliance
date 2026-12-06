@@ -1,25 +1,35 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
+import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PageHeader, PageHeaderActions, PageWithHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
+  entityTypeLabel,
+  formatFrameworkText,
   formatObservationPeriod,
   importDisplayTitle,
+  isFileContentLink,
   PROVENANCE_BOUNDARY_NOTE,
+  reasonCodeLabel,
   totalPreserved,
   totalUnresolved,
 } from "./labels";
@@ -44,6 +54,8 @@ export default function MigrationReportView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useMigrationReport(access, importId, onAccessChange);
+  const toast = useActionToast();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const title = vm.report ? importDisplayTitle(vm.report.import) : "Migration report";
   useRecordTitle(title);
 
@@ -126,6 +138,28 @@ export default function MigrationReportView({
   const migratedCount = totalPreserved(summary.counts);
   const unresolvedCount = totalUnresolved(summary.counts);
 
+  function exportReportJson() {
+    const payload = JSON.stringify(
+      {
+        import: summary,
+        sourceLinks: report.sourceLinks,
+        unresolvedItems: report.unresolvedItems,
+      },
+      null,
+      2,
+    );
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `migration-report-${summary.id}.json`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    toast.done("Migration report exported.");
+  }
+
   return (
     <VStack gap={5}>
       <VStack gap={2}>
@@ -137,6 +171,7 @@ export default function MigrationReportView({
           }}
         >
           <PageHeaderActions>
+            <Button label="Report details" variant="secondary" onClick={() => setDetailsOpen(true)} />
             <Button label="New migration" variant="secondary" onClick={onStartNew} />
           </PageHeaderActions>
         </PageWithHeader>
@@ -242,6 +277,89 @@ export default function MigrationReportView({
           </Panel>
         )}
       </Region>
+
+      <InfoDrawer
+        title="Report details"
+        subtitle={title}
+        isOpen={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        footer={<Button label="Export JSON" variant="secondary" onClick={exportReportJson} />}
+      >
+        <VStack gap={5}>
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Source workspace ID">
+              <Identifier value={summary.sourceWorkspaceId} label="source workspace ID" />
+            </MetadataListItem>
+            <MetadataListItem label="Archive fingerprint">
+              <Identifier value={summary.archiveDigest} label="archive fingerprint" />
+            </MetadataListItem>
+          </MetadataList>
+
+          {report.sourceLinks.length > 0 && (
+            <>
+              <Divider />
+              <Region
+                title="Migrated record identifiers"
+                level={3}
+                meta={`${report.sourceLinks.length}`}
+              >
+                <VStack gap={4}>
+                  {report.sourceLinks.map((link) => {
+                    const label = formatFrameworkText(
+                      link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`,
+                    );
+                    const fileLink = isFileContentLink(link.targetEntityType, link.sourceEntityType);
+                    return (
+                      <VStack key={link.id} gap={1.5}>
+                        <WrittenText weight="semibold">{label}</WrittenText>
+                        <MetadataList label={{ position: "top" }}>
+                          <MetadataListItem label="Source ID">
+                            <Identifier value={link.sourceId} label="source ID" />
+                          </MetadataListItem>
+                          {link.contentDigest && (
+                            <MetadataListItem label={fileLink ? "File fingerprint" : "Content fingerprint"}>
+                              <Identifier
+                                value={link.contentDigest}
+                                label={fileLink ? "file fingerprint" : "content fingerprint"}
+                              />
+                            </MetadataListItem>
+                          )}
+                        </MetadataList>
+                      </VStack>
+                    );
+                  })}
+                </VStack>
+              </Region>
+            </>
+          )}
+
+          {report.unresolvedItems.length > 0 && (
+            <>
+              <Divider />
+              <Region
+                title="Unresolved item identifiers"
+                level={3}
+                meta={`${report.unresolvedItems.length}`}
+              >
+                <VStack gap={4}>
+                  {report.unresolvedItems.map((item) => {
+                    const label = formatFrameworkText(
+                      item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType),
+                    );
+                    return (
+                      <VStack key={item.id} gap={1}>
+                        <WrittenText weight="semibold">{label}</WrittenText>
+                        <Text type="supporting" color="secondary">{reasonCodeLabel(item.reasonCode)}</Text>
+                        <Identifier value={item.sourceId} label="source ID" />
+                      </VStack>
+                    );
+                  })}
+                </VStack>
+              </Region>
+            </>
+          )}
+        </VStack>
+      </InfoDrawer>
     </VStack>
   );
 }

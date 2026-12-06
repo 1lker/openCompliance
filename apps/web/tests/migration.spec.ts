@@ -83,6 +83,7 @@ const preservedRecords: MigrationPreviewPreservedItem[] = [
     targetEntityType: "program_control",
     action: "create",
     existingTargetId: null,
+    frameworkKey: null,
     governingDate: null,
     contentDigest: null,
     detail: null,
@@ -96,6 +97,7 @@ const preservedRecords: MigrationPreviewPreservedItem[] = [
     targetEntityType: "program_control",
     action: "create",
     existingTargetId: null,
+    frameworkKey: null,
     governingDate: null,
     contentDigest: null,
     detail: "Deprecated status maps to excluded applicability.",
@@ -109,6 +111,7 @@ const preservedRecords: MigrationPreviewPreservedItem[] = [
     targetEntityType: "evidence_document_version",
     action: "create",
     existingTargetId: null,
+    frameworkKey: null,
     governingDate: "2026-08-15",
     contentDigest: syntheticArchive.validEvidencePdfDigest,
     detail: "q3-access-review.pdf",
@@ -122,6 +125,7 @@ const preservedRecords: MigrationPreviewPreservedItem[] = [
     targetEntityType: "program_policy",
     action: "create",
     existingTargetId: null,
+    frameworkKey: null,
     governingDate: null,
     contentDigest: null,
     detail: "Converted HTML to plain text within the 16,000-character limit.",
@@ -131,13 +135,14 @@ const preservedRecords: MigrationPreviewPreservedItem[] = [
     sourceId: `${CISO_FIXTURE_IDS.controls.accessReview}:${CISO_FIXTURE_IDS.requirements.soc2Cc61}`,
     sourceVersion: null,
     sourceCode: "CC6.1",
-    label: "AC-01 -> CC6.1",
+    label: "Quarterly production access review · CC6.1",
     targetEntityType: "framework_requirement_mapping",
     action: "create",
     existingTargetId: null,
+    frameworkKey: "aicpa-soc2-security",
     governingDate: null,
     contentDigest: null,
-    detail: "SOC 2 Security (2017)",
+    detail: "SOC 2 (2017)",
   },
 ];
 
@@ -149,15 +154,17 @@ const missingLinks: MigrationFindingItem[] = [
     category: "missing_link",
     reasonCode: "unmapped_framework",
     detail: "No matching framework pack is active in this workspace.",
+    frameworkKey: null,
     governingDate: null,
   },
   {
-    sourceEntityType: "requirement_node",
+    sourceEntityType: "requirement_mapping",
     sourceId: CISO_FIXTURE_IDS.requirements.soc2SectionCc6,
-    sourceLabel: "CC6",
+    sourceLabel: "SOC 2 section CC6",
     category: "missing_link",
     reasonCode: "requirement_is_section",
     detail: "Section headings cannot hold direct control mappings.",
+    frameworkKey: "aicpa-soc2-security",
     governingDate: null,
   },
   {
@@ -165,8 +172,9 @@ const missingLinks: MigrationFindingItem[] = [
     sourceId: CISO_FIXTURE_IDS.evidenceRevisions.missingAttachment,
     sourceLabel: "missing-firewall.png",
     category: "missing_link",
-    reasonCode: "missing_attachment",
+    reasonCode: "missing_attachment_file",
     detail: "Attachment file was absent from attachments/evidence-revisions/.",
+    frameworkKey: null,
     governingDate: "2026-08-22",
   },
 ];
@@ -179,6 +187,7 @@ const unsupportedItems: MigrationFindingItem[] = [
     category: "validation_rejected",
     reasonCode: "unsupported_file_type",
     detail: "Only PDF, PNG, JPEG, TXT, and CSV files are accepted.",
+    frameworkKey: null,
     governingDate: "2026-08-18",
   },
   {
@@ -187,7 +196,8 @@ const unsupportedItems: MigrationFindingItem[] = [
     sourceLabel: "oversized-audit.pdf",
     category: "validation_rejected",
     reasonCode: "file_too_large",
-    detail: "File exceeds the 8 MiB evidence store limit.",
+    detail: "8.0 MiB exceeds the 8.0 MiB evidence store limit.",
+    frameworkKey: null,
     governingDate: "2026-08-20",
   },
   {
@@ -195,8 +205,9 @@ const unsupportedItems: MigrationFindingItem[] = [
     sourceId: CISO_FIXTURE_IDS.policies.oversizedDocument,
     sourceLabel: "Enterprise Security Handbook",
     category: "validation_rejected",
-    reasonCode: "policy_too_long",
-    detail: "Converted plain text exceeds 16,000 characters.",
+    reasonCode: "policy_exceeds_char_limit",
+    detail: "16,899 characters exceeds the 16,000-character limit.",
+    frameworkKey: null,
     governingDate: null,
   },
   {
@@ -204,8 +215,9 @@ const unsupportedItems: MigrationFindingItem[] = [
     sourceId: CISO_FIXTURE_IDS.controls.accessReview,
     sourceLabel: "Quarterly production access review",
     category: "unsupported_field",
-    reasonCode: "unsupported_control_fields",
-    detail: "Additional owners and CISO Assistant effort/priority fields have no native column.",
+    reasonCode: "unsupported_field",
+    detail: "Fields not imported: effort, priority.",
+    frameworkKey: null,
     governingDate: null,
   },
   {
@@ -215,6 +227,7 @@ const unsupportedItems: MigrationFindingItem[] = [
     category: "unsupported_entity",
     reasonCode: "unsupported_source_model",
     detail: "Risk scenarios are not imported in v1.",
+    frameworkKey: null,
     governingDate: null,
   },
 ];
@@ -225,8 +238,9 @@ const outsidePeriodEvidence: MigrationFindingItem[] = [
     sourceId: CISO_FIXTURE_IDS.evidenceRevisions.outsideBeforePeriod,
     sourceLabel: "Q1 historical access review",
     category: "outside_period",
-    reasonCode: "evidence_outside_observation_period",
-    detail: "Dated before the selected observation period.",
+    reasonCode: "outside_observation_period",
+    detail: "Collected 20 Mar 2026 (outside 1 Jul 2026 – 1 Oct 2026).",
+    frameworkKey: null,
     governingDate: "2026-03-20",
   },
   {
@@ -234,20 +248,32 @@ const outsidePeriodEvidence: MigrationFindingItem[] = [
     sourceId: CISO_FIXTURE_IDS.evidenceRevisions.outsideOnUntilBoundary,
     sourceLabel: "October boundary access export",
     category: "outside_period",
-    reasonCode: "evidence_outside_observation_period",
-    detail: "Dated on or after the half-open period end date.",
+    reasonCode: "outside_observation_period",
+    detail: "Collected 1 Oct 2026 (outside 1 Jul 2026 – 1 Oct 2026).",
+    frameworkKey: null,
     governingDate: "2026-10-01",
   },
 ];
 
 const provenanceOnlyItems: MigrationFindingItem[] = [
   {
+    sourceEntityType: "compliance_assessment",
+    sourceId: CISO_FIXTURE_IDS.assessments.isoAudit,
+    sourceLabel: "2026 ISO 27001 Readiness Audit",
+    category: "no_inferred_pass",
+    reasonCode: "source_assessment_status_not_imported",
+    detail: "Source compliance assessment status kept as provenance only; never creates a passing check",
+    frameworkKey: "iso-iec-27001",
+    governingDate: null,
+  },
+  {
     sourceEntityType: "requirement_assessment",
     sourceId: CISO_FIXTURE_IDS.assessments.raCc61,
-    sourceLabel: "CC6.1 (compliant)",
+    sourceLabel: "SOC 2 · CC6.1 (compliant)",
     category: "no_inferred_pass",
     reasonCode: "source_assessment_verdict_not_imported",
-    detail: "Kept as provenance only; never produces a passed check.",
+    detail: "Source assessment verdict kept as provenance only; never creates a passing check",
+    frameworkKey: "aicpa-soc2-security",
     governingDate: null,
   },
   {
@@ -256,10 +282,13 @@ const provenanceOnlyItems: MigrationFindingItem[] = [
     sourceLabel: "Monthly MFA verification task",
     category: "no_inferred_pass",
     reasonCode: "source_task_result_not_imported",
-    detail: "Completed source tasks never create passing checks.",
+    detail: "Source task completion kept as provenance only; never creates a passing check",
+    frameworkKey: null,
     governingDate: "2026-08-30",
   },
 ];
+
+const policyContentDigest = sha256Prefixed(Buffer.from("Access Control Policy plain text"));
 
 const sampleSourceLinks: MigrationSourceLink[] = [
   {
@@ -273,6 +302,7 @@ const sampleSourceLinks: MigrationSourceLink[] = [
     targetId: "41",
     targetVersionOrRevision: "1",
     contentDigest: null,
+    frameworkKey: null,
     disposition: "created",
   },
   {
@@ -286,6 +316,7 @@ const sampleSourceLinks: MigrationSourceLink[] = [
     targetId: "12",
     targetVersionOrRevision: "1",
     contentDigest: syntheticArchive.validEvidencePdfDigest,
+    frameworkKey: null,
     disposition: "created",
   },
   {
@@ -298,7 +329,8 @@ const sampleSourceLinks: MigrationSourceLink[] = [
     targetEntityType: "program_policy",
     targetId: "7",
     targetVersionOrRevision: "1",
-    contentDigest: null,
+    contentDigest: policyContentDigest,
+    frameworkKey: null,
     disposition: "created",
   },
 ];
@@ -504,23 +536,28 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
   await expect(preservedTable).toContainText("Q3 production access review sign-off");
   await expect(preservedTable).toContainText("Access Control Policy");
   await expect(preservedTable).toContainText("CC6.1");
+  await expect(preservedTable.getByRole("button", { name: /Copy/i })).toHaveCount(0);
 
   const missingTable = page.getByRole("table", { name: "Missing links" });
   await expect(missingTable).toContainText("NIST CSF 2.0");
   await expect(missingTable).toContainText("CC6");
   await expect(missingTable).toContainText("missing-firewall.png");
+  await expect(missingTable.getByRole("button", { name: /Copy/i })).toHaveCount(0);
 
   const unsupportedTable = page.getByRole("table", { name: "Unsupported fields and files" });
   await expect(unsupportedTable).toContainText("access-matrix.xlsx");
   await expect(unsupportedTable).toContainText("oversized-audit.pdf");
   await expect(unsupportedTable).toContainText("Enterprise Security Handbook");
   await expect(unsupportedTable).toContainText("Cloud credential compromise");
+  await expect(unsupportedTable).toContainText("Risk scenario");
+  await expect(unsupportedTable).not.toContainText("core.riskscenario");
 
   const outsideTable = page.getByRole("table", { name: "Evidence outside the observation period" });
   await expect(outsideTable).toContainText("Q1 historical access review");
   await expect(outsideTable).toContainText("October boundary access export");
 
   const provenanceTable = page.getByRole("table", { name: "Provenance only items" });
+  await expect(provenanceTable).toContainText("2026 ISO 27001 Readiness Audit");
   await expect(provenanceTable).toContainText("CC6.1");
   await expect(provenanceTable).toContainText("Monthly MFA verification task");
 
@@ -538,13 +575,31 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
   await expect(migratedTable).toContainText("Quarterly production access review");
   await expect(migratedTable).toContainText("Q3 production access review sign-off");
   await expect(migratedTable).toContainText("Access Control Policy");
-  await expect(migratedTable.getByRole("button", { name: "Copy source ID" })).toHaveCount(3);
+  await expect(migratedTable).toContainText("File fingerprint");
+  await expect(migratedTable).toContainText("Content fingerprint");
+  await expect(migratedTable).toContainText("Not applicable");
+  await expect(migratedTable.getByRole("button", { name: /Copy/i })).toHaveCount(0);
 
   const unresolvedTable = page.getByRole("table", { name: "Unresolved items" });
   await expect(unresolvedTable).toContainText("NIST CSF 2.0");
   await expect(unresolvedTable).toContainText("oversized-audit.pdf");
   await expect(unresolvedTable).toContainText("Q1 historical access review");
   await expect(unresolvedTable).toContainText("Monthly MFA verification task");
+  await expect(unresolvedTable.getByRole("button", { name: /Copy/i })).toHaveCount(0);
+
+  // Copyable source IDs and fingerprints live in Report details (InfoDrawer), never inside list rows.
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  const detailsDrawer = page.getByRole("dialog", { name: "Report details" });
+  await expect(detailsDrawer).toBeVisible();
+  await expect(detailsDrawer.getByRole("button", { name: "Copy source workspace ID" })).toHaveCount(1);
+  await expect(detailsDrawer.getByRole("button", { name: "Copy archive fingerprint" })).toHaveCount(1);
+  await expect(detailsDrawer.getByRole("button", { name: "Copy file fingerprint" })).toHaveCount(1);
+  await expect(detailsDrawer.getByRole("button", { name: "Copy content fingerprint" })).toHaveCount(1);
+  await expect(detailsDrawer.getByRole("button", { name: "Copy source ID" })).toHaveCount(
+    sampleSourceLinks.length + sampleUnresolvedItems.length,
+  );
+  await page.keyboard.press("Escape");
+  await expect(detailsDrawer).toHaveCount(0);
 
   // Re-importing the exact same archive reuses existing records and does not duplicate evidence or imports.
   await page.getByRole("button", { name: "New migration", exact: true }).click();
@@ -764,6 +819,123 @@ test("shows a single error banner with Retry when loading older migrations fails
   await expect(retryButtons).toHaveCount(0);
   await expect(main.getByRole("alert")).toHaveCount(0);
   expect(pageRequests.filter((cursor) => cursor === "11")).toHaveLength(2);
+});
+
+test("resolves framework marks strictly from API frameworkKey and falls back cleanly on unmatched framework rows", async ({ page }) => {
+  await mockSession(page, operator);
+  const summary: MigrationImportSummary = {
+    id: "7",
+    sourcePlatform: "ciso_assistant",
+    sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+    sourceWorkspaceName: "Northwind Security Program",
+    archiveFileName: syntheticArchive.fileName,
+    archiveDigest: syntheticArchive.archiveDigest,
+    observationPeriod: null,
+    includeOutsidePeriodEvidence: false,
+    defaultClassification: "confidential",
+    defaultNextReviewOn: "2027-03-01",
+    status: "completed",
+    importedAt: "2026-12-06T12:00:00Z",
+    importedByMemberId: operator.memberId,
+    importedBy: priya,
+    counts: sampleCounts,
+  };
+  const report: MigrationReportResponse = {
+    access: operator,
+    alreadyImported: false,
+    import: summary,
+    sourceLinks: [],
+    nextAfterLinkId: null,
+    unresolvedItems: [
+      {
+        id: "301",
+        sourceEntityType: "requirement_mapping",
+        sourceId: "31000000-0000-4000-8000-000000000101",
+        sourceLabel: "GDPR Art. 32 · Access control",
+        category: "missing_link",
+        reasonCode: "unmapped_requirement_code",
+        detail: "Requirement code not found in matched framework",
+        frameworkKey: "uk-gdpr",
+        governingDate: null,
+      },
+      {
+        id: "302",
+        sourceEntityType: "compliance_assessment",
+        sourceId: "70000000-0000-4000-8000-000000000102",
+        sourceLabel: "2026 Readiness Audit",
+        category: "no_inferred_pass",
+        reasonCode: "source_assessment_status_not_imported",
+        detail: "Source compliance assessment status kept as provenance only; never creates a passing check",
+        frameworkKey: "aicpa-soc2-security",
+        governingDate: null,
+      },
+      {
+        id: "303",
+        sourceEntityType: "framework",
+        sourceId: CISO_FIXTURE_IDS.frameworks.unmappedNist,
+        sourceLabel: "NIST CSF 2.0",
+        category: "missing_link",
+        reasonCode: "unmapped_framework",
+        detail: "No shipped pack matched.",
+        frameworkKey: null,
+        governingDate: null,
+      },
+      {
+        id: "304",
+        sourceEntityType: "control",
+        sourceId: CISO_FIXTURE_IDS.controls.accessReview,
+        sourceLabel: "SOC 2 Access Review",
+        category: "validation_rejected",
+        reasonCode: "duplicate_source_record",
+        detail: "Later duplicate in archive ignored.",
+        frameworkKey: null,
+        governingDate: null,
+      },
+    ],
+    nextAfterUnresolvedId: null,
+  };
+
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [summary],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/7(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, json: report }),
+  );
+
+  await page.goto("/migrations?import=7");
+  const table = page.getByRole("table", { name: "Unresolved items" });
+
+  // UK GDPR row uses frameworkKey ("uk-gdpr"), not name matching ("GDPR").
+  const ukGdprRow = table.getByRole("row", { name: /GDPR Art\. 32/ });
+  await expect(ukGdprRow.locator('[data-mark="monogram"]')).toContainText("UK GDPR");
+  // Reason label matching detail is shown once, not duplicated.
+  await expect(ukGdprRow).toContainText("Requirement code not found in matched framework");
+  await expect(ukGdprRow).not.toContainText("Requirement code not found in matched framework.");
+
+  // Compliance assessment row carries SOC 2 mark strictly from frameworkKey.
+  const assessmentRow = table.getByRole("row", { name: /2026 Readiness Audit/ });
+  await expect(assessmentRow.locator('[data-mark="monogram"]')).toContainText("SOC 2");
+
+  // Unmatched framework row with frameworkKey=null gets fallback mark, never name-guessed NIST CSF monogram.
+  const nistRow = table.getByRole("row", { name: /NIST CSF 2\.0/ });
+  await expect(nistRow.locator('[data-mark="fallback"]')).toHaveCount(1);
+  await expect(nistRow.locator('[data-mark="monogram"]')).toHaveCount(0);
+
+  // Non-framework control row never gets a framework mark even when its title mentions SOC 2.
+  const controlRow = table.getByRole("row", { name: /SOC 2 Access Review/ });
+  await expect(controlRow.locator("[data-mark]")).toHaveCount(0);
+  await expect(controlRow).toContainText("Duplicate source record in archive; first entry kept");
 });
 
 test("blocks confirming an archive with evidence files when document storage is not set up", async ({ page }) => {

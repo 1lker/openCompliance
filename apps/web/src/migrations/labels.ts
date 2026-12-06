@@ -47,6 +47,24 @@ const entityTypeLabels: Record<string, string> = {
   task_template: "Task template",
   user: "User",
   folder: "Folder",
+  "core.riskscenario": "Risk scenario",
+  "core.riskassessment": "Risk assessment",
+  "core.riskmatrix": "Risk matrix",
+  "core.riskacceptance": "Risk acceptance",
+  "core.asset": "Asset",
+  "core.threat": "Threat",
+  "core.perimeter": "Perimeter",
+  "core.project": "Project",
+  "core.incident": "Incident",
+  "core.securityexception": "Security exception",
+  "core.finding": "Finding",
+  "core.findingsassessment": "Findings assessment",
+  "core.referencecontrol": "Reference control",
+  "ebios_rm.ebiosrmstudy": "EBIOS RM study",
+  "privacy.processing": "Processing activity",
+  "tprm.entity": "Third-party entity",
+  "tprm.entityassessment": "Third-party assessment",
+  "tprm.solution": "Third-party solution",
 };
 
 const reasonCodeLabels: Record<string, string> = {
@@ -54,43 +72,36 @@ const reasonCodeLabels: Record<string, string> = {
   unmapped_requirement_code: "Requirement code not found in matched framework",
   requirement_is_section: "Requirement is a section heading, not a mappable requirement",
   dangling_source_reference: "Referenced source record is missing from the archive",
-  missing_attachment: "Attachment file referenced by revision is missing from the archive",
   missing_attachment_file: "Attachment file referenced by revision is missing from the archive",
-  attachment_hash_mismatch: "Attachment file digest does not match the archive manifest",
   attachment_digest_mismatch: "Attachment file digest does not match the archive manifest",
   attachment_size_mismatch: "Attachment file size does not match the archive manifest",
   unresolved_owner_email: "Owner email does not match an active operator; assigned to importing operator",
   multiple_owners_not_supported: "Additional control owners were not imported",
   policy_not_imported_for_link: "Policy could not be imported, so its control link was skipped",
+  evidence_without_revision: "Evidence record has no file revision to import",
+  evidence_not_imported_for_link: "Evidence could not be imported, so its control link was skipped",
+  duplicate_source_record: "Duplicate source record in archive; first entry kept",
   unsupported_file_type: "File type is outside the allowed evidence formats (PDF, PNG, JPEG, TXT, CSV)",
   file_too_large: "File exceeds the evidence size limit",
   empty_file: "File is empty (0 bytes)",
-  invalid_file_name: "File name contains disallowed characters or extension mismatch",
-  unsafe_file_name: "File name contains disallowed characters or extension mismatch",
+  unsafe_file_name: "File name contains disallowed characters or an extension mismatch",
   missing_collection_date: "Evidence revision has no valid collection date",
   unsupported_evidence_link: "External URL evidence links are not imported as stored files",
   empty_control_title: "Control has no title and could not be imported",
   invalid_external_code: "External code does not meet Open Compliance validation rules",
   field_truncated: "Field text exceeded the maximum length and was truncated",
-  policy_too_long: "Converted plain-text policy exceeds the 16,000-character limit",
   policy_exceeds_char_limit: "Converted plain-text policy exceeds the 16,000-character limit",
-  policy_binary_only: "Policy has only a binary file attachment and no extractable text",
   binary_only_policy: "Policy has only a binary file attachment and no extractable text",
-  policy_empty: "Policy has no extractable plain text",
   empty_policy_content: "Policy has no extractable plain text",
-  policy_disallowed_formatting: "Policy text contains disallowed formatting or control characters",
   policy_disallowed_characters: "Policy text contains disallowed control characters",
   policy_unsupported_markup: "Policy text contains unsupported Markdown formatting",
   policy_embedded_images_stripped: "Embedded images were removed when converting HTML policy to plain text",
   unsupported_field: "Source field has no equivalent field in Open Compliance",
-  unsupported_control_fields: "Source control fields have no equivalent column in Open Compliance",
   unsupported_source_model: "Source entity type is outside the supported migration scope",
   outside_observation_period: "Evidence date falls outside the selected observation period",
-  evidence_outside_observation_period: "Evidence date falls outside the selected observation period",
   source_assessment_status_not_imported: "Source compliance assessment status kept as provenance only; never creates a passing check",
   source_assessment_verdict_not_imported: "Source assessment verdict kept as provenance only; never creates a passing check",
   source_task_result_not_imported: "Source task completion kept as provenance only; never creates a passing check",
-  no_inferred_pass: "Source pass or ready flag kept as provenance only; never creates a passing check",
 };
 
 const categoryLabels: Record<MigrationFindingCategory, string> = {
@@ -105,53 +116,59 @@ const categoryLabels: Record<MigrationFindingCategory, string> = {
 const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\baicpa-soc2-security\/2017\b/gi, "SOC 2 (2017)"],
   [/\biso-iec-27001\/2022\b/gi, "ISO/IEC 27001 (2022)"],
+  [/\buk-gdpr\/2016-679-uk-2026-09-30\b/gi, "UK GDPR"],
   [/\beu-gdpr\/2016-679\b/gi, "GDPR (2016/679)"],
+  [/\beu-nis2\/2022-2555-2024-2690\b/gi, "NIS2"],
+  [/\beu-dora\/2022-2554-l2-2024-2025\b/gi, "DORA"],
+  [/\beu-ai-act\/2024-1689-2026-07-27\b/gi, "EU AI Act"],
+  [/\beu-cra\/2024-2847\b/gi, "CRA"],
+  [/\buk-cyber-essentials\/v3\.3\b/gi, "Cyber Essentials"],
   [/\btr-kvkk\/6698-2024\b/gi, "KVKK (6698)"],
   [/\btr-big-rehberi\/1\.1-2026-03\b/gi, "BİG Rehberi (1.1)"],
   [/\bau-essential-eight\/2023-11-ism-2026\.09\.4\b/gi, "Essential Eight (2023)"],
   [/\baicpa-soc2-security\b/gi, "SOC 2"],
   [/\biso-iec-27001\b/gi, "ISO/IEC 27001"],
+  [/\buk-gdpr\b/gi, "UK GDPR"],
   [/\beu-gdpr\b/gi, "GDPR"],
+  [/\beu-nis2\b/gi, "NIS2"],
+  [/\beu-dora\b/gi, "DORA"],
+  [/\beu-ai-act\b/gi, "EU AI Act"],
+  [/\beu-cra\b/gi, "CRA"],
+  [/\buk-cyber-essentials\b/gi, "Cyber Essentials"],
   [/\btr-kvkk\b/gi, "KVKK"],
   [/\btr-big-rehberi\b/gi, "BİG Rehberi"],
   [/\bau-essential-eight\b/gi, "Essential Eight"],
 ];
 
-const FRAMEWORK_MARK_MATCHERS: ReadonlyArray<[RegExp, string]> = [
-  [/aicpa-soc2-security|\bsoc\s*2\b/i, "aicpa-soc2-security"],
-  [/iso-iec-27001|\biso(?:\/iec)?\s*27001\b/i, "iso-iec-27001"],
-  [/iso-iec-27701|\biso(?:\/iec)?\s*27701\b/i, "iso-iec-27701"],
-  [/iso-iec-42001|\biso(?:\/iec)?\s*42001\b/i, "iso-iec-42001"],
-  [/iso-iec-27017|\biso(?:\/iec)?\s*27017\b/i, "iso-iec-27017"],
-  [/iso-iec-27018|\biso(?:\/iec)?\s*27018\b/i, "iso-iec-27018"],
-  [/eu-gdpr|\bgdpr\b/i, "eu-gdpr"],
-  [/eu-nis2|\bnis2\b/i, "eu-nis2"],
-  [/eu-dora|\bdora\b/i, "eu-dora"],
-  [/eu-ai-act|\bai\s+act\b/i, "eu-ai-act"],
-  [/eu-cra|\bcyber\s+resilience\s+act\b/i, "eu-cra"],
-  [/nist-csf|\bnist\s+csf\b/i, "nist-csf"],
-  [/nist-sp-800-53|\b800-53\b/i, "nist-sp-800-53"],
-  [/cis-controls|\bcis\s+controls\b/i, "cis-controls"],
-  [/csa-ccm|\bcsa\s+ccm\b/i, "csa-ccm"],
-  [/pci-dss|\bpci\s+dss\b/i, "pci-dss"],
-  [/hipaa-security-rule|\bhipaa\b/i, "hipaa-security-rule"],
-  [/uk-cyber-essentials|\bcyber\s+essentials\b/i, "uk-cyber-essentials"],
-  [/enx-tisax|\btisax\b/i, "enx-tisax"],
-  [/tr-kvkk|\bkvkk\b/i, "tr-kvkk"],
-  [/tr-big-rehberi|\bb[iİ]g\s+rehberi\b/i, "tr-big-rehberi"],
-  [/au-essential-eight|\bessential\s+eight\b/i, "au-essential-eight"],
-];
+const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([
+  "framework",
+  "requirement_mapping",
+  "framework_requirement_mapping",
+  "requirement_node",
+  "compliance_assessment",
+  "requirement_assessment",
+]);
 
-/** Resolves a framework mark ID from `ui/marks/manifest.ts` for framework and requirement-mapping rows. */
-export function frameworkMarkId(entityType: string, label: string, detail?: string | null): string | undefined {
-  const isFrameworkRow = entityType === "framework";
-  const isMappingRow = entityType === "requirement_mapping" || entityType === "framework_requirement_mapping";
-  if (!isFrameworkRow && !isMappingRow) return undefined;
-  const hay = `${label} ${detail ?? ""}`;
-  for (const [pattern, id] of FRAMEWORK_MARK_MATCHERS) {
-    if (pattern.test(hay)) return id;
-  }
-  return isFrameworkRow ? "unknown-framework" : undefined;
+const FILE_ENTITY_TYPES: ReadonlySet<string> = new Set([
+  "evidence_document",
+  "evidence_document_version",
+  "evidence_version",
+  "evidence_revision",
+]);
+
+/**
+ * Resolves a framework mark ID strictly from the API's `frameworkKey`, never by parsing names.
+ * Unmatched framework, requirement-mapping, and framework-assessment rows receive the neutral fallback mark.
+ */
+export function frameworkMarkId(entityType: string, frameworkKey: string | null | undefined): string | undefined {
+  const key = frameworkKey?.trim();
+  if (key) return key;
+  return FRAMEWORK_ENTITY_TYPES.has(entityType) ? "unknown-framework" : undefined;
+}
+
+/** Whether a migrated link's content digest belongs to a stored file rather than plain-text content. */
+export function isFileContentLink(targetEntityType: string, sourceEntityType: string): boolean {
+  return FILE_ENTITY_TYPES.has(targetEntityType) || FILE_ENTITY_TYPES.has(sourceEntityType);
 }
 
 /** Replaces raw Open Compliance framework pack slugs with readable names. */
@@ -164,7 +181,10 @@ export function formatFrameworkText(text: string): string {
 }
 
 export function entityTypeLabel(kind: string): string {
-  return entityTypeLabels[kind] ?? kind.replaceAll("_", " ");
+  if (Object.hasOwn(entityTypeLabels, kind)) return entityTypeLabels[kind]!;
+  const bare = kind.includes(".") ? kind.slice(kind.lastIndexOf(".") + 1) : kind;
+  const spaced = bare.replaceAll("_", " ").trim();
+  return spaced ? `${spaced[0]!.toUpperCase()}${spaced.slice(1)}` : kind;
 }
 
 export function reasonCodeLabel(code: string): string {

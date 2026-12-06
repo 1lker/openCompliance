@@ -128,7 +128,7 @@ function ImportHistoryTable({
       key: "importedBy",
       header: "Imported by",
       width: proportional(1),
-      renderCell: (item) => <Person person={item.importedBy} secondary={<DateText value={item.importedAt} withTime />} />,
+      renderCell: (item) => <Person person={item.importedBy} secondary={<DateText value={item.importedAt} withTime />} inline />,
     },
     {
       key: "status",
@@ -261,7 +261,7 @@ export default function MigrationsView({
         primaryAction={<Button label="New migration" variant="primary" onClick={openNew} />}
       />
 
-      {list.status === "error" && (
+      {list.status === "error" && !list.pagingError && (
         <Banner
           status="warning"
           role="status"

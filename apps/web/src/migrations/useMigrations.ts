@@ -65,7 +65,7 @@ export function useMigrationList(access: WorkspaceAccess, onAccessChange: (error
     ? "unavailable"
     : query.isFetchingNextPage || (query.isFetching && !data)
       ? "loading"
-      : query.isError ? "error" : data ? "ready" : "loading";
+      : query.isError && !query.isFetchNextPageError ? "error" : data ? "ready" : "loading";
 
   return {
     status,
@@ -127,7 +127,6 @@ export function useMigrationReport(
     queryKey,
     queryFn: ({ signal }) => getMigrationReport(access, importId!, {}, signal),
     enabled: Boolean(importId) && !unavailable,
-    retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status === 404),
   });
 
   const failure = query.error;
