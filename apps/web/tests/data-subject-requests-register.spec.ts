@@ -330,7 +330,7 @@ test("keeps already-loaded rows under an error banner and recovers on Retry", as
 
   // Retry succeeds and clears the error banner.
   failFiltered = false;
-  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(alert).toHaveCount(0);
   await expect(table).toContainText("DSR-2026-002");
 });
