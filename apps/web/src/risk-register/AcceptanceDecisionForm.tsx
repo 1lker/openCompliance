@@ -3,13 +3,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskApproverRefusals } from "./acceptance";
-import { normalizeAcceptanceReason } from "./AcceptanceProposalForm";
+import { focusFirstInvalid, normalizeAcceptanceReason } from "./AcceptanceProposalForm";
 import type { AcceptanceDecision } from "./transport";
 import type { AcceptanceField, NotIndependent } from "./useRiskAcceptance";
+
+const RATIONALE_ERROR = "Enter a rationale of up to 2,000 characters.";
 
 /** An approver's decision on a pending risk acceptance, in the form drawer an exception decision uses. */
 export default function AcceptanceDecisionForm({
@@ -33,11 +35,26 @@ export default function AcceptanceDecisionForm({
   const [singleOperator, setSingleOperator] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<"rationale" | "decision" | "approver"> | null>(null);
   const [refusalChanged, setRefusalChanged] = useState(false);
-  const [edited, setEdited] = useState(false);
+  const [serverField, setServerField] = useState<FieldProblem<AcceptanceField> | null>(null);
+  const [focusInvalid, setFocusInvalid] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    setServerField(serverProblem);
+    if (serverProblem) setFocusInvalid((count) => count + 1);
+  }, [serverProblem]);
+  useEffect(() => {
+    if (approverError) {
+      setRefusalChanged(false);
+      setFocusInvalid((count) => count + 1);
+    }
+  }, [approverError]);
+  useEffect(() => {
+    if (focusInvalid) focusFirstInvalid(form.current);
+  }, [focusInvalid]);
   const serverError = useServerError(error, problem);
   const refusal = !refusalChanged && approverError ? approverError : "";
   const refusalStatus = refusal ? { type: "error" as const, message: refusal } : undefined;
-  const rationaleProblem: FieldProblem<string> | null = problem ?? (edited ? null : serverProblem);
+  const rationaleProblem: FieldProblem<string> | null = problem ?? serverField;
   const showsApprover = notIndependent !== undefined && decision === "approved";
 
   /** A new choice answers an error about the old one. */
@@ -49,18 +66,23 @@ export default function AcceptanceDecisionForm({
   function submit() {
     if (busy || conflict) return;
     const rationale = normalizeAcceptanceReason(reason);
-    if (!rationale) { setProblem({ field: "rationale", message: "Enter a rationale of up to 2,000 characters." }); return; }
-    if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
     const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
-    if (notIndependent && !alone) {
-      setProblem(decision === "approved"
-        ? { field: "approver", message: "Ask another approver to decide it, or confirm an approval without an independent approver." }
-        : { field: "decision", message: "Ask another approver to reject it." });
+    const next: FieldProblem<"rationale" | "decision" | "approver"> | null = !decision
+      ? { field: "decision", message: "Choose Approve or Reject." }
+      : notIndependent && decision === "rejected"
+        ? { field: "decision", message: "Ask another approver to reject it." }
+        : !rationale
+          ? { field: "rationale", message: RATIONALE_ERROR }
+          : notIndependent && !alone
+            ? { field: "approver", message: "Ask another approver to decide it, or confirm an approval without an independent approver." }
+            : null;
+    setProblem(next);
+    if (next || !decision || !rationale) {
+      setFocusInvalid((count) => count + 1);
       return;
     }
-    setProblem(null);
     setRefusalChanged(false);
-    setEdited(false);
+    setServerField(null);
     serverError.submitted();
     save({ decision, reason: rationale, ...(alone && { singleOperator: true as const }) });
   }
@@ -68,10 +90,10 @@ export default function AcceptanceDecisionForm({
   return (
     <FormDrawer title="Decide acceptance" subtitle="Records a decision on this risk acceptance"
       submitLabel="Save acceptance decision" isSubmitting={busy} isSubmitDisabled={Boolean(conflict)}
-      error={conflict ? "" : serverError.shown} onFormChange={() => { serverError.edited(); setEdited(true); }}
+      error={conflict ? "" : serverError.shown} onFormChange={serverError.edited} formRef={form}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
       {conflict && (
-        <Banner status="warning" role="alert" title={conflict}
+        <Banner status="warning" role="alert" title={conflict} description={error || undefined}
           endContent={<Button type="button" label="Reload risk" variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
       <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
@@ -85,7 +107,17 @@ export default function AcceptanceDecisionForm({
         <RadioListItem value="approved" label="Approve" />
         <RadioListItem value="rejected" label="Reject" />
       </RadioList>
-      <TextArea label="Decision rationale" value={reason} onChange={setReason} rows={3} isDisabled={busy}
+      <TextArea label="Decision rationale" value={reason} rows={3} isDisabled={busy}
+        onChange={(value) => {
+          setReason(value);
+          setProblem((current) => (current?.field === "rationale" ? null : current));
+          setServerField((current) => (current?.field === "rationale" ? null : current));
+        }}
+        onBlur={() => {
+          if (reason !== "" && !normalizeAcceptanceReason(reason)) {
+            setProblem((current) => current ?? { field: "rationale", message: RATIONALE_ERROR });
+          }
+        }}
         status={fieldStatus(rationaleProblem, "rationale")} />
       {showsApprover && (
         <CheckboxInput label="Approve without an independent approver"

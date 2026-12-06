@@ -1,80 +1,63 @@
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { MemberPerson } from "../people/useMemberPeople";
-import { riskAcceptanceReasons, riskAcceptanceStateLabels, type RiskAcceptance, type RiskAcceptanceState } from "../risk-register/acceptance";
+import { riskAcceptanceReasons, riskReviewDateLabel, type RiskAcceptance } from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
-import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import type { SelectedRisk } from "./types";
 
 const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : UNKNOWN_MEMBER_LABEL}</bdi>;
 
-/** How each state of an acceptance reads: waiting on an approver is in progress, a review that is due asks to be read. */
-const stateForms: Record<RiskAcceptanceState, Extract<StatusForm, "done" | "progress" | "attention" | "plain">> = {
-  pending: "progress",
-  approved: "done",
-  review_due: "attention",
-  rejected: "plain",
-  superseded: "plain",
-};
-
 /** The state of the risk's acceptance, with the date its review falls on while that date still means something. */
 function AcceptanceState({ acceptance }: { acceptance: RiskAcceptance | null }) {
-  if (acceptance === null) return <StatusMark form="plain" label="No acceptance recorded" />;
-  const label = riskAcceptanceStateLabels[acceptance.state];
-  const form = stateForms[acceptance.state];
-  const detail = acceptance.state === "review_due"
-    ? <>Review was due <DateText value={acceptance.reviewOn} /></>
-    : acceptance.state === "pending" || acceptance.state === "approved"
-      ? <>Review on <DateText value={acceptance.reviewOn} /></>
-      : undefined;
-  return form === "plain"
-    ? <StatusMark form="plain" label={label} detail={detail} />
-    : <StatusMark form={form} label={label} detail={detail} />;
+  if (acceptance === null) return <Text color="secondary">No acceptance recorded</Text>;
+  const dateLabel = riskReviewDateLabel(acceptance.state);
+  const detail = dateLabel ? <>{dateLabel} <DateText value={acceptance.reviewOn} /></> : undefined;
+  return <LifecycleText kind="risk_acceptance" state={acceptance.state} detail={detail} />;
 }
 
 function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
   const { decision } = acceptance;
   return (
-    <List hasDividers edge="flush">
-      <ListItem label={<Text type="label">Proposal</Text>} description={(
-        <VStack as="span" gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{named(acceptance.proposedBy)}</Fact>
-            <Fact><DateText value={acceptance.proposedAt} withTime /></Fact>
-          </Text>
-          <WrittenText><bdi>{acceptance.reason}</bdi></WrittenText>
-        </VStack>
-      )} />
+    <VStack gap={3}>
+      <VStack gap={1}>
+        <Text type="label">Proposal</Text>
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact>{named(acceptance.proposedBy)}</Fact>
+          <Fact><DateText value={acceptance.proposedAt} withTime /></Fact>
+        </Text>
+        <WrittenText as="p"><bdi>{acceptance.reason}</bdi></WrittenText>
+      </VStack>
       {decision && (
-        <ListItem label={<Text type="label">Decision</Text>} description={(
-          <VStack as="span" gap={1}>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{named(decision.decidedBy)}</Fact>
-              <Fact><DateText value={decision.decidedAt} withTime /></Fact>
-              <Fact>{decision.singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver"}</Fact>
-            </Text>
-            <WrittenText><bdi>{decision.reason}</bdi></WrittenText>
-          </VStack>
-        )} />
+        <VStack gap={1}>
+          <Text type="label">{decision.decision === "approved" ? "Decision: Approved" : "Decision: Rejected"}</Text>
+          <Text type="supporting" color="secondary" className="oc-facts-line">
+            <Fact>{named(decision.decidedBy)}</Fact>
+            <Fact><DateText value={decision.decidedAt} withTime /></Fact>
+            <Fact>{decision.singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver"}</Fact>
+          </Text>
+          <WrittenText as="p"><bdi>{decision.reason}</bdi></WrittenText>
+        </VStack>
       )}
-    </List>
+    </VStack>
   );
 }
 
-function PinnedRisk({ risk }: { risk: SelectedRisk }) {
+function PinnedRisk({ risk, separated }: { risk: SelectedRisk; separated: boolean }) {
   const { acceptance } = risk;
   const headingId = `pinned-risk-${risk.id}-heading`;
   return (
     <VStack as="li" gap={3}>
+      {separated && <Divider />}
       <VStack gap={1}>
         <Heading level={4} id={headingId}><bdi>{risk.title}</bdi></Heading>
         <AcceptanceState acceptance={acceptance} />
@@ -106,8 +89,8 @@ export default function PinnedRisks({ items }: { items: readonly SelectedRisk[] 
       <Text as="p" color="secondary">
         Risks from the risk register at the revision the engagement holds, each with the acceptance it holds.
       </Text>
-      <VStack as="ul" gap={5} aria-label="Selected risks">
-        {items.map((risk) => <PinnedRisk key={risk.id} risk={risk} />)}
+      <VStack as="ul" gap={4} aria-label="Selected risks">
+        {items.map((risk, index) => <PinnedRisk key={risk.id} risk={risk} separated={index > 0} />)}
       </VStack>
     </VStack>
   );

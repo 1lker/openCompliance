@@ -360,7 +360,12 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
                   <> · Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi>
                     {" · "}{riskDecisionRule(event.kind, event.riskAcceptance.singleOperator)}</>
                 )}
-                {event.kind !== "risk_acceptance_rejected" && <> · Review on <DateText value={event.riskAcceptance.reviewOn} /></>}
+                {event.kind === "risk_acceptance_proposed" && (
+                  <> · Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>
+                )}
+                {event.kind === "risk_acceptance_approved" && (
+                  <> · Review on <DateText value={event.riskAcceptance.reviewOn} /></>
+                )}
               </Text>
             ) : <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>}
             {event.actorMemberId !== null && (

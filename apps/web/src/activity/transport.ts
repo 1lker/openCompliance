@@ -1,4 +1,5 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { isControlDate } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
@@ -277,9 +278,9 @@ function decodeEvent(value: unknown): ActivityEvent {
   }
   const exceptionDecision = decodeExceptionDecision(kind, value);
   const risk = decodeRiskAcceptanceEvent(kind, memberId, value);
-  // A risk acceptance event is about its risk alone; its item, when there is one, is the acceptance's ID.
+  // A risk acceptance event is about its risk alone.
   if (risk.riskId !== null && (checkId !== null || externalFindingId !== null || auditEngagementId !== null
-    || (auditItemId !== null && !isPositiveId(auditItemId)))) {
+    || auditItemId !== null)) {
     throw new Error("Invalid activity risk acceptance target");
   }
   if (kind === statementExported || kind === auditStatementRead) {
@@ -382,9 +383,9 @@ function decodeRiskAcceptanceEvent(
     const { proposedBy, reasonCode, reviewOn, singleOperator } = riskAcceptance;
     const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
     if (title !== null && proposer && typeof reasonCode === "string" && Object.hasOwn(riskAcceptanceReasons, reasonCode)
-      && typeof reviewOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(reviewOn) && typeof singleOperator === "boolean"
+      && isControlDate(reviewOn) && typeof singleOperator === "boolean"
       && (!singleOperator || kind === "risk_acceptance_approved")
-      && (kind !== "risk_acceptance_proposed" || proposer.id === memberId)) {
+      && (kind === "risk_acceptance_proposed" ? proposer.id === memberId : singleOperator || proposer.id !== memberId)) {
       return {
         riskId, riskTitle: title,
         riskAcceptance: { proposedBy: proposer, reasonCode: reasonCode as RiskAcceptanceReason, reviewOn, singleOperator },

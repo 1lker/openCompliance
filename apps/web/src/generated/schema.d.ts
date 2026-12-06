@@ -10716,7 +10716,7 @@ export interface components {
          * @description Where an acceptance stands, judged now against the risk revision of the record that lists it.
          * @enum {string}
          */
-        RiskAcceptanceState: "pending" | "approved" | "review_due" | "rejected" | "superseded";
+        RiskAcceptanceState: "pending" | "approved" | "review_due" | "rejected" | "lapsed" | "superseded";
         RiskException: {
             checkId: string;
             checkTitle: string;
@@ -28826,7 +28826,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProgramRiskResponse"];
                 };
             };
-            /** @description Invalid fields, reason (invalid_request) or review date (invalid_review_date: not after today in UTC) */
+            /** @description Invalid fields, reason (invalid_reason) or review date (invalid_review_date: not an ISO 4-digit year after today in UTC) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28909,7 +28909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProgramRiskResponse"];
                 };
             };
-            /** @description Invalid decision or reason, or a single-operator mark on a rejection or from an independent approver */
+            /** @description Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28945,7 +28945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description acceptance_already_decided, revision_changed (the risk was reassessed after the proposal) or request_id_reused */
+            /** @description acceptance_already_decided, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused */
             409: {
                 headers: {
                     [name: string]: unknown;

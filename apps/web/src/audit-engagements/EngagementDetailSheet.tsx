@@ -559,7 +559,16 @@ export function EngagementDetailSheet({
         <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
       )}
 
-      {detail.risks && detail.risks.length > 0 && <PinnedRisks items={detail.risks} />}
+      {detail.risks && detail.risks.length > 0 && (
+        <>
+          <Divider />
+          <PinnedRisks items={detail.risks} />
+          {((engagement.assuranceChanges && engagement.assuranceChanges.length > 0)
+            || (canReadPinned && !isPointInTime(engagement.assuranceType))
+            || Boolean(pinnedStatement)
+            || (canReadPinned && (access.role === "operator" || Boolean(detail.githubWindowSample)))) && <Divider />}
+        </>
+      )}
 
       {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
         <AssuranceChanges items={engagement.assuranceChanges} />
@@ -674,8 +683,8 @@ export function EngagementDetailSheet({
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
           heldCount={selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length
-            + heldPolicyIds.length + (engagement.scopeEntries?.length ?? 0) + (detail.vendorIds?.length ?? 0)
-            + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
+            + heldPolicyIds.length + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
+            + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
           onAdded={(added) => {
             setAddingEvidence(false);
             refreshDetail();

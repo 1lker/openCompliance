@@ -6,7 +6,7 @@ import { bounded } from "../program-scope/useScopeRecords";
 import type { FieldProblem } from "../ui/feedback";
 import { useActionToast } from "../ui/feedback";
 import { reachesSection } from "../workspace-session/capabilities";
-import { acceptanceOpen, riskApproverRefusals } from "./acceptance";
+import { acceptanceOpen, type riskApproverRefusals } from "./acceptance";
 import { riskRegisterKeys } from "./queries";
 import {
   decideRiskAcceptance, proposeRiskAcceptance, RiskApproverRefusal, type AcceptanceDecision, type AcceptanceProposal, type Risk,
@@ -34,6 +34,7 @@ export type AcceptanceHost = {
 const conflicts: Record<string, { message: string; next: boolean }> = {
   revision_changed: { message: "The risk was reassessed since this was opened. Reload the risk to see its current revision.", next: true },
   acceptance_already_decided: { message: "Another approver already decided this acceptance. Reload the risk to see the decision.", next: false },
+  acceptance_lapsed: { message: "This proposal's review date has passed, so it can no longer be decided. Reload the risk to propose a new acceptance.", next: false },
   acceptance_pending: { message: "An acceptance of this risk is already waiting for an approver. Reload the risk to see it.", next: false },
   acceptance_in_force: { message: "This risk already has an acceptance in force until its review date. Reload the risk to see it.", next: false },
   treatment_not_accept: { message: "The risk's current treatment is no longer Accept. Reload the risk to see its current revision.", next: false },
@@ -94,14 +95,9 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     const status = failure instanceof ControlApiError ? failure.status : undefined;
     if (next.kind === "decide" && failure instanceof RiskApproverRefusal) {
       setRefused({ acceptanceId: next.acceptanceId, reason: failure.code });
-      setApproverError(riskApproverRefusals[failure.code]);
-      return;
-    }
-    // A marked approval from a member the server finds independent: the risk's owner has changed since.
-    if (next.kind === "decide" && next.input.singleOperator && status === 400 && code === "invalid_request"
-      && refused?.acceptanceId === next.acceptanceId) {
-      setRefused(undefined);
-      setError("You are now an independent approver of this acceptance. Save the decision again.");
+      setApproverError(next.input.decision === "approved"
+        ? "Ask another approver to decide it, or confirm an approval without an independent approver."
+        : "Ask another approver to reject it.");
       return;
     }
     if (host.rejectScope(failure)) return;

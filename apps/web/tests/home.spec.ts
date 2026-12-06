@@ -888,7 +888,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   });
   const review = item({
     kind: "risk_acceptance_review", primaryAction: "review_risk_acceptance", id: "29", parentId: "5", revision: 2,
-    title: "Legacy settlement batch cannot be signed", dueOn: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+    title: "Legacy settlement batch cannot be signed", dueOn: "2026-11-30",
   });
   await page.route("**/api/my-work", (route) => route.fulfill({ json: {
     ...myWork, access: operator, asked: [...myWork.asked, "risk_acceptance_decision", "risk_acceptance_review"],
@@ -906,6 +906,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   await expect(row.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute("href", "/risk-register");
   const due = queue(page).getByRole("row").filter({ hasText: review.title });
   await expect(due.getByText("Risk acceptance review", { exact: true })).toBeVisible();
+  await expect(due).toContainText(/Overdue/);
   await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveCount(1);
   await expect(due.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
   await expect(queue(page).getByText(/^5 open/)).toBeVisible();

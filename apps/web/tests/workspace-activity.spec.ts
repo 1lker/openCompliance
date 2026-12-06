@@ -834,7 +834,7 @@ const approver = person("risk-approver", "Omar Haddad");
 const riskProposed = {
   ...first, id: "9007199254741010", kind: "risk_acceptance_proposed", memberId: proposer.id,
   member: proposer, actor: null, previousMember: null, reviewer: null,
-  auditItemId: "55", riskId: "41", riskTitle: "Unpatched edge routers",
+  auditItemId: null, riskId: "41", riskTitle: "Unpatched edge routers",
   riskAcceptance: {
     proposedBy: proposer, reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE", reviewOn: daysFromNow(90), singleOperator: false,
   },
@@ -898,16 +898,21 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
   const accepted = riskProposed.riskAcceptance;
   const invalidEvents = [
     { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: true } },
+    { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: false } },
+    { kind: "risk_acceptance_approved", riskAcceptance: { ...accepted, singleOperator: false } },
     { riskAcceptance: { ...accepted, singleOperator: true } },
     { riskAcceptance: { ...accepted, proposedBy: person("another-proposer", "Anna Berg") } },
     { riskAcceptance: { ...accepted, reasonCode: "NOT_A_REASON" } },
     { riskAcceptance: { ...accepted, reviewOn: "next quarter" } },
+    { riskAcceptance: { ...accepted, reviewOn: "2026-13-01" } },
+    { riskAcceptance: { ...accepted, reviewOn: "0000-01-01" } },
     { riskAcceptance: { ...accepted, singleOperator: "no" } },
     { riskAcceptance: null },
     { riskTitle: null },
     { riskId: null },
     { riskId: "0" },
     { checkId: "unexpected-check" },
+    { auditItemId: "55" },
     { auditItemId: "report-1" },
     { kind: "signed_in" },
     { kind: "signed_in", riskId: null, riskTitle: null },

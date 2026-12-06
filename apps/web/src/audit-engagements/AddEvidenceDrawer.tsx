@@ -24,7 +24,7 @@ function failureMessage(error: unknown): string {
   if (!(error instanceof EngagementApiError)) return "The evidence could not be added. Try again.";
   switch (error.code) {
     case "selection_unavailable":
-      return "A chosen policy or document is no longer available, or is not in force or dated on this engagement's dates. Remove it and try again.";
+      return "A chosen policy, document or risk is no longer available, or a policy or document is not in force or dated on this engagement's dates. Remove it and try again.";
     case "audit_selection_limit":
       return `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`;
     case "engagement_completed":
@@ -152,7 +152,7 @@ export default function AddEvidenceDrawer({
 
   return (
     <FormDrawer title="Add evidence" size="wide"
-      subtitle="Each item is pinned at its revision on this engagement's dates, and the audit team can read it once added."
+      subtitle="Policies and documents are pinned at their revision on this engagement's dates; risks are pinned at their current revision. The audit team can read them once added."
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Add evidence" isSubmitting={busy}
       isDirty={chosen > 0} error={error || undefined}
       disabledReason={chosen === 0 ? "Choose a policy, a document or a risk." : undefined}>
@@ -166,7 +166,7 @@ export default function AddEvidenceDrawer({
           placeholder={policies.status !== "ready" || options.length > 0 ? "Choose policies" : "No other published policies"}
           options={options}
           value={policyIds}
-          onChange={(next) => setPolicyIds(next.length > policyIds.length && !fits(next.length + documents.length) ? policyIds : next)}
+          onChange={(next) => setPolicyIds(next.length > policyIds.length && !fits(next.length + documents.length + riskIds.length) ? policyIds : next)}
           isLoading={policies.status === "loading"}
           isDisabled={busy || policies.status !== "ready"}
           width="100%"
@@ -185,7 +185,7 @@ export default function AddEvidenceDrawer({
           placeholder={risks.status !== "ready" || riskOptions.length > 0 ? "Choose risks" : "No other risks"}
           options={riskOptions}
           value={riskIds}
-          onChange={setRiskIds}
+          onChange={(next) => setRiskIds(next.length > riskIds.length && !fits(policyIds.length + documents.length + next.length) ? riskIds : next)}
           isLoading={risks.status === "loading"}
           isDisabled={busy || risks.status !== "ready"}
           width="100%"

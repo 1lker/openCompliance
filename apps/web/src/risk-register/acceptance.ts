@@ -2,6 +2,7 @@ import type { PersonRecord } from "../ui/Person";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { personOf } from "../people/personRecord";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isControlDate } from "../controls/transport";
 import { trimProgramText, isProgramRecordId } from "../program-scope/transport";
 
 /**
@@ -33,15 +34,32 @@ export const riskAcceptanceReasonCodes = Object.keys(riskAcceptanceReasons) as R
  * Where an acceptance stands now: waiting for an approver, approved, approved and past its review
  * date (back in the queue), rejected, or for an earlier revision of the risk than the current one.
  */
-export const riskAcceptanceStates = ["pending", "approved", "review_due", "rejected", "superseded"] as const;
+export const riskAcceptanceStates = ["pending", "approved", "review_due", "rejected", "lapsed", "superseded"] as const;
 export type RiskAcceptanceState = (typeof riskAcceptanceStates)[number];
 export const riskAcceptanceStateLabels: Record<RiskAcceptanceState, string> = {
   pending: "Awaiting approval",
   approved: "Accepted",
   review_due: "Review due",
   rejected: "Not accepted",
+  lapsed: "Not decided in time",
   superseded: "Earlier revision",
 };
+
+/** Label for the acceptance's review date, or null when the date does not govern anything. */
+export function riskReviewDateLabel(state: RiskAcceptanceState): string | null {
+  switch (state) {
+    case "approved":
+      return "Review on";
+    case "review_due":
+      return "Review was due";
+    case "pending":
+    case "lapsed":
+      return "Requested review on";
+    case "rejected":
+    case "superseded":
+      return null;
+  }
+}
 
 export type RiskAcceptanceDecision = {
   decision: "approved" | "rejected";
@@ -84,11 +102,6 @@ function timestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-function utcDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
-    && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-}
-
 function reasonCode(value: unknown): value is RiskAcceptanceReason {
   return typeof value === "string" && Object.hasOwn(riskAcceptanceReasons, value);
 }
@@ -121,7 +134,7 @@ export function decodeRiskAcceptance(value: unknown, currentRevision: number): R
   const { id, riskRevision, reasonCode: code, reason, reviewOn, proposedAt, proposedByMemberId, state } = raw;
   if (!isProgramRecordId(id) || typeof riskRevision !== "number" || !Number.isInteger(riskRevision)
     || riskRevision < 1 || riskRevision > currentRevision || !reasonCode(code) || !validText(reason, 2000)
-    || !utcDate(reviewOn) || !timestamp(proposedAt)
+    || !isControlDate(reviewOn) || !timestamp(proposedAt)
     || typeof proposedByMemberId !== "string" || !isValidMemberId(proposedByMemberId) || !acceptanceState(state)) {
     throw new RiskAcceptanceShapeError();
   }
@@ -129,7 +142,7 @@ export function decodeRiskAcceptance(value: unknown, currentRevision: number): R
   const proposedBy = personOf(raw.proposedBy, proposedByMemberId);
   if (proposedBy === undefined) throw new RiskAcceptanceShapeError();
   const consistent = state === "superseded" ? riskRevision < currentRevision
-    : riskRevision === currentRevision && (state === "pending" ? decision === null
+    : riskRevision === currentRevision && (state === "pending" || state === "lapsed" ? decision === null
       : state === "rejected" ? decision?.decision === "rejected"
         : decision?.decision === "approved");
   if (!consistent) throw new RiskAcceptanceShapeError();
@@ -141,8 +154,8 @@ export function decodeRiskAcceptance(value: unknown, currentRevision: number): R
 
 /** Whether a new acceptance may be proposed for the risk's current revision. */
 export function acceptanceOpen(acceptance: RiskAcceptance | null): boolean {
-  return acceptance === null || acceptance.state === "rejected" || acceptance.state === "review_due"
-    || acceptance.state === "superseded";
+  return acceptance === null || acceptance.state === "rejected" || acceptance.state === "lapsed"
+    || acceptance.state === "review_due" || acceptance.state === "superseded";
 }
 
 /** The single-operator mark on a decided acceptance: who approved it without an independent approver. */

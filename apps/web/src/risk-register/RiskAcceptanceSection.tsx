@@ -7,13 +7,16 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import AcceptanceDecisionForm from "./AcceptanceDecisionForm";
 import AcceptanceProposalForm from "./AcceptanceProposalForm";
-import { acceptanceOpen, riskAcceptanceReasons, riskSingleOperatorText, type RiskAcceptance } from "./acceptance";
+import {
+  acceptanceOpen, riskAcceptanceReasons, riskReviewDateLabel, riskSingleOperatorText, type RiskAcceptance,
+} from "./acceptance";
 import type { Risk } from "./transport";
 import { useRiskAcceptance, type AcceptanceHost } from "./useRiskAcceptance";
 
@@ -22,11 +25,14 @@ const INDEPENDENT_APPROVER = "Independent approver";
 /** The acceptance's facts in one row, then the proposal and decision rationales as written. */
 function AcceptanceRecord({ acceptance }: { acceptance: RiskAcceptance }) {
   const { decision } = acceptance;
+  const dateLabel = riskReviewDateLabel(acceptance.state);
   return (
     <VStack gap={2}>
       <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Reason">{riskAcceptanceReasons[acceptance.reasonCode].label}</MetadataListItem>
-        <MetadataListItem label="Review on"><DateText value={acceptance.reviewOn} /></MetadataListItem>
+        {dateLabel && (
+          <MetadataListItem label={dateLabel}><DateText value={acceptance.reviewOn} /></MetadataListItem>
+        )}
         <MetadataListItem label="Proposed by">
           <VStack gap={0.5}>
             <MemberPerson person={acceptance.proposedBy} inline />
@@ -34,7 +40,7 @@ function AcceptanceRecord({ acceptance }: { acceptance: RiskAcceptance }) {
           </VStack>
         </MetadataListItem>
         {decision && (
-          <MetadataListItem label="Decided by">
+          <MetadataListItem label={decision.decision === "approved" ? "Approved by" : "Rejected by"}>
             <VStack gap={0.5}>
               <MemberPerson person={decision.decidedBy} inline
                 secondary={decision.singleOperator ? NO_INDEPENDENT_APPROVER : INDEPENDENT_APPROVER} />
@@ -70,11 +76,16 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   disabled: boolean;
 }) {
   const headingId = useId();
+  const narrow = useIsNarrow();
   const vm = useRiskAcceptance(access, risk, host);
   const { acceptance } = risk;
   if (risk.treatment?.strategy !== "accept") return null;
   const action = vm.canDecide ? { kind: "decide" as const, label: "Decide acceptance" }
     : vm.canPropose ? { kind: "propose" as const, label: "Propose acceptance" } : undefined;
+  const actionButton = action && (
+    <Button label={action.label} variant="secondary" width={narrow ? "100%" : undefined}
+      isDisabled={disabled || vm.drawer !== undefined} onClick={() => vm.openDrawer(action.kind)} />
+  );
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
@@ -82,11 +93,9 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
           <Heading id={headingId} level={3}>Acceptance</Heading>
           {acceptance && <LifecycleText kind="risk_acceptance" state={acceptance.state} />}
         </HStack>
-        {action && (
-          <Button label={action.label} variant="secondary" isDisabled={disabled || vm.drawer !== undefined}
-            onClick={() => vm.openDrawer(action.kind)} />
-        )}
+        {!narrow && actionButton}
       </HStack>
+      {narrow && actionButton}
       {acceptanceOpen(acceptance) && (
         <Text as="p" color="secondary">An approver must accept this risk, with a date to review it again.</Text>
       )}

@@ -178,7 +178,91 @@ test("the single-operator mark shows on a risk approved without an independent a
   // Chosen though it need not be accepted: it lists its owner and treatment and has no proposal or decision.
   await expect(item(unaccepted.title)).toContainText("Priya Shah");
   await expect(item(unaccepted.title).getByText("Proposal", { exact: true })).toHaveCount(0);
-  await expect(item(unaccepted.title).getByText("Decision", { exact: true })).toHaveCount(0);
+  await expect(item(unaccepted.title).getByText(/^Decision/)).toHaveCount(0);
+});
+
+test("a superseded pinned risk shows whether its earlier decision approved or rejected it and omits the review date", async ({ page }) => {
+  await mockSession(page, reviewer);
+  const supersededRejected = {
+    ...independent,
+    id: "25",
+    title: "Reassessed edge routers",
+    revision: 3,
+    acceptance: {
+      ...independent.acceptance,
+      riskRevision: 2,
+      state: "superseded",
+      decision: { ...independent.acceptance.decision, decision: "rejected", reason: "Control gap remained open." },
+    },
+  };
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: reviewer, engagement, selections: [], risks: [supersededRejected] },
+  }));
+
+  await page.goto(engagementUrl);
+  const item = riskItems(page).filter({ has: page.getByRole("heading", { name: supersededRejected.title }) });
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText("Earlier revision");
+  await expect(item).toContainText("Decision: Rejected");
+  await expect(item.locator(`time[datetime="${reviewOn}"]`)).toHaveCount(0);
+});
+
+test("Add evidence counts held risks toward the 50-record limit across policies and risks", async ({ page }) => {
+  await mockSession(page, operator);
+  const heldRisks = Array.from({ length: 48 }, (_, index) => ({
+    ...unaccepted, id: String(100 + index), title: `Held risk ${index + 1}`,
+  }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, risks: [
+      listedRisk("201", "Candidate risk A"), listedRisk("202", "Candidate risk B"), listedRisk("203", "Candidate risk C"),
+    ], nextBefore: null },
+  }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, policies: [{
+      id: "301", title: "Access control policy", ownerMemberId: operator.memberId, ownerActive: true,
+      latestRevision: 1, latestState: "in_force", latestPublishedRevision: 1,
+      createdAt: at(-60), createdByMemberId: operator.memberId, revisedAt: at(-60), revisedByMemberId: operator.memberId,
+    }, {
+      id: "302", title: "Change management policy", ownerMemberId: operator.memberId, ownerActive: true,
+      latestRevision: 1, latestState: "in_force", latestPublishedRevision: 1,
+      createdAt: at(-60), createdByMemberId: operator.memberId, revisedAt: at(-60), revisedByMemberId: operator.memberId,
+    }], nextBefore: null },
+  }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: operator, engagement, selections: [], risks: heldRisks },
+  }));
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/audit-engagements/audit-1/evidence", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: engagement });
+  });
+
+  await page.goto(engagementUrl);
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  const policies = drawer.getByRole("combobox", { name: /^Policies/ });
+  const risks = drawer.getByRole("combobox", { name: /^Risks/ });
+  await expect(policies).not.toHaveAttribute("aria-busy", "true");
+  await expect(risks).not.toHaveAttribute("aria-busy", "true");
+
+  // With 48 held risks, only 2 more items fit across policies and risks combined.
+  await risks.click();
+  await page.getByRole("option", { name: "Candidate risk A" }).click();
+  await page.getByRole("option", { name: "Candidate risk B" }).click();
+  await page.getByRole("option", { name: "Candidate risk C" }).click();
+  await page.keyboard.press("Escape");
+
+  // Policies selector also respects the 2 already-selected risks and rejects a 51st record.
+  await policies.click();
+  await page.getByRole("option", { name: "Access control policy" }).click();
+  await page.keyboard.press("Escape");
+
+  await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, policyIds: [],
+    riskIds: ["201", "202"], documentVersionSelections: [],
+  }]);
 });
 
 test("an engagement whose risk contradicts its acceptance is not shown", async ({ page }) => {
