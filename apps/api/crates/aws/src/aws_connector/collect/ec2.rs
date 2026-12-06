@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use tokio::time::Instant;
 
-use super::{Evaluation, RegionVerdict, all_pages, by, regional};
+use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
 use crate::aws_connector::source::{
     BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume,
 };
@@ -30,6 +30,8 @@ const EVERY_PROTOCOL: &str = "-1";
 const PORT_PROTOCOLS: &[&str] = &["tcp", "udp", "6", "17"];
 
 const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
+const INTERFACES_CALL: &str = "EC2 DescribeNetworkInterfaces";
+const VOLUMES_CALL: &str = "EC2 DescribeVolumes";
 
 /// Every selected Region's security group rules, read once for the two tests that use them.
 pub(crate) type GroupRules = Vec<(String, Result<Vec<SecurityGroupRule>, CallError>)>;
@@ -143,24 +145,35 @@ pub(crate) async fn admin_ports<S: Source>(source: &S, rules: &GroupRules) -> Ev
                     ))
                 } else {
                     let mut groups = Vec::new();
+                    let mut gaps = Vec::new();
                     for (group, found) in open {
-                        let used = match all_pages(|token| {
-                            source.group_interfaces(region, &group, token)
-                        })
-                        .await
-                        {
-                            Ok(interfaces) => interfaces_text(&interfaces),
-                            Err(error) => format!(
-                                "its network interfaces could not be read: EC2 DescribeNetworkInterfaces {}",
-                                error.describe()
-                            ),
-                        };
+                        let used =
+                            match all_pages(|token| source.group_interfaces(region, &group, token))
+                                .await
+                            {
+                                Ok(interfaces) => interfaces_text(&interfaces),
+                                Err(error) => {
+                                    let gap = Gap::call(INTERFACES_CALL, error);
+                                    if !gaps.contains(&gap) {
+                                        gaps.push(gap);
+                                    }
+                                    "its network interfaces could not be read".to_owned()
+                                }
+                            };
                         groups.push(format!(
                             "Security group {group}: {}; {used}.",
                             found.join("; ")
                         ));
                     }
-                    RegionVerdict::Fail(groups.join(" "))
+                    if gaps.is_empty() {
+                        RegionVerdict::Fail(groups.join(" "))
+                    } else {
+                        RegionVerdict::Gaps {
+                            failure: Some(groups.join(" ")),
+                            read: true,
+                            gaps,
+                        }
+                    }
                 }
             }
         };
@@ -212,7 +225,7 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
     let mut verdicts = Vec::new();
     for region in regions {
         let verdict = match all_pages(|token| source.volumes(region, token)).await {
-            Err(error) => RegionVerdict::Unread(error, "EC2 DescribeVolumes".to_owned()),
+            Err(error) => RegionVerdict::Unread(error, VOLUMES_CALL.to_owned()),
             Ok(volumes) => {
                 let attached: Vec<_> = volumes.iter().filter(|volume| volume.in_use).collect();
                 let describe = |volume: &&Volume| {
@@ -232,16 +245,19 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                     .filter(|volume| volume.encrypted.is_none())
                     .map(describe)
                     .collect();
-                if !plain.is_empty() {
-                    RegionVerdict::Fail(format!(
-                        "Attached and not encrypted: {}.",
-                        plain.join(", ")
-                    ))
-                } else if !unknown.is_empty() {
-                    RegionVerdict::Insufficient(format!(
-                        "EC2 did not say whether these attached volumes are encrypted: {}.",
-                        unknown.join(", ")
-                    ))
+                let failure = (!plain.is_empty())
+                    .then(|| format!("Attached and not encrypted: {}.", plain.join(", ")));
+                if !unknown.is_empty() {
+                    RegionVerdict::Gaps {
+                        failure,
+                        read: true,
+                        gaps: vec![Gap::unreadable(format!(
+                            "{VOLUMES_CALL} did not say whether these attached volumes are encrypted: {}.",
+                            unknown.join(", ")
+                        ))],
+                    }
+                } else if let Some(failure) = failure {
+                    RegionVerdict::Fail(failure)
                 } else if attached.is_empty() {
                     RegionVerdict::Pass("No EBS volume is attached.".to_owned())
                 } else {
@@ -263,7 +279,8 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
 }
 
 /// What one Region's public listing and block public access state show together. A failure
-/// either read shows stands even when the other could not be read.
+/// either read shows stands, and each read that failed or answered with a state EC2 does
+/// not document is a gap of its own.
 fn exposure(
     listed: Result<Vec<String>, CallError>,
     list_call: &str,
@@ -274,33 +291,41 @@ fn exposure(
     passes: &str,
 ) -> RegionVerdict {
     let mut problems = Vec::new();
-    let mut unread = None;
-    let mut unknown = None;
+    let mut gaps = Vec::new();
+    let mut read = false;
     match listed {
-        Ok(ids) if !ids.is_empty() => problems.push(format!("{public}: {}.", ids.join(", "))),
-        Ok(_) => {}
-        Err(error) => unread = Some((error, list_call)),
+        Ok(ids) => {
+            read = true;
+            if !ids.is_empty() {
+                problems.push(format!("{public}: {}.", ids.join(", ")));
+            }
+        }
+        Err(error) => gaps.push(Gap::call(list_call, error)),
     }
     match state {
-        Ok(BlockPublicAccess::Unknown(value)) => unknown = Some(value),
+        Ok(BlockPublicAccess::Unknown(value)) => {
+            read = true;
+            gaps.push(Gap::unreadable(format!(
+                "{state_call} reported a state that is not documented: {value}."
+            )));
+        }
         Ok(state) => {
+            read = true;
             if let Some(problem) = blocked(&state) {
                 problems.push(problem.to_owned());
             }
         }
-        Err(error) => unread = unread.or(Some((error, state_call))),
+        Err(error) => gaps.push(Gap::call(state_call, error)),
     }
-    if !problems.is_empty() {
-        if let Some((error, call)) = unread {
-            problems.push(format!("{call} {}.", error.describe()));
+    let failure = (!problems.is_empty()).then(|| problems.join(" "));
+    if !gaps.is_empty() {
+        RegionVerdict::Gaps {
+            failure,
+            read,
+            gaps,
         }
-        RegionVerdict::Fail(problems.join(" "))
-    } else if let Some((error, call)) = unread {
-        RegionVerdict::Unread(error, call.to_owned())
-    } else if let Some(value) = unknown {
-        RegionVerdict::Insufficient(format!(
-            "Block public access reported a state that is not documented: {value}."
-        ))
+    } else if let Some(failure) = failure {
+        RegionVerdict::Fail(failure)
     } else {
         RegionVerdict::Pass(passes.to_owned())
     }

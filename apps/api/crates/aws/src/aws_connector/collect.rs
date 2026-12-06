@@ -17,7 +17,8 @@ use super::{
     },
 };
 use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity, Target,
+    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+    RuleIdentity, Target,
 };
 
 mod ec2;
@@ -90,6 +91,32 @@ impl Evaluation {
     }
 }
 
+/// A read of one Region that returned no usable answer, or an answer the test cannot read:
+/// its coverage reason, and the sentence that names the call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Gap {
+    reason: CoverageReason,
+    detail: String,
+}
+
+impl Gap {
+    /// A call that returned no usable answer.
+    pub(crate) fn call(call: &str, error: CallError) -> Self {
+        Self {
+            reason: error.reason(),
+            detail: format!("{call} {}.", error.describe()),
+        }
+    }
+
+    /// A call that answered with a value the test cannot read; `detail` names the call.
+    pub(crate) fn unreadable(detail: String) -> Self {
+        Self {
+            reason: CallError::Unavailable.reason(),
+            detail,
+        }
+    }
+}
+
 /// The verdict of a per-Region test in one Region.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RegionVerdict {
@@ -97,12 +124,21 @@ pub(crate) enum RegionVerdict {
     Fail(String),
     Insufficient(String),
     Unread(CallError, String),
+    /// Reads of the Region that left gaps. A failure the other reads found stands; `read`
+    /// says whether any read of the Region answered.
+    Gaps {
+        failure: Option<String>,
+        read: bool,
+        gaps: Vec<Gap>,
+    },
 }
 
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
-    let read_any = verdicts
-        .iter()
-        .any(|(_, verdict)| !matches!(verdict, RegionVerdict::Unread(..)));
+    let read_any = verdicts.iter().any(|(_, verdict)| match verdict {
+        RegionVerdict::Unread(..) => false,
+        RegionVerdict::Gaps { read, .. } => *read,
+        _ => true,
+    });
     let mut coverage = Coverage::complete();
     let mut outcome = if verdicts.is_empty() {
         Outcome::InsufficientEvidence
@@ -128,6 +164,20 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 coverage = coverage.and(read_any, error.reason());
                 unread.push(region.clone());
                 format!("{call} {}.", error.describe())
+            }
+            RegionVerdict::Gaps { failure, gaps, .. } => {
+                if failure.is_some() {
+                    outcome = Outcome::Failed;
+                }
+                for gap in &gaps {
+                    coverage = coverage.and(read_any, gap.reason);
+                }
+                unread.push(region.clone());
+                failure
+                    .into_iter()
+                    .chain(gaps.into_iter().map(|gap| gap.detail))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             }
         };
         facts.push(fact(
@@ -356,7 +406,8 @@ pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Eva
 /// The credential report, account summary and authorization details, read once for the IAM
 /// tests that use them.
 pub(crate) struct IamFacts {
-    report: Result<CredentialReport, CallError>,
+    /// The report, or why it could not be read and the call that failed.
+    report: Result<CredentialReport, (CallError, &'static str)>,
     summary: Result<AccountSummary, CallError>,
     authorization: Result<Authorizations, CallError>,
 }
@@ -373,28 +424,30 @@ fn report_backoff(retry: u32) -> Duration {
 
 /// Reads the credential report requested at the start of the run. While IAM is still
 /// generating it, checks again after each backoff, and stops when the report is complete, a
-/// check does not answer by the run's deadline, or the next wait would end past it.
+/// check does not answer by the run's deadline, or the next wait would end past it. An error
+/// names the call that failed: the request, or the read.
 pub(crate) async fn report_when_ready<S: Source>(
     source: &S,
     requested: Result<bool, CallError>,
     deadline: Instant,
-) -> Result<CredentialReport, CallError> {
-    requested?;
+) -> Result<CredentialReport, (CallError, &'static str)> {
+    requested.map_err(|error| (error, GENERATE_REPORT))?;
     let mut retry = 0;
     loop {
         match by(deadline, source.credential_report()).await {
             Err(CallError::NotReady) => {}
-            done => return done,
+            done => return done.map_err(|error| (error, REPORT)),
         }
         retry += 1;
         let delay = report_backoff(retry);
         if source.now() + delay >= deadline {
-            return Err(CallError::NotReady);
+            return Err((CallError::NotReady, REPORT));
         }
         source.pause(delay).await;
     }
 }
 
+const GENERATE_REPORT: &str = "IAM GenerateCredentialReport";
 const REPORT: &str = "IAM GetCredentialReport";
 const SUMMARY: &str = "IAM GetAccountSummary";
 
@@ -404,7 +457,7 @@ fn yes_no(value: bool) -> &'static str {
 
 pub(crate) fn root_mfa(facts: &IamFacts) -> Evaluation {
     let report = match &facts.report {
-        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Err((error, call)) => return Evaluation::unreadable(call, *error),
         Ok(report) => report,
     };
     let summary = match &facts.summary {
@@ -441,7 +494,7 @@ pub(crate) fn root_mfa(facts: &IamFacts) -> Evaluation {
 
 pub(crate) fn root_access_keys(facts: &IamFacts) -> Evaluation {
     let report = match &facts.report {
-        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Err((error, call)) => return Evaluation::unreadable(call, *error),
         Ok(report) => report,
     };
     let summary = match &facts.summary {
@@ -482,7 +535,7 @@ pub(crate) fn password_policy(
 ) -> Evaluation {
     const CALL: &str = "IAM GetAccountPasswordPolicy";
     let report = match &facts.report {
-        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Err((error, call)) => return Evaluation::unreadable(call, *error),
         Ok(report) => report,
     };
     let policy = match policy {

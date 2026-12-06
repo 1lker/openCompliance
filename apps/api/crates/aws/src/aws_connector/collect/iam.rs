@@ -1,7 +1,7 @@
 //! The IAM user and policy tests: MFA for console users and for administrators, and no
 //! custom policy that grants full administrator access.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -118,21 +118,37 @@ struct AdminRights {
     unread: Vec<String>,
 }
 
-/// A managed policy's name, or the last part of its ARN when it was not listed.
+/// A managed policy's name, or the last part of its ARN when it was not listed or IAM left
+/// its name out: an IAM policy name never contains `/`.
 fn policy_name(arn: &str, policy: Option<&ManagedPolicy>) -> String {
-    policy.map_or_else(
-        || arn.rsplit('/').next().unwrap_or(arn).to_owned(),
-        |policy| policy.name.clone(),
-    )
+    match policy {
+        Some(policy) if !policy.name.is_empty() => policy.name.clone(),
+        _ => arn.rsplit('/').next().unwrap_or(arn).to_owned(),
+    }
 }
 
-fn names_every(value: Option<&Value>, wildcards: &[&str]) -> bool {
+/// One part of an observation key. Parts are joined with `/`, so a name's own `%` and `/`
+/// are escaped and no two names give the same key.
+fn key_part(name: &str) -> String {
+    name.replace('%', "%25").replace('/', "%2F")
+}
+
+/// A customer managed policy's observation key: the resource part of its ARN, which is
+/// unique in the account and carries no account ID.
+fn policy_key(arn: &str) -> String {
+    arn.splitn(6, ':').nth(5).unwrap_or(arn).to_owned()
+}
+
+/// Whether a value names every one of `wildcards`' kind: a string or a list of strings. None
+/// when it is neither, which a policy IAM accepted never holds.
+fn names_every(value: Option<&Value>, wildcards: &[&str]) -> Option<bool> {
     match value {
-        Some(Value::String(one)) => wildcards.contains(&one.as_str()),
-        Some(Value::Array(many)) => many
-            .iter()
-            .any(|item| item.as_str().is_some_and(|one| wildcards.contains(&one))),
-        _ => false,
+        None => Some(false),
+        Some(Value::String(one)) => Some(wildcards.contains(&one.as_str())),
+        Some(Value::Array(many)) => many.iter().try_fold(false, |found, item| {
+            item.as_str().map(|one| found || wildcards.contains(&one))
+        }),
+        Some(_) => None,
     }
 }
 
@@ -149,10 +165,16 @@ pub(crate) fn full_admin_statements(document: &str) -> Option<Vec<String>> {
     let mut found = Vec::new();
     for (index, statement) in statements.into_iter().enumerate() {
         let statement = statement.as_object()?;
-        if statement.get("Effect").and_then(Value::as_str) == Some("Allow")
-            && names_every(statement.get("Action"), EVERY_ACTION)
-            && names_every(statement.get("Resource"), EVERY_RESOURCE)
-        {
+        let allows = match statement.get("Effect").and_then(Value::as_str)? {
+            "Allow" => true,
+            "Deny" => false,
+            _ => return None,
+        };
+        names_every(statement.get("NotAction"), EVERY_ACTION)?;
+        names_every(statement.get("NotResource"), EVERY_RESOURCE)?;
+        let every_action = names_every(statement.get("Action"), EVERY_ACTION)?;
+        let every_resource = names_every(statement.get("Resource"), EVERY_RESOURCE)?;
+        if allows && every_action && every_resource {
             found.push(match statement.get("Sid").and_then(Value::as_str) {
                 Some(sid) if !sid.is_empty() => format!("{} ({sid})", index + 1),
                 _ => (index + 1).to_string(),
@@ -189,7 +211,7 @@ fn settled(failed: bool, unread: bool, facts: Vec<Fact>) -> Evaluation {
 
 pub(crate) fn console_users_mfa(facts: &IamFacts) -> Evaluation {
     let report = match &facts.report {
-        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Err((error, call)) => return Evaluation::unreadable(call, *error),
         Ok(report) => report,
     };
     let console: Vec<_> = report
@@ -198,7 +220,9 @@ pub(crate) fn console_users_mfa(facts: &IamFacts) -> Evaluation {
         .filter(|user| user.password_enabled)
         .collect();
     let without: Vec<_> = console.iter().filter(|user| !user.mfa_active).collect();
-    let mut summary = if console.is_empty() {
+    let mut summary = if console.is_empty() && report.unread_rows {
+        "No IAM user whose row could be read has a console password.".to_owned()
+    } else if console.is_empty() {
         "No IAM user has a console password.".to_owned()
     } else {
         format!(
@@ -236,17 +260,18 @@ pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
         Ok(authorizations) => authorizations,
     };
     let report = match &facts.report {
-        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Err((error, call)) => return Evaluation::unreadable(call, *error),
         Ok(report) => report,
     };
     let source = format!("{AUTHORIZATION} and {REPORT}");
     let mut evidence = Vec::new();
-    let (mut failed, mut unread, mut admins) = (false, false, 0);
+    let (mut failed, mut unread, mut admins, mut unknown) = (false, false, 0, 0);
     for user in &authorizations.users {
         let rights = authorizations.user_rights(user);
         if rights.through.is_empty() {
             if !rights.unread.is_empty() {
                 unread = true;
+                unknown += 1;
                 evidence.push(fact(
                     format!("user-{}", user.name),
                     format!("IAM user {}", user.name),
@@ -283,23 +308,35 @@ pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
             source.clone(),
         ));
     }
+    let mut summary = if admins == 0 && unknown > 0 {
+        format!(
+            "Of {}, none is known to hold administrator rights.",
+            plural(authorizations.users.len(), "IAM user", "IAM users")
+        )
+    } else if admins == 0 {
+        format!(
+            "Of {}, none holds administrator rights.",
+            plural(authorizations.users.len(), "IAM user", "IAM users")
+        )
+    } else {
+        format!(
+            "Of {}, {admins} {} administrator rights.",
+            plural(authorizations.users.len(), "IAM user", "IAM users"),
+            if admins == 1 { "holds" } else { "hold" }
+        )
+    };
+    if unknown > 0 {
+        summary.push_str(&format!(
+            " Whether {} administrator rights is unknown.",
+            plural(unknown, "user holds", "users hold")
+        ));
+    }
     evidence.insert(
         0,
         fact(
             "administrators",
             "IAM users with administrator rights",
-            if admins == 0 {
-                format!(
-                    "Of {}, none holds administrator rights.",
-                    plural(authorizations.users.len(), "IAM user", "IAM users")
-                )
-            } else {
-                format!(
-                    "Of {}, {admins} {} administrator rights.",
-                    plural(authorizations.users.len(), "IAM user", "IAM users"),
-                    if admins == 1 { "holds" } else { "hold" }
-                )
-            },
+            summary,
             source,
         ),
     );
@@ -315,24 +352,43 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
     let mut unread = Vec::new();
     let (mut managed, mut inline) = (0, 0);
     for policy in authorizations.policies.values() {
-        if policy.arn.contains(AWS_MANAGED) || policy.attachment_count < 1 {
+        if policy.arn.contains(AWS_MANAGED) {
             continue;
         }
-        managed += 1;
+        let name = policy_name(&policy.arn, Some(policy));
+        let holders = authorizations.holders(&policy.arn);
+        // A principal that lists the policy shows it in use, whatever its count says; with
+        // neither a holder nor a count, whether it is in use is unknown.
+        let in_use = match policy.attachment_count {
+            _ if !holders.is_empty() => Some(true),
+            Some(count) => Some(count >= 1),
+            None => None,
+        };
+        if in_use == Some(false) {
+            continue;
+        }
+        if in_use == Some(true) {
+            managed += 1;
+        }
         match policy.document.as_deref().and_then(full_admin_statements) {
-            None => unread.push(format!("customer managed policy {}", policy.name)),
+            None => unread.push(format!("customer managed policy {name}")),
             Some(statements) if statements.is_empty() => {}
+            Some(_) if in_use.is_none() => unread.push(format!(
+                "how many principals use customer managed policy {name}"
+            )),
             Some(statements) => {
-                let holders = authorizations.holders(&policy.arn);
                 evidence.push(fact(
-                    format!("policy-{}", policy.name),
-                    format!("Customer managed policy {}", policy.name),
+                    policy_key(&policy.arn),
+                    format!("Customer managed policy {name}"),
                     format!(
                         "Statement {} allows every action on every resource. Attached to {}.",
                         statements.join(", "),
                         if holders.is_empty() {
                             plural(
-                                usize::try_from(policy.attachment_count).unwrap_or(0),
+                                policy
+                                    .attachment_count
+                                    .and_then(|count| usize::try_from(count).ok())
+                                    .unwrap_or(0),
                                 "principal",
                                 "principals",
                             )
@@ -344,6 +400,26 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
                 ));
             }
         }
+    }
+    // A customer managed policy a principal holds that the listing left out could allow
+    // anything.
+    let left_out: BTreeSet<&str> = authorizations
+        .users
+        .iter()
+        .chain(authorizations.groups.values())
+        .chain(&authorizations.roles)
+        .flat_map(|principal| &principal.attached)
+        .filter(|arn| {
+            !arn.contains(AWS_MANAGED) && !authorizations.policies.contains_key(arn.as_str())
+        })
+        .map(String::as_str)
+        .collect();
+    for arn in left_out {
+        unread.push(format!(
+            "customer managed policy {} of {}, which the listing left out",
+            policy_name(arn, None),
+            authorizations.holders(arn).join(", ")
+        ));
     }
     for (kind, principals) in [
         ("user", authorizations.users.iter().collect::<Vec<_>>()),
@@ -360,7 +436,11 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
                     )),
                     Some(statements) if statements.is_empty() => {}
                     Some(statements) => evidence.push(fact(
-                        format!("inline-{kind}-{}-{}", principal.name, policy.name),
+                        format!(
+                            "inline/{kind}/{}/{}",
+                            key_part(&principal.name),
+                            key_part(&policy.name)
+                        ),
                         format!("Inline policy {} of {kind} {}", policy.name, principal.name),
                         format!(
                             "Statement {} allows every action on every resource.",
@@ -383,7 +463,7 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
         plural(inline, "inline policy", "inline policies")
     );
     if !unread.is_empty() {
-        summary.push_str(&format!(" Could not be parsed: {}.", unread.join(", ")));
+        summary.push_str(&format!(" Could not be read: {}.", unread.join(", ")));
     }
     evidence.insert(
         0,
@@ -423,5 +503,20 @@ mod tests {
         // A document that is not a readable policy is unread, never a pass.
         assert_eq!(full_admin_statements("not json"), None);
         assert_eq!(full_admin_statements(r#"{"Version":"2012-10-17"}"#), None);
+    }
+
+    /// A statement whose Effect is not Allow or Deny, or whose Action or Resource is neither a
+    /// string nor a list of strings, is unreadable, never a statement that grants nothing.
+    #[test]
+    fn a_malformed_statement_is_unreadable() {
+        for document in [
+            r#"{"Statement":[{"Effect":123,"Action":"*","Resource":"*"}]}"#,
+            r#"{"Statement":[{"Action":"*","Resource":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Action":{"wildcard":"*"},"Resource":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Action":["s3:GetObject",5],"Resource":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","NotAction":"iam:*","NotResource":7}]}"#,
+        ] {
+            assert_eq!(full_admin_statements(document), None, "{document}");
+        }
     }
 }

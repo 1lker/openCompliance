@@ -121,7 +121,8 @@ pub(crate) struct Principal {
 pub(crate) struct ManagedPolicy {
     pub(crate) arn: String,
     pub(crate) name: String,
-    pub(crate) attachment_count: i32,
+    /// None when IAM did not say how many principals the policy is attached to.
+    pub(crate) attachment_count: Option<i32>,
     /// None when the default version's document was not returned.
     pub(crate) document: Option<String>,
 }

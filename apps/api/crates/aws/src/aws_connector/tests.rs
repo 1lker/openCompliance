@@ -128,7 +128,7 @@ fn managed(arn: &str, name: &str, attachment_count: i32, document: &str) -> Auth
     Authorization::Policy(ManagedPolicy {
         arn: arn.to_owned(),
         name: name.to_owned(),
-        attachment_count,
+        attachment_count: Some(attachment_count),
         document: Some(document.to_owned()),
     })
 }
@@ -1114,7 +1114,7 @@ async fn an_unreadable_policy_leaves_administrator_mfa_unproven() {
     items.push(Authorization::Policy(ManagedPolicy {
         arn: READ_REPORTS.to_owned(),
         name: "read-reports".to_owned(),
-        attachment_count: 1,
+        attachment_count: Some(1),
         document: Some("{\"Statement\": [".to_owned()),
     }));
     fake.authorization = HashMap::from([(None, page(items))]);
@@ -1209,7 +1209,7 @@ async fn a_custom_policy_that_allows_everything_fails_and_names_who_uses_it() {
     let policy = evaluation
         .facts
         .iter()
-        .find(|fact| fact.key == "policy-ops-everything")
+        .find(|fact| fact.key == "policy/ops-everything")
         .unwrap();
     assert!(policy.detail.contains("Statement 1 (Everything)"));
     assert!(policy.detail.contains("role ops"));
@@ -1244,7 +1244,7 @@ async fn a_custom_policy_that_allows_everything_fails_and_names_who_uses_it() {
         evaluation
             .facts
             .iter()
-            .any(|fact| fact.key == "inline-role-legacy-legacy-admin")
+            .any(|fact| fact.key == "inline/role/legacy/legacy-admin")
     );
 
     // An inline policy that cannot be parsed leaves the test unproven, never a pass.
@@ -1262,6 +1262,189 @@ async fn a_custom_policy_that_allows_everything_fails_and_names_who_uses_it() {
             CoverageState::Partial,
             vec![CoverageReason::SourceUnavailable]
         )
+    );
+}
+
+/// IAM allows `-` in role and policy names, so a role and its inline policy never share an
+/// observation key with another pair whose names join to the same text.
+#[tokio::test]
+async fn hyphenated_role_and_policy_names_keep_their_observation_keys_apart() {
+    let mut fake = healthy();
+    let mut items = authorization();
+    items.push(Authorization::Role(principal(
+        "ops-admin",
+        &[],
+        vec![inline("root", EVERYTHING)],
+    )));
+    items.push(Authorization::Role(principal(
+        "ops",
+        &[],
+        vec![inline("admin-root", EVERYTHING)],
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    let now = Utc::now();
+    let check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::FULL_ADMIN_POLICIES,
+        evaluated(&fake, rules::FULL_ADMIN_POLICIES).await,
+        now,
+        now,
+    );
+    assert_eq!(check.outcome(), Outcome::Failed);
+    let keys: Vec<&str> = check
+        .observations()
+        .iter()
+        .map(|observation| observation.key.as_str())
+        .collect();
+    let distinct: std::collections::HashSet<&str> = keys.iter().copied().collect();
+    assert_eq!(keys.len(), 3, "{keys:?}");
+    assert_eq!(distinct.len(), keys.len(), "{keys:?}");
+}
+
+/// A customer managed policy a principal holds is checked whatever its attachment count
+/// says, and one a principal holds that the listing left out is unread, never a pass.
+#[tokio::test]
+async fn a_policy_a_principal_holds_is_checked_and_one_left_out_is_unread() {
+    const OPS_EVERYTHING: &str = "arn:aws:iam::111122223333:policy/ops-everything";
+    let mut fake = healthy();
+    let mut items = authorization();
+    items.push(managed(OPS_EVERYTHING, "ops-everything", 0, EVERYTHING));
+    items.push(Authorization::Role(principal(
+        "ops",
+        &[OPS_EVERYTHING],
+        Vec::new(),
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    assert_eq!(
+        outcome(&fake, rules::FULL_ADMIN_POLICIES).await,
+        Outcome::Failed
+    );
+
+    let mut items = authorization();
+    items.push(Authorization::Role(principal(
+        "ops",
+        &[OPS_EVERYTHING],
+        Vec::new(),
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    assert_eq!(
+        settled(&fake, rules::FULL_ADMIN_POLICIES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        details(&evaluated(&fake, rules::FULL_ADMIN_POLICIES).await).contains("ops-everything")
+    );
+}
+
+/// A customer managed policy that allows everything and that IAM listed without its
+/// attachment count, held by no principal the listing names, might be in use: unproven,
+/// never a pass.
+#[tokio::test]
+async fn a_full_admin_policy_without_its_attachment_count_is_unproven() {
+    let mut fake = healthy();
+    let mut items = authorization();
+    items.push(Authorization::Policy(ManagedPolicy {
+        arn: "arn:aws:iam::111122223333:policy/ops-everything".to_owned(),
+        name: "ops-everything".to_owned(),
+        attachment_count: None,
+        document: Some(EVERYTHING.to_owned()),
+    }));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    assert_eq!(
+        settled(&fake, rules::FULL_ADMIN_POLICIES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        details(&evaluated(&fake, rules::FULL_ADMIN_POLICIES).await).contains("ops-everything")
+    );
+}
+
+/// A denied GenerateCredentialReport is named as the call that failed, not the report read
+/// the run never reached.
+#[tokio::test]
+async fn a_denied_report_request_names_generate_credential_report() {
+    let mut fake = healthy();
+    fake.requested = Err(CallError::Denied);
+    for rule in [
+        rules::ROOT_MFA,
+        rules::CONSOLE_USERS_MFA,
+        rules::ADMIN_USERS_MFA,
+    ] {
+        let evaluation = evaluated(&fake, rule).await;
+        assert!(
+            details(&evaluation).contains("IAM GenerateCredentialReport was denied"),
+            "{}: {}",
+            rule.id,
+            details(&evaluation)
+        );
+    }
+}
+
+/// Degraded IAM reads keep their evidence honest: a policy IAM listed without its name is
+/// named by its ARN, and no summary says "none" while a row or a policy could not be read.
+#[tokio::test]
+async fn degraded_iam_reads_name_the_policy_and_claim_no_count_they_could_not_read() {
+    const OPS_EVERYTHING: &str = "arn:aws:iam::111122223333:policy/ops-everything";
+    let mut fake = healthy();
+    let mut items = authorization();
+    items.push(managed(OPS_EVERYTHING, "", 1, EVERYTHING));
+    items.push(Authorization::Role(principal(
+        "ops",
+        &[OPS_EVERYTHING],
+        Vec::new(),
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    let evaluation = evaluated(&fake, rules::FULL_ADMIN_POLICIES).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(
+        evaluation
+            .facts
+            .iter()
+            .any(|fact| fact.label.ends_with(" ops-everything")),
+        "{:?}",
+        evaluation.facts
+    );
+
+    let mut fake = healthy();
+    if let Ok(report) = fake.report.as_mut() {
+        report.users = Vec::new();
+        report.unread_rows = true;
+    }
+    let evaluation = evaluated(&fake, rules::CONSOLE_USERS_MFA).await;
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        !evaluation.facts[0]
+            .detail
+            .starts_with("No IAM user has a console password"),
+        "{}",
+        evaluation.facts[0].detail
+    );
+
+    let mut fake = healthy();
+    fake.authorization = HashMap::from([(
+        None,
+        page(vec![
+            Authorization::User(principal("arjun", &[READ_REPORTS], Vec::new())),
+            managed(READ_REPORTS, "read-reports", 1, "{\"Statement\": ["),
+        ]),
+    )]);
+    let evaluation = evaluated(&fake, rules::ADMIN_USERS_MFA).await;
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    let summary = &evaluation.facts[0];
+    assert_eq!(summary.key, "administrators");
+    assert!(
+        !summary.detail.contains("none holds administrator rights"),
+        "{}",
+        summary.detail
     );
 }
 
@@ -1481,6 +1664,167 @@ async fn a_public_ami_or_unblocked_ami_sharing_fails() {
     );
 }
 
+/// A Region where one read finds a failure and another read fails reports both: the test
+/// fails, and the Region is still a coverage gap with the reason of each call that failed.
+#[tokio::test]
+async fn a_failure_and_an_unread_call_in_one_region_are_both_reported() {
+    let mut fake = healthy();
+    fake.snapshots
+        .insert((EU.to_owned(), None), Err(CallError::Denied));
+    fake.snapshot_state
+        .insert(EU.to_owned(), Ok(BlockPublicAccess::Unblocked));
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_SNAPSHOTS).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+    assert!(region_fact(&evaluation, EU).contains("EC2 DescribeSnapshots was denied"));
+
+    // Both reads of a Region fail: each call keeps its reason and is named.
+    let mut fake = healthy();
+    fake.snapshots
+        .insert((EU.to_owned(), None), Err(CallError::Unavailable));
+    fake.snapshot_state
+        .insert(EU.to_owned(), Err(CallError::Denied));
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![
+                CoverageReason::MissingPermission,
+                CoverageReason::SourceUnavailable
+            ]
+        )
+    );
+    let eu = region_fact(&evaluated(&fake, rules::PUBLIC_SNAPSHOTS).await, EU).to_owned();
+    assert!(eu.contains("EC2 DescribeSnapshots did not answer"), "{eu}");
+    assert!(
+        eu.contains("EC2 GetSnapshotBlockPublicAccessState was denied"),
+        "{eu}"
+    );
+
+    // A public AMI next to a block public access state EC2 does not document.
+    let mut fake = healthy();
+    fake.images.insert(
+        (EU.to_owned(), None),
+        page(vec!["ami-0123456789abcdef0".to_owned()]),
+    );
+    fake.image_state.insert(
+        EU.to_owned(),
+        Ok(BlockPublicAccess::Unknown("block-some-sharing".to_owned())),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_IMAGES).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert_eq!(
+        evaluated(&fake, rules::PUBLIC_IMAGES).await.unread,
+        vec![EU.to_owned()]
+    );
+
+    // An open administration port whose network interfaces could not be read.
+    let mut fake = healthy();
+    fake.group_rules.insert(
+        (US.to_owned(), None),
+        page(vec![ingress("sgr-0ssh00000000000003", 22, 22, "0.0.0.0/0")]),
+    );
+    fake.interfaces.insert(
+        (US.to_owned(), WEB_GROUP.to_owned()),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::ADMIN_PORTS).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    assert_eq!(
+        evaluated(&fake, rules::ADMIN_PORTS).await.unread,
+        vec![US.to_owned()]
+    );
+}
+
+/// An EC2 answer the test cannot read (an attached volume without its encryption flag, a
+/// block public access state EC2 does not document) is a coverage gap that names the call
+/// and the Region, and stays reported next to a failure in the same Region.
+#[tokio::test]
+async fn an_ec2_answer_that_cannot_be_read_is_a_gap_that_names_the_call() {
+    let mut fake = healthy();
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        page(vec![volume("vol-0bbbbccccddddeeee", true, None)]),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::VOLUMES_ENCRYPTED).await;
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    assert!(region_fact(&evaluation, US).contains("EC2 DescribeVolumes"));
+
+    // Next to an attached unencrypted volume, the one EC2 said nothing about is still named.
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        page(vec![
+            volume("vol-0ccccddddeeeeffff", true, Some(false)),
+            volume("vol-0bbbbccccddddeeee", true, None),
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let us = region_fact(&evaluated(&fake, rules::VOLUMES_ENCRYPTED).await, US).to_owned();
+    assert!(us.contains("vol-0ccccddddeeeeffff"), "{us}");
+    assert!(us.contains("vol-0bbbbccccddddeeee"), "{us}");
+
+    for (rule, call) in [
+        (
+            rules::PUBLIC_SNAPSHOTS,
+            "EC2 GetSnapshotBlockPublicAccessState",
+        ),
+        (rules::PUBLIC_IMAGES, "EC2 GetImageBlockPublicAccessState"),
+    ] {
+        let mut fake = healthy();
+        let unknown = Ok(BlockPublicAccess::Unknown("block-some-sharing".to_owned()));
+        fake.snapshot_state.insert(EU.to_owned(), unknown.clone());
+        fake.image_state.insert(EU.to_owned(), unknown);
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{}",
+            rule.id
+        );
+        let evaluation = evaluated(&fake, rule).await;
+        assert_eq!(evaluation.unread, vec![EU.to_owned()], "{}", rule.id);
+        assert!(region_fact(&evaluation, EU).contains(call), "{}", rule.id);
+    }
+}
+
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
 /// detector ID.
 #[tokio::test]
@@ -1554,6 +1898,13 @@ fn failing() -> Fake {
     fake.group_rules.insert(
         (US.to_owned(), None),
         page(vec![ingress("sgr-0ssh00000000000003", 22, 22, "0.0.0.0/0")]),
+    );
+    fake.interfaces.insert(
+        (US.to_owned(), WEB_GROUP.to_owned()),
+        page(vec![NetworkInterface {
+            id: "eni-0123456789abcdef0".to_owned(),
+            instance: Some("i-0123456789abcdef0".to_owned()),
+        }]),
     );
     fake.volumes.insert(
         (US.to_owned(), None),
@@ -1752,7 +2103,7 @@ impl Source for Hanging {
     }
 }
 
-/// A credential report that never answers ends with the run's budget: its three tests are
+/// A credential report that never answers ends with the run's budget: its five tests are
 /// insufficient evidence and every other test keeps its result.
 #[tokio::test]
 async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
