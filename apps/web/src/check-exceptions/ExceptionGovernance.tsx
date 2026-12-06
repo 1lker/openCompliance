@@ -13,6 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
@@ -100,12 +101,12 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
             <ListItem key={item.id} label={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
               description={(
                 <VStack gap={1}>
-                  <HStack gap={3} wrap="wrap">
-                    <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
-                    {expiry && <Text type="supporting" color="secondary">{expiry} <DateText value={item.expiresAt} /></Text>}
-                    {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
-                    {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
-                  </HStack>
+                  <Text type="supporting" color="secondary" className="oc-facts-line">
+                    <Fact>Proposed <DateText value={item.proposedAt} /></Fact>
+                    {expiry && <Fact>{expiry} <DateText value={item.expiresAt} /></Fact>}
+                    {item.riskTitle && <Fact>Risk {item.riskTitle}</Fact>}
+                  </Text>
+                  {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
                   {item.state === "undecidable" && (
                     <Text type="supporting" color="secondary">
                       {item.id === proposeTarget ? undecidableProposeNote : undecidableNote}
