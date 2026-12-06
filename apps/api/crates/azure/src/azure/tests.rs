@@ -5046,3 +5046,157 @@ async fn p2_283_40_genuine_disabled_extension_without_other_coverage_still_fails
         "Standard VirtualMachines plan with disabled AgentlessVmScanning and no other active coverage must keep SLA InsufficientEvidence"
     );
 }
+
+fn dcr_with_powershell_xpaths(ps_xpaths: &[&str]) -> Value {
+    let mut xpaths = vec![
+        "Microsoft-Windows-CodeIntegrity/Operational!*",
+        "Security!*[System[(EventID=4688)]]",
+    ];
+    xpaths.extend_from_slice(ps_xpaths);
+    json!([{
+        "id": DCR_ID,
+        "name": "nw-e8-dcr",
+        "properties": {
+            "dataSources": {
+                "windowsEventLogs": [{
+                    "name": "e8-events",
+                    "streams": ["Microsoft-Event"],
+                    "xPathQueries": xpaths
+                }],
+                "logFiles": [{
+                    "name": "powershell-transcripts",
+                    "streams": ["Custom-PowerShellTranscripts_CL"],
+                    "filePatterns": ["C:\\ProgramData\\PowerShellTranscripts\\*.txt"]
+                }]
+            },
+            "destinations": {
+                "logAnalytics": [{ "name": "central-law", "workspaceResourceId": LAW_ID }]
+            },
+            "dataFlows": [
+                { "streams": ["Microsoft-Event"], "destinations": ["central-law"] },
+                { "streams": ["Custom-PowerShellTranscripts_CL"], "destinations": ["central-law"] }
+            ]
+        }
+    }])
+}
+
+#[tokio::test]
+async fn p2_283_41_powershell_level_only_xpath_covering_warning_and_info_passes() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let passing_cases: [(&str, &[&str]); 4] = [
+        (
+            "Level<=4 covers Warning (3) and Information (4)",
+            &["Microsoft-Windows-PowerShell/Operational!*[System[(Level<=4)]]"],
+        ),
+        (
+            "standard Azure Portal Level=1..4 XPath covers Warning (3) and Information (4)",
+            &[
+                "Microsoft-Windows-PowerShell/Operational!*[System[(Level=1 or Level=2 or Level=3 or Level=4)]]",
+            ],
+        ),
+        (
+            "Level=3 or Level=4 covers Warning (3) and Information (4)",
+            &["Microsoft-Windows-PowerShell/Operational!*[System[(Level=3 or Level=4)]]"],
+        ),
+        (
+            "separate Level=3 and Level=4 XPaths together cover Warning (3) and Information (4)",
+            &[
+                "Microsoft-Windows-PowerShell/Operational!*[System[(Level=3)]]",
+                "Microsoft-Windows-PowerShell/Operational!*[System[(Level=4)]]",
+            ],
+        ),
+    ];
+
+    let mut failures = Vec::new();
+    for (label, ps_xpaths) in passing_cases {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Insights/dataCollectionRules",
+            collect::MONITOR_DCR_API,
+            dcr_with_powershell_xpaths(ps_xpaths),
+        );
+        let res = evaluate_all(&mock, &params, now).await;
+        let outcome = find_rule(&res, essential_eight::MONITOR_DCR_WINDOWS_EVENT_LOGGING).outcome();
+        if outcome != Outcome::Passed {
+            failures.push(format!("{label}: got {outcome:?}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "positive PowerShell level-only XPaths covering Warning (3) and Information (4) must pass; failures: {failures:?}"
+    );
+}
+
+#[tokio::test]
+async fn p2_283_41_powershell_insufficient_negated_or_unrelated_xpath_still_fails() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let failing_cases: [(&str, &str); 12] = [
+        (
+            "Error and Critical only (Level=1 or Level=2)",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level=1 or Level=2)]]",
+        ),
+        (
+            "Error, Critical and LogAlways only (Level<=2)",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level<=2)]]",
+        ),
+        (
+            "Warning only (Level=3) misses Information 4103 and 4104",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level=3)]]",
+        ),
+        (
+            "Information only (Level=4) misses Warning 4104",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level=4)]]",
+        ),
+        (
+            "Information and Verbose only (Level>=4) misses Warning 4104",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level>=4)]]",
+        ),
+        (
+            "contradictory Level=3 and Level=4 yields empty mask",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level=3 and Level=4)]]",
+        ),
+        (
+            "negated filter using not( must fail",
+            "Microsoft-Windows-PowerShell/Operational!*[System[not(Level=5)]]",
+        ),
+        (
+            "negated filter using != must fail",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level!=1)]]",
+        ),
+        (
+            "Level<=4 combined with negated EventID not( must fail",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level<=4 and not(EventID=4104))]]",
+        ),
+        (
+            "Level<=4 combined with negated EventID != must fail",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(Level<=4 and EventID!=4104)]]",
+        ),
+        (
+            "unrelated EventID=40961 alone must fail",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(EventID=40961)]]",
+        ),
+        (
+            "unrelated EventID=40961 alongside Level<=4 must fail",
+            "Microsoft-Windows-PowerShell/Operational!*[System[(EventID=40961 and Level<=4)]]",
+        ),
+    ];
+
+    for (label, ps_xpath) in failing_cases {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Insights/dataCollectionRules",
+            collect::MONITOR_DCR_API,
+            dcr_with_powershell_xpaths(&[ps_xpath]),
+        );
+        let res = evaluate_all(&mock, &params, now).await;
+        assert_eq!(
+            find_rule(&res, essential_eight::MONITOR_DCR_WINDOWS_EVENT_LOGGING).outcome(),
+            Outcome::Failed,
+            "PowerShell XPath must fail ({label}): {ps_xpath}"
+        );
+    }
+}
