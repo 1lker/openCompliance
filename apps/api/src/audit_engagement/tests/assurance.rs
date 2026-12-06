@@ -2037,6 +2037,31 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
     for id in ["first-change", "second-change", "third-change"] {
         selections.push(w.check(id, "2026-03-10T12:00:00Z").await);
     }
+    // An external report selected beside the checks counts the same way.
+    let tester = sign_in(&w.app, &w.pool, &w.id, "tester", Role::Tester, None).await;
+    let (status, finding) = w
+        .post(
+            &w.operator,
+            "operator",
+            FINDINGS,
+            json!({"requestId": "finding", "title": "Synthetic external assessment",
+                "scope": "Fixture", "testerMemberId": "tester", "remediationOwnerMemberId": "operator"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding}");
+    let finding_id = finding["id"].as_str().unwrap().to_owned();
+    let (status, report) = w
+        .post(
+            &tester,
+            "tester",
+            &format!("{FINDINGS}/{finding_id}/reports"),
+            json!({"requestId": "report", "assessedOn": "2026-03-10", "outcome": "finding_confirmed",
+                "documentReference": "fixture-report.pdf",
+                "documentDigest": format!("sha256:{}", "a".repeat(64)), "summary": "Synthetic report"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{report}");
+    selections.push(json!({"kind": "report", "findingId": finding_id, "reportId": report["id"]}));
     let (status, created) = w
         .create(
             "summary",
@@ -2060,12 +2085,13 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
     };
     assert_eq!(
         summary(&w.auditor).await,
-        json!({"accepted": 0, "flagged": 0, "waitingForReview": 3})
+        json!({"accepted": 0, "flagged": 0, "waitingForReview": 4})
     );
     let feedback = format!("{detail}/feedback");
     for (request, selection, disposition) in [
         ("accept", &selections[0], "accepted"),
         ("flag", &selections[1], "exception_noted"),
+        ("ask-more", &selections[3], "follow_up_requested"),
     ] {
         let (status, body) = w
             .post(
@@ -2078,7 +2104,18 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
             .await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
     }
-    let expected = json!({"accepted": 1, "flagged": 1, "waitingForReview": 1});
+    // A follow-up question is a comment, not a disposition: the item still waits for review.
+    let (status, body) = w
+        .post(
+            &w.auditor,
+            "auditor",
+            &feedback,
+            json!({"requestId": "question", "action": "follow_up", "selection": &selections[2],
+                "prompt": "Who approved this change?"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let expected = json!({"accepted": 1, "flagged": 2, "waitingForReview": 1});
     assert_eq!(summary(&w.auditor).await, expected);
     assert_eq!(summary(&w.operator).await, expected);
     // A later disposition replaces the earlier one for the same item.
@@ -2094,6 +2131,6 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(
         summary(&w.auditor).await,
-        json!({"accepted": 2, "flagged": 0, "waitingForReview": 1})
+        json!({"accepted": 2, "flagged": 1, "waitingForReview": 1})
     );
 }
