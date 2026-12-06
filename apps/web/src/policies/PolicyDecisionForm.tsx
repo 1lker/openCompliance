@@ -84,8 +84,13 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
         <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}
           onChange={(value) => {
-            setDecision(value as PolicyReview["decision"]);
-            setErrors((current) => ({ ...current, decision: undefined }));
+            const next = value as PolicyReview["decision"];
+            setDecision(next);
+            if (next !== "approved") {
+              setEffectiveRejected(false);
+              setNextReviewRejected(false);
+            }
+            setErrors((current) => ({ ...current, decision: undefined, ...(next !== "approved" ? { effectiveFrom: undefined } : {}) }));
           }}>
           <RadioListItem value="approved" label="Approve" description="The revision can take effect on a date you choose." align="first-line" />
           <RadioListItem value="changes_requested" label="Request changes" description="The author writes a new revision." align="first-line" />

@@ -147,6 +147,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     setTemplateStart({ id });
   };
   const closeRecord = () => {
+    if (vm.writing) return;
     setTemplateDraft(undefined);
     vm.close();
   };
@@ -159,7 +160,14 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     return (
       <VStack gap={4} className="policy-view">
         <Breadcrumbs label="Policy navigation">
-          <BreadcrumbItem href={workspaceHref("policies")} onClick={(event) => { event.preventDefault(); closeRecord(); }}>
+          <BreadcrumbItem
+            href={workspaceHref("policies")}
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              closeRecord();
+            }}
+          >
             Policies
           </BreadcrumbItem>
           <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
