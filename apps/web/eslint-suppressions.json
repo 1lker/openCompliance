@@ -1,9 +1,4 @@
 {
-  "src/GitHubConnection.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/activity/WorkspaceActivity.tsx": {
     "no-restricted-syntax": {
       "count": 2
