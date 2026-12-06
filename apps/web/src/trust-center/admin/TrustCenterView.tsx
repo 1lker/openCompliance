@@ -12,7 +12,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { publicTrustCenterHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { useActionToast } from "../../ui/feedback";
-import { PageHeaderActions } from "../../ui/PageHeader";
+import { PageHeaderActions, PageHeaderMenu } from "../../ui/PageHeader";
 import { Panel } from "../../ui/Panel";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WorkspacePending } from "../../WorkspaceFeedback";
@@ -202,7 +202,6 @@ export default function TrustCenterView({
   return (
     <VStack gap={5}>
       <PageHeaderActions>
-        <Link href={publicUrl} hasUnderline>Open public page</Link>
         {overview.documentStorageAvailable && (
           <Button
             id={PUBLISH_DOCUMENT_BUTTON_ID}
@@ -211,6 +210,10 @@ export default function TrustCenterView({
             onClick={openPublish}
           />
         )}
+        <PageHeaderMenu
+          label="More Trust Center actions"
+          items={[{ label: "Open public page", href: publicUrl }]}
+        />
       </PageHeaderActions>
 
       {vm.status === "error" && (

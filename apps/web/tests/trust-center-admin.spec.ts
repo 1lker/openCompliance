@@ -126,9 +126,11 @@ test("shows empty Trust Center state with link to public page and disabled subpr
 
   await page.goto("/trust-center");
   await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open public page", exact: true })).toHaveAttribute("href", "/trust/northwind");
   await expect(page.getByRole("link", { name: "/trust/northwind", exact: true })).toHaveAttribute("href", "/trust/northwind");
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More Trust Center actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Open public page", exact: true })).toHaveAttribute("href", "/trust/northwind");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "No documents published yet", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
 });

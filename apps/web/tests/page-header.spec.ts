@@ -71,7 +71,7 @@ const operatorViews: ViewCase[] = [
   { name: "Migrations", path: viewPaths.migrations, primary: "New migration", described: true },
   {
     name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
-    actions: ["Open public page", "Publish document"], described: true,
+    actions: ["Publish document", "More Trust Center actions"], described: true,
   },
   { name: "Activity", path: viewPaths.activity, described: true },
   { name: "Tests", path: viewPaths.tests, described: true },
