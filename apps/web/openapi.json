@@ -26308,6 +26308,67 @@
         },
         "x-required-capability": "workspace_administration:workspace"
       }
+    },
+    "/api/workspace/setup-checklist": {
+      "get": {
+        "tags": [
+          "setup_checklist"
+        ],
+        "operationId": "readSetupChecklist",
+        "responses": {
+          "200": {
+            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupChecklist"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The checklist could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
     }
   },
   "components": {
@@ -50204,6 +50265,175 @@
             "description": "False when any probe failed. Warnings and skipped probes do not fail the check."
           }
         }
+      },
+      "SetupChecklist": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "complete",
+          "stages"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server counted the records."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Every step that is available is done."
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupChecklistStage"
+            }
+          }
+        }
+      },
+      "SetupChecklistCount": {
+        "type": "object",
+        "description": "One count of a step: `done` out of `total`, for the workspace or for one active framework.",
+        "required": [
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "framework": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SetupChecklistFramework",
+                "description": "The active framework the count is for; absent for a count over the workspace."
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SetupChecklistFramework": {
+        "type": "object",
+        "description": "An active framework a count belongs to.",
+        "required": [
+          "origin",
+          "framework",
+          "edition",
+          "name"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "SetupChecklistStage": {
+        "type": "object",
+        "required": [
+          "key",
+          "steps"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/SetupChecklistStageKey"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupChecklistStep"
+            }
+          }
+        }
+      },
+      "SetupChecklistStageKey": {
+        "type": "string",
+        "description": "The stages of the checklist, in the order a first audit takes them.",
+        "enum": [
+          "frameworks_and_scope",
+          "controls_and_owners",
+          "policies",
+          "evidence",
+          "people",
+          "systems",
+          "vendors",
+          "risks",
+          "audit"
+        ]
+      },
+      "SetupChecklistStep": {
+        "type": "object",
+        "required": [
+          "key",
+          "state",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupChecklistCount"
+            },
+            "description": "One count for a step over the workspace, one per active framework for a step a framework\njudges (none while no framework is active), and none for a step that is not available."
+          },
+          "key": {
+            "$ref": "#/components/schemas/SetupChecklistStepKey"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SetupChecklistStepState"
+          }
+        }
+      },
+      "SetupChecklistStepKey": {
+        "type": "string",
+        "description": "One step of a stage.",
+        "enum": [
+          "frameworks_active",
+          "scope_recorded",
+          "applicability_recorded",
+          "requirements_mapped",
+          "owners_assigned",
+          "reviews_scheduled",
+          "policies_in_force",
+          "evidence_collected",
+          "policies_acknowledged",
+          "training_completed",
+          "connectors_working",
+          "vendors_tiered",
+          "risks_assessed",
+          "risks_approved",
+          "auditor_invited",
+          "auditor_request_list_ready"
+        ]
+      },
+      "SetupChecklistStepState": {
+        "type": "string",
+        "description": "Where a step stands. It comes from the records, never from a tick.",
+        "enum": [
+          "done",
+          "to_do",
+          "not_available"
+        ]
       },
       "Severity": {
         "type": "string",
