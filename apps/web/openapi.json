@@ -18882,6 +18882,16 @@
               }
             }
           },
+          "422": {
+            "description": "An approval of a draft that still carries a placeholder of a starter policy template; nothing was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceholdersNotFilled"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Policy review could not be saved",
             "content": {
@@ -18999,6 +19009,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The draft still carries a placeholder of a starter policy template; nothing was submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceholdersNotFilled"
                 }
               }
             }
@@ -34924,7 +34944,7 @@
               },
               {
                 "$ref": "#/components/schemas/GitHubSettingsTarget",
-                "description": "The installation's organization, once an organization rule has run."
+                "description": "The organization of the installation the connection uses now, once an organization rule\nhas run through it. Results read through an earlier installation stay recorded but are\nnot shown."
               }
             ]
           },
@@ -40173,6 +40193,26 @@
           }
         ],
         "description": "A selected check revision or external report with the title people know it by."
+      },
+      "PlaceholdersNotFilled": {
+        "type": "object",
+        "description": "The text still carries a placeholder of a starter policy template.",
+        "required": [
+          "error",
+          "placeholders"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The placeholders still in the text, as the template wrote them, in the order they first\nappear."
+          }
+        }
       },
       "PolicyAcknowledgementAssignment": {
         "type": "object",

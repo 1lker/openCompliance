@@ -38,6 +38,8 @@ const PERMISSION_NAMES: Record<string, string> = {
   administration: "Administration",
   contents: "Contents",
   organization_administration: "Organization administration",
+  security_events: "Code scanning alerts",
+  members: "Members",
 };
 
 export function permissionName(permission: string): string {

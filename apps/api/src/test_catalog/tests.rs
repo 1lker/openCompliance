@@ -34,6 +34,11 @@ use crate::{
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     github_approval,
     github_routes::Connection,
+    github_tests::{
+        evaluate::{self, OrganizationFacts},
+        rules::ORGANIZATION_RULES,
+        run,
+    },
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
     test_catalog_view::{self as view, Sources, Viewer},
@@ -615,6 +620,14 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
             },
             CatalogProblem::UnknownRequirement {
                 rule: "aws-root-mfa",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "aws-iam-console-users-mfa",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "aws-iam-admin-users-mfa",
                 codes: vec!["eu-gdpr/2016-679 ART-99".into()],
             },
             CatalogProblem::UnknownRequirement {
@@ -1262,6 +1275,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         },
         &Sources {
             health: vec![(Provider::Github, HealthState::Configured)],
+            github_installation: None,
             github_interval_hours: None,
             google_cloud_interval_hours: None,
             email_domain_interval_hours: None,
@@ -1403,6 +1417,119 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
         get(&app, "/api/test-catalog", &reviewer).await,
         (StatusCode::UNAUTHORIZED, json!({"error":"access_ended"}))
     );
+}
+
+/// A passing result of the organization rule `rule` on northwind at `at`, with the installation
+/// that read it when it has one, as results recorded before migration 0114 have none.
+async fn record_organization(
+    pool: &PgPool,
+    workspace: &str,
+    rule: RuleIdentity,
+    at: &str,
+    read_through: Option<i64>,
+) -> String {
+    let at = time(at);
+    let evaluation = evaluate::organization_two_factor(&OrganizationFacts {
+        administration: true,
+        rest: Ok(Some(true)),
+        graphql: None,
+    });
+    let target = Target {
+        id: "9001".to_owned(),
+        name: "northwind".to_owned(),
+    };
+    let check_id = keep(
+        pool,
+        workspace,
+        &run::result(workspace, rule, target, evaluation, at, at),
+    )
+    .await;
+    if let Some(installation) = read_through {
+        sqlx::query(
+            "INSERT INTO github_organization_reads (workspace_id, check_id, installation_id)
+             VALUES ($1, $2, $3::numeric)",
+        )
+        .bind(workspace)
+        .bind(&check_id)
+        .bind(installation)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    check_id
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_reviewer_keeps_a_selected_organization_check_the_current_installation_did_not_read() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    // The connection of the router reads through installation 2.
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let [recorded_before, other_installation, current] = ORGANIZATION_RULES;
+    // A result recorded before results carried their installation, one read through another
+    // installation, and one read through the connection's own.
+    let day = "2026-11-18T09:00:00Z";
+    let before = record_organization(&pool, &workspace, recorded_before, day, None).await;
+    let earlier = record_organization(&pool, &workspace, other_installation, day, Some(3)).await;
+    let now = record_organization(&pool, &workspace, current, day, Some(2)).await;
+    // A newer result of the first rule, read through the connection's installation, which nobody
+    // selected for the reviewer.
+    let later = "2026-11-19T09:00:00Z";
+    let unselected = record_organization(&pool, &workspace, recorded_before, later, Some(2)).await;
+    assert_ne!(unselected, before);
+    for check in [&before, &earlier, &now] {
+        select_for_reviewer(&pool, &workspace, "reviewer", check).await;
+    }
+
+    let shown = |catalog: &Value| -> BTreeSet<String> {
+        catalog["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["ruleId"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let selected: BTreeSet<String> = ORGANIZATION_RULES
+        .iter()
+        .map(|rule| rule.id.to_owned())
+        .collect();
+
+    // The list shows every selected rule, as the rule's own page does, though only the one read
+    // through the connection's installation has a result to show.
+    let (status, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown(&catalog), selected);
+    assert_eq!(entry(&catalog, recorded_before.id)["scopes"], json!([]));
+    assert_eq!(entry(&catalog, other_installation.id)["scopes"], json!([]));
+    assert_eq!(entry(&catalog, current.id)["scopes"][0]["checkId"], now);
+    for rule in ORGANIZATION_RULES {
+        let (status, detail) =
+            get(&app, &format!("/api/test-catalog/{}", rule.id), &reviewer).await;
+        assert_eq!(status, StatusCode::OK, "{}", rule.id);
+        assert_eq!(detail["runs"].as_array().unwrap().len(), 1, "{}", rule.id);
+    }
+
+    // Without a GitHub connection at all, nothing counts as read through it, and the reviewer
+    // still reads every selected rule.
+    let unconfigured = self::app(&pool, None);
+    let (status, catalog) = get(&unconfigured, "/api/test-catalog", &reviewer).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown(&catalog), selected);
+    for rule in ORGANIZATION_RULES {
+        assert_eq!(entry(&catalog, rule.id)["scopes"], json!([]), "{}", rule.id);
+    }
+
+    // The operator's current view counts only what the connection's installation read.
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(
+        entry(&catalog, recorded_before.id)["scopes"][0]["checkId"],
+        unselected
+    );
+    assert_eq!(entry(&catalog, other_installation.id)["scopes"], json!([]));
+    assert_eq!(entry(&catalog, current.id)["scopes"][0]["checkId"], now);
 }
 
 #[tokio::test]

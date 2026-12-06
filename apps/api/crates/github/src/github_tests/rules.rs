@@ -12,9 +12,13 @@ pub const METADATA: &str = "metadata";
 pub const ADMINISTRATION: &str = "administration";
 pub const CONTENTS: &str = "contents";
 pub const ORGANIZATION_ADMINISTRATION: &str = "organization_administration";
+/// Organization "Members": the organization's members and outside collaborators.
+pub const MEMBERS: &str = "members";
+/// Repository "Code scanning alerts": the code scanning analyses.
+pub const SECURITY_EVENTS: &str = "security_events";
 
 /// Repository permissions a repository token asks for, when the installation has accepted them.
-pub const REPOSITORY_PERMISSIONS: [&str; 3] = [METADATA, ADMINISTRATION, CONTENTS];
+pub const REPOSITORY_PERMISSIONS: [&str; 4] = [METADATA, ADMINISTRATION, CONTENTS, SECURITY_EVENTS];
 
 const fn rule(
     id: &'static str,
@@ -111,8 +115,36 @@ pub const ORGANIZATION_TWO_FACTOR: RuleIdentity = rule(
     "The organization requires two-factor authentication for everyone with access.",
 );
 
+pub const CODE_SCANNING: RuleIdentity = rule(
+    "github.code-scanning-enabled",
+    "github.code-scanning-enabled@1",
+    &[
+        "metadata:read",
+        "administration:read",
+        "security_events:read",
+    ],
+    "Code scanning on",
+    "Code scanning runs on the default branch of every selected repository.",
+);
+
+pub const MEMBERS_TWO_FACTOR: RuleIdentity = rule(
+    "github.members-without-2fa",
+    "github.members-without-2fa@1",
+    &["members:read"],
+    "Members use two-factor authentication",
+    "No member of the organization is without two-factor authentication or relies only on an insecure method.",
+);
+
+pub const COLLABORATORS_TWO_FACTOR: RuleIdentity = rule(
+    "github.outside-collaborators-without-2fa",
+    "github.outside-collaborators-without-2fa@1",
+    &["members:read"],
+    "Outside collaborators use two-factor authentication",
+    "No outside collaborator of the organization is without two-factor authentication or relies only on an insecure method.",
+);
+
 /// Rules that run once per selected repository, in the order the screen lists them.
-pub const REPOSITORY_RULES: [RuleIdentity; 8] = [
+pub const REPOSITORY_RULES: [RuleIdentity; 9] = [
     BRANCH_PROTECTED,
     APPROVING_REVIEWS,
     STALE_APPROVALS,
@@ -121,12 +153,19 @@ pub const REPOSITORY_RULES: [RuleIdentity; 8] = [
     CODE_OWNER_REVIEW,
     DEPENDABOT_ALERTS,
     SECRET_SCANNING,
+    CODE_SCANNING,
 ];
 
-/// Rules that run once per installation organization.
-pub const ORGANIZATION_RULES: [RuleIdentity; 1] = [ORGANIZATION_TWO_FACTOR];
+/// Rules that run once per installation organization, in the order the screen lists them.
+pub const ORGANIZATION_RULES: [RuleIdentity; 3] = [
+    ORGANIZATION_TWO_FACTOR,
+    MEMBERS_TWO_FACTOR,
+    COLLABORATORS_TWO_FACTOR,
+];
 
-pub const CATALOG: [CatalogRule; 9] = [
+const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in full, for example because the GitHub App has not been granted Members (read), GitHub refused a filter it shows only to organization owners, limited requests, or a page did not arrive; or the listings disagree: a filtered listing returned every account the unfiltered listing did, because a filter GitHub ignored cannot be told from a real answer, or a filtered listing named an account the unfiltered listing did not, because the organization changed while it was read.";
+
+pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -233,6 +272,42 @@ pub const CATALOG: [CatalogRule; 9] = [
             passes_when: "The organization reports that two-factor authentication is required.",
             fails_when: "The organization reports that two-factor authentication is not required.",
             insufficient_when: "The GitHub App has not been granted Organization administration (read), GitHub does not show the setting, or the organization could not be read.",
+        }],
+    },
+    CatalogRule {
+        rule: CODE_SCANNING,
+        resource_scope: "The default branch of every repository selected for the GitHub connection.",
+        how_to_fix: "Turn on code scanning default setup in the repository's Code security settings, or run a code scanning workflow on the default branch. When evidence is insufficient, accept the Administration (read) permission for the GitHub App, which reads default setup, and Code scanning alerts (read), which lists the analyses; on private and internal repositories code scanning also needs GitHub Code Security.",
+        versions: &[RuleVersion {
+            version: CODE_SCANNING.version,
+            checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
+            passes_when: "Default setup is configured, or at least one code scanning analysis of the default branch exists.",
+            fails_when: "Default setup is not configured and GitHub reports no code scanning analysis of the default branch.",
+            insufficient_when: "Neither passes and default setup or the analyses could not be read, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read), code scanning is not available on the plan, or GitHub limited requests.",
+        }],
+    },
+    CatalogRule {
+        rule: MEMBERS_TWO_FACTOR,
+        resource_scope: "The members of the organization the GitHub App is installed on.",
+        how_to_fix: "Ask each listed member to turn on two-factor authentication with an authenticator app, a security key or a passkey, or require two-factor authentication in the organization's Authentication security settings. When evidence is insufficient, accept the Members (read) permission for the GitHub App, or keep an export of the People page filtered by two-factor authentication as manual evidence.",
+        versions: &[RuleVersion {
+            version: MEMBERS_TWO_FACTOR.version,
+            checks: "Every member of the organization, and the members GitHub lists with the two-factor filters for disabled and for insecure methods, each listing read through every page.",
+            passes_when: "Both filtered listings were read in full and are empty.",
+            fails_when: "Every listing was read in full, each filtered listing names only members of the unfiltered listing without returning all of them, and at least one filtered listing names a member.",
+            insufficient_when: TWO_FACTOR_ACCOUNTS_INSUFFICIENT,
+        }],
+    },
+    CatalogRule {
+        rule: COLLABORATORS_TWO_FACTOR,
+        resource_scope: "The outside collaborators of the organization the GitHub App is installed on.",
+        how_to_fix: "Ask each listed outside collaborator to turn on two-factor authentication with an authenticator app, a security key or a passkey, or remove their access. When evidence is insufficient, accept the Members (read) permission for the GitHub App, or keep an export of the outside collaborators filtered by two-factor authentication as manual evidence.",
+        versions: &[RuleVersion {
+            version: COLLABORATORS_TWO_FACTOR.version,
+            checks: "Every outside collaborator of the organization, and the outside collaborators GitHub lists with the two-factor filters for disabled and for insecure methods, each listing read through every page.",
+            passes_when: "Both filtered listings were read in full and are empty.",
+            fails_when: "Every listing was read in full, each filtered listing names only outside collaborators of the unfiltered listing without returning all of them, and at least one filtered listing names an outside collaborator.",
+            insufficient_when: TWO_FACTOR_ACCOUNTS_INSUFFICIENT,
         }],
     },
 ];

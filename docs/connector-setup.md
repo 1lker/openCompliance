@@ -25,9 +25,11 @@ In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New Git
 | --- | --- | --- |
 | Repository: Metadata | Read-only | Every GitHub test; GitHub grants it to every App |
 | Repository: Pull requests | Read-only | Change approval |
-| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on |
+| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on, Code scanning on (reads whether code scanning default setup is configured) |
 | Repository: Contents | Read-only | Code owner review required (reads whether a CODEOWNERS file exists) |
+| Repository: Code scanning alerts | Read-only | Code scanning on (lists whether the default branch has code scanning analyses) |
 | Organization: Administration | Read-only | Organization requires two-factor authentication |
+| Organization: Members | Read-only | Members use two-factor authentication, Outside collaborators use two-factor authentication (list the members and outside collaborators, filtered by two-factor authentication) |
 
 No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure. One exception: Code owner review required fails when no CODEOWNERS file exists, even if review settings could not be read, because without the file code owner review cannot apply.
 
@@ -35,7 +37,11 @@ No permission is write, and no other permission is requested. A test whose permi
 
 1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
 2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service.
-3. When the App gains a permission later, for example after an upgrade that adds a test, GitHub asks an organization owner to accept it on the installation page. Until then those tests show insufficient evidence, and the GitHub connection screen names each permission with **Open GitHub**.
+3. When an upgrade adds a test that needs a permission your App does not have, update your own App, then its installation. Upgrading Open Compliance does not change the App on GitHub:
+   1. In the App's settings on GitHub (**Settings**, **Developer settings**, **GitHub Apps**, **Edit** beside the App), open **Permissions & events**, set each new permission in the table above to **Read-only**, and choose **Save changes**.
+   2. GitHub then asks every account the App is installed on to approve the new permissions, and emails its owners. An organization owner accepts the request on the installation's page (the organization's **Settings**, **GitHub Apps**, **Configure** beside the App). The new permissions apply only once accepted.
+
+   Until both steps are done those tests show insufficient evidence, and the GitHub connection screen names each permission with **Open GitHub**, which opens the installation's page.
 
 | Setting | Value |
 | --- | --- |
@@ -72,14 +78,21 @@ Every scheduled job, after collecting pull requests, also runs the settings test
 | Dependabot alerts on | GitHub reports Dependabot alerts as enabled | Vulnerability management |
 | Secret scanning and push protection on | Both are enabled, read from the repository or the code security configuration GitHub has applied to it | Data leakage prevention |
 | Organization requires two-factor authentication | The organization reports two-factor authentication as required (REST, confirmed by GraphQL when REST leaves it empty), read only with Organization administration accepted | Authentication standard |
+| Code scanning on | Code scanning default setup is configured or, when it is not, at least one code scanning analysis of the default branch exists, as advanced setup uploads them | Vulnerability management, Security testing |
+| Members use two-factor authentication | GitHub's member listings filtered by `2fa_disabled` and by `2fa_insecure` are both empty, with every listing read through all its pages | Authentication standard |
+| Outside collaborators use two-factor authentication | The same for the organization's outside collaborators | Authentication standard |
 
 Each test fails only when every source it needs was read and none shows the setting on. A source the App cannot read (a permission not accepted, a rate limit, a page that did not arrive, a value GitHub hides from Apps) is insufficient evidence with its coverage reason, never a pass or a failure. Rulesets in evaluate or disabled mode do not count, because GitHub's rules for a branch list only active ones. Each repository token names only that repository by ID with the read permissions above that the installation has accepted.
+
+The two-factor tests of members and outside collaborators list each kind three times: unfiltered, then with each filter. GitHub documents the filters for organization owners and names no App permission for them, so a filter GitHub refuses, a filtered listing that returns every account of the unfiltered one (a filter it ignored cannot be told from a real answer), or one that names an account the unfiltered listing did not (the organization changed while it was read) is insufficient evidence, never a pass, and names no account. A failure names each account the filters returned, by login and ID, as many as the recorded check can hold within its export size; it counts the rest. Code scanning on reads default setup with Administration and the analyses with Code scanning alerts; either one showing code scanning on is enough. Code scanning on private and internal repositories needs GitHub Code Security; where GitHub does not show code scanning, the test is insufficient evidence, never a failure. [Organization members](https://docs.github.com/en/rest/orgs/members#list-organization-members) · [Outside collaborators](https://docs.github.com/en/rest/orgs/outside-collaborators#list-outside-collaborators-for-an-organization) · [Code scanning](https://docs.github.com/en/rest/code-scanning/code-scanning)
+
+Every organization result records the installation it was read through. Connector coverage, **Tests** and the GitHub connection screen use only the results read through the installation the connection uses now, even when another installation reads the same organization: after `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` changes to an installation on another account, the earlier account's results stay recorded but do not count and are not shown, until the organization tests run through the new installation. An installation on a personal account never runs them, so the organization tests show as not run. Organization results recorded before this release carry no installation, so they stay recorded but do not count; the next run records results that do. A test's history under **Tests** lists every run, the earlier accounts' included. A reviewer whose engagement selects an organization check keeps that test on **Tests** even when another installation read it, with no current result and the selected check in its history.
 
 #### Check it works
 
 1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
 2. On **GitHub connection**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
-3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's two-factor test appears under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
+3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
 
@@ -153,7 +166,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder and Security Hub. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, and no public EBS snapshots or AMIs. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -175,7 +188,7 @@ The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `
 
 ### Permissions
 
-The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
+The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
 
 ### Create the role
 
@@ -228,9 +241,13 @@ Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as abo
 
 ### Runs, schedule and results
 
-Open **AWS account** in the evidence workspace as an operator. **Run now** starts a run of every test; the screen shows the run in progress and its results when it ends. One run reads the account at a time: while a run is in progress, scheduled or started with Run now, Run now says so and starts nothing. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role or cannot list Regions records every test as insufficient evidence; a run that reaches the end of its 180-second run lease records the tests not finished by then as insufficient evidence. The schedule carries on either way. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
+Open **AWS account** in the evidence workspace as an operator. **Run now** starts a run of every test; the screen shows the run in progress and its results when it ends. One run reads the account at a time: while a run is in progress, scheduled or started with Run now, Run now says so and starts nothing. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role or cannot list Regions records every test as insufficient evidence; a run that reaches the end of its 180-second run lease records the tests not finished by then as insufficient evidence. The schedule carries on either way. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. Each check is exported and replayed offline like any connector check (see [Replay a connector check](#replay-a-connector-check)); a run that listed no Region records the account as the scope of every test. No check holds a credential or the external ID. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
 
-The root user and password policy tests read the IAM credential report. IAM builds it on request and reuses one younger than four hours, so a run asks for it first, reads everything else, and then checks it, waiting between checks by the AWS SDKs' documented backoff, until IAM says it is complete or the run's 180-second lease ends. If the lease ends first, only those three tests record insufficient evidence; every other test keeps its result.
+The root user, password policy and IAM user MFA tests read the IAM credential report. IAM builds it on request and reuses one younger than four hours, so a run asks for it first, reads everything else, and then checks it, waiting between checks by the AWS SDKs' documented backoff, until IAM says it is complete or the run's 180-second lease ends. If the lease ends first, only those five tests record insufficient evidence; every other test keeps its result.
+
+The administrator MFA test and the custom policy test read `GetAccountAuthorizationDetails` to its last page: every user, group and role with its attached and inline policies, and the default version of every managed policy. A user is an administrator when AWS managed `AdministratorAccess`, or any policy with a statement that allows every action (`*`) on every resource (`*`), is attached to the user or to one of its groups, or embedded in either. A policy document that cannot be parsed, or an administrator the credential report does not list yet, leaves the result insufficient evidence unless another user or policy already fails; IAM regenerates the report at most once every four hours. The custom policy test reads customer managed policies that are attached to someone and every inline policy; AWS managed `AdministratorAccess` is counted by the administrator MFA test, not failed here.
+
+The two port tests read every security group rule of each selected Region once. A rule fails when it is inbound, its source is `0.0.0.0/0` or `::/0`, and it allows a watched port over TCP, UDP or every protocol, a port range that contains the port included. The remote administration test watches ports 22 and 3389 (Security Hub CSPM EC2.53 and EC2.54) and names the network interfaces and instances that use each open group; the high-risk test watches the 24 ports of Security Hub CSPM EC2.19. Security Hub does not let anyone change either list, so neither is a setting. The volume test reads only volumes in use. The snapshot test fails on a snapshot of the account that every AWS account may restore, and on snapshot block public access that blocks only new sharing or is off; the AMI test fails on a public AMI of the account, disabled and deprecated ones included, and on AMI block public access that is off.
 
 ### The tests and their starter controls
 
@@ -246,6 +263,14 @@ The root user and password policy tests read the IAM credential report. IAM buil
 | IAM Access Analyzer in every selected Region | Data masking and leakage prevention |
 | AWS Config recorder in every selected Region | Configuration and operating procedures, Asset inventory, Logging and monitoring |
 | Security Hub in every selected Region | Configuration and operating procedures, Logging and monitoring |
+| MFA for IAM users with a console password | Authentication standard, Two-step verification for administrators |
+| MFA for IAM administrators | Two-step verification for administrators, Privileged access restricted |
+| No custom policy grants full administrator access | Privileged access restricted, Access control rules |
+| No remote administration port open to the internet | Network security |
+| No high-risk port open to the internet | Network security |
+| Attached EBS volumes encrypted | Encryption in transit and at rest |
+| No public EBS snapshots | Data masking and leakage prevention |
+| No public AMIs | Data masking and leakage prevention |
 
 ### Check it works
 

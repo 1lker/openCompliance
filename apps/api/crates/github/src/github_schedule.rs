@@ -404,9 +404,14 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     {
         return Ok(false);
     }
-    if github_tests::run::record(&mut tx, &job.workspace, &results)
-        .await
-        .is_err()
+    if github_tests::run::record(
+        &mut tx,
+        &job.workspace,
+        connection.installation_id(),
+        &results,
+    )
+    .await
+    .is_err()
     {
         tracing::warn!("Could not record the GitHub settings tests");
     }

@@ -397,6 +397,17 @@ impl GitHubTransport {
         token: &str,
         scope: &[&str],
     ) -> (Collected<T>, Option<SourceError>) {
+        self.pages_where(token, scope, &[]).await
+    }
+
+    /// Every page of a REST listing narrowed by `query`, such as a filter GitHub applies to
+    /// every page.
+    async fn pages_where<T: DeserializeOwned>(
+        &self,
+        token: &str,
+        scope: &[&str],
+        query: &[(&str, &str)],
+    ) -> (Collected<T>, Option<SourceError>) {
         let endpoint = self.url(scope);
         let mut records = Vec::new();
         let mut last_page = None;
@@ -407,6 +418,7 @@ impl GitHubTransport {
                 .client
                 .get(endpoint.clone())
                 .bearer_auth(token)
+                .query(query)
                 .query(&[("per_page", PAGE_SIZE), ("page", page)]);
             let response = match self.send(request, true).await {
                 Ok(response) => response,

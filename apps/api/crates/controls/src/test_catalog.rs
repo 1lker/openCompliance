@@ -244,6 +244,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[6],
     github_tests::rules::CATALOG[7],
     github_tests::rules::CATALOG[8],
+    github_tests::rules::CATALOG[9],
+    github_tests::rules::CATALOG[10],
+    github_tests::rules::CATALOG[11],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,
@@ -254,6 +257,14 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_ACCESS_ANALYZER,
     aws::CATALOG_CONFIG_RECORDER,
     aws::CATALOG_SECURITY_HUB,
+    aws::CATALOG_CONSOLE_USERS_MFA,
+    aws::CATALOG_ADMIN_USERS_MFA,
+    aws::CATALOG_FULL_ADMIN_POLICIES,
+    aws::CATALOG_ADMIN_PORTS,
+    aws::CATALOG_HIGH_RISK_PORTS,
+    aws::CATALOG_VOLUMES_ENCRYPTED,
+    aws::CATALOG_PUBLIC_SNAPSHOTS,
+    aws::CATALOG_PUBLIC_IMAGES,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
 ];
@@ -271,8 +282,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .into_iter()
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
+    .chain(aws::ALL)
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
+    .chain(github_tests::rules::REPOSITORY_RULES)
+    .chain(github_tests::rules::ORGANIZATION_RULES)
 }
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

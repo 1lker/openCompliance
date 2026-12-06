@@ -2,17 +2,23 @@
 //! organization, each recorded as a check through the connector contract. A source that
 //! cannot be read records insufficient evidence; nothing stops the next run.
 
+use std::{num::NonZeroU64, time::Duration};
+
 use chrono::{DateTime, Utc};
-use sqlx::PgConnection;
+use sqlx::{Connection as _, PgConnection};
 
 use super::{
     collect,
-    evaluate::{self, Evaluation, Gap},
-    rules::{ORGANIZATION_TWO_FACTOR, REPOSITORY_RULES},
+    evaluate::{self, AccountKind, Evaluation, Gap},
+    rules::{
+        COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
+        REPOSITORY_RULES,
+    },
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation,
+        RuleIdentity, Target, portable,
         store::{self, StoreError},
     },
     github_repositories::SelectedRepository,
@@ -26,8 +32,11 @@ const SOURCE: &str = "GitHub REST API";
 /// Observation keys that name a permission the installation has not accepted.
 pub const MISSING_PERMISSION_KEY: &str = "missing-permission-";
 
-/// Records one evaluation as a check of `rule` on `target`.
+/// Records one evaluation as a check of `rule` on `target` for `workspace`. A result that names
+/// accounts keeps as many of them as its export for the workspace allows, and counts the rest in
+/// one observation, so it exports and verifies offline within the size `portable::verify` reads.
 pub fn result(
+    workspace: &str,
     rule: RuleIdentity,
     target: Target,
     evaluation: Evaluation,
@@ -40,45 +49,76 @@ pub fn result(
         .fold(Coverage::complete(), |coverage, gap| {
             coverage.and(false, gap.reason)
         });
-    let mut observations: Vec<Observation> = evaluation
-        .facts
-        .into_iter()
-        .map(|(key, label, detail)| Observation {
-            key,
-            label,
-            detail,
-            source: format!("{SOURCE}, {}", target.name),
-            observed_at: finished_at,
+    let observation = |(key, label, detail): (String, String, String)| Observation {
+        key,
+        label,
+        detail,
+        source: format!("{SOURCE}, {}", target.name),
+        observed_at: finished_at,
+    };
+    let missing: Vec<Observation> = evaluation
+        .gaps
+        .iter()
+        .filter_map(|gap| {
+            gap.permission.map(|permission| {
+                observation((
+                    format!("{MISSING_PERMISSION_KEY}{permission}"),
+                    "Permission to accept".to_owned(),
+                    permission.to_owned(),
+                ))
+            })
         })
         .collect();
-    observations.extend(evaluation.gaps.iter().filter_map(|gap| {
-        gap.permission.map(|permission| Observation {
-            key: format!("{MISSING_PERMISSION_KEY}{permission}"),
-            label: "Permission to accept".to_owned(),
-            detail: permission.to_owned(),
-            source: format!("{SOURCE}, {}", target.name),
-            observed_at: finished_at,
-        })
-    }));
-    let description = format!("{} on {}.", rule.title, target.name);
-    CheckResult::new(
-        Collection {
-            rule,
-            run: CollectionRun {
-                requested_scope: vec![target.id.clone()],
-                window_from: None,
-                as_of: finished_at,
-                collector_version: COLLECTOR_VERSION,
-                started_at,
-                finished_at,
+    let (kind, named) = match evaluation.named {
+        Some((kind, named)) => (Some(kind), named.min(evaluation.facts.len())),
+        None => (None, 0),
+    };
+    let listed = evaluation.facts.len() - named;
+    // The result with the first `kept` named accounts.
+    let keeping = |kept: usize| {
+        let mut observations: Vec<Observation> = evaluation.facts[..listed + kept]
+            .iter()
+            .cloned()
+            .map(observation)
+            .collect();
+        if let Some(kind) = kind.filter(|_| kept < named) {
+            observations.push(observation(evaluate::left_out(kind, named - kept)));
+        }
+        observations.extend(missing.iter().cloned());
+        CheckResult::new(
+            Collection {
+                rule,
+                run: CollectionRun {
+                    requested_scope: vec![target.id.clone()],
+                    window_from: None,
+                    as_of: finished_at,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at,
+                    finished_at,
+                },
+                target: target.clone(),
+                coverage: coverage.clone(),
             },
-            target,
-            coverage,
-        },
-        evaluation.outcome,
-        observations,
-        description,
-    )
+            evaluation.outcome,
+            observations,
+            format!("{} on {}.", rule.title, target.name),
+        )
+    };
+    let whole = keeping(named);
+    if named == 0 || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    // The most named accounts whose result still fits.
+    let (mut fitting, mut over) = (0, named);
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    keeping(fitting)
 }
 
 /// Every result of one run, ready to record.
@@ -97,6 +137,7 @@ pub async fn collect(
         }
         Err(error) => Err(error),
     };
+    let workspace = connection.workspace();
     let mut results = Vec::new();
     for repository in repositories {
         let target = Target {
@@ -119,6 +160,7 @@ pub async fn collect(
         let finished_at = Utc::now();
         for (rule, evaluation) in REPOSITORY_RULES.into_iter().zip(evaluations) {
             results.push(result(
+                workspace,
                 rule,
                 target.clone(),
                 evaluation,
@@ -130,53 +172,94 @@ pub async fn collect(
     if let Ok((credentials, installation)) = &described
         && installation.organization
     {
-        results.push(organization(transport, credentials, installation, started_at).await);
+        results.extend(
+            organization(
+                workspace,
+                transport,
+                credentials,
+                installation,
+                started_at,
+                PREPARE_TIMEOUT,
+            )
+            .await,
+        );
     }
     results
 }
 
-async fn organization(
+/// Every organization rule's result on the installation's organization, in
+/// [`ORGANIZATION_RULES`] order. The organization and each kind of account have `limit` to be
+/// read: one that runs out of time is recorded as insufficient evidence and leaves the others
+/// read.
+pub async fn organization(
+    workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
     started_at: DateTime<Utc>,
-) -> CheckResult {
-    let facts = tokio::time::timeout(
-        PREPARE_TIMEOUT,
+    limit: Duration,
+) -> Vec<CheckResult> {
+    let two_factor = tokio::time::timeout(
+        limit,
         collect::organization(transport, credentials, installation),
     )
-    .await;
-    let evaluation = match facts {
-        Ok(facts) => evaluate::organization_two_factor(&facts),
-        Err(_) => evaluate::unreadable(Gap::because(
-            crate::connector_contract::CoverageReason::SourceUnavailable,
-        )),
+    .await
+    .map_or_else(
+        |_| evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable)),
+        |facts| evaluate::organization_two_factor(&facts),
+    );
+    let accounts = collect::two_factor_accounts(transport, credentials, installation, limit)
+        .await
+        .into_iter()
+        .map(|accounts| {
+            (
+                account_rule(accounts.kind),
+                evaluate::two_factor_accounts(&accounts),
+            )
+        });
+    let target = Target {
+        id: installation.account_id.to_string(),
+        name: installation.account_login.clone(),
     };
-    result(
-        ORGANIZATION_TWO_FACTOR,
-        Target {
-            id: installation.account_id.to_string(),
-            name: installation.account_login.clone(),
-        },
-        evaluation,
-        started_at,
-        Utc::now(),
-    )
+    let finished_at = Utc::now();
+    [(ORGANIZATION_TWO_FACTOR, two_factor)]
+        .into_iter()
+        .chain(accounts)
+        .map(|(rule, evaluation)| {
+            result(
+                workspace,
+                rule,
+                target.clone(),
+                evaluation,
+                started_at,
+                finished_at,
+            )
+        })
+        .collect()
 }
 
-/// Records every result in the caller's transaction, which holds the sign-in policy (and, for
-/// a scheduled job, its claim) until it commits. Each check is written under its own savepoint,
-/// so one refused write leaves the others recorded.
+/// The rule that tests one kind of the organization's accounts.
+fn account_rule(kind: AccountKind) -> RuleIdentity {
+    match kind {
+        AccountKind::Members => MEMBERS_TWO_FACTOR,
+        AccountKind::OutsideCollaborators => COLLABORATORS_TWO_FACTOR,
+    }
+}
+
+/// Records every result of a run through `installation` in the caller's transaction, which holds
+/// the sign-in policy (and, for a scheduled job, its claim) until it commits. Each check is written
+/// under its own savepoint, so one refused write leaves the others recorded.
 pub async fn record(
     transaction: &mut PgConnection,
     workspace: &str,
+    installation: NonZeroU64,
     results: &[CheckResult],
 ) -> Result<usize, StoreError> {
     let mut recorded = 0;
     let mut failure = None;
     for result in results {
-        match store::record(transaction, workspace, result).await {
-            Ok(_) => recorded += 1,
+        match record_one(transaction, workspace, installation, result).await {
+            Ok(()) => recorded += 1,
             Err(error) => failure = Some(error),
         }
     }
@@ -184,4 +267,35 @@ pub async fn record(
         Some(error) if recorded == 0 => Err(error),
         _ => Ok(recorded),
     }
+}
+
+/// Records one result and, for an organization rule, the installation it was read through, so
+/// that coverage and the settings report count it only while the connection uses that
+/// installation.
+async fn record_one(
+    transaction: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    result: &CheckResult,
+) -> Result<(), StoreError> {
+    let mut write = transaction.begin().await?;
+    let check_id = store::record(&mut write, workspace, result).await?;
+    let rule = result.collection().rule.id;
+    if ORGANIZATION_RULES
+        .iter()
+        .any(|organization| organization.id == rule)
+    {
+        sqlx::query(
+            "INSERT INTO github_organization_reads (workspace_id, check_id, installation_id)
+             VALUES ($1, $2, $3::text::numeric)
+             ON CONFLICT (workspace_id, check_id) DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(&check_id)
+        .bind(installation.to_string())
+        .execute(&mut *write)
+        .await?;
+    }
+    write.commit().await?;
+    Ok(())
 }
