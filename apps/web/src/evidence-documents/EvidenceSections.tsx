@@ -1,18 +1,26 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { hrefForViewSearch } from "../routes/paths";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { views } from "../workspace-nav";
 import { requestsSearch } from "../evidence-register/route";
+import { reachesSection } from "../workspace-session/capabilities";
 import { documentsSearch } from "./route";
 import { requestDocumentUpload, useDocumentStorageSetUp } from "./uploadRequests";
 
-/** Tabs between check results, private documents and the evidence requests inside Evidence. */
+/**
+ * Tabs between check results, private documents and the evidence requests inside Evidence. The Requests tab shows only to a
+ * member whose capabilities reach the register's read.
+ */
 export function EvidenceSections({ current }: { current: "checks" | "documents" | "requests" }) {
+  const { access } = useWorkspaceRoute();
   return (
     <TabList value={current} onChange={() => undefined} hasDivider>
       <Tab value="checks" label="Checks" href={views.evidence.href} />
       <Tab value="documents" label="Documents" href={hrefForViewSearch(documentsSearch)} />
-      <Tab value="requests" label="Requests" href={hrefForViewSearch(requestsSearch)} />
+      {access && reachesSection(access, "evidenceRegister") && (
+        <Tab value="requests" label="Requests" href={hrefForViewSearch(requestsSearch)} />
+      )}
     </TabList>
   );
 }

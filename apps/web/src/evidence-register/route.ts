@@ -1,4 +1,7 @@
+import { isValidMemberId } from "../assignment-members/transport";
+import { isControlDate } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isProgramRecordId } from "../program-scope/transport";
 
 export type RegisterState = components["schemas"]["RegisterState"];
 
@@ -24,6 +27,9 @@ const CURSOR_KEYS = { dueOn: "afterDueOn", controlId: "afterControlId", id: "aft
 
 export const requestsSearch = "?view=evidence&section=requests";
 
+/** The line under the Evidence title on the Requests tab (DESIGN.md 4.7). */
+export const REQUESTS_DESCRIPTION = "Every evidence request in the workspace, with its owner, state and due date.";
+
 export function isEvidenceRequestsRoute(search: string): boolean {
   const params = new URLSearchParams(search);
   return params.get("view") === "evidence" && params.get("section") === "requests";
@@ -34,9 +40,6 @@ function listOf(params: URLSearchParams, key: string): string[] {
   return value ? [...new Set(value.split(",").filter(Boolean))] : [];
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const RECORD_ID = /^[1-9][0-9]{0,18}$/;
-
 export function parseRegisterRoute(search: string): RegisterRoute {
   const params = new URLSearchParams(search);
   const dueOn = params.get(CURSOR_KEYS.dueOn);
@@ -44,12 +47,10 @@ export function parseRegisterRoute(search: string): RegisterRoute {
   const id = params.get(CURSOR_KEYS.id);
   return {
     state: listOf(params, "state").filter((value): value is RegisterState => REGISTER_STATES.includes(value as RegisterState)),
-    owner: listOf(params, "owner"),
-    framework: listOf(params, "framework").filter((value) => RECORD_ID.test(value)),
-    control: listOf(params, "control").filter((value) => RECORD_ID.test(value)),
-    cursor: dueOn && DATE.test(dueOn) && controlId && RECORD_ID.test(controlId) && id && RECORD_ID.test(id)
-      ? { dueOn, controlId, id }
-      : null,
+    owner: listOf(params, "owner").filter((value) => value === NO_OWNER || isValidMemberId(value)),
+    framework: listOf(params, "framework").filter(isProgramRecordId),
+    control: listOf(params, "control").filter(isProgramRecordId),
+    cursor: isControlDate(dueOn) && isProgramRecordId(controlId) && isProgramRecordId(id) ? { dueOn, controlId, id } : null,
   };
 }
 

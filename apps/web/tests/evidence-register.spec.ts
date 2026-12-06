@@ -1,14 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { UNNAMED_PERSON_LABEL } from "../src/ui/personName";
+import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { notifications } from "./support/toast";
 
 type Schemas = components["schemas"];
 type Row = Schemas["RegisterRequest"];
 const operator = { workspaceId: "register-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const priya = person("priya-shah", "Priya Shah");
 const marco = person("marco-alvarez", "Marco Alvarez", false);
+
+/** A UTC day `days` from today, as the due date field takes it. */
+function utcDay(days: number) {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 function row(id: string, fields: Partial<Row>): Row {
   return {
@@ -37,9 +45,14 @@ function counts(list: Row[]) {
 }
 
 /** Answers the register the way the API filters it, and records every query it was asked. */
-async function mockRegister(page: Page, list: () => Row[] = () => rows) {
+async function mockRegister(page: Page, list: () => Row[] = () => rows, options: {
+  access?: WorkspaceAccess;
+  owners?: Schemas["PersonRef"][];
+  nextAfter?: Schemas["RegisterCursor"] | null;
+  matching?: number;
+} = {}) {
   const queries: URLSearchParams[] = [];
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: options.access ?? operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/workspace\/evidence-requests(\?|$)/, (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -50,8 +63,9 @@ async function mockRegister(page: Page, list: () => Row[] = () => rows) {
       || owners.includes(entry.assigneeMemberId) || (owners.includes("none") && !entry.assigneeActive));
     const matching = byOwner.filter((entry) => !states || states.includes(entry.state));
     return route.fulfill({ json: {
-      access: operator, asOf: "2026-12-06", counts: counts(byOwner), matching: matching.length, requests: matching,
-      nextAfter: null, owners: [person(operator.memberId, "Dana Lee"), marco],
+      access: operator, asOf: "2026-12-06", counts: counts(byOwner), matching: options.matching ?? matching.length,
+      requests: matching, nextAfter: options.nextAfter ?? null,
+      owners: options.owners ?? [person(operator.memberId, "Dana Lee"), priya],
       controls: [{ id: "41", title: "Access reviews" }, { id: "42", title: "Backups" }],
       frameworks: [{ id: "7", name: "SOC 2" }],
     } });
@@ -63,7 +77,7 @@ function table(page: Page) {
   return page.getByRole("table", { name: "Evidence requests", exact: true });
 }
 
-test("lists every request with counts that add up and filters overdue requests that have no owner", async ({ page }) => {
+test("lists every request with counts that add up and filters overdue requests that have no owner", { tag: "@matrix" }, async ({ page }) => {
   const queries = await mockRegister(page);
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
@@ -118,12 +132,12 @@ test("reassigns three selected requests in one step, then reads the register aga
   const toolbar = page.getByRole("toolbar", { name: "Selected requests" });
   await expect(toolbar).toContainText("3");
   await toolbar.getByRole("button", { name: "Reassign", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Reassign evidence request" });
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence requests" });
   await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
   await page.getByRole("option", { name: /^Priya Shah/ }).click();
   await dialog.getByLabel("Reason").fill("Priya runs the access review this quarter.");
   const reads = queries.length;
-  await dialog.getByRole("button", { name: "Reassign request", exact: true }).click();
+  await dialog.getByRole("button", { name: "Reassign 3 requests", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
@@ -152,13 +166,20 @@ test("gives the selected requests a new due date and names the ones left as they
   await list.getByRole("checkbox", { name: rows[3]!.prompt }).check();
   await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Change due date", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Change due date" });
-  await dialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  const submit = dialog.getByRole("button", { name: "Change 2 due dates", exact: true });
+  await submit.click();
   expect(writes).toHaveLength(0);
-  await dialog.getByLabel("New due date (UTC)").fill("2027-01-15");
+  // A day before today is refused here, as the API refuses it.
+  await dialog.getByLabel("New due date (UTC)").fill(utcDay(-1));
   await dialog.getByLabel("Reason").fill("The audit moved.");
-  await dialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await submit.click();
+  await expect(dialog.getByLabel("New due date (UTC)")).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+  const dueOn = utcDay(40);
+  await dialog.getByLabel("New due date (UTC)").fill(dueOn);
+  await submit.click();
   await expect(dialog).toHaveCount(0);
-  expect(writes[0]).toMatchObject({ dueOn: "2027-01-15", reason: "The audit moved.",
+  expect(writes[0]).toMatchObject({ dueOn, reason: "The audit moved.",
     requests: [{ controlId: "41", id: "2" }, { controlId: "41", id: "4" }] });
   // The request the server left as it was is named above the list.
   await expect(page.getByText(`${rows[3]!.prompt}:`)).toBeVisible();
@@ -172,10 +193,182 @@ test("a failed bulk action changes nothing and keeps the selection", async ({ pa
   await list.getByRole("checkbox", { name: rows[1]!.prompt }).check();
   await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Change due date", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Change due date" });
-  await dialog.getByLabel("New due date (UTC)").fill("2027-01-15");
+  await dialog.getByLabel("New due date (UTC)").fill(utcDay(40));
   await dialog.getByLabel("Reason").fill("The audit moved.");
   await dialog.getByRole("button", { name: "Change due date", exact: true }).click();
   await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(list.getByRole("checkbox", { name: rows[1]!.prompt })).toBeChecked();
+});
+
+test("the Requests tab has its own line under the title", async ({ page }) => {
+  await mockRegister(page);
+  await page.goto("/evidence?section=requests");
+  await expect(table(page)).toBeVisible();
+  const header = page.locator(".oc-page-header-text");
+  const title = await header.getByRole("heading", { level: 1 }).innerText();
+  const description = (await header.innerText()).replace(title, "").trim();
+  expect(description).not.toBe("");
+  expect(description).toMatch(/\.$/);
+});
+
+test("a member whose capabilities stop at their own controls sees no Requests tab and cannot open the register", async ({ page }) => {
+  const controlOwner: WorkspaceAccess = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const queries = await mockRegister(page, () => rows, { access: controlOwner });
+  await page.route(/\/api\/documents(\?|$)/, (route) => route.fulfill({ json: { access: controlOwner, documents: [], nextBefore: null } }));
+  await page.goto("/evidence?section=documents");
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveCount(0);
+  await page.goto("/evidence?section=requests");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  expect(queries).toHaveLength(0);
+});
+
+test("one owner can take over requests that others and they themselves hold", async ({ page }) => {
+  const list = [...rows, row("6", { assigneeMemberId: priya.id, assignee: priya })];
+  await mockRegister(page, () => list);
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  const writes: Schemas["BulkReassign"][] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as Schemas["BulkReassign"];
+    writes.push(body);
+    return route.fulfill({ status: 201, json: { access: operator, updated: [body.requests[0]],
+      skipped: [{ ...body.requests[1]!, reason: "unchanged" }] } });
+  });
+  await page.goto("/evidence?section=requests");
+  for (const id of ["4", "6"]) await table(page).getByRole("checkbox", { name: `Provide access review export ${id}` }).check();
+  await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence requests" });
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await dialog.getByLabel("Reason").fill("Priya holds every access review now.");
+  await dialog.getByRole("button", { name: "Reassign 2 requests", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ assigneeMemberId: priya.id, requests: [{ controlId: "41", id: "4" }, { controlId: "41", id: "6" }] });
+});
+
+test("a request left as it was keeps its name after the register is read again without it", async ({ page }) => {
+  let answered = false;
+  await mockRegister(page, () => (answered ? rows.filter((entry) => entry.id !== "4") : rows));
+  await page.route("**/api/workspace/evidence-requests/due-date", (route) => {
+    const body = route.request().postDataJSON() as Schemas["BulkDueDate"];
+    answered = true;
+    return route.fulfill({ status: 201, json: { access: operator, updated: [],
+      skipped: body.requests.map((key) => ({ ...key, reason: "not_open" })) } });
+  });
+  await page.goto("/evidence?section=requests");
+  await table(page).getByRole("checkbox", { name: rows[3]!.prompt }).check();
+  await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Change due date", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change due date" });
+  await dialog.getByLabel("New due date (UTC)").fill(utcDay(40));
+  await dialog.getByLabel("Reason").fill("The audit moved.");
+  await dialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(table(page).getByRole("row")).toHaveCount(rows.length);
+  await expect(page.getByText(`${rows[3]!.prompt}:`)).toBeVisible();
+  // Nothing changed, so nothing is reported as changed.
+  await expect(notifications(page).getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+});
+
+test("choosing a second state keeps the filter open and the list on screen", { tag: "@matrix" }, async ({ page }) => {
+  const queries = await mockRegister(page);
+  await page.goto("/evidence?section=requests");
+  await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
+  await page.getByRole("combobox", { name: "State" }).click();
+  await page.getByRole("option", { name: "Overdue", exact: true }).click();
+  await expect(page).toHaveURL(/state=overdue(&|$)/);
+  await page.getByRole("option", { name: "Stale", exact: true }).click();
+  await expect(page).toHaveURL(/state=overdue%2Cstale|state=overdue,stale/);
+  await page.keyboard.press("Escape");
+  await expect(table(page).getByRole("row")).toHaveCount(4);
+  expect(queries.at(-1)!.get("state")).toBe("overdue,stale");
+});
+
+test("selected rows read in the dark appearance", { tag: "@matrix" }, async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
+  });
+  await mockRegister(page);
+  await page.goto("/evidence?section=requests");
+  for (const id of ["2", "3"]) await table(page).getByRole("checkbox", { name: `Provide access review export ${id}` }).check();
+  await expect(page.getByRole("toolbar", { name: "Selected requests" })).toBeVisible();
+  const results = await scanAccessibility(page, (axe) => axe.include('table[aria-label="Evidence requests"]').withRules(["color-contrast"]));
+  expect(results.violations.flatMap(({ nodes }) => nodes.map(({ target }) => String(target)))).toEqual([]);
+});
+
+test("every request's columns fit the width, and a narrow row keeps when it was last submitted", { tag: "@matrix" }, async ({ page }) => {
+  await mockRegister(page);
+  await page.goto("/evidence?section=requests");
+  const list = table(page);
+  await expect(list.getByRole("row")).toHaveCount(rows.length + 1);
+  const wide = (page.viewportSize()?.width ?? 1440) >= 640;
+  if (wide) {
+    for (const name of ["Request", "Owner", "State", "Due date", "Last submitted"]) {
+      await expect(list.getByRole("columnheader", { name, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+  } else {
+    await expect(list.getByRole("row", { name: new RegExp(rows[4]!.prompt) }).locator(`time[datetime="${rows[4]!.lastSubmittedAt}"]`))
+      .toBeVisible();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("below 640 px the selection toolbar stays at the bottom of the screen with one action and a menu", { tag: "@matrix" }, async ({ page }) => {
+  const many = Array.from({ length: 12 }, (_, index) => row(String(index + 10), { dueOn: "2026-12-20" }));
+  await mockRegister(page, () => many);
+  await page.goto("/evidence?section=requests");
+  const last = table(page).getByRole("checkbox", { name: many.at(-1)!.prompt });
+  await last.check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected requests" });
+  await expect(toolbar).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1440) < 640) {
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await expect(toolbar.getByRole("button", { name: "Change due date", exact: true })).toHaveCount(0);
+    await toolbar.getByRole("button", { name: "More actions for the selected requests" }).click();
+    await page.getByRole("menuitem", { name: "Change due date" }).click();
+    await expect(page.getByRole("dialog", { name: "Change due date" })).toBeVisible();
+  }
+});
+
+test("a request that no longer waits for evidence says why it cannot be selected", async ({ page }) => {
+  await mockRegister(page);
+  await page.goto("/evidence?section=requests");
+  const answered = table(page).getByRole("row", { name: new RegExp(rows[4]!.prompt) });
+  const open = table(page).getByRole("row", { name: new RegExp(rows[3]!.prompt) });
+  await expect(answered.getByRole("checkbox")).toHaveCount(0);
+  const answeredText = await answered.innerText();
+  const openText = await open.innerText();
+  // The answered row carries one more supporting fact than an open row of the same control.
+  expect(answeredText.split(" · ").length).toBeGreaterThan(openText.split(" · ").length);
+});
+
+test("pages move by link, and an empty later page leads back to the first", async ({ page }) => {
+  const cursor = { dueOn: "2026-12-20", controlId: "41", id: "4" };
+  await mockRegister(page, () => rows, { nextAfter: cursor });
+  await page.goto("/evidence?section=requests");
+  const pages = page.getByRole("navigation", { name: "Evidence request pages" });
+  const next = pages.getByRole("link", { name: /next/i });
+  await expect(next).toHaveAttribute("href", /afterDueOn=2026-12-20&afterControlId=41&afterId=4/);
+
+  await page.unroute(/\/api\/workspace\/evidence-requests(\?|$)/);
+  await mockRegister(page, () => [], { matching: 3 });
+  await page.goto("/evidence?section=requests&afterDueOn=2026-12-20&afterControlId=41&afterId=4");
+  await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).toHaveAttribute("href", /section=requests$/);
+});
+
+test("the owner filter names people as people, and a malformed link reads the register unfiltered", async ({ page }) => {
+  const blank = person("blank-name", " ");
+  const queries = await mockRegister(page, () => rows, { owners: [person(operator.memberId, "Dana Lee"), blank] });
+  await page.goto("/evidence?section=requests&owner=not%20a%20member!&afterDueOn=2026-02-30&afterControlId=41&afterId=4");
+  await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
+  const sent = queries.at(-1)!;
+  expect(sent.get("owner")).toBeNull();
+  expect(sent.get("afterDueOn")).toBeNull();
+  await page.getByRole("combobox", { name: "Owner" }).click();
+  await expect(page.getByRole("option", { name: UNNAMED_PERSON_LABEL, exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: blank.id })).toHaveCount(0);
 });

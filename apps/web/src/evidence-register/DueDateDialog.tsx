@@ -12,19 +12,25 @@ import { DateField } from "../ui/DateField";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
-/** Gives the selected requests one new due date; the earlier date and the reason are kept with each request. */
-export default function DueDateDialog({ subtitle, busy, error, onCancel, onConfirm }: {
+/**
+ * Gives the selected requests one new due date, today or later in UTC; the earlier date and the reason are kept with each
+ * request and in Activity.
+ */
+export default function DueDateDialog({ subtitle, count, busy, error, onCancel, onConfirm }: {
   subtitle: string;
+  count: number;
   busy: boolean;
   error: string;
   onCancel: () => void;
   onConfirm: (input: { dueOn: string; reason: string }) => void;
 }) {
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueOn, setDueOn] = useState<DateValue>();
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const trimmed = trimProgramText(reason);
-  const dueError = isControlDate(dueOn) ? "" : "Enter a valid UTC due date.";
+  const dueError = !isControlDate(dueOn) ? "Enter a valid UTC due date."
+    : dueOn < today ? "Choose today or a later UTC date." : "";
   const reasonError = !trimmed || trimmed.includes("\0") ? "Enter the reason for the new due date."
     : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
 
@@ -54,7 +60,8 @@ export default function DueDateDialog({ subtitle, busy, error, onCancel, onConfi
             <LayoutFooter hasDivider>
               <HStack gap={2} justify="end" wrap="wrap">
                 <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-                <Button type="submit" label="Change due date" variant="primary" isLoading={busy} />
+                <Button type="submit" label={count > 1 ? `Change ${count} due dates` : "Change due date"} variant="primary"
+                  isLoading={busy} />
               </HStack>
             </LayoutFooter>
           )}

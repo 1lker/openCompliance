@@ -297,6 +297,21 @@
 }
 
 /*
+ * DESIGN.md pattern 10: below 640 px a bulk selection toolbar sits after its table and sticks to the bottom of the
+ * viewport while the table scrolls, on the page's surface so the rows pass under it. At 640 px and up it stays where
+ * the screen puts it, in place of the filter row.
+ */
+@media (width < 40rem) {
+  .oc-selection-toolbar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    background-color: var(--color-background-surface);
+    border-block-start: 1px solid var(--color-border);
+  }
+}
+
+/*
  * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a gray
  * fill with no border, so it never adds a frame inside a Panel. A connector's mark is a square slot of the step,
  * so every connector name in a list starts at the same place: a tile fills it, and a file sits centred inside it

@@ -15,6 +15,7 @@ import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { homePath, hrefForViewSearch, isLegacyViewSearch, viewPaths, viewSearchForLocation } from "./paths";
@@ -27,9 +28,14 @@ export type WorkspaceRouterContext = { session: { access?: WorkspaceAccess } };
 function guardView(view: WorkspaceView) {
   return ({ context, location }: { context: WorkspaceRouterContext; location: ParsedLocation }) => {
     const search = viewSearchForLocation(location.pathname, location.searchStr);
+    const { access } = context.session;
+    const requests = view === "evidence" && isEvidenceRequestsRoute(search);
     const evidenceSessionRoute = view === "evidence"
-      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || isEvidenceRequestsRoute(search));
-    if (isRouteRestricted(context.session.access, view, evidenceSessionRoute)) throw new ViewRestrictedError(view);
+      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || requests);
+    if (isRouteRestricted(access, view, evidenceSessionRoute)
+      || (requests && access !== undefined && !reachesSection(access, "evidenceRegister"))) {
+      throw new ViewRestrictedError(view);
+    }
   };
 }
 

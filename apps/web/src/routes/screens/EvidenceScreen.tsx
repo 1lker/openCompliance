@@ -9,6 +9,7 @@ import { parseExceptionTarget } from "../../evidence/exceptionRoute";
 import { parseEvidenceRoute } from "../../evidence/route";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
+import { reachesSection } from "../../workspace-session/capabilities";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
@@ -22,8 +23,8 @@ export default function EvidenceScreen() {
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }
-  if (session.evidenceRequests && access?.role === "operator") {
-    return verifyingNavigation ? <WorkspacePending view="evidence" /> : (
+  if (session.evidenceRequests && access?.role === "operator" && reachesSection(access, "evidenceRegister")) {
+    return (
       <EvidenceRegister key={sessionKey} access={access} search={search}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
