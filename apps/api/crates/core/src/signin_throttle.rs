@@ -669,9 +669,11 @@ async fn persist_throttled_event(
                  sign_in_throttle_scope, sign_in_throttle_attempts,
                  sign_in_throttle_window_seconds, sign_in_throttle_source
              )
-             SELECT id, $2, $3, $4, $5, $6, $7
-             FROM workspaces
-             WHERE id = $1 AND id <> $8",
+             SELECT workspace_id, member_id, $3, $4, $5, $6, $7
+             FROM workspace_members
+             WHERE workspace_id = $1
+               AND member_id = $2
+               AND workspace_id NOT IN ($8, $9)",
         )
         .bind(&target.workspace_id)
         .bind(&target.member_id)
@@ -681,6 +683,7 @@ async fn persist_throttled_event(
         .bind(window_seconds)
         .bind(&source)
         .bind(DEMO_WORKSPACE)
+        .bind(EXAMPLE_WORKSPACE)
         .execute(pool)
         .await?;
         if inserted.rows_affected() > 0 || summary.scope == ThrottleScope::Member {
@@ -688,9 +691,9 @@ async fn persist_throttled_event(
         }
     }
 
-    // Per-source burst with no known valid workspace: attribute to the single active private
-    // workspace when there is one, otherwise fall back to 'default' (verified against workspaces
-    // so the FK never fails).
+    // Per-source burst with no known valid private workspace member: attribute to the single
+    // active private workspace when there is one, otherwise fall back to 'default' (verified
+    // against workspaces so the FK never fails).
     let Some(workspace_id) = resolve_source_event_workspace(pool).await? else {
         return Ok(());
     };

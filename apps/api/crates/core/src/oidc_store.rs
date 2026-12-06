@@ -79,20 +79,31 @@ pub async fn activate_policy(
     let mut invalidated_workspaces = BTreeSet::new();
     if previous.is_some() != fingerprint.is_some() || (inserted && fingerprint.is_some()) {
         let deleted_sessions: Vec<String> = sqlx::query_scalar(
-            "DELETE FROM sessions WHERE authentication_method = 'preview'
-             RETURNING workspace_id",
+            "WITH deleted AS (
+                 DELETE FROM sessions WHERE authentication_method = 'preview'
+                 RETURNING workspace_id, expires_at
+             )
+             SELECT DISTINCT workspace_id FROM deleted
+             WHERE expires_at > statement_timestamp()",
         )
         .fetch_all(&mut *tx)
         .await?;
         invalidated_workspaces.extend(deleted_sessions);
 
-        let deleted_codes: Vec<String> =
-            sqlx::query_scalar("DELETE FROM access_codes RETURNING workspace_id")
-                .fetch_all(&mut *tx)
-                .await?;
+        let deleted_codes: Vec<String> = sqlx::query_scalar(
+            "WITH deleted AS (
+                 DELETE FROM access_codes
+                 RETURNING workspace_id, expires_at
+             )
+             SELECT DISTINCT workspace_id FROM deleted
+             WHERE expires_at > statement_timestamp()",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         invalidated_workspaces.extend(deleted_codes);
     }
     if previous.as_deref() != fingerprint {
+        let previous_generation = generation;
         generation = sqlx::query_scalar(
             "UPDATE oidc_session_policy SET fingerprint = $1, generation = generation + 1
              WHERE id RETURNING generation",
@@ -105,14 +116,14 @@ pub async fn activate_policy(
             let stale_oidc: Vec<String> = sqlx::query_scalar(
                 "SELECT workspace_id FROM sessions
                  WHERE authentication_method = 'oidc'
-                   AND oidc_generation < $1
+                   AND oidc_generation = $1
                    AND expires_at > statement_timestamp()
                  UNION
                  SELECT workspace_id FROM oidc_login_attempts
-                 WHERE oidc_generation < $1
+                 WHERE oidc_generation = $1
                    AND expires_at > statement_timestamp()",
             )
-            .bind(generation)
+            .bind(previous_generation)
             .fetch_all(&mut *tx)
             .await?;
             invalidated_workspaces.extend(stale_oidc);
