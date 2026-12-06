@@ -148,14 +148,14 @@ fn due_date_computation_and_reference_normalization_handle_edge_cases() {
 
     let found = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
     assert_eq!(
-        compute_due_date(found, 30).unwrap(),
+        compute_due_date(found, 30).ok().unwrap(),
         NaiveDate::from_ymd_opt(2026, 2, 14).unwrap()
     );
     assert!(compute_due_date(NaiveDate::from_ymd_opt(9999, 12, 30).unwrap(), 10).is_err());
 
-    assert_eq!(normalize_cvss_score(Some(9.8)).unwrap(), Some(98));
-    assert_eq!(normalize_cvss_score(Some(0.0)).unwrap(), Some(0));
-    assert_eq!(normalize_cvss_score(Some(10.0)).unwrap(), Some(100));
+    assert_eq!(normalize_cvss_score(Some(9.8)).ok().unwrap(), Some(98));
+    assert_eq!(normalize_cvss_score(Some(0.0)).ok().unwrap(), Some(0));
+    assert_eq!(normalize_cvss_score(Some(10.0)).ok().unwrap(), Some(100));
     assert!(normalize_cvss_score(Some(10.1)).is_err());
     assert!(normalize_cvss_score(Some(-0.1)).is_err());
     assert!(normalize_cvss_score(Some(f64::NAN)).is_err());
@@ -166,6 +166,7 @@ fn due_date_computation_and_reference_normalization_handle_edge_cases() {
         "CVE-2026-0001".into(),
         "CVE-2026-0002".into(),
     ])
+    .ok()
     .unwrap();
     assert_eq!(refs, vec!["CVE-2026-0001", "CVE-2026-0002"]);
 }
@@ -1331,4 +1332,128 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     let (status, rev_after) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(rev_after["vulnerabilities"].as_array().unwrap().len(), 0);
+
+    // Re-selecting v1 then revoking the engagement also hides v1 from reviewer immediately.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{v1}/reviewer-selections"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws1,
+            "memberId": "op-1",
+            "requestId": "sel-v1-again",
+            "engagementId": eng_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET revoked_at = statement_timestamp(), revoked_by_member_id = 'op-1'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&ws1)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, rev_revoked) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(rev_revoked["vulnerabilities"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn due_soon_window_and_cursor_pagination_work_consistently() {
+    let pool = pool().await;
+    let app_with_window = build_app(pool.clone(), Some(7));
+    let app_no_window = build_app(pool.clone(), None);
+    let workspace = access::random_token().unwrap();
+    let op = sign_in(
+        &app_with_window,
+        &pool,
+        &workspace,
+        "op-a",
+        "Priya Shah",
+        Role::Operator,
+    )
+    .await;
+
+    // Create a finding due in 3 days (found 27 days ago under 30-day high policy).
+    let today = today_utc();
+    let due_in_3_found = today.checked_sub_days(Days::new(27)).unwrap();
+    let (status, body) = call(
+        &app_with_window,
+        Method::POST,
+        "/api/vulnerabilities",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "due-soon-1",
+            "source": "manual",
+            "title": "Due soon finding",
+            "severity": "high",
+            "foundAt": due_in_3_found.format("%Y-%m-%d").to_string(),
+            "ownerMemberId": "op-a",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["vulnerability"]["timeliness"], "due_soon");
+
+    // Without DueSoonWindow configured, the same finding reads within_deadline.
+    let id = body["vulnerability"]["id"].as_str().unwrap();
+    let (status, no_win) = call(
+        &app_no_window,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id}"),
+        &op,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(no_win["vulnerability"]["timeliness"], "within_deadline");
+
+    // Import 31 findings to verify cursor pagination (PAGE_SIZE = 30 -> 30 + 2).
+    let found_str = today.format("%Y-%m-%d").to_string();
+    let mut csv = String::from("external_key,title,severity,found_at\n");
+    for i in 1..=31 {
+        csv.push_str(&format!("pg-{i:02},Paged finding {i},low,{found_str}\n"));
+    }
+    let (status, _) = call(
+        &app_with_window,
+        Method::POST,
+        "/api/vulnerabilities/import/apply",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "page-import-1",
+            "source": "scanner_import",
+            "scannerName": "pager-scan",
+            "scanComplete": false,
+            "csv": csv,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, page1) = call(&app_with_window, Method::GET, "/api/vulnerabilities", &op, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page1["vulnerabilities"].as_array().unwrap().len(), 30);
+    let cursor = page1["nextBefore"].as_str().unwrap();
+
+    let (status, page2) = call(
+        &app_with_window,
+        Method::GET,
+        &format!("/api/vulnerabilities?before={cursor}"),
+        &op,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page2["vulnerabilities"].as_array().unwrap().len(), 2);
+    assert!(page2["nextBefore"].is_null());
 }
