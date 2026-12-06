@@ -658,7 +658,9 @@ async fn verify_repositories_capture_and_window_record_connection_health() {
         window_body.clone(),
     )
     .await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "incomplete", "{body}");
+    assert_eq!(body["reason"], "source_rate_limited", "{body}");
     assert_health(&router, &operator, "degraded", Some("rate_limit")).await;
 
     // Captured pull request with unavailable reviews records an incomplete window and degraded
@@ -674,6 +676,7 @@ async fn verify_repositories_capture_and_window_record_connection_health() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["status"], "incomplete", "{body}");
+    assert_eq!(body["reason"], "source_unavailable", "{body}");
     assert_health(&router, &operator, "degraded", Some("source_unavailable")).await;
 
     // Complete window restores healthy state, and Verify connection (without legacy repository)
