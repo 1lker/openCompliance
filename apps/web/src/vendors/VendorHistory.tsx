@@ -4,6 +4,7 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -167,13 +168,13 @@ function Revision({ revision, previous, rows, narrow }: { revision: Vendor; prev
               {changed.map((row) => (
                 <MetadataListItem key={row.key} label={row.label}>
                   <VStack gap={1}>
-                    <HStack gap={2} wrap="wrap" vAlign="center">
+                    <HStack gap={2} vAlign="start">
                       <Text type="supporting" color="secondary">Was</Text>
-                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                      <StackItem size="fill">{row.read(previous) === null ? <Absent /> : row.show(previous)}</StackItem>
                     </HStack>
-                    <HStack gap={2} wrap="wrap" vAlign="center">
+                    <HStack gap={2} vAlign="start">
                       <Text type="supporting" color="secondary">Now</Text>
-                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
+                      <StackItem size="fill">{row.read(revision) === null ? <Absent /> : row.show(revision)}</StackItem>
                     </HStack>
                   </VStack>
                 </MetadataListItem>
