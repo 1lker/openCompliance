@@ -37,7 +37,7 @@ use super::{
         FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
         RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -1831,6 +1831,14 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<RecoveryPoint>, CallError> {
         storage::recovery_points(&self.regional(region), vault, token).await
+    }
+
+    async fn workgroups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<Workgroup>, CallError> {
+        storage::workgroups(&self.regional(region), token).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

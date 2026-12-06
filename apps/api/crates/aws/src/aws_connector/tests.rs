@@ -20,7 +20,7 @@ use super::{
         FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
         RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
@@ -114,6 +114,8 @@ struct Fake {
     backup_vaults: HashMap<(String, Option<String>), Answer<Page<String>>>,
     /// Recovery points by Region, vault and page token.
     recovery_points: HashMap<(String, String, Option<String>), Answer<Page<RecoveryPoint>>>,
+    /// Redshift Serverless workgroups by Region and page token.
+    workgroups: HashMap<(String, Option<String>), Answer<Page<Workgroup>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -444,6 +446,7 @@ fn healthy() -> Fake {
         dax_clusters: HashMap::new(),
         backup_vaults: HashMap::new(),
         recovery_points: HashMap::new(),
+        workgroups: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -753,6 +756,9 @@ impl Source for Fake {
             &self.recovery_points,
             &(region.to_owned(), vault.to_owned(), token),
         )
+    }
+    async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
+        get(&self.workgroups, &(region.to_owned(), token))
     }
     async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
         get(
@@ -3836,6 +3842,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::RECOVERY_POINTS_ENCRYPTED,
         rules::REDSHIFT_NOT_PUBLIC,
         rules::REDSHIFT_PORT_NOT_OPEN,
+        rules::REDSHIFT_SERVERLESS_NOT_PUBLIC,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4074,6 +4081,9 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<RecoveryPoint>> {
         self.0.recovery_points(region, vault, token).await
+    }
+    async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
+        self.0.workgroups(region, token).await
     }
 }
 

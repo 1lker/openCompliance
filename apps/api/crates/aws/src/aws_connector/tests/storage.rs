@@ -2,8 +2,8 @@
 
 use super::{
     CallError, CoverageReason, CoverageState, DaxCluster, Domain, EU, Fake, FileSystem, Outcome,
-    Page, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule, US, evaluated,
-    healthy, page, region_fact, rules, settled,
+    Page, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule, US, Workgroup,
+    evaluated, healthy, page, region_fact, rules, settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
@@ -69,6 +69,13 @@ fn add_rule(fake: &mut Fake, region: &str, rule: SecurityGroupRule) {
     }
 }
 
+fn workgroup(name: &str, public: Option<bool>) -> Workgroup {
+    Workgroup {
+        name: name.to_owned(),
+        public,
+    }
+}
+
 pub(super) fn redshift_cluster(id: &str, encrypted: Option<bool>) -> RedshiftCluster {
     RedshiftCluster {
         id: id.to_owned(),
@@ -131,6 +138,10 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         (region.to_owned(), VAULT.to_owned(), None),
         page(vec![recovery_point("snap-0123456789abcdef0", true)]),
     );
+    fake.workgroups.insert(
+        (region.to_owned(), None),
+        page(vec![workgroup("analytics", Some(false))]),
+    );
 }
 
 /// The healthy account, except that each data at rest test finds one resource that fails.
@@ -173,6 +184,10 @@ pub(super) fn failing_account(fake: &mut Fake) {
         (US.to_owned(), VAULT.to_owned(), None),
         page(vec![recovery_point("snap-0fedcba9876543210", false)]),
     );
+    fake.workgroups.insert(
+        (US.to_owned(), None),
+        page(vec![workgroup("public-analytics", Some(true))]),
+    );
 }
 
 /// Every read of the data at rest tests in `region` is denied.
@@ -188,6 +203,8 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
     fake.dax_clusters
         .insert((region.to_owned(), None), Err(CallError::Denied));
     fake.backup_vaults
+        .insert((region.to_owned(), None), Err(CallError::Denied));
+    fake.workgroups
         .insert((region.to_owned(), None), Err(CallError::Denied));
 }
 
@@ -899,4 +916,60 @@ async fn a_cluster_port_the_test_cannot_check_is_a_gap_never_a_pass() {
         assert!(us.contains(says), "{us}");
         assert_eq!(evaluation.unread, vec![US.to_owned()]);
     }
+}
+
+/// A publicly accessible workgroup fails and is named, on the second page of its listing too;
+/// one the service did not say about is a gap, never a pass.
+#[tokio::test]
+async fn a_publicly_accessible_workgroup_fails_and_an_unreported_one_is_a_gap() {
+    let mut fake = healthy();
+    fake.workgroups.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![workgroup("analytics", Some(false))],
+            next: Some("token-2".to_owned()),
+        }),
+    );
+    fake.workgroups.insert(
+        (US.to_owned(), Some("token-2".to_owned())),
+        page(vec![workgroup("public-analytics", Some(true))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("The workgroup public-analytics is publicly accessible."),
+        "{us}"
+    );
+    assert!(!us.contains("workgroup analytics "), "{us}");
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "1 workgroup read; none is publicly accessible."
+    );
+
+    fake.workgroups.insert(
+        (US.to_owned(), Some("token-2".to_owned())),
+        page(vec![workgroup("reports", None)]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await;
+    assert!(
+        region_fact(&evaluation, US).contains(
+            "Redshift Serverless ListWorkgroups did not say whether the workgroup reports is publicly accessible."
+        )
+    );
+    fake.workgroups
+        .insert((EU.to_owned(), None), page(Vec::new()));
+    let evaluation = evaluated(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await;
+    assert_eq!(region_fact(&evaluation, EU), "No workgroup.");
 }

@@ -292,6 +292,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_RECOVERY_POINTS_ENCRYPTED,
     aws::CATALOG_REDSHIFT_NOT_PUBLIC,
     aws::CATALOG_REDSHIFT_PORT_NOT_OPEN,
+    aws::CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,

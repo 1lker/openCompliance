@@ -276,6 +276,14 @@ pub(crate) struct RecoveryPoint {
     pub(crate) encrypted: bool,
 }
 
+/// A Redshift Serverless workgroup as ListWorkgroups lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Workgroup {
+    pub(crate) name: String,
+    /// `publiclyAccessible`; None when Redshift Serverless did not say.
+    pub(crate) public: Option<bool>,
+}
+
 /// A DAX cluster as DescribeClusters lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DaxCluster {
@@ -676,6 +684,13 @@ pub(crate) trait Source: Sync {
         vault: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<RecoveryPoint>, CallError>> + Send;
+    /// One page of the account's Redshift Serverless workgroups (Redshift Serverless
+    /// ListWorkgroups).
+    fn workgroups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Workgroup>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

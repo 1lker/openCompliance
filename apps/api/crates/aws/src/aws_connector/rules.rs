@@ -511,8 +511,17 @@ pub(crate) const REDSHIFT_PORT_NOT_OPEN: RuleIdentity = identity(
     "No security group of a provisioned Redshift cluster allows the cluster's port from the whole internet in any selected Region.",
 );
 
+pub(crate) const REDSHIFT_SERVERLESS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-redshiftserverless-not-public",
+    "aws-redshiftserverless-not-public@1",
+    "aws-redshiftserverless-not-public",
+    &["ec2:DescribeRegions", "redshift-serverless:ListWorkgroups"],
+    "No publicly accessible Redshift Serverless workgroup",
+    "No Redshift Serverless workgroup of the account is publicly accessible in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 41] = [
+pub const ALL: [RuleIdentity; 42] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -554,6 +563,7 @@ pub const ALL: [RuleIdentity; 41] = [
     RECOVERY_POINTS_ENCRYPTED,
     REDSHIFT_NOT_PUBLIC,
     REDSHIFT_PORT_NOT_OPEN,
+    REDSHIFT_SERVERLESS_NOT_PUBLIC,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1176,5 +1186,18 @@ pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
         passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, or there is no cluster, in every selected Region.",
         fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
         insufficient_when: REDSHIFT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
+    REDSHIFT_SERVERLESS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Turn off public access in each listed workgroup's network and security settings.",
+    &[RuleVersion {
+        version: "aws-redshiftserverless-not-public@1",
+        checks: "The publiclyAccessible setting of every workgroup Redshift Serverless ListWorkgroups lists in each selected Region (Security Hub CSPM RedshiftServerless.3).",
+        passes_when: "No workgroup is publicly accessible, or there is none, in every selected Region.",
+        fails_when: "A workgroup is publicly accessible; the result names it.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift Serverless did not report a workgroup's setting. The result names the call, the workgroup and every Region that could not be read.",
     }],
 );

@@ -1,6 +1,7 @@
 //! The provisioned Redshift clusters of every selected Region, read once, and the tests that
 //! find a cluster open to the internet: one that is publicly accessible, and one whose cluster
-//! port a security group allows from the whole internet.
+//! port a security group allows from the whole internet; and the test that finds a Redshift
+//! Serverless workgroup that is publicly accessible.
 
 use tokio::time::Instant;
 
@@ -10,9 +11,12 @@ use super::{
     rds::counted,
     regional,
 };
-use crate::aws_connector::source::{CallError, RedshiftCluster, SecurityGroupRule, Source};
+use crate::aws_connector::source::{
+    CallError, RedshiftCluster, SecurityGroupRule, Source, Workgroup,
+};
 
 pub(super) const CLUSTERS_CALL: &str = "Redshift DescribeClusters";
+const WORKGROUPS_CALL: &str = "Redshift Serverless ListWorkgroups";
 
 /// Every selected Region's provisioned Redshift clusters, read once for the three tests that
 /// judge them.
@@ -180,6 +184,62 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
     regional(
         "Redshift cluster ports",
         "Amazon Redshift DescribeClusters and Amazon EC2 DescribeSecurityGroupRules",
+        verdicts,
+    )
+}
+
+/// `aws-redshiftserverless-not-public`: the `publiclyAccessible` setting of every Redshift
+/// Serverless workgroup, in every selected Region (Security Hub CSPM RedshiftServerless.3).
+/// https://docs.aws.amazon.com/redshift-serverless/latest/APIReference/API_ListWorkgroups.html
+pub(crate) async fn workgroups_not_public<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let listing: Result<Vec<Workgroup>, CallError> = by(
+            deadline,
+            all_pages(|token| source.workgroups(region, token)),
+        )
+        .await;
+        let verdict = match listing {
+            Err(error) => RegionVerdict::Unread(error, WORKGROUPS_CALL.to_owned()),
+            Ok(workgroups) => {
+                let mut failures = Vec::new();
+                let mut gaps = Vec::new();
+                for workgroup in &workgroups {
+                    match workgroup.public {
+                        Some(false) => {}
+                        Some(true) => failures.push(format!(
+                            "The workgroup {} is publicly accessible.",
+                            workgroup.name
+                        )),
+                        None => gaps.push(Gap::unreadable_for(
+                            WORKGROUPS_CALL,
+                            format!(
+                                "{WORKGROUPS_CALL} did not say whether the workgroup {} is publicly accessible.",
+                                workgroup.name
+                            ),
+                        )),
+                    }
+                }
+                let passes = if workgroups.is_empty() {
+                    "No workgroup.".to_owned()
+                } else {
+                    format!(
+                        "{} read; none is publicly accessible.",
+                        counted(workgroups.len(), "workgroup")
+                    )
+                };
+                verdict(failures, gaps, passes)
+            }
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "Redshift Serverless public access",
+        "Amazon Redshift Serverless ListWorkgroups",
         verdicts,
     )
 }

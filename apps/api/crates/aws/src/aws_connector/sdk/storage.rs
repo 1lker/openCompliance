@@ -1,4 +1,5 @@
-//! The live reads of the data at rest tests, and the permission probes of those calls.
+//! The live reads of the data at rest tests and the Redshift exposure tests, and the
+//! permission probes of those calls.
 
 use aws_config::SdkConfig;
 use aws_sdk_backup::operation::{
@@ -25,6 +26,9 @@ use aws_sdk_opensearch::operation::{
 use aws_sdk_redshift::operation::describe_clusters::{
     DescribeClustersOutput, builders::DescribeClustersFluentBuilder,
 };
+use aws_sdk_redshiftserverless::operation::list_workgroups::{
+    ListWorkgroupsOutput, builders::ListWorkgroupsFluentBuilder,
+};
 
 use super::{
     PROBE_NAME, Session, classify, named, next_page,
@@ -32,7 +36,7 @@ use super::{
 };
 use crate::aws_connector::source::{
     CallError, DaxCluster, Domain, FileSystem, Page, RecoveryPoint, RedshiftCluster,
-    ReplicationGroup,
+    ReplicationGroup, Workgroup,
 };
 
 /// The name a probe gives the one resource it asks for where [`PROBE_NAME`] is too long:
@@ -46,7 +50,7 @@ const SHORT_PROBE_NAME: &str = "oc-permission-probe";
 /// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_DescribeReplicationGroups.html
 const REPLICATION_GROUPS_PAGE: i32 = 100;
 
-/// The largest page DescribeClusters documents for MaxRecords ("Minimum 20, maximum 100").
+/// The largest page DescribeClusters documents for MaxRecords ("minimum 20, maximum 100").
 /// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
 const REDSHIFT_CLUSTERS_PAGE: i32 = 100;
 
@@ -54,12 +58,14 @@ const REDSHIFT_CLUSTERS_PAGE: i32 = 100;
 /// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_DescribeClusters.html
 const DAX_CLUSTERS_PAGE: i32 = 100;
 
-/// The largest page the Backup listings document for MaxResults ("Valid Range: Minimum value
-/// of 1. Maximum value of 1000"), the same on ListBackupVaults and
-/// ListRecoveryPointsByBackupVault.
+/// The largest page the Backup listings document for MaxResults, 1 to 1000 on both
+/// ListBackupVaults and ListRecoveryPointsByBackupVault.
 /// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListBackupVaults.html
 /// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListRecoveryPointsByBackupVault.html
 const BACKUP_PAGE: i32 = 1000;
+/// The largest page ListWorkgroups documents for maxResults, 1 to 100.
+/// https://docs.aws.amazon.com/redshift-serverless/latest/APIReference/API_ListWorkgroups.html
+const WORKGROUPS_PAGE: i32 = 100;
 
 /// The answers that tell a probe of a named resource the read is allowed and the resource does
 /// not exist.
@@ -82,7 +88,8 @@ mod missing {
     pub(super) const BACKUP_VAULT: &[&str] = &["ResourceNotFoundException"];
 }
 
-/// The harmless read that probes one action of the data at rest tests.
+/// The harmless read that probes one action of the data at rest tests and the Redshift
+/// exposure tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StorageProbe {
     FileSystems,
@@ -93,6 +100,7 @@ pub(crate) enum StorageProbe {
     DaxClusters,
     BackupVaults,
     RecoveryPoints,
+    Workgroups,
 }
 
 impl StorageProbe {
@@ -106,6 +114,7 @@ impl StorageProbe {
             "dax:DescribeClusters" => Self::DaxClusters,
             "backup:ListBackupVaults" => Self::BackupVaults,
             "backup:ListRecoveryPointsByBackupVault" => Self::RecoveryPoints,
+            "redshift-serverless:ListWorkgroups" => Self::Workgroups,
             _ => return None,
         })
     }
@@ -487,6 +496,47 @@ pub(super) async fn recovery_points(
     recovery_points_listing(&output)
 }
 
+/// One page of ListWorkgroups.
+fn workgroups_page(
+    client: &aws_sdk_redshiftserverless::Client,
+    token: Option<String>,
+) -> ListWorkgroupsFluentBuilder {
+    client
+        .list_workgroups()
+        .max_results(WORKGROUPS_PAGE)
+        .set_next_token(token)
+}
+
+/// The workgroups of one page of ListWorkgroups; one without its name leaves the page
+/// unreadable.
+fn workgroups_listing(output: &ListWorkgroupsOutput) -> Result<Page<Workgroup>, CallError> {
+    Ok(Page {
+        items: output
+            .workgroups()
+            .iter()
+            .map(|workgroup| {
+                Ok(Workgroup {
+                    name: named(workgroup.workgroup_name())?,
+                    public: workgroup.publicly_accessible(),
+                })
+            })
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// One page of the Redshift Serverless workgroups in the Region of `config`.
+pub(super) async fn workgroups(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<Workgroup>, CallError> {
+    let output = workgroups_page(&aws_sdk_redshiftserverless::Client::new(config), token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    workgroups_listing(&output)
+}
+
 /// Probes one action. A listing reads only the probe name where the API takes one, and is
 /// granted only by a success or by the documented answer that the named resource does not
 /// exist; a refusal means the permission is missing, and any other answer proves nothing.
@@ -549,6 +599,13 @@ pub(super) async fn probe(
                 .map(drop)
                 .or_else(|error| granted_or_not_found(&error, missing::BACKUP_VAULT))
         }
+        StorageProbe::Workgroups => aws_sdk_redshiftserverless::Client::new(&config)
+            .list_workgroups()
+            .max_results(PROBE_PAGE)
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
     }
 }
 
@@ -579,6 +636,7 @@ mod tests {
         BACKUP_PAGE, ListBackupVaultsOutput, ListRecoveryPointsByBackupVaultOutput, RecoveryPoint,
         backup_vaults_listing, backup_vaults_page, recovery_points_listing, recovery_points_page,
     };
+    use super::{WORKGROUPS_PAGE, Workgroup, workgroups_listing, workgroups_page};
 
     fn elasticache_client() -> aws_sdk_elasticache::Client {
         aws_sdk_elasticache::Client::from_conf(
@@ -1185,5 +1243,60 @@ mod tests {
                 Err(CallError::Unavailable)
             );
         }
+    }
+
+    /// The workgroup listing asks for the largest documented page and passes the token on; a
+    /// workgroup keeps its public access setting, a missing one stays unknown, and one without
+    /// its name leaves the page unreadable.
+    #[test]
+    fn a_workgroup_keeps_its_public_access_unknown_when_the_service_did_not_say() {
+        let client = aws_sdk_redshiftserverless::Client::from_conf(
+            aws_sdk_redshiftserverless::Config::builder()
+                .behavior_version(aws_sdk_redshiftserverless::config::BehaviorVersion::latest())
+                .region(aws_sdk_redshiftserverless::config::Region::new("us-east-1"))
+                .build(),
+        );
+        let next = workgroups_page(&client, Some("token-2".to_owned()));
+        assert_eq!(*next.as_input().get_max_results(), Some(WORKGROUPS_PAGE));
+        assert_eq!(next.as_input().get_next_token().as_deref(), Some("token-2"));
+        assert_eq!(
+            StorageProbe::of("redshift-serverless:ListWorkgroups"),
+            Some(StorageProbe::Workgroups)
+        );
+        let output = ListWorkgroupsOutput::builder()
+            .workgroups(
+                aws_sdk_redshiftserverless::types::Workgroup::builder()
+                    .workgroup_name("analytics")
+                    .publicly_accessible(true)
+                    .build(),
+            )
+            .workgroups(
+                aws_sdk_redshiftserverless::types::Workgroup::builder()
+                    .workgroup_name("reports")
+                    .build(),
+            )
+            .next_token("token-2")
+            .build()
+            .unwrap();
+        let page = workgroups_listing(&output).unwrap();
+        assert_eq!(
+            page.items,
+            vec![
+                Workgroup {
+                    name: "analytics".to_owned(),
+                    public: Some(true),
+                },
+                Workgroup {
+                    name: "reports".to_owned(),
+                    public: None,
+                },
+            ]
+        );
+        assert_eq!(page.next.as_deref(), Some("token-2"));
+        let unnamed = ListWorkgroupsOutput::builder()
+            .workgroups(aws_sdk_redshiftserverless::types::Workgroup::builder().build())
+            .build()
+            .unwrap();
+        assert_eq!(workgroups_listing(&unnamed), Err(CallError::Unavailable));
     }
 }
