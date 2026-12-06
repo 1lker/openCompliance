@@ -16,12 +16,14 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, InlinePolicy, ManagedPolicy,
-        ManagementEvents, NetworkInterface, Page, PasswordPolicy, Principal, PublicAccessBlock,
-        RecorderLastStatus, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail,
-        TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DbInstance, DbResource, FunctionUrl, InlinePolicy,
+        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
+        PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
+
+mod resources;
 use crate::connector_contract::{
     CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
 };
@@ -80,6 +82,20 @@ struct Fake {
     rds_reads: Arc<Mutex<Vec<String>>>,
     /// The Region where DescribeDBClusters never answers.
     clusters_never_answer: Option<String>,
+    /// The resources of each kind a resource policy test lists, by Region and page token.
+    resources: HashMap<(PolicyResource, String, Option<String>), Answer<Page<String>>>,
+    /// Every call that listed resources, as its kind and Region, in order.
+    resource_listings: Arc<Mutex<Vec<(PolicyResource, String)>>>,
+    /// What reading a listed resource's policy gives, by kind, Region and resource.
+    policies: HashMap<(PolicyResource, String, String), PolicyRead>,
+    /// The URLs of a Lambda function, by Region, function and page token.
+    function_urls: HashMap<(String, String, Option<String>), Answer<Page<FunctionUrl>>>,
+    /// The Systems Manager documents the account owns, by Region and page token.
+    documents: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    /// The accounts a document is shared with, by Region, document and page token.
+    document_shares: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    /// The block public sharing setting of each Region.
+    document_sharing: HashMap<String, Answer<Option<String>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -395,6 +411,13 @@ fn healthy() -> Fake {
         db_cluster_snapshot_restore: HashMap::new(),
         rds_reads: Arc::default(),
         clusters_never_answer: None,
+        resources: HashMap::new(),
+        resource_listings: Arc::new(Mutex::new(Vec::new())),
+        policies: HashMap::new(),
+        function_urls: HashMap::new(),
+        documents: HashMap::new(),
+        document_shares: HashMap::new(),
+        document_sharing: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -440,6 +463,7 @@ fn healthy() -> Fake {
         fake.images.insert((region.clone(), None), page(Vec::new()));
         fake.image_state
             .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
+        resources::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -611,6 +635,60 @@ impl Source for Fake {
             &self.db_cluster_snapshot_restore,
             &(region.to_owned(), snapshot.to_owned()),
         )
+    }
+    async fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.resource_listings
+            .lock()
+            .unwrap()
+            .push((kind, region.to_owned()));
+        get(&self.resources, &(kind, region.to_owned(), token))
+    }
+    async fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> PolicyRead {
+        self.policies
+            .get(&(kind, region.to_owned(), resource.to_owned()))
+            .cloned()
+            .unwrap_or(PolicyRead::Failed(
+                kind.policy_call(),
+                CallError::Unavailable,
+            ))
+    }
+    async fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> Answer<Page<FunctionUrl>> {
+        get(
+            &self.function_urls,
+            &(region.to_owned(), function.to_owned(), token),
+        )
+    }
+    async fn documents(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.documents, &(region.to_owned(), token))
+    }
+    async fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.document_shares,
+            &(region.to_owned(), document.to_owned(), token),
+        )
+    }
+    async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
+        get(&self.document_sharing, &region.to_owned())
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -1168,7 +1246,12 @@ async fn an_unreadable_user_row_leaves_only_the_password_test_unproven() {
 
 /// The evaluation of one rule before the coverage rule settles it, with its facts.
 async fn evaluated(fake: &Fake, rule: RuleIdentity) -> collect::Evaluation {
-    collect::run_all(fake, &regions(), &PasswordStandard::default(), lease())
+    evaluated_in(fake, rule, &regions()).await
+}
+
+/// The evaluation of one rule in `regions` before the coverage rule settles it, with its facts.
+async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> collect::Evaluation {
+    collect::run_all(fake, regions, &PasswordStandard::default(), lease())
         .await
         .into_iter()
         .find(|(identity, _)| identity.id == rule.id)
@@ -3583,6 +3666,7 @@ fn failing() -> Fake {
         (EU.to_owned(), NEPTUNE_SNAPSHOT.to_owned()),
         Ok(Some(vec![PARTNER_ACCOUNT.to_owned(), "all".to_owned()])),
     );
+    resources::failing_account(&mut fake);
     fake
 }
 
@@ -3616,6 +3700,7 @@ fn denied() -> Fake {
             fake.db_cluster_snapshots
                 .insert((region.clone(), kind, None), Err(CallError::Denied));
         }
+        resources::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -3664,6 +3749,13 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
         rules::NEPTUNE_ENCRYPTED,
         rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+        rules::QUEUE_POLICY,
+        rules::TOPIC_POLICY,
+        rules::KEY_POLICY,
+        rules::FUNCTION_POLICY,
+        rules::FUNCTION_URL_AUTH,
+        rules::REPOSITORY_POLICY,
+        rules::PUBLIC_DOCUMENTS,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -3827,6 +3919,44 @@ impl Source for Hanging {
     }
     async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
         self.0.image_block_public_access(region).await
+    }
+    async fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.policy_resources(kind, region, token).await
+    }
+    async fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> PolicyRead {
+        self.0.resource_policy(kind, region, resource).await
+    }
+    async fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> Answer<Page<FunctionUrl>> {
+        self.0.function_urls(region, function, token).await
+    }
+    async fn documents(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.documents(region, token).await
+    }
+    async fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.document_shares(region, document, token).await
+    }
+    async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
+        self.0.document_public_sharing(region).await
     }
 }
 
