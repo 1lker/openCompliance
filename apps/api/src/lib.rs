@@ -143,6 +143,13 @@ mod okta_connector {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::rippling`, with the Rippling tests that call handlers through the
+/// router's helper.
+mod rippling {
+    pub(crate) use open_compliance_hr::rippling::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -667,6 +674,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,
         okta_connector::routes::decide,
+        rippling::routes::read,
+        rippling::routes::joiners_and_leavers,
+        rippling::routes::run_now,
+        rippling::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval
@@ -999,6 +1010,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
+    let rippling = rippling::Config::load(&state.access, state.oidc.is_some())?;
+    let rippling_schedule = rippling
+        .clone()
+        .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1053,6 +1068,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = okta {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = rippling {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -1093,6 +1111,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = okta_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = rippling_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1465,6 +1487,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/okta/roster/{userId}",
             route_guard::post(Members(ADMINISTER), okta_connector::routes::decide),
+        )
+        .route(
+            "/connectors/rippling",
+            route_guard::get(Members(ADMINISTER), rippling::routes::read),
+        )
+        .route(
+            "/connectors/rippling/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), rippling::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/rippling/runs",
+            route_guard::post(Members(ADMINISTER), rippling::routes::run_now),
+        )
+        .route(
+            "/connectors/rippling/schedule",
+            route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

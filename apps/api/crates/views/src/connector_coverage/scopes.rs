@@ -15,9 +15,11 @@ use crate::{
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, okta_connector,
+    google_routes, okta_connector, rippling,
     test_catalog::reads_email_domain,
-    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig},
+    test_catalog_routes::{
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+    },
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -75,6 +77,7 @@ impl Configured {
         okta: &OktaConfig,
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
+        rippling: &RipplingConfig,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -110,6 +113,17 @@ impl Configured {
             Listed::Only(
                 match okta_connector::routes::configured_for(okta, workspace) {
                     Some(config) => BTreeSet::from([config.org().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        // Rippling reads the deployment's company; with none set for this workspace, no earlier
+        // result counts.
+        listed.push((
+            Provider::Rippling,
+            Listed::Only(
+                match rippling::routes::configured_for(rippling, workspace) {
+                    Some(_) => BTreeSet::from([rippling::rules::TARGET.to_owned()]),
                     None => BTreeSet::new(),
                 },
             ),

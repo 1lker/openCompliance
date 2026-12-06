@@ -18,7 +18,7 @@ use crate::{
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
-    okta_connector,
+    okta_connector, rippling,
     slack_connector::rules as slack,
 };
 
@@ -259,6 +259,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_SECURITY_HUB,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
+    rippling::rules::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -276,6 +277,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(crate::azure::rules::RULES)
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
+    .chain([crate::rippling::rules::RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
 }

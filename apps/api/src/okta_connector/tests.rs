@@ -89,6 +89,7 @@ async fn shown(state: &AppState, okta: &Option<Arc<Config>>, headers: &HeaderMap
         read(
             State(state.clone()),
             okta.clone().map(Extension),
+            None,
             headers.clone(),
         ),
     )
