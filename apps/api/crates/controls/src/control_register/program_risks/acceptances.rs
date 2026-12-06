@@ -409,7 +409,7 @@ pub async fn propose(
         if !accepts {
             return Err(conflict("treatment_not_accept"));
         }
-        let open = sqlx::query_scalar::<_, String>(&format!(
+        let open = sqlx::query_scalar::<_, Option<String>>(&format!(
             "SELECT CASE WHEN decision.decision IS NULL THEN 'acceptance_pending'
                          WHEN decision.decision='approved' AND NOT {overdue} THEN 'acceptance_in_force'
                     END
