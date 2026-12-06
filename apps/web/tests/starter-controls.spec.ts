@@ -188,7 +188,8 @@ test("controls added from a framework's page read its readiness again", async ({
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: /^Create \d+ controls?$/ }).click();
-  await drawer.getByRole("button", { name: "Close" }).click();
+  // The review step's own Close, not the drawer's close icon.
+  await drawer.getByRole("button", { name: "Close" }).filter({ hasText: "Close" }).click();
   await expect(drawer).toBeHidden();
   await expect.poll(() => reads.length).toBe(2);
 });
