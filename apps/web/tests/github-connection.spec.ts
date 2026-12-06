@@ -423,3 +423,82 @@ test("explains each refusal to record a pull request instead of the generic fail
   }
   expect(new Set(messages).size).toBe(3);
 });
+
+test("shows the page header description, a Connectors breadcrumb without a loose back link, and a concise not-set-up block", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: { workspaceId: "example", memberId: "operator", configured: false },
+  }));
+  await routeInventory(page, operatorAccess, () => []);
+  await page.goto("/?view=github");
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  await expect(header).toBeVisible();
+  await expect(header.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
+  const headerText = (await header.locator(".oc-page-header-text").innerText())
+    .replace("GitHub connection", "")
+    .trim();
+  expect(headerText.length).toBeGreaterThan(0);
+  expect(headerText).toMatch(/GitHub/i);
+  expect(headerText).toMatch(/\.$/);
+
+  await expect(page.getByRole("link", { name: "Back to evidence" })).toHaveCount(0);
+  const breadcrumb = page.getByRole("navigation", { name: "Connector navigation" });
+  const connectorsCrumb = breadcrumb.getByRole("link", { name: "Connectors", exact: true });
+  await expect(connectorsCrumb).toHaveAttribute("href", "/connectors");
+
+  const notSetUp = page.getByRole("group", { name: "GitHub connection" });
+  await expectNotSetUp(notSetUp, { isOperator: true });
+  await expect(notSetUp).not.toContainText("GitHub connection");
+  const consequence = await notSetUp.getByText(/cannot be tested/i).innerText();
+  expect(consequence.trim().split(/[.!?]+/).filter((part) => part.trim().length > 0)).toHaveLength(1);
+
+  await connectorsCrumb.click();
+  await expect(page).toHaveURL(/\/connectors$/);
+});
+
+test("offers header run and menu actions, disconnects after confirmation, and refreshes health after verification", async ({ page }) => {
+  let item = connector("github", {
+    health: "unchecked",
+    healthReason: null,
+    lastCompleteRunAt: null,
+    lastRunCoverage: null,
+  });
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: { workspaceId: "example", memberId: "operator", configured: true },
+  }));
+  await routeInventory(page, operatorAccess, () => [item]);
+  await page.route(verificationPath, (route) => {
+    item = connector("github", {
+      health: "healthy",
+      healthReason: null,
+      lastCompleteRunAt: null,
+      lastRunCoverage: null,
+    });
+    return route.fulfill({ json: { ...reachable, coverage: { checkpoint: null, lastWindow: null } } });
+  });
+  await page.route("**/api/connectors/inventory/github/disconnect", (route) => {
+    item = disconnected("github");
+    return route.fulfill({ json: { access: operatorAccess, connector: item } });
+  });
+
+  await page.goto("/?view=github");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  await expect(header.getByRole("button", { name: "Run now" })).toBeVisible();
+
+  const connectionFact = page.locator("dt", { hasText: /^Connection$/ }).first().locator("xpath=following-sibling::dd[1]");
+  await expect(connectionFact).toContainText("Not checked yet");
+  await page.getByRole("region", { name: "Connection verification" })
+    .getByRole("button", { name: "Verify connection" })
+    .click();
+  await expect(connectionFact).toContainText("Verified");
+
+  await header.getByRole("button", { name: "More GitHub connection actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+});

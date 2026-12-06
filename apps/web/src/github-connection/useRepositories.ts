@@ -38,17 +38,20 @@ export function useRepositories(
   scope: RepositoryScope,
   signal: AbortSignal,
   onAccessFailure: (failure: unknown) => boolean,
+  onHealthChanged?: () => void,
 ): Repositories {
   const [state, setState] = useState<RepositoriesState>({ kind: "loading" });
   const [verifying, setVerifying] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const pending = useRef(false);
   const accessFailure = useRef(onAccessFailure);
+  const healthChanged = useRef(onHealthChanged);
   const toast = useActionToast();
   const { workspaceId, memberId } = scope;
 
   useLayoutEffect(() => {
     accessFailure.current = onAccessFailure;
+    healthChanged.current = onHealthChanged;
   });
 
   useEffect(() => {
@@ -80,9 +83,11 @@ export function useRepositories(
       if (signal.aborted) return;
       setState({ kind: "ready", report });
       toast.done("Repositories verified.");
+      healthChanged.current?.();
     } catch (failure) {
       if (!signal.aborted && !accessFailure.current(failure)) {
         toast.failed(listingFailureMessage(failure), { retry: () => void verify() });
+        healthChanged.current?.();
       }
     } finally {
       pending.current = false;

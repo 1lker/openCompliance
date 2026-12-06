@@ -1,15 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Region } from "../ui/Region";
 import type { NotCovered, Repository, RepositoryDecision, RepositoryReport, RepositoryScope } from "./repositories";
 import RepositoryDecisionDrawer from "./RepositoryDecisionDrawer";
 import { NotCoveredTable, RepositoryTable } from "./RepositoryTables";
@@ -27,25 +27,13 @@ function plural(count: number) {
 }
 
 function Listing({ report, onDecide }: { report: RepositoryReport; onDecide: (repository: Repository) => void }) {
-  const { rollUp, lastVerifiedAt, repositories } = report;
-  return (
-    <>
-      <VStack gap={0.5}>
-        <Text as="p" hasTabularNumbers>
-          {rollUp.complete} of {rollUp.selected} selected repositories complete
-        </Text>
-        <Text as="p" type="supporting">
-          {lastVerifiedAt ? <>Last verified <DateText value={lastVerifiedAt} withTime /></> : "Not verified yet."}
-        </Text>
-      </VStack>
-      {repositories.length > 0
-        ? <RepositoryTable repositories={repositories} onDecide={onDecide} />
-        : (
-          <EmptyState isCompact headingLevel={3} title="No repositories listed"
-            description="Verify repositories to list what the GitHub App installation reaches." />
-        )}
-    </>
-  );
+  const { repositories } = report;
+  return repositories.length > 0
+    ? <RepositoryTable repositories={repositories} onDecide={onDecide} />
+    : (
+      <EmptyState isCompact headingLevel={3} title="No repositories listed"
+        description="Verify repositories to list what the GitHub App installation reaches." />
+    );
 }
 
 /**
@@ -58,8 +46,7 @@ export default function GitHubRepositories({ scope, repositories, onAccessFailur
   onAccessFailure: (failure: unknown) => boolean;
 }) {
   const repositoriesHeading = useId();
-  const notCoveredHeading = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const isNarrow = useIsNarrow();
   const toast = useActionToast();
   const [deciding, setDeciding] = useState<Deciding>();
   const { state, verifying, reload, verify, decide } = repositories;
@@ -76,19 +63,41 @@ export default function GitHubRepositories({ scope, repositories, onAccessFailur
     toast.done(decisionToasts[decision]);
     // The row that opened the panel may have left its list; the heading takes focus so it is not lost.
     requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) heading.current?.focus();
+      if (document.activeElement === null || document.activeElement === document.body) {
+        document.getElementById(repositoriesHeading)?.focus();
+      }
     });
   }
 
+  const verifyButton = (
+    <Button
+      label="Verify repositories"
+      variant="secondary"
+      width={isNarrow ? "100%" : undefined}
+      isLoading={verifying}
+      isDisabled={state.kind === "unavailable"}
+      onClick={() => void verify()}
+    />
+  );
+
   return (
     <>
-      <VStack as="section" aria-labelledby={repositoriesHeading} gap={3}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={2} id={repositoriesHeading} ref={heading} tabIndex={-1}>Repositories</Heading>
-          <Button label="Verify repositories" variant="secondary" isLoading={verifying}
-            isDisabled={state.kind === "unavailable"} onClick={() => void verify()} />
-        </HStack>
-        {state.kind === "loading" && <Spinner label="Loading repositories" />}
+      <Region
+        title="Repositories"
+        headingId={repositoriesHeading}
+        isFocusTarget
+        meta={report
+          ? (report.lastVerifiedAt
+            ? <>Last verified <DateText value={report.lastVerifiedAt} withTime /></>
+            : "Not verified yet")
+          : undefined}
+        description={report
+          ? `${report.rollUp.complete} of ${report.rollUp.selected} selected repositories complete`
+          : undefined}
+        actions={isNarrow ? undefined : verifyButton}
+      >
+        {isNarrow && <VStack gap={2}>{verifyButton}</VStack>}
+        {state.kind === "loading" && <Skeleton height="6rem" />}
         {state.kind === "error" && (
           <Banner status="error" role="alert" title="Could not load repositories"
             endContent={<Button label="Retry" onClick={reload} />} />
@@ -100,17 +109,13 @@ export default function GitHubRepositories({ scope, repositories, onAccessFailur
         {report && (
           <Listing report={report} onDecide={(repository) => setDeciding({ repositoryId: repository.repositoryId })} />
         )}
-      </VStack>
+      </Region>
       {report && (report.repositories.length > 0 || report.notCovered.length > 0) && (
-        <VStack as="section" aria-labelledby={notCoveredHeading} gap={3}>
-          <HStack gap={2} vAlign="center" wrap="wrap">
-            <Heading level={2} id={notCoveredHeading}>Not covered</Heading>
-            <Text type="supporting" hasTabularNumbers>{plural(report.notCovered.length)}</Text>
-          </HStack>
+        <Region title="Not covered" meta={plural(report.notCovered.length)}>
           {report.notCovered.length > 0
             ? <NotCoveredTable items={report.notCovered} onDecide={(item: NotCovered) => setDeciding({ repositoryId: item.repositoryId })} />
             : <Text as="p" color="secondary">Every repository the installation reaches is selected or out of scope.</Text>}
-        </VStack>
+        </Region>
       )}
       {target && (
         <RepositoryDecisionDrawer key={target.repositoryId} repository={target} change={targetChange} access={access}
