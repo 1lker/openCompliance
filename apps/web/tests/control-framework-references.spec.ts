@@ -115,11 +115,11 @@ test("loads citations lazily, retries canonical input and keeps the original map
   // The check belongs to the reference code, so it shows on that field and not in the form's error banner.
   await expect(form.getByRole("textbox", { name: /^Reference code/ })).toHaveAttribute("aria-invalid", "true");
   await expect(form.getByRole("textbox", { name: /^Edition/ })).not.toHaveAttribute("aria-invalid", "true");
-  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(form.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Reference code/ }).fill(" gv.oc-01 ");
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Could not save the framework reference.");
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save the framework reference." })).toBeVisible();
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("GV.OC-01");
   await submit.click();
   await expect(notifications(page).getByText("Framework reference already recorded.")).toBeVisible();
