@@ -5,7 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
@@ -15,6 +15,7 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { reasonText, testHref } from "../test-catalog/display";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -22,7 +23,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { PageHeaderActions, PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
@@ -201,10 +202,10 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
       ),
     }]
     : [
-      { key: "test", header: "Test", width: proportional(2), renderCell: (test) => <TestTitle test={test} /> },
-      { key: "result", header: "Result", width: proportional(1), renderCell: (test) => <ResultCell test={test} /> },
-      { key: "coverage", header: "Coverage", width: proportional(1.2), renderCell: (test) => <CoverageCell test={test} /> },
-      { key: "checked", header: "Checked", width: proportional(1), renderCell: (test) => <CheckedCell test={test} /> },
+      { key: "test", header: "Test", width: proportional(2, { minWidth: 0 }), renderCell: (test) => <TestTitle test={test} /> },
+      { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (test) => <ResultCell test={test} /> },
+      { key: "coverage", header: "Coverage", width: proportional(1.1, { minWidth: 0 }), renderCell: (test) => <CoverageCell test={test} /> },
+      { key: "checked", header: "Checked", width: proportional(1, { minWidth: 0 }), renderCell: (test) => <CheckedCell test={test} /> },
     ];
   return (
     <Region
@@ -382,7 +383,7 @@ export default function AzureConnection({ access, onAccessChange }: {
         )}
       </Region>
 
-      <Region
+      <ActionRegion
         title="Access"
         description="A read-only identity reads each configured subscription. Open Compliance keeps no Azure token."
         actions={
@@ -407,7 +408,7 @@ export default function AzureConnection({ access, onAccessChange }: {
             <div><VerificationPanel verification={verification} /></div>
           )}
         </Panel>
-      </Region>
+      </ActionRegion>
 
       {editingSchedule && (
         <ScheduleDialog
