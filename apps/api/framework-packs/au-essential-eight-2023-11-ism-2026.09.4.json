@@ -58,7 +58,7 @@
     },
     {
       "identifier": "ISM-1657",
-      "title": "Only approved software, libraries and scripts may run",
+      "title": "Restrict execution of executables, libraries, scripts, installers, compiled HTML, HTML applications, and control panel applets to approved set",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML1",
@@ -189,7 +189,7 @@
     },
     {
       "identifier": "ISM-1704",
-      "title": "Remove unsupported browsers, office, email, PDF and security software",
+      "title": "Remove unsupported browsers, office suites, email clients, PDF apps, Flash, and security products",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -729,7 +729,7 @@
     },
     {
       "identifier": "ISM-1695",
-      "title": "Patch operating systems on workstations and internal systems within one month",
+      "title": "Patch operating system vulnerabilities on workstations, internal servers and internal network devices within one month",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -764,7 +764,7 @@
     },
     {
       "identifier": "ISM-1702",
-      "title": "Fortnightly scanning of workstation and internal server operating systems",
+      "title": "Fortnightly vulnerability scanning of workstation, internal server and internal network device operating systems",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -939,7 +939,7 @@
     },
     {
       "identifier": "ISM-1873",
-      "title": "Offer customers a phishing-resistant MFA option",
+      "title": "Offer customers of online customer services a phishing-resistant MFA option",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2"
@@ -947,7 +947,7 @@
     },
     {
       "identifier": "ISM-1874",
-      "title": "Require phishing-resistant MFA for customers of online services",
+      "title": "Require phishing-resistant MFA for customers of online customer services",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML3"
