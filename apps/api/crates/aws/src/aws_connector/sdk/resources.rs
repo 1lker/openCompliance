@@ -44,7 +44,7 @@ use crate::aws_connector::source::{
 /// https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ListQueues.html
 const QUEUES_PAGE: i32 = 1000;
 /// The smallest page a listing probe asks for, inside every documented range it uses.
-const PROBE_PAGE: i32 = 1;
+pub(super) const PROBE_PAGE: i32 = 1;
 /// The largest page ListKeys documents for Limit ("between 1 and 1000").
 /// https://docs.aws.amazon.com/kms/latest/APIReference/API_ListKeys.html
 const KEYS_PAGE: i32 = 1000;
@@ -511,7 +511,7 @@ fn next_keys(truncated: bool, marker: Option<&str>) -> Result<Option<String>, Ca
 /// read of a resource that is not there once the caller may read it. A refusal is a missing
 /// permission and a limit is a rate limit; any other answer, an error with a code or without
 /// one, a 5xx or a validation error included, proves nothing about the permission.
-fn granted_or_not_found(
+pub(super) fn granted_or_not_found(
     error: &impl ProvideErrorMetadata,
     not_found: &[&str],
 ) -> Result<(), CallError> {

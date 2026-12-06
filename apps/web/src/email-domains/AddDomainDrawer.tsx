@@ -72,7 +72,13 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
   // A parked domain signs nothing, so the selectors field is not shown and whatever it holds is not read.
   const listed = parked ? [] : parseSelectors(selectors, domain);
   const international = internationalHint(name);
-  const reason = domain === null ? DOMAIN_RULE : listed === null ? SELECTOR_RULE : undefined;
+  const reason = name.trim() === ""
+    ? "Enter a domain."
+    : domain === null
+      ? "Enter a valid domain."
+      : listed === null
+        ? "Enter valid DKIM selectors."
+        : undefined;
 
   function submit() {
     if (domain !== null && listed !== null && !busy) onSave({ name: domain, sendsMail: !parked, selectors: listed });
