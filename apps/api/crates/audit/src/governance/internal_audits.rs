@@ -779,7 +779,7 @@ async fn load_findings(
             Some(engagement_id),
         ),
     };
-    let mut query = sqlx::query_as::<_, InternalAuditFinding>(&format!(
+    let sql = format!(
         "SELECT f.id::text AS id,
                 f.audit_id::text AS audit_id,
                 f.audit_revision,
@@ -810,10 +810,11 @@ async fn load_findings(
            AND ($3::integer IS NULL OR f.audit_revision <= $3)
          ORDER BY f.id",
         recorded_by = person_json("f.workspace_id", "f.recorded_by_member_id"),
-    ))
-    .bind(workspace_id)
-    .bind(audit_id)
-    .bind(max_revision);
+    );
+    let mut query = sqlx::query_as::<_, InternalAuditFinding>(&sql)
+        .bind(workspace_id)
+        .bind(audit_id)
+        .bind(max_revision);
     if let Some(param) = scope_param {
         query = query.bind(param);
     }

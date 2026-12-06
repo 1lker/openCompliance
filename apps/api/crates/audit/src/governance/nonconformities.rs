@@ -1143,7 +1143,7 @@ async fn load_effectiveness_reviews(
             Some(engagement_id),
         ),
     };
-    let mut query = sqlx::query_as::<_, EffectivenessReview>(&format!(
+    let sql = format!(
         "SELECT er.id::text AS id,
                 er.nonconformity_id::text AS nonconformity_id,
                 er.nonconformity_revision,
@@ -1171,10 +1171,11 @@ async fn load_effectiveness_reviews(
          ORDER BY er.id",
         reviewed_owner = person_json("er.workspace_id", "er.reviewed_owner_member_id"),
         reviewer = person_json("er.workspace_id", "er.reviewer_member_id"),
-    ))
-    .bind(workspace_id)
-    .bind(nonconformity_id)
-    .bind(max_revision);
+    );
+    let mut query = sqlx::query_as::<_, EffectivenessReview>(&sql)
+        .bind(workspace_id)
+        .bind(nonconformity_id)
+        .bind(max_revision);
     if let Some(param) = scope_param {
         query = query.bind(param);
     }
