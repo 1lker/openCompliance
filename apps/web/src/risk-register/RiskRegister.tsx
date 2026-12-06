@@ -17,10 +17,43 @@ import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
-import { buildRiskSearch, parseRiskRoute, type RiskRoute, type RiskTab } from "./route";
+import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
 import { readRisk, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
+
+/**
+ * Tracks browser history indices of `/risk-register` list entries so dismissing a peek opened from the list
+ * pops that single peek history entry via `history.back()` instead of pushing or leaving a duplicate list
+ * entry (DESIGN.md 1.4). Kept at module scope because `RiskRegisterScreen` unmounts `RiskRegister` while
+ * `verifyingNavigation` revalidates the session across same-view search changes.
+ */
+const listHistoryIndexes = new Set<number>();
+
+function historyIndex(): number | null {
+  const state: unknown = window.history.state;
+  if (typeof state === "object" && state !== null) {
+    const record = state as Record<string, unknown>;
+    const index = record.__TSR_index ?? record.index;
+    if (typeof index === "number" && Number.isInteger(index)) return index;
+  }
+  return null;
+}
+
+function recordListHistory(isList: boolean) {
+  const index = historyIndex();
+  if (index === null) return;
+  for (const recorded of listHistoryIndexes) {
+    if (recorded > index) listHistoryIndexes.delete(recorded);
+  }
+  if (isList) listHistoryIndexes.add(index);
+  else listHistoryIndexes.delete(index);
+}
+
+function peekHasListHistoryBehind(): boolean {
+  const index = historyIndex();
+  return index !== null && listHistoryIndexes.has(index - 1);
+}
 
 export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -35,8 +68,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLDivElement>(null);
   const wasReceipt = useRef(false);
-  const peekOpenedFromList = useRef(false);
-  const previousRoute = useRef<RiskRoute | null>(null);
   const closingPeek = useRef(false);
   const formOpen = vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
@@ -77,17 +108,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   useLayoutEffect(() => {
     closingPeek.current = false;
-    const prev = previousRoute.current;
-    if (route.peekId !== null && route.riskId === null) {
-      if (prev && prev.peekId === null && prev.riskId === null) {
-        peekOpenedFromList.current = true;
-      } else if (prev && prev.peekId !== null && prev.peekId !== route.peekId) {
-        peekOpenedFromList.current = false;
-      }
-    } else if (route.peekId === null && route.riskId === null) {
-      peekOpenedFromList.current = false;
-    }
-    previousRoute.current = route;
+    recordListHistory(route.peekId === null && route.riskId === null);
   }, [route]);
 
   useLayoutEffect(() => {
@@ -114,8 +135,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   function closePeek() {
     if (closingPeek.current) return;
     closingPeek.current = true;
-    if (peekOpenedFromList.current) {
-      peekOpenedFromList.current = false;
+    if (peekHasListHistoryBehind()) {
       window.history.back();
     } else {
       onNavigateSearch(buildRiskSearch({}), { replace: true });
