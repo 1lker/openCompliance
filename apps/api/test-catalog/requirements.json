@@ -77,6 +77,68 @@
       ]
     },
     {
+      "rule": "aws-documentdb-cluster-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-documentdb-cluster-encrypted-at-rest"
+      },
+      "review": "Evidences that every DocumentDB cluster is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-documentdb-manual-snapshot-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-documentdb-manual-snapshot-not-public"
+      },
+      "review": "Evidences that no manual DocumentDB cluster snapshot, a copy of the cluster's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-ec2-ebs-default-encryption",
       "source": {
         "file": "tests-aws.json",
@@ -388,6 +450,192 @@
           "requirements": [
             "A.5.17",
             "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-neptune-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-neptune-encrypted-at-rest"
+      },
+      "review": "Evidences that every Neptune cluster is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-neptune-snapshots-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-neptune-snapshots-not-public"
+      },
+      "review": "Evidences that no manual Neptune cluster snapshot, a copy of the cluster's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-encrypted"
+      },
+      "review": "Evidences that every database instance and cluster, Aurora, DocumentDB and Neptune included, is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-not-public"
+      },
+      "review": "Evidences that no database instance, DocumentDB and Neptune included, has an endpoint that accepts connections from the internet.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-snapshots-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-snapshots-encrypted"
+      },
+      "review": "Evidences that every database snapshot, automated or manual, is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-snapshots-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-rds-snapshots-not-public"
+      },
+      "review": "Evidences that no manual database snapshot, a copy of a database's data, can be restored by every AWS account.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -1747,6 +1995,39 @@
           "requirements": [
             "A.8.2",
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "rippling.device-disk-encryption",
+      "source": {
+        "file": "tests-rippling.json",
+        "test": "rippling-device-disk-encryption"
+      },
+      "review": "Evidences that the disks of the computers Rippling IT manages, which carry the organisation's data wherever they go, are encrypted.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.24"
           ]
         },
         {
