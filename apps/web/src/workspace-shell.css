@@ -136,8 +136,7 @@
 }
 
 .workspace-rail-dock {
-  padding-block: var(--spacing-3) var(--spacing-1-5, var(--spacing-2));
-  border-block-start: 1px solid var(--color-border);
+  padding-block: var(--spacing-2) var(--spacing-1-5, var(--spacing-2));
   min-inline-size: 0;
 }
 
@@ -145,98 +144,12 @@
   padding-block: var(--spacing-2);
 }
 
-.workspace-identity-row {
-  padding-inline: var(--spacing-2);
-  padding-block: var(--spacing-1);
+.workspace-public-dock {
   min-inline-size: 0;
 }
 
-.workspace-monogram {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--spacing-6);
-  block-size: var(--spacing-6);
-  border-radius: var(--radius-inner);
-  background-color: var(--color-neutral);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-  flex-shrink: 0;
-}
-
-.workspace-identity-meta {
-  min-inline-size: 0;
-  flex: 1 1 auto;
-}
-
-/* The initials sit on the line of the name, whatever supporting lines follow it. */
-.workspace-monogram,
-.workspace-identity-meta {
-  align-self: baseline;
-}
-
-.workspace-identity-name {
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
-
-.workspace-rail-utilities {
-  min-inline-size: 0;
-}
-
-.workspace-rail-utility {
-  min-inline-size: 0;
-}
-
-.workspace-rail-utility > * {
-  inline-size: 100%;
-}
-
-.workspace-rail-utility-button {
+.workspace-public-dock-action {
   justify-content: flex-start;
-  inline-size: 100%;
-  padding-inline: var(--spacing-2);
-  border-radius: var(--radius-inner);
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-normal);
-}
-
-.workspace-rail-utility-button:hover,
-.workspace-rail-utility-button[aria-expanded="true"] {
-  color: var(--color-text-primary);
-}
-
-.workspace-rail-icon-button {
-  border-radius: var(--radius-inner);
-  color: var(--color-icon-secondary);
-}
-
-.workspace-rail-icon-button:hover {
-  color: var(--color-text-primary);
-}
-
-.workspace-collapsed-monogram {
-  inline-size: var(--spacing-8);
-  block-size: var(--spacing-8);
-  min-inline-size: var(--spacing-8);
-  padding: 0;
-  border-radius: var(--radius-inner);
-  background-color: var(--color-neutral);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.workspace-sign-out {
-  inline-size: 100%;
-}
-
-.workspace-rail-dock-collapsed .workspace-sign-out {
-  inline-size: auto;
-  display: flex;
-  justify-content: center;
 }
 
 .workspace-compact-heading {
@@ -264,7 +177,6 @@
 
 @media (pointer: coarse), (width < 64rem) {
   .workspace-sidebar-link,
-  .workspace-rail-utility-button,
   .workspace-top-actions button {
     min-block-size: var(--spacing-11);
   }
