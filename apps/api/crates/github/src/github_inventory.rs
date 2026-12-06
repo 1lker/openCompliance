@@ -4,9 +4,10 @@ use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use std::sync::Arc;
+use std::{num::NonZeroU64, sync::Arc};
 
 use crate::{
+    AppState,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -16,10 +17,66 @@ use crate::{
         secret_reference::{self, ReferenceError},
         selects, store,
     },
-    github_routes::{ActiveKey, Connection, KeySource},
+    github_routes::{self, ActiveKey, Connection, KeySource},
     github_schedule::PREPARE_TIMEOUT,
+    github_tests::rules::ORGANIZATION_RULES,
     github_transport::{AppCredentials, Repository, SourceError},
 };
+
+/// The GitHub App installation serving `workspace`, if the deployment configures one for it.
+pub fn current_installation(state: &AppState, workspace: &str) -> Option<NonZeroU64> {
+    github_routes::connection(state)
+        .filter(|connection| connection.workspace() == workspace)
+        .map(|connection| connection.installation_id())
+}
+
+/// Rule IDs of organization-wide GitHub checks, whose results count only while read through the
+/// workspace's current GitHub App installation.
+pub fn organization_rule_ids() -> Vec<&'static str> {
+    ORGANIZATION_RULES.iter().map(|rule| rule.id).collect()
+}
+
+/// SQL: whether connector check record `alias` is either not a GitHub organization rule or was
+/// read through the current GitHub App installation (`installation_param`, nullable numeric text),
+/// matching the Tests catalog rule. Safe when `alias` comes from a `LEFT JOIN`.
+pub fn current_organization_record(
+    alias: &str,
+    rules_param: &str,
+    installation_param: &str,
+) -> String {
+    format!(
+        "({alias}.provider IS DISTINCT FROM 'github'
+          OR NOT ({alias}.rule_id = ANY({rules_param}::text[]))
+          OR EXISTS (SELECT 1 FROM github_organization_reads link
+                     WHERE (link.workspace_id, link.check_id) = ({alias}.workspace_id, {alias}.check_id)
+                       AND link.installation_id = {installation_param}::text::numeric))"
+    )
+}
+
+/// SQL: whether `check_id` in `workspace` is not a GitHub organization result from another
+/// installation or from before results recorded their installation, matching the Tests catalog
+/// rule. A null `check_id` or a check without a connector record passes.
+pub fn current_organization_check(
+    workspace: &str,
+    check_id: &str,
+    rules_param: &str,
+    installation_param: &str,
+) -> String {
+    format!(
+        "NOT EXISTS (
+             SELECT 1 FROM connector_check_records org_record
+             WHERE (org_record.workspace_id, org_record.check_id) = ({workspace}, {check_id})
+               AND org_record.provider = 'github'
+               AND org_record.rule_id = ANY({rules_param}::text[])
+               AND NOT EXISTS (
+                   SELECT 1 FROM github_organization_reads link
+                   WHERE (link.workspace_id, link.check_id)
+                         = (org_record.workspace_id, org_record.check_id)
+                     AND link.installation_id = {installation_param}::text::numeric
+               )
+         )"
+    )
+}
 
 /// The permissions a repository-scoped installation token needs for every GitHub rule.
 pub(crate) const REQUIRED_PERMISSIONS: [&str; 2] = ["metadata:read", "pull_requests:read"];

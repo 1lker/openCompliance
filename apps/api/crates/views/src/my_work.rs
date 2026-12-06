@@ -1,4 +1,4 @@
-use std::io;
+use std::{io, num::NonZeroU64};
 
 use axum::{
     Extension, Json,
@@ -19,6 +19,7 @@ use crate::{
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
     control_register::{PAGE_SIZE, date_state, invalid},
+    github_inventory,
     route_guard::Admits,
 };
 use sources::{SOURCES, exception_decisions};
@@ -156,7 +157,8 @@ pub struct Source {
     /// same task across many records, which the web opens as the register filtered to them.
     pub(crate) grouped: bool,
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
-    /// `$9` holds the pending exception proposals the queue reads that can no longer be decided.
+    /// `$9` holds the pending exception proposals the queue reads that can no longer be decided;
+    /// `$10` holds GitHub organization rule IDs and `$11` the current GitHub installation ID.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
     /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
@@ -400,7 +402,8 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported WHERE false";
+    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported
+    WHERE false AND $9::bigint[] IS NULL AND $10::text[] IS NULL AND $11::text IS NULL";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
@@ -500,8 +503,10 @@ async fn read_queue(
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     undecidable: &[i64],
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
+    let organization_rules = github_inventory::organization_rule_ids();
     sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -512,6 +517,8 @@ async fn read_queue(
         .bind(cursor.map(|cursor| cursor.kind.as_str()))
         .bind(cursor.map(|cursor| cursor.id.as_str()))
         .bind(undecidable)
+        .bind(&organization_rules)
+        .bind(github_installation.map(|installation| installation.to_string()))
         .fetch_one(connection)
         .await
 }
@@ -563,6 +570,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &[],
+        None,
     )
     .await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
@@ -577,6 +585,7 @@ async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Vec<i64>, ApiFailure> {
     let offered = |kind: fn(WorkKind) -> bool| {
         SOURCES
@@ -588,7 +597,7 @@ async fn undecidable_exceptions(
             None
         } else if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
             Some(
-                exception_decisions::candidate_ids(tx, member)
+                exception_decisions::candidate_ids(tx, member, github_installation)
                     .await
                     .map_err(access::unavailable)?,
             )
@@ -620,7 +629,10 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let undecidable = undecidable_exceptions(&state, &mut tx, &member).await?;
+    let github_installation =
+        github_inventory::current_installation(&state, &member.workspace_id);
+    let undecidable =
+        undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
     let snapshot = read_queue(
         &mut tx,
         &member,
@@ -628,6 +640,7 @@ pub async fn list(
         Rows::Grouped,
         None,
         &undecidable,
+        github_installation,
     )
     .await
     .map_err(access::unavailable)?;
@@ -678,7 +691,10 @@ pub async fn list_group(
         .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
         .transpose()?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let undecidable = undecidable_exceptions(&state, &mut tx, &member).await?;
+    let github_installation =
+        github_inventory::current_installation(&state, &member.workspace_id);
+    let undecidable =
+        undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
     let snapshot = read_queue(
         &mut tx,
         &member,
@@ -686,6 +702,7 @@ pub async fn list_group(
         Rows::Grouped,
         Some((group, cursor.as_ref())),
         &undecidable,
+        github_installation,
     )
     .await
     .map_err(access::unavailable)?;

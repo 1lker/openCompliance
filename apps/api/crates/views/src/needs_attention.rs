@@ -15,6 +15,7 @@ use crate::{
         member_admitted,
         reviews::review_due_on,
     },
+    github_inventory,
     people::{PersonRef, person_json},
     remediation_tasks::{self, REMEDIATION_OWNERS},
     vendors,
@@ -138,10 +139,12 @@ pub struct NeedsAttention {
 }
 
 /// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
-/// complete passing run of the subject and no recorded closure. The source's title is the task's
-/// human name; the due date is fixed when the task was recorded. A vendor finding's task also
-/// names its vendor, and a control review's task its control with the control's current revision.
-pub(crate) fn open_remediations() -> String {
+/// complete passing run of the subject and no recorded closure. GitHub organization results count
+/// only when read through the current installation (`org_rules_param`, `installation_param`). The
+/// source's title is the task's human name; the due date is fixed when the task was recorded. A
+/// vendor finding's task also names its vendor, and a control review's task its control with the
+/// control's current revision.
+pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str) -> String {
     format!(
         "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
@@ -171,41 +174,59 @@ pub(crate) fn open_remediations() -> String {
       ON task.source_kind='control_review'
      AND (control_review.workspace_id,control_review.id::text)=(task.workspace_id,task.source_id)
     WHERE task.workspace_id=$1 AND task.verified_at IS NULL
-      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)",
+      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)
+      AND {current_org}",
         control_title = remediation_tasks::store::reviewed_control_title("control_review"),
+        current_org = github_inventory::current_organization_check(
+            "task.workspace_id",
+            "task.failure_check_id",
+            org_rules_param,
+            installation_param,
+        ),
     )
 }
 
 /// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
 /// fails (no later complete passing run of a connector check) and that have no verified retest or
 /// later approved exception of the same subject (a renewal may be proposed on a later run), with
-/// the evidence title as their human name.
-pub(crate) const EXPIRED_EXCEPTIONS: &str =
-    "SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
-           proposal.owner_member_id,receipt.evidence->>'title' AS title
-    FROM check_exception_proposals proposal
-    JOIN check_exception_decisions decision
-      ON (decision.workspace_id,decision.check_id,decision.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
-    JOIN review_evidence_receipts receipt
-      ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
-         (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
-    JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
-    WHERE proposal.workspace_id=$1 AND decision.decision='approved'
-      AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
-      AND connector_check_fixed_by($1,proposal.check_id) IS NULL
-      AND NOT EXISTS (
-          SELECT 1 FROM check_exception_retests retest
-          WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
-      )
-      AND NOT EXISTS (
-          SELECT 1 FROM check_exception_proposals later
-          JOIN check_exception_decisions later_decision
-            ON (later_decision.workspace_id,later_decision.check_id,later_decision.exception_id)=(later.workspace_id,later.check_id,later.id)
-          WHERE later.workspace_id=proposal.workspace_id
-            AND (later.check_id=proposal.check_id
-                 OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
-            AND later.id>proposal.id AND later_decision.decision='approved'
-      )";
+/// the evidence title as their human name. GitHub organization results count only when read
+/// through the current installation (`org_rules_param`, `installation_param`).
+pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str) -> String {
+    format!(
+        "SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
+            proposal.owner_member_id,receipt.evidence->>'title' AS title
+     FROM check_exception_proposals proposal
+     JOIN check_exception_decisions decision
+       ON (decision.workspace_id,decision.check_id,decision.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+     JOIN review_evidence_receipts receipt
+       ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
+          (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
+     JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
+     WHERE proposal.workspace_id=$1 AND decision.decision='approved'
+       AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
+       AND connector_check_fixed_by($1,proposal.check_id) IS NULL
+       AND {current_org}
+       AND NOT EXISTS (
+           SELECT 1 FROM check_exception_retests retest
+           WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+       )
+       AND NOT EXISTS (
+           SELECT 1 FROM check_exception_proposals later
+           JOIN check_exception_decisions later_decision
+             ON (later_decision.workspace_id,later_decision.check_id,later_decision.exception_id)=(later.workspace_id,later.check_id,later.id)
+           WHERE later.workspace_id=proposal.workspace_id
+             AND (later.check_id=proposal.check_id
+                  OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
+             AND later.id>proposal.id AND later_decision.decision='approved'
+       )",
+        current_org = github_inventory::current_organization_check(
+            "proposal.workspace_id",
+            "proposal.check_id",
+            org_rules_param,
+            installation_param,
+        ),
+    )
+}
 
 fn group(source: &str, order: &str) -> String {
     let owner = person_json("$1", "(ranked.item->>'ownerMemberId')");
@@ -284,9 +305,10 @@ pub async fn list(
         ),
         "id",
     );
+    let expired = expired_exceptions("$4", "$5");
     let expired_exceptions = group(
         &format!(
-            "(SELECT {}, expires_at, id, check_id FROM ({EXPIRED_EXCEPTIONS}) expired) source",
+            "(SELECT {}, expires_at, id, check_id FROM ({expired}) expired) source",
             row(
                 "exception",
                 &format!(
@@ -298,7 +320,7 @@ pub async fn list(
         "expires_at, id, check_id COLLATE \"C\"",
     );
     let remediation_owner = member_admitted(REMEDIATION_OWNERS);
-    let open_remediations = open_remediations();
+    let open_remediations = open_remediations("$4", "$5");
     // A fix recorded by the due date waits for verification and is not overdue.
     let overdue = format!(
         "{} AND NOT {}",
@@ -407,6 +429,10 @@ pub async fn list(
     );
     let current_controls = current_control_definitions();
     let control_owner_may_own = CONTROL_OWNERS.member_sql("member");
+    let organization_rules = github_inventory::organization_rule_ids();
+    let github_installation =
+        github_inventory::current_installation(&state, &member.workspace_id)
+            .map(|installation| installation.to_string());
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH current_controls AS MATERIALIZED (
              SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
@@ -451,6 +477,8 @@ pub async fn list(
     .bind(&member.workspace_id)
     .bind(PAGE_SIZE as i64)
     .bind(window.map(|Extension(window)| i32::from(window.days())))
+    .bind(&organization_rules)
+    .bind(github_installation)
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
