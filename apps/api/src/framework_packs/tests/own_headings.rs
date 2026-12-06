@@ -76,7 +76,12 @@ const OLD_TITLES: [(&str, &str, &str, &str); 48] = [
     ("iso-iec-27001", "2022", "A.8.32", "Change management"),
     ("aicpa-soc2-security", "2017", "CC1", "Control environment"),
     ("aicpa-soc2-security", "2017", "CC3", "Risk assessment"),
-    ("aicpa-soc2-security", "2017", "CC4", "Monitoring activities"),
+    (
+        "aicpa-soc2-security",
+        "2017",
+        "CC4",
+        "Monitoring activities",
+    ),
     ("aicpa-soc2-security", "2017", "CC5", "Control activities"),
     ("aicpa-soc2-security", "2017", "CC7", "System operations"),
     ("aicpa-soc2-security", "2017", "CC8", "Change management"),
@@ -101,12 +106,14 @@ async fn activate(
     assert_eq!(status, StatusCode::OK, "{pack_path}: {body}");
 }
 
-async fn requirements_titles(
-    app: &Router,
-    cookie: &str,
-    pack_path: &str,
-) -> Vec<(String, String)> {
-    let (status, view) = call(app, &format!("{pack_path}/requirements"), Some(cookie), None).await;
+async fn requirements_titles(app: &Router, cookie: &str, pack_path: &str) -> Vec<(String, String)> {
+    let (status, view) = call(
+        app,
+        &format!("{pack_path}/requirements"),
+        Some(cookie),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{pack_path}: {view}");
     view["requirements"]
         .as_array()
@@ -432,7 +439,14 @@ async fn migration_rewrites_the_48_stored_headings_and_digests_idempotently() {
             "customized workspace SOC 2 titles (run {run})"
         );
         assert_eq!(
-            stored_digest(&pool, "customized", "shipped", "aicpa-soc2-security", "2017").await,
+            stored_digest(
+                &pool,
+                "customized",
+                "shipped",
+                "aicpa-soc2-security",
+                "2017"
+            )
+            .await,
             fresh_soc2_digest,
             "customized workspace SOC 2 digest (run {run})"
         );
