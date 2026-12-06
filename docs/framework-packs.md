@@ -103,6 +103,18 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - The ISO/IEC 27001 access control and backup rows rest on a reading of the control text only: the standard's paid text has not been checked for them.
 - A row counts as in force only through a policy linked to its control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
 
+## Readiness
+
+Each active framework has one readiness figure, computed by the API and shown the same on the frameworks list, the framework page and Home. It is judged today (UTC) from records the workspace already keeps; it adds no threshold of its own.
+
+- Every requirement that is not a section counts. It is **not applicable** when controls are mapped to it and every one is excluded from the Statement of Applicability; it then leaves the denominator.
+- Of the applicable mapped controls, a requirement is **met** when every one has current evidence under the control's evidence schedule, no check pinned to its current revision failed or lacked evidence, and every policy linked to it has a revision in force.
+- It **needs attention** when the only shortfall is evidence that is due soon or stale. It is **not met** when it has no control, a control has never had evidence, a pinned check failed or lacked evidence, or a linked policy is not in force. Neither counts as met.
+- The figure is `met of applicable`, and the percentage is that fraction rounded down. With no applicable requirement there is no percentage.
+- The parts count the same records: applicable mapped controls with current evidence, pinned checks passing, linked policies in force and required evidence documents collected. Each part lists what it is missing with the requirements it holds back. Evidence documents are shown as a part and are not part of the met rule.
+
+`GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` returns the figure, its parts and what each part is missing for an active pack (`409 pack_inactive` otherwise). The pack list carries the figure on each active pack, and the gap view carries each requirement's readiness and each mapped control's owner and evidence. Other code reads the same figure through `framework_packs::readiness::of_pack`.
+
 ## API
 
 All routes are operator-only. Reviewers, testers, participants and other workspaces get `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
@@ -114,6 +126,7 @@ All routes are operator-only. Reviewers, testers, participants and other workspa
 | `POST /api/framework-packs/imports` | Import a custom pack (`201`), or return the identical one (`200`) |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/activation` | Activate or deactivate |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` | Readiness figure, its parts and what each is missing |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 
