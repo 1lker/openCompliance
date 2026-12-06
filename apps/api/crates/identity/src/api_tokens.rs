@@ -473,7 +473,7 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 409, description = "The request ID was used for a different request", body = ApiError),
-        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule, control or evidence request the token names does not exist in the workspace", body = ApiError),
+        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to", body = ApiError),
         (status = 500, description = "The token could not be created", body = ApiError)
     )
 )]
@@ -523,6 +523,20 @@ pub async fn create(
     }
     let known_controls = if input.controls.is_empty() {
         0
+    } else if let Some(own) = actor.contribution_scope() {
+        // A creator whose contribution reaches only their own controls cannot target another
+        // owner's control; it reads like a missing one.
+        sqlx::query_scalar::<_, i64>(&format!(
+            "SELECT count(*) FROM program_controls control
+             WHERE control.workspace_id = $1 AND control.id = ANY($2) AND {owner} = $3",
+            owner = current_control_owner("control"),
+        ))
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .bind(own)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
     } else {
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM program_controls WHERE workspace_id = $1 AND id = ANY($2)",
@@ -535,19 +549,9 @@ pub async fn create(
     };
     let known_requests = if input.evidence_requests.is_empty() {
         0
-    } else if actor.is_operator() {
-        sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM control_evidence_requests
-             WHERE workspace_id = $1 AND id = ANY($2)",
-        )
-        .bind(&actor.workspace_id)
-        .bind(&input.evidence_requests)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?
     } else {
-        // A contributor sees only requests assigned to them; another member's request reads like
-        // a missing one.
+        // A creator can only target evidence requests assigned to them; another member's request
+        // reads like a missing one.
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM control_evidence_requests
              WHERE workspace_id = $1 AND id = ANY($2) AND assignee_member_id = $3",
@@ -566,39 +570,6 @@ pub async fn create(
             StatusCode::UNPROCESSABLE_ENTITY,
             "unknown_evidence_target",
         ));
-    }
-    if !input.controls.is_empty()
-        && let Some(own) = actor.contribution_scope()
-    {
-        let owned = sqlx::query_scalar::<_, i64>(&format!(
-            "SELECT count(*) FROM program_controls control
-             WHERE control.workspace_id = $1 AND control.id = ANY($2) AND {owner} = $3",
-            owner = current_control_owner("control"),
-        ))
-        .bind(&actor.workspace_id)
-        .bind(&input.controls)
-        .bind(own)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if usize::try_from(owned).ok() != Some(input.controls.len()) {
-            return Err(route_guard::wrong_role());
-        }
-    }
-    if !input.evidence_requests.is_empty() && actor.is_operator() {
-        let assigned = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM control_evidence_requests
-             WHERE workspace_id = $1 AND id = ANY($2) AND assignee_member_id = $3",
-        )
-        .bind(&actor.workspace_id)
-        .bind(&input.evidence_requests)
-        .bind(&actor.member_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if usize::try_from(assigned).ok() != Some(input.evidence_requests.len()) {
-            return Err(route_guard::wrong_role());
-        }
     }
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,

@@ -12800,7 +12800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The expiry is later than the deployment allows, or a custom rule, control or evidence request the token names does not exist in the workspace */
+            /** @description The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to */
             422: {
                 headers: {
                     [name: string]: unknown;

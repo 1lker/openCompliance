@@ -238,8 +238,16 @@ async fn a_member_cannot_create_an_upload_token_for_a_control_or_request_they_ca
             json!({"scopes":["upload_evidence"],"controls":[operator_control]}),
         )
         .await;
-    assert_eq!(refused_other_ctrl.status, StatusCode::FORBIDDEN);
-    assert_eq!(refused_other_ctrl.error(), "role_not_allowed");
+    let refused_missing_ctrl = fixture
+        .create_token_as(
+            &admin_owner,
+            "Owner missing ctrl",
+            json!({"scopes":["upload_evidence"],"controls":["999999999"]}),
+        )
+        .await;
+    assert_eq!(refused_other_ctrl.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused_other_ctrl.error(), "unknown_evidence_target");
+    assert_eq!(refused_other_ctrl.text, refused_missing_ctrl.text);
     let refused_other_req = fixture
         .create_token_as(
             &admin_owner,
@@ -247,8 +255,16 @@ async fn a_member_cannot_create_an_upload_token_for_a_control_or_request_they_ca
             json!({"scopes":["upload_evidence"],"evidenceRequests":[operator_request]}),
         )
         .await;
-    assert_eq!(refused_other_req.status, StatusCode::FORBIDDEN);
-    assert_eq!(refused_other_req.error(), "role_not_allowed");
+    let refused_missing_req_owner = fixture
+        .create_token_as(
+            &admin_owner,
+            "Owner missing req",
+            json!({"scopes":["upload_evidence"],"evidenceRequests":["999999999"]}),
+        )
+        .await;
+    assert_eq!(refused_other_req.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused_other_req.error(), "unknown_evidence_target");
+    assert_eq!(refused_other_req.text, refused_missing_req_owner.text);
     let allowed_owner = fixture
         .create_token_as(
             &admin_owner,
@@ -281,8 +297,239 @@ async fn a_member_cannot_create_an_upload_token_for_a_control_or_request_they_ca
             json!({"scopes":["upload_evidence"],"evidenceRequests":[contrib_request]}),
         )
         .await;
-    assert_eq!(refused_manager_other_req.status, StatusCode::FORBIDDEN);
-    assert_eq!(refused_manager_other_req.error(), "role_not_allowed");
+    let refused_manager_missing_req = fixture
+        .create_token(
+            "Manager missing req",
+            json!({"scopes":["upload_evidence"],"evidenceRequests":["999999999"]}),
+        )
+        .await;
+    assert_eq!(
+        refused_manager_other_req.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(refused_manager_other_req.error(), "unknown_evidence_target");
+    assert_eq!(
+        refused_manager_other_req.text,
+        refused_manager_missing_req.text
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reassigned_request_or_moved_control_owner_refuses_token_creation_with_422_while_lost_admin_gets_403()
+ {
+    let fixture = Fixture::new(DocumentLimits::default()).await;
+    let admin_manager = fixture
+        .member_with_presets(
+            "admin-manager",
+            &[Preset::Administrator, Preset::ComplianceManager],
+        )
+        .await;
+    let admin_owner = fixture
+        .member_with_presets(
+            "admin-owner",
+            &[Preset::Administrator, Preset::ControlOwner],
+        )
+        .await;
+    let non_admin = fixture
+        .member_with_presets("non-admin", &[Preset::ComplianceManager])
+        .await;
+
+    let manager_control = fixture
+        .control_owned_by("Manager target control", "operator", "ctrl-mgr-268-22")
+        .await;
+    let manager_request = fixture
+        .request_for(&manager_control, "admin-manager", "req-mgr-268-22")
+        .await;
+    let owner_control = fixture
+        .control_owned_by("Owner target control", "admin-owner", "ctrl-own-268-22")
+        .await;
+    let owner_request = fixture
+        .request_for(&owner_control, "admin-owner", "req-own-268-22")
+        .await;
+    let non_admin_control = fixture
+        .control_owned_by("Non-admin control", "non-admin", "ctrl-non-admin-268-22")
+        .await;
+
+    // Both targets initially appear in the creator's upload-target choices.
+    let initial_mgr_reqs = send(
+        &fixture.app,
+        Method::GET,
+        "/api/api-tokens/upload-targets/evidence-requests",
+        Credentials::Session(&admin_manager),
+        None,
+    )
+    .await;
+    assert_eq!(initial_mgr_reqs.status, StatusCode::OK);
+    assert_eq!(
+        initial_mgr_reqs.body["evidenceRequests"][0]["id"],
+        json!(manager_request)
+    );
+    let initial_owner_ctrls = send(
+        &fixture.app,
+        Method::GET,
+        "/api/api-tokens/upload-targets/controls",
+        Credentials::Session(&admin_owner),
+        None,
+    )
+    .await;
+    assert_eq!(initial_owner_ctrls.status, StatusCode::OK);
+    assert_eq!(
+        initial_owner_ctrls.body["controls"][0]["id"],
+        json!(owner_control)
+    );
+
+    let register = send(
+        &fixture.app,
+        Method::GET,
+        TOKENS,
+        Credentials::Session(&admin_manager),
+        None,
+    )
+    .await;
+    assert_eq!(register.status, StatusCode::OK);
+    let expires_on = register.body["expiry"]["defaultExpiresOn"].clone();
+
+    let missing_req = fixture
+        .create_token_as(
+            &admin_manager,
+            "Missing request",
+            json!({"scopes":["upload_evidence"],"evidenceRequests":["999999999"]}),
+        )
+        .await;
+    assert_eq!(missing_req.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(missing_req.error(), "unknown_evidence_target");
+
+    let missing_ctrl = fixture
+        .create_token_as(
+            &admin_owner,
+            "Missing control",
+            json!({"scopes":["upload_evidence"],"controls":["999999999"]}),
+        )
+        .await;
+    assert_eq!(missing_ctrl.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(missing_ctrl.error(), "unknown_evidence_target");
+
+    // 1. Reassigning the evidence request before creation returns 422 unknown_evidence_target with
+    //    the exact same body as a missing target (for both ComplianceManager and ControlOwner).
+    let (status, reassigned_mgr) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{manager_control}/evidence-requests/{manager_request}/reassign"),
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "reassign-mgr-268-22",
+            "assigneeMemberId": "operator", "reason": "Reassigned before token creation."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassigned_mgr}");
+    let mgr_after_reassign = fixture
+        .create_token_as(
+            &admin_manager,
+            "Manager stale request",
+            json!({"scopes":["upload_evidence"],"evidenceRequests":[manager_request]}),
+        )
+        .await;
+    assert_eq!(
+        mgr_after_reassign.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        mgr_after_reassign.text
+    );
+    assert_eq!(mgr_after_reassign.error(), "unknown_evidence_target");
+    assert_eq!(mgr_after_reassign.text, missing_req.text);
+
+    let (status, reassigned_owner) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{owner_control}/evidence-requests/{owner_request}/reassign"),
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "reassign-own-268-22",
+            "assigneeMemberId": "operator", "reason": "Reassigned before token creation."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassigned_owner}");
+    let owner_after_reassign = fixture
+        .create_token_as(
+            &admin_owner,
+            "Owner stale request",
+            json!({"scopes":["upload_evidence"],"evidenceRequests":[owner_request]}),
+        )
+        .await;
+    assert_eq!(
+        owner_after_reassign.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        owner_after_reassign.text
+    );
+    assert_eq!(owner_after_reassign.error(), "unknown_evidence_target");
+    assert_eq!(owner_after_reassign.text, missing_req.text);
+
+    // 2. Moving the control's owner away before creation returns 422 unknown_evidence_target with
+    //    the exact same body as a missing target.
+    let (status, revised_owner) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{owner_control}/revisions"),
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "reown-268-22",
+            "expectedRevision": 1, "title": "Owner target control",
+            "objective": "Review who can reach production.", "scope": "Production",
+            "ownerMemberId": "operator", "applicability": "applicable", "nextReviewOn": "2030-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised_owner}");
+    let owner_after_reown = fixture
+        .create_token_as(
+            &admin_owner,
+            "Owner stale control",
+            json!({"scopes":["upload_evidence"],"controls":[owner_control]}),
+        )
+        .await;
+    assert_eq!(
+        owner_after_reown.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        owner_after_reown.text
+    );
+    assert_eq!(owner_after_reown.error(), "unknown_evidence_target");
+    assert_eq!(owner_after_reown.text, missing_ctrl.text);
+
+    // 3. A caller without workspace administration still gets 403 role_not_allowed.
+    for (request_id, scopes, controls) in [
+        (
+            "non-admin-upload",
+            json!(["upload_evidence"]),
+            json!([non_admin_control]),
+        ),
+        ("non-admin-status", json!(["read_status"]), json!([])),
+    ] {
+        let refused = send(
+            &fixture.app,
+            Method::POST,
+            TOKENS,
+            Credentials::Session(&non_admin),
+            Some(json!({
+                "requestId": request_id,
+                "name": "Without workspace administration",
+                "scopes": scopes,
+                "controls": controls,
+                "expiresOn": expires_on,
+            })),
+        )
+        .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::FORBIDDEN,
+            "{request_id}: {}",
+            refused.text
+        );
+        assert_eq!(refused.error(), "role_not_allowed", "{request_id}");
+    }
+
+    assert_eq!(fixture.count("api_tokens").await, 0);
 }
 
 #[tokio::test]
