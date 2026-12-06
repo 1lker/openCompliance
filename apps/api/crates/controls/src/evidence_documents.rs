@@ -1210,7 +1210,7 @@ pub async fn discard_unreferenced_object(pool: &PgPool, store: &EvidenceStore, d
 /// Holds a transaction-scoped shared advisory lock on `digest` until the caller's transaction
 /// commits or rolls back, so `discard_unreferenced` cannot remove an object that a concurrent
 /// uncommitted upload has written and is about to commit.
-pub(crate) async fn lock_evidence_object_shared(
+pub async fn lock_evidence_object_shared(
     connection: &mut PgConnection,
     digest: &str,
 ) -> Result<(), ApiFailure> {

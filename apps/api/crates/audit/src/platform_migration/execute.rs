@@ -388,8 +388,9 @@ pub(crate) async fn execute_import(
         return Ok((StatusCode::OK, report));
     }
 
-    // 4. Write any newly needed evidence blobs to EvidenceStore before committing Postgres.
-    //    If DB execution or commit fails, unreferenced newly written digests are cleaned up.
+    // 4. Acquire transaction-scoped shared advisory locks in deterministic digest order, then
+    //    write any newly needed evidence blobs to EvidenceStore before committing Postgres.
+    //    If DB execution or commit fails, roll back before discarding unreferenced blobs.
     let needs_blob_write = plan.evidence_documents.iter().any(|doc| {
         doc.versions
             .iter()
@@ -408,12 +409,20 @@ pub(crate) async fn execute_import(
                 }
             }
         }
+        for digest in blobs_to_write.keys() {
+            if let Err(failure) =
+                evidence_documents::lock_evidence_object_shared(&mut *tx, digest).await
+            {
+                let _ = tx.rollback().await;
+                return Err(failure);
+            }
+        }
         for (expected_digest, bytes) in blobs_to_write {
             let stored = match store.write(bytes.to_vec()).await {
                 Ok(stored) => stored,
                 Err(_) => {
                     tracing::error!("Migrated evidence document bytes could not be stored");
-                    drop(tx);
+                    let _ = tx.rollback().await;
                     for digest in &written_digests {
                         evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
                             .await;
@@ -425,7 +434,7 @@ pub(crate) async fn execute_import(
                 }
             };
             if stored != expected_digest {
-                drop(tx);
+                let _ = tx.rollback().await;
                 for digest in &written_digests {
                     evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
                         .await;
@@ -446,7 +455,7 @@ pub(crate) async fn execute_import(
     let import_id = match outcome {
         Ok(id) => id,
         Err(failure) => {
-            drop(tx);
+            let _ = tx.rollback().await;
             if let Some(store) = store_opt {
                 for digest in &written_digests {
                     evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
@@ -470,7 +479,7 @@ pub(crate) async fn execute_import(
     {
         Ok(report) => report,
         Err(failure) => {
-            drop(tx);
+            let _ = tx.rollback().await;
             if let Some(store) = store_opt {
                 for digest in &written_digests {
                     evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
