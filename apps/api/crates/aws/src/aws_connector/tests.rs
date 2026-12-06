@@ -44,6 +44,9 @@ const REGIONAL: &str = "arn:aws:cloudtrail:eu-west-1:111122223333:trail/eu-only"
 
 type Answer<T> = Result<T, CallError>;
 type DbPage = Answer<Page<DbResource>>;
+type InventoryEntry = BTreeMap<String, String>;
+type InventoryKey = (String, String, String, Option<String>);
+type InventoryAnswers = HashMap<InventoryKey, Answer<Page<InventoryEntry>>>;
 
 #[derive(Clone)]
 struct Fake {
@@ -142,8 +145,7 @@ struct Fake {
     restore_testing_selection_types:
         HashMap<(String, String, Option<String>), Answer<Page<String>>>,
     managed_instances: HashMap<(String, Option<String>), Answer<Page<ManagedInstance>>>,
-    inventory_entries:
-        HashMap<(String, String, String, Option<String>), Answer<Page<BTreeMap<String, String>>>>,
+    inventory_entries: InventoryAnswers,
     compliance_items: HashMap<(String, String, Option<String>), Answer<Page<SsmComplianceItem>>>,
     ssm_associations: HashMap<(String, Option<String>), Answer<Page<SsmAssociation>>>,
     describe_ssm_association: HashMap<(String, String), Answer<SsmAssociation>>,

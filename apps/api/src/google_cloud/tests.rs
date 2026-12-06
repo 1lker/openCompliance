@@ -1487,7 +1487,9 @@ mod routes {
     use axum::Json;
     use serde_json::json;
 
-    use super::{PROJECT, RM, Recorded, compliant, organization, unreadable};
+    use super::{
+        PROJECT, RM, Recorded, compliant_now, full_parameters, organization, unreadable,
+    };
     use crate::{
         AppState,
         access::{self, AccessPolicy, Role},
