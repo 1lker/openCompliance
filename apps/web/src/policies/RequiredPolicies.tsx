@@ -197,13 +197,14 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
-  // Every column shares the width in proportion with minWidth 0 so all five columns fit from 640 px up without
-  // sideways scroll, matching All policies' breakpoint and keeping every action in view.
+  // Every column shares the width in proportion with minWidth 0, so all five fit from 640 px up without sideways scroll.
+  // The shares leave the linked policy, its status and the action room to read at a register's width beside a rail, where
+  // the table is about 715 px wide; the first column wraps its framework lines instead.
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(4, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: proportional(1.2, { minWidth: 0 }), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "control", header: "Required policy", width: proportional(3, { minWidth: 0 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(2, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.6, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: proportional(1.25, { minWidth: 0 }), renderCell: (item) => <NextReview row={adopted(item)} /> },
     { key: "action", header: "Action", width: proportional(2.1, { minWidth: 0 }), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
