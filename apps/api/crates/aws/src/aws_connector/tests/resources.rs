@@ -41,6 +41,18 @@ fn default_key_policy() -> String {
     )
 }
 
+fn shares(fake: &mut Fake, region: &str, document: &str, accounts: &[&str]) {
+    fake.document_shares.insert(
+        (region.to_owned(), document.to_owned(), None),
+        page(
+            accounts
+                .iter()
+                .map(|account| (*account).to_owned())
+                .collect(),
+        ),
+    );
+}
+
 /// A function policy with one statement that lets Amazon S3 invoke the function under
 /// `condition`.
 fn from_s3(region: &str, condition: &str) -> String {
@@ -188,10 +200,19 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             r#"{"Version":"2012-10-17","Statement":[{"Sid":"OrganizationPulls","Effect":"Allow","Principal":{"AWS":"*"},"Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],"Condition":{"StringEquals":{"aws:PrincipalOrgID":"o-a1b2c3d4e5"}}}]}"#.to_owned(),
         ),
     );
+    fake.document_sharing
+        .insert(region.to_owned(), Ok(Some("Disable".to_owned())));
+    fake.documents.insert(
+        (region.to_owned(), None),
+        page(vec!["patch-runbook".to_owned(), "deploy-app".to_owned()]),
+    );
+    shares(fake, region, "patch-runbook", &["444455556666"]);
+    shares(fake, region, "deploy-app", &[]);
 }
 
-/// The healthy account, with a queue, a key and a repository in us-east-1 and a topic and a
-/// function in eu-west-1 that everyone may use; the function's URL needs no authentication.
+/// The healthy account, with a queue, a key and a repository in us-east-1 and a topic, a
+/// function and a Systems Manager document in eu-west-1 that everyone may use; the function's
+/// URL needs no authentication.
 pub(super) fn failing_account(fake: &mut Fake) {
     let intake = queue(US, "public-intake");
     listed(
@@ -278,6 +299,15 @@ pub(super) fn failing_account(fake: &mut Fake) {
             r#"{"Version":"2012-10-17","Statement":[{"Sid":"AnyonePulls","Effect":"Allow","Principal":"*","Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"]}]}"#.to_owned(),
         ),
     );
+    fake.documents.insert(
+        (EU.to_owned(), None),
+        page(vec![
+            "patch-runbook".to_owned(),
+            "deploy-app".to_owned(),
+            "public-runbook".to_owned(),
+        ]),
+    );
+    shares(fake, EU, "public-runbook", &["444455556666", "all"]);
 }
 
 /// The healthy account, with every resource listing of the Region denied.
@@ -286,6 +316,10 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
         fake.resources
             .insert((kind, region.to_owned(), None), Err(CallError::Denied));
     }
+    fake.documents
+        .insert((region.to_owned(), None), Err(CallError::Denied));
+    fake.document_sharing
+        .insert(region.to_owned(), Err(CallError::Denied));
 }
 
 /// A queue policy that allows everyone fails and names the queue and the statement, read from
@@ -648,4 +682,81 @@ async fn a_repository_policy_open_to_everyone_fails_and_one_limited_to_the_organ
     let us = region_fact(&evaluated(&fake, rules::REPOSITORY_POLICY).await, US).to_owned();
     assert!(us.contains("repository team/public-images"), "{us}");
     assert!(us.contains("statement 1 (AnyonePulls)"), "{us}");
+}
+
+/// A document shared with every AWS account fails and names the document, never the accounts
+/// it is shared with; block public sharing that is off fails on its own.
+#[tokio::test]
+async fn a_public_document_or_public_sharing_left_on_fails() {
+    assert_eq!(
+        outcome(&healthy(), rules::PUBLIC_DOCUMENTS).await,
+        Outcome::Passed
+    );
+    let fake = super::failing();
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_DOCUMENTS).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let eu = region_fact(&evaluated(&fake, rules::PUBLIC_DOCUMENTS).await, EU).to_owned();
+    assert!(eu.contains("document public-runbook"), "{eu}");
+    assert!(!eu.contains("patch-runbook"), "{eu}");
+    assert!(!eu.contains("444455556666"), "{eu}");
+
+    let mut fake = healthy();
+    fake.document_sharing
+        .insert(US.to_owned(), Ok(Some("Enable".to_owned())));
+    assert_eq!(
+        outcome(&fake, rules::PUBLIC_DOCUMENTS).await,
+        Outcome::Failed
+    );
+    assert!(
+        region_fact(&evaluated(&fake, rules::PUBLIC_DOCUMENTS).await, US)
+            .contains("Block public sharing is off")
+    );
+}
+
+/// A Region without the public sharing setting, or a document whose sharing cannot be read,
+/// is a gap that names the call and the document, reported next to a public document.
+#[tokio::test]
+async fn an_unread_document_share_or_a_missing_setting_is_a_gap() {
+    let mut fake = super::failing();
+    fake.document_shares.insert(
+        (EU.to_owned(), "deploy-app".to_owned(), None),
+        Err(CallError::Denied),
+    );
+    fake.document_sharing.insert(US.to_owned(), Ok(None));
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_DOCUMENTS).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![
+                CoverageReason::MissingPermission,
+                CoverageReason::SourceUnavailable
+            ]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_DOCUMENTS).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned(), US.to_owned()]);
+    let eu = region_fact(&evaluation, EU);
+    assert!(eu.contains("document public-runbook"), "{eu}");
+    assert!(
+        eu.contains("SSM DescribeDocumentPermission for document deploy-app was denied"),
+        "{eu}"
+    );
+    assert!(
+        region_fact(&evaluation, US)
+            .contains("SSM GetServiceSetting found no block public sharing")
+    );
+
+    let mut fake = healthy();
+    denied_region(&mut fake, US);
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_DOCUMENTS).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
 }

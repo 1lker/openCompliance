@@ -1286,6 +1286,27 @@ impl Source for Session {
     ) -> Result<Page<FunctionUrl>, CallError> {
         resources::function_urls(&self.regional(region), function, token).await
     }
+
+    async fn documents(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        resources::documents(&self.regional(region), token).await
+    }
+
+    async fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        resources::document_shares(&self.regional(region), document, token).await
+    }
+
+    async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {
+        resources::document_public_sharing(&self.regional(region)).await
+    }
 }
 
 #[cfg(test)]

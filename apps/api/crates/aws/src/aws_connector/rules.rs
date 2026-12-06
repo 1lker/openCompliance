@@ -313,8 +313,22 @@ pub(crate) const REPOSITORY_POLICY: RuleIdentity = identity(
     "No ECR repository policy in any selected Region allows everyone without a condition that limits access to named callers.",
 );
 
+pub(crate) const PUBLIC_DOCUMENTS: RuleIdentity = identity(
+    "aws-ssm-documents-not-public",
+    "aws-ssm-documents-not-public@1",
+    "aws-ssm-documents-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "ssm:ListDocuments",
+        "ssm:DescribeDocumentPermission",
+        "ssm:GetServiceSetting",
+    ],
+    "No public Systems Manager documents",
+    "No Systems Manager document the account owns is shared with every AWS account, and block public sharing is on in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 24] = [
+pub const ALL: [RuleIdentity; 25] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -339,6 +353,7 @@ pub const ALL: [RuleIdentity; 24] = [
     FUNCTION_POLICY,
     FUNCTION_URL_AUTH,
     REPOSITORY_POLICY,
+    PUBLIC_DOCUMENTS,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -701,5 +716,18 @@ pub const CATALOG_REPOSITORY_POLICY: CatalogRule = catalog(
         passes_when: "No repository policy has such a statement, or a repository has no policy.",
         fails_when: "A repository policy allows everyone without such a condition, so anyone may pull or push images as the statement allows; the result names the repository and the statement.",
         insufficient_when: POLICY_INSUFFICIENT,
+    }],
+);
+
+pub const CATALOG_PUBLIC_DOCUMENTS: CatalogRule = catalog(
+    PUBLIC_DOCUMENTS,
+    REGION_SCOPE,
+    "Stop sharing each listed document with all accounts, and turn on block public sharing for Systems Manager documents in each Region.",
+    &[RuleVersion {
+        version: "aws-ssm-documents-not-public@1",
+        checks: "Who each Systems Manager document the account owns is shared with (Security Hub CSPM SSM.4), and the block public sharing setting /ssm/documents/console/public-sharing-permission (SSM.7), in each selected Region.",
+        passes_when: "No document the account owns is shared with every AWS account, and the setting is Disable, which blocks public sharing, in every selected Region.",
+        fails_when: "A document is shared with every AWS account, or the setting is not Disable. Turning the block on does not unshare a document that is already public. The result names each public document.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, for example DescribeDocumentPermission for a document shared through AWS RAM; or the Region has no public sharing setting. The result names the call, the document and every Region that could not be read.",
     }],
 );

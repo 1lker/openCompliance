@@ -393,7 +393,8 @@
         "aws-sns-topic-policy-not-public@1",
         "aws-lambda-not-public@1",
         "aws-lambda-function-url-auth@1",
-        "aws-ecr-no-public-repository-policy@1"
+        "aws-ecr-no-public-repository-policy@1",
+        "aws-ssm-documents-not-public@1"
       ],
       "mappings": [
         {
@@ -1115,7 +1116,8 @@
         "aws-sqs-queue-policy-not-public@1",
         "aws-sns-topic-policy-not-public@1",
         "aws-kms-keys-not-public@1",
-        "aws-ecr-no-public-repository-policy@1"
+        "aws-ecr-no-public-repository-policy@1",
+        "aws-ssm-documents-not-public@1"
       ],
       "mappings": [
         {

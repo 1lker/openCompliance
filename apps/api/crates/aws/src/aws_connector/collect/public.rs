@@ -225,3 +225,97 @@ pub(crate) async fn function_urls<S: Source>(source: &S, regions: &[String]) -> 
         verdicts,
     )
 }
+
+const DOCUMENTS_CALL: &str = "SSM ListDocuments";
+const DOCUMENT_SHARES_CALL: &str = "SSM DescribeDocumentPermission";
+const PUBLIC_SHARING_CALL: &str = "SSM GetServiceSetting";
+/// The account ID DescribeDocumentPermission lists for a document shared with every AWS
+/// account.
+/// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeDocumentPermission.html
+const EVERY_ACCOUNT: &str = "all";
+/// The value of the public sharing setting that blocks public sharing (Security Hub CSPM
+/// SSM.7).
+/// https://docs.aws.amazon.com/securityhub/latest/userguide/ssm-controls.html#ssm-7
+const SHARING_BLOCKED: &str = "Disable";
+
+/// The Systems Manager documents the account owns that every AWS account may use, and the
+/// Region's block public sharing setting, in each selected Region.
+pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut failures = Vec::new();
+        let mut gaps = Vec::new();
+        let mut read = false;
+        match source.document_public_sharing(region).await {
+            Err(error) => gaps.push(Gap::call(PUBLIC_SHARING_CALL, error)),
+            Ok(None) => {
+                read = true;
+                gaps.push(Gap::unreadable(format!(
+                    "{PUBLIC_SHARING_CALL} found no block public sharing setting in this Region."
+                )));
+            }
+            Ok(Some(value)) => {
+                read = true;
+                if value != SHARING_BLOCKED {
+                    failures.push(format!(
+                        "Block public sharing is off: the public sharing setting is {value}."
+                    ));
+                }
+            }
+        }
+        let mut owned = 0;
+        match all_pages(|token| source.documents(region, token)).await {
+            Err(error) => gaps.push(Gap::call(DOCUMENTS_CALL, error)),
+            Ok(documents) => {
+                read = true;
+                let mut public = Vec::new();
+                for document in documents {
+                    match all_pages(|token| source.document_shares(region, &document, token)).await
+                    {
+                        Err(error) => gaps.push(Gap::call(
+                            &format!("{DOCUMENT_SHARES_CALL} for document {document}"),
+                            error,
+                        )),
+                        Ok(accounts) => {
+                            owned += 1;
+                            if accounts
+                                .iter()
+                                .any(|account| account.eq_ignore_ascii_case(EVERY_ACCOUNT))
+                            {
+                                public.push(document);
+                            }
+                        }
+                    }
+                }
+                if !public.is_empty() {
+                    failures.push(format!(
+                        "Shared with every AWS account: document {}.",
+                        public.join(", document ")
+                    ));
+                }
+            }
+        }
+        let verdict = if failures.is_empty() && gaps.is_empty() {
+            RegionVerdict::Pass(match owned {
+                0 => "Block public sharing is on; the account owns no document here.".to_owned(),
+                1 => "Block public sharing is on; the account's 1 document is not shared with every AWS account.".to_owned(),
+                _ => format!(
+                    "Block public sharing is on; none of the account's {owned} documents is shared with every AWS account."
+                ),
+            })
+        } else {
+            RegionVerdict::Findings {
+                failure: (!failures.is_empty()).then(|| failures.join(" ")),
+                unproven: None,
+                read,
+                gaps,
+            }
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "Systems Manager document sharing",
+        "AWS Systems Manager GetServiceSetting, ListDocuments and DescribeDocumentPermission",
+        verdicts,
+    )
+}

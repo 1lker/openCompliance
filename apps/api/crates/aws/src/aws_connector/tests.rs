@@ -75,6 +75,12 @@ struct Fake {
     policies: HashMap<(PolicyResource, String, String), PolicyRead>,
     /// The URLs of a Lambda function, by Region, function and page token.
     function_urls: HashMap<(String, String, Option<String>), Answer<Page<FunctionUrl>>>,
+    /// The Systems Manager documents the account owns, by Region and page token.
+    documents: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    /// The accounts a document is shared with, by Region, document and page token.
+    document_shares: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    /// The block public sharing setting of each Region.
+    document_sharing: HashMap<String, Answer<Option<String>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -264,6 +270,9 @@ fn healthy() -> Fake {
         resources: HashMap::new(),
         policies: HashMap::new(),
         function_urls: HashMap::new(),
+        documents: HashMap::new(),
+        document_shares: HashMap::new(),
+        document_sharing: HashMap::new(),
     };
     for region in regions() {
         fake.trails
@@ -444,6 +453,23 @@ impl Source for Fake {
             &self.function_urls,
             &(region.to_owned(), function.to_owned(), token),
         )
+    }
+    async fn documents(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.documents, &(region.to_owned(), token))
+    }
+    async fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.document_shares,
+            &(region.to_owned(), document.to_owned(), token),
+        )
+    }
+    async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
+        get(&self.document_sharing, &region.to_owned())
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -2033,6 +2059,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::FUNCTION_POLICY,
         rules::FUNCTION_URL_AUTH,
         rules::REPOSITORY_POLICY,
+        rules::PUBLIC_DOCUMENTS,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -2179,6 +2206,20 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<FunctionUrl>> {
         self.0.function_urls(region, function, token).await
+    }
+    async fn documents(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.documents(region, token).await
+    }
+    async fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.document_shares(region, document, token).await
+    }
+    async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
+        self.0.document_public_sharing(region).await
     }
 }
 

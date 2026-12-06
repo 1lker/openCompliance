@@ -458,6 +458,25 @@ pub(crate) trait Source: Sync {
         function: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<FunctionUrl>, CallError>> + Send;
+    /// One page of the names of the Systems Manager documents the account owns.
+    fn documents(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the accounts a document is shared with; `all` means every AWS account.
+    fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// The Region's block public sharing setting for Systems Manager documents; None when
+    /// Systems Manager says the setting is not there.
+    fn document_public_sharing(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

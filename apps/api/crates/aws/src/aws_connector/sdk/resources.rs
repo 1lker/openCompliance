@@ -14,6 +14,13 @@ use aws_sdk_lambda::{
 use aws_sdk_sqs::{
     operation::list_queues::builders::ListQueuesFluentBuilder, types::QueueAttributeName,
 };
+use aws_sdk_ssm::{
+    operation::{
+        describe_document_permission::builders::DescribeDocumentPermissionFluentBuilder,
+        list_documents::builders::ListDocumentsFluentBuilder,
+    },
+    types::{DocumentKeyValuesFilter, DocumentPermissionType},
+};
 use aws_sdk_sts::error::ProvideErrorMetadata;
 
 use super::{PROBE_NAME, Session, allowed_unless_denied, classify, next_page};
@@ -51,6 +58,20 @@ const REPOSITORIES_PAGE: i32 = 1000;
 /// What GetRepositoryPolicy answers for a repository that has no policy.
 /// https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetRepositoryPolicy.html
 const NO_REPOSITORY_POLICY: &str = "RepositoryPolicyNotFoundException";
+/// The largest page ListDocuments documents for MaxResults ("Minimum value of 1. Maximum value
+/// of 50").
+/// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_ListDocuments.html
+const DOCUMENTS_PAGE: i32 = 50;
+/// The largest page DescribeDocumentPermission documents for MaxResults ("Minimum value of 1.
+/// Maximum value of 200").
+/// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeDocumentPermission.html
+const DOCUMENT_SHARES_PAGE: i32 = 200;
+/// The service setting that blocks public sharing of Systems Manager documents in a Region.
+/// https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-ssm-sharing.html
+const PUBLIC_SHARING_SETTING: &str = "/ssm/documents/console/public-sharing-permission";
+/// What GetServiceSetting answers for a setting that is not there.
+/// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetServiceSetting.html
+const NO_SERVICE_SETTING: &str = "ServiceSettingNotFound";
 /// The topic attribute that holds its access policy.
 /// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
 const TOPIC_POLICY: &str = "Policy";
@@ -70,6 +91,9 @@ pub(crate) enum ResourceProbe {
     FunctionUrls,
     Repositories,
     RepositoryPolicy,
+    Documents,
+    DocumentShares,
+    PublicSharingSetting,
 }
 
 impl ResourceProbe {
@@ -87,6 +111,9 @@ impl ResourceProbe {
             "lambda:ListFunctionUrlConfigs" => Self::FunctionUrls,
             "ecr:DescribeRepositories" => Self::Repositories,
             "ecr:GetRepositoryPolicy" => Self::RepositoryPolicy,
+            "ssm:ListDocuments" => Self::Documents,
+            "ssm:DescribeDocumentPermission" => Self::DocumentShares,
+            "ssm:GetServiceSetting" => Self::PublicSharingSetting,
             _ => return None,
         })
     }
@@ -231,6 +258,107 @@ pub(super) async fn function_urls(
             .collect(),
         next: next_page(output.next_marker()),
     })
+}
+
+/// A ListDocuments filter on one key and value.
+fn document_filter(key: &str, value: &str) -> DocumentKeyValuesFilter {
+    DocumentKeyValuesFilter::builder()
+        .key(key)
+        .values(value)
+        .build()
+}
+
+/// One page of the documents the account owns.
+fn documents_page(
+    client: &aws_sdk_ssm::Client,
+    token: Option<String>,
+) -> ListDocumentsFluentBuilder {
+    client
+        .list_documents()
+        .filters(document_filter("Owner", "Self"))
+        .max_results(DOCUMENTS_PAGE)
+        .set_next_token(token)
+}
+
+/// The ListDocuments probe: one document at most, of the account's own whose name starts with
+/// the probe name.
+fn documents_probe(client: &aws_sdk_ssm::Client) -> ListDocumentsFluentBuilder {
+    client
+        .list_documents()
+        .filters(document_filter("Owner", "Self"))
+        .filters(document_filter("Name", PROBE_NAME))
+        .max_results(PROBE_PAGE)
+}
+
+/// One page of the accounts one document is shared with.
+fn document_shares_page(
+    client: &aws_sdk_ssm::Client,
+    document: &str,
+    token: Option<String>,
+) -> DescribeDocumentPermissionFluentBuilder {
+    client
+        .describe_document_permission()
+        .name(document)
+        .permission_type(DocumentPermissionType::Share)
+        .max_results(DOCUMENT_SHARES_PAGE)
+        .set_next_token(token)
+}
+
+/// One page of the documents the account owns in the Region of `config`.
+pub(super) async fn documents(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<String>, CallError> {
+    let output = documents_page(&aws_sdk_ssm::Client::new(config), token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    Ok(Page {
+        items: output
+            .document_identifiers()
+            .iter()
+            .map(|document| identifier(document.name()))
+            .collect::<Result<_, _>>()?,
+        // The last page answers an empty NextToken.
+        next: next_page(output.next_token()),
+    })
+}
+
+/// One page of the accounts a document is shared with in the Region of `config`.
+pub(super) async fn document_shares(
+    config: &SdkConfig,
+    document: &str,
+    token: Option<String>,
+) -> Result<Page<String>, CallError> {
+    let output = document_shares_page(&aws_sdk_ssm::Client::new(config), document, token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    Ok(Page {
+        items: output.account_ids().to_vec(),
+        next: next_page(output.next_token()),
+    })
+}
+
+/// The block public sharing setting of the Region of `config`: None when Systems Manager says
+/// it is not there; a setting without a value is unreadable.
+pub(super) async fn document_public_sharing(
+    config: &SdkConfig,
+) -> Result<Option<String>, CallError> {
+    match aws_sdk_ssm::Client::new(config)
+        .get_service_setting()
+        .setting_id(PUBLIC_SHARING_SETTING)
+        .send()
+        .await
+    {
+        Err(error) if error.code() == Some(NO_SERVICE_SETTING) => Ok(None),
+        Err(error) => Err(classify(&error)),
+        Ok(output) => output
+            .service_setting()
+            .and_then(|setting| setting.setting_value())
+            .map(|value| Some(value.to_owned()))
+            .ok_or(CallError::Unavailable),
+    }
 }
 
 /// The partition of the ARNs in a Region: `aws`, `aws-cn` or `aws-us-gov`.
@@ -532,6 +660,20 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::Documents => documents_probe(&aws_sdk_ssm::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
+        ResourceProbe::DocumentShares => {
+            document_shares_page(&aws_sdk_ssm::Client::new(&config), PROBE_NAME, None)
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| allowed_unless_denied(&error))
+        }
+        // The setting is one value per Region; the probe reads it.
+        ResourceProbe::PublicSharingSetting => document_public_sharing(&config).await.map(drop),
     }
 }
 
@@ -545,6 +687,10 @@ mod tests {
         policy_error, policy_error_unless, policy_text, queues_page, queues_probe,
         repositories_page, repositories_probe,
     };
+    use super::{
+        DOCUMENT_SHARES_PAGE, DOCUMENTS_PAGE, DocumentKeyValuesFilter, DocumentPermissionType,
+        document_shares_page, documents_page, documents_probe,
+    };
 
     fn kms_client() -> aws_sdk_kms::Client {
         aws_sdk_kms::Client::from_conf(
@@ -553,6 +699,29 @@ mod tests {
                 .region(aws_sdk_kms::config::Region::new("us-east-1"))
                 .build(),
         )
+    }
+
+    fn ssm_client() -> aws_sdk_ssm::Client {
+        aws_sdk_ssm::Client::from_conf(
+            aws_sdk_ssm::Config::builder()
+                .behavior_version(aws_sdk_ssm::config::BehaviorVersion::latest())
+                .region(aws_sdk_ssm::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    /// The key and values of each ListDocuments filter.
+    fn filters(filters: &Option<Vec<DocumentKeyValuesFilter>>) -> Vec<(String, Vec<String>)> {
+        filters
+            .iter()
+            .flatten()
+            .map(|filter| {
+                (
+                    filter.key().unwrap_or_default().to_owned(),
+                    filter.values().to_vec(),
+                )
+            })
+            .collect()
     }
 
     fn ecr_client() -> aws_sdk_ecr::Client {
@@ -615,6 +784,28 @@ mod tests {
             repositories.as_input().get_next_token().as_deref(),
             Some("token-5")
         );
+        let documents = documents_page(&ssm_client(), Some("token-6".to_owned()));
+        assert_eq!(
+            *documents.as_input().get_max_results(),
+            Some(DOCUMENTS_PAGE)
+        );
+        assert_eq!(
+            filters(documents.as_input().get_filters()),
+            vec![("Owner".to_owned(), vec!["Self".to_owned()])]
+        );
+        let shares = document_shares_page(&ssm_client(), "deploy-app", Some("token-7".to_owned()));
+        assert_eq!(
+            *shares.as_input().get_max_results(),
+            Some(DOCUMENT_SHARES_PAGE)
+        );
+        assert_eq!(
+            *shares.as_input().get_permission_type(),
+            Some(DocumentPermissionType::Share)
+        );
+        assert_eq!(
+            shares.as_input().get_next_token().as_deref(),
+            Some("token-7")
+        );
     }
 
     /// A listing probe reads at most one item, and only one named like the probe where the
@@ -647,6 +838,15 @@ mod tests {
             Some(&[PROBE_NAME.to_owned()][..])
         );
         assert_eq!(*repositories.as_input().get_max_results(), None);
+        let documents = documents_probe(&ssm_client());
+        assert_eq!(*documents.as_input().get_max_results(), Some(PROBE_PAGE));
+        assert_eq!(
+            filters(documents.as_input().get_filters()),
+            vec![
+                ("Owner".to_owned(), vec!["Self".to_owned()]),
+                ("Name".to_owned(), vec![PROBE_NAME.to_owned()]),
+            ]
+        );
     }
 
     /// A refused, limited or unanswered policy read is a failed call; another error the
