@@ -283,6 +283,20 @@ test.describe("screens recover from a dropped connection or a server error", () 
     expect(reads).toBe(2);
   });
 
+  test("a read whose connection dropped is read once more, and the screen shows with no banner", async ({ page }) => {
+    await routeWorkspace(page, operator);
+    let reads = 0;
+    await page.route("**/api/connectors/slack", (route) => {
+      reads += 1;
+      return reads === 1 ? route.abort("connectionreset") : route.fulfill({ json: slackNotConfigured });
+    });
+
+    await page.goto("/slack");
+    await expect(page.getByRole("group", { name: "Slack" })).toBeVisible();
+    await expect(retryButton(page)).toHaveCount(0);
+    expect(reads).toBe(2);
+  });
+
   test("a cold visit to the GitHub connection reads the session once", async ({ page }) => {
     const session = await routeWorkspace(page, operator);
     await page.route("**/api/connectors/github", (route) => route.fulfill({
