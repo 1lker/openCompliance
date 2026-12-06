@@ -539,7 +539,11 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
     seed_settings(&pool, &workspace, "priya", &parameters()).await;
-    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file.clone()));
+    let rippling = Some(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file.clone(),
+    ));
     // The same company, whose second page of workers fails.
     let broken = FakeRippling::start().await;
     broken.only_encrypted();
@@ -1267,7 +1271,10 @@ async fn test_settings_control_rippling_evaluation_record_values_and_replay_inde
     // Narrow platforms in scope to MACOS only -> Run 4 passes on the exact same company.
     let (status, _) = put(
         &deployment,
-        &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+        &format!(
+            "/api/test-catalog/{rule}/settings/{}",
+            PLATFORMS_IN_SCOPE.key
+        ),
         &operator,
         json!({"state": "operator", "value": {"kind": "names", "names": ["MACOS"]}}),
     )
@@ -1386,7 +1393,10 @@ async fn rippling_test_settings_refuse_invalid_values_and_unauthorized_roles() {
     // Administrator and compliance manager may save both settings.
     let (status, _) = put(
         &deployment,
-        &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+        &format!(
+            "/api/test-catalog/{rule}/settings/{}",
+            PLATFORMS_IN_SCOPE.key
+        ),
         &admin,
         json!({"state": "operator", "value": {"kind": "names", "names": ["MACOS"]}}),
     )
@@ -1414,7 +1424,10 @@ async fn rippling_test_settings_refuse_invalid_values_and_unauthorized_roles() {
     ] {
         let (status, _) = put(
             &deployment,
-            &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+            &format!(
+                "/api/test-catalog/{rule}/settings/{}",
+                PLATFORMS_IN_SCOPE.key
+            ),
             cookie,
             json!({"state": "operator", "value": {"kind": "names", "names": ["WINDOWS"]}}),
         )
