@@ -465,18 +465,13 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
               ? <DateText value={schedule.nextRunAt} withTime />
               : "Not scheduled"}
           </MetadataListItem>
-          <MetadataListItem label="Service account">
-            {connection.serviceAccount
-              ? <Text className="oc-machine-text">{connection.serviceAccount}</Text>
-              : "Key file on the server"}
-          </MetadataListItem>
         </ConnectionFacts>
       </Panel>
 
       <Region
         title="Tests"
-        meta={connection.lastRun?.finishedAt
-          ? <>Last run <DateText value={connection.lastRun.finishedAt} withTime /></>
+        meta={connection.lastRun && !connection.lastRun.finishedAt
+          ? <LifecycleText kind="connector_run" state="running" />
           : undefined}
         description="Each test also appears in Tests, with its controls and requirements."
       >

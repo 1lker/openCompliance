@@ -7,7 +7,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -29,7 +29,7 @@ import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHe
 import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -231,7 +231,7 @@ function ResultsTable({
       {
         key: "result",
         header: "Result",
-        width: proportional(1.1, { minWidth: 0 }),
+        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
         renderCell: (row) => <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />,
       },
       {
@@ -245,7 +245,7 @@ function ResultsTable({
               <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
             </VStack>
           ) : (
-            <Text color="secondary">Not run</Text>
+            <Text color="secondary">Not run yet</Text>
           )
         ),
       },
@@ -480,9 +480,6 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
 
           <Region
             title="Tests"
-            meta={connection.latestRun
-              ? <>Last run <DateText value={connection.latestRun.finishedAt} withTime /></>
-              : undefined}
             description={!connected.enterpriseInstall
               ? "Slack shows SSO sign-in only to an Enterprise organization install, so here the two-factor tests can pass or record insufficient evidence, but cannot fail."
               : undefined}

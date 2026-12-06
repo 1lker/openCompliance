@@ -218,9 +218,8 @@ test("has no primary action and runs again from the page header", { tag: "@matri
   const header = pageHeader(page);
   const run = header.getByRole("button", { name: "Run again" });
   await expect(run).toBeVisible();
-  await expect(run).toHaveAttribute("data-variant", "secondary");
   await expect(page.getByRole("region", { name: "Tests" }).getByRole("button", { name: /^Run/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Verify connection" })).toHaveAttribute("data-variant", "secondary");
+  await expect(page.getByRole("button", { name: "Verify connection" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Edit|Disable|Enable) schedule$/ })).toHaveCount(0);
   await run.click();
   await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();

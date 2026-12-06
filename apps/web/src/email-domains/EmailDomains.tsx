@@ -545,9 +545,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
 
       <Region
         title="Tests"
-        meta={running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : lastRun ? <>Last run <DateText value={lastRun.finishedAt} withTime /></> : undefined}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       >
         {testRows.length === 0 ? (
           <EmptyState

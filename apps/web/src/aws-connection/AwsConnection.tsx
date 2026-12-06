@@ -511,9 +511,7 @@ export default function AwsConnection({ access, onHeaderAction }: {
 
       <Region
         title="Tests"
-        meta={running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : latestRun ? <>Last run <DateText value={latestRun.finishedAt} withTime /></> : undefined}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={running ? "A run is in progress. Results update here when it ends." : undefined}
       >
         <TestsTable

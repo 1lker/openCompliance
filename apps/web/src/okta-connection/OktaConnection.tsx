@@ -571,7 +571,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
         )}
         <Button label={runLabel} variant="secondary" isLoading={starting || running}
           isDisabled={starting || running || disconnected} onClick={runNow} />
-        <PageHeaderMenu size={undefined} label="Okta connection actions" items={[
+        <PageHeaderMenu label="Okta connection actions" items={[
           ...(scheduleOn ? [
             { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
@@ -676,9 +676,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
       </section>
 
       <Region title="Tests"
-        meta={running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : run ? <>Last run <DateText value={run.finishedAt} withTime /></> : undefined}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={run === null
           ? running
             ? "The first run is in progress. The result appears here when it finishes."

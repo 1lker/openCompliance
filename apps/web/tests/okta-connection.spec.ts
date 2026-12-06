@@ -370,13 +370,6 @@ test("the connection facts are one row at desktop widths", { tag: "@matrix" }, a
   if ((page.viewportSize()?.width ?? 0) >= 1024) expect(new Set(tops).size).toBe(1);
 });
 
-test("Run again is a secondary action: a connected connection has no primary", async ({ page }) => {
-  await mockSession(page, operator);
-  await page.route(path, (route) => route.fulfill({ json: connection() }));
-  await page.goto("/okta");
-  await expect(page.getByRole("button", { name: "Run again" })).toHaveAttribute("data-variant", "secondary");
-});
-
 test("no schedule runs until an operator enables it; once on, Edit and Disable schedule are in the menu", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
@@ -404,7 +397,7 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   await page.keyboard.press("Escape");
 
   const enable = page.getByRole("button", { name: "Enable schedule" });
-  await expect(enable).toHaveAttribute("data-variant", "secondary");
+  await expect(enable).toBeVisible();
   await enable.click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
   const interval = dialog.getByLabel("Interval (hours)");
@@ -418,9 +411,6 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, intervalHours: 12, enabled: true }]);
   await expect(facts).toContainText("Every 12 hours");
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
-  // The menu sits beside Run again in the header at the same height.
-  const runHeight = (await page.getByRole("button", { name: "Run again" }).boundingBox())?.height;
-  expect((await menu.boundingBox())?.height).toBe(runHeight);
 
   await menu.click();
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();

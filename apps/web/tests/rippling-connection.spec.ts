@@ -221,8 +221,8 @@ test("Tests table lists every test that runs on or reads Rippling and links each
   await expect(header).toContainText("Connected");
 
   const facts = page.getByRole("region", { name: "Connection" });
-  await expect(facts).toContainText("1 company");
   await expect(facts).toContainText("Every 24 hours");
+  await expect(facts).not.toContainText("1 company");
   await expect(facts).not.toContainText("Connected");
 
   const deviceTest = testRow(page, "Disk encryption of computers managed through Rippling");

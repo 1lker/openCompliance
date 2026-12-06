@@ -790,7 +790,6 @@ export default function RipplingConnection({ access, onHeaderAction }: {
       <section aria-label="Connection">
         <Panel>
           <ConnectionFacts>
-            <MetadataListItem label="Company">1 company</MetadataListItem>
             <MetadataListItem label="Schedule">
               {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
             </MetadataListItem>
@@ -807,15 +806,12 @@ export default function RipplingConnection({ access, onHeaderAction }: {
       </section>
 
       <Region title="Tests"
-        meta={running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : run ? <>Last run <DateText value={run.finishedAt} withTime /></> : undefined}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description="Every test that runs on Rippling or reads Rippling's people roster. Open a test to inspect its history and settings.">
         <RipplingTestsTable rows={testRows} running={running} />
       </Region>
 
       <Region title="Devices"
-        meta={assessment ? `${assessment.encrypted} of ${assessment.inScope} encrypted` : undefined}
         description={(
           <span>
             Managed, active devices on a platform in scope. Set platforms and sync window on{" "}

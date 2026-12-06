@@ -270,6 +270,7 @@ test.describe("Slack connection", () => {
     const table = page.getByRole("table", { name: "Slack tests" });
     await expect(table.getByRole("row")).toHaveCount(4);
     await expect(table.getByText("Not run", { exact: true }).first()).toBeVisible();
+    await expect(table.getByText("Not run yet", { exact: true }).first()).toBeVisible();
   });
 
   test("disconnects from the header menu only after confirming, and lists links out", async ({ page }) => {

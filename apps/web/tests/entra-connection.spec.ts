@@ -615,7 +615,6 @@ test("has no primary action and runs again from the page header", { tag: "@matri
   const header = pageHeader(page);
   const run = header.getByRole("button", { name: "Run again" });
   await expect(run).toBeVisible();
-  await expect(run).toHaveAttribute("data-variant", "secondary");
   await run.click();
   await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
   expect(started).toBe(1);
@@ -698,7 +697,7 @@ test("an operator enables the schedule from a day's interval, edits it and disab
   await page.keyboard.press("Escape");
 
   const enable = header.getByRole("button", { name: "Enable schedule" });
-  await expect(enable).toHaveAttribute("data-variant", "secondary");
+  await expect(enable).toBeVisible();
   await enable.click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");

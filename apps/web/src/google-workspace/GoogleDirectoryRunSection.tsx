@@ -187,11 +187,6 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
             ))}
           </VStack>
         </MetadataListItem>
-        <MetadataListItem label="Roster">
-          <Text as="span" hasTabularNumbers>
-            {receipt.rosterUserIds.length} {receipt.rosterUserIds.length === 1 ? "account" : "accounts"}
-          </Text>
-        </MetadataListItem>
         <MetadataListItem label="Enrolled in 2-Step Verification">
           {unread ? (
             <Text color="secondary">Not read</Text>
@@ -410,7 +405,7 @@ export default function GoogleDirectoryRunSection({
     return (
       <Region
         title="Tests"
-        meta={<>Collection {latest.id} · <DateText value={latest.recordedAt} withTime /></>}
+        meta={`Collection ${latest.id}`}
       >
         <VStack gap={4}>
           <TestsTable latest={latest} narrow={narrow} />
@@ -435,7 +430,7 @@ export default function GoogleDirectoryRunSection({
   return (
     <ActionRegion
       title="Tests"
-      meta={<>Collection {latest.id} · <DateText value={latest.recordedAt} withTime /></>}
+      meta={`Collection ${latest.id}`}
       actions={(
         <Button
           label="Export collection"
