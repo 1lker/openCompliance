@@ -62,7 +62,7 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
           <FormLayout defaultOptionality="required">
             {withEndDate && (
               <DateField label="New last day of access" isDisabled={busy}
-                description={currentEnd ? `UTC. Access now ends ${formatDate(currentEnd)}.` : "UTC."}
+                description={!currentEnd ? "UTC." : isOpenEnded(currentEnd) ? "UTC. Access now has no end date." : `UTC. Access now ends ${formatDate(currentEnd)}.`}
                 value={isValidIsoDate(endsOn) ? endsOn as ISODateString : undefined}
                 onChange={(value) => setEndsOn(value ?? "")}
                 status={submitted && endError ? { type: "error", message: endError } : undefined} />
