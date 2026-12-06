@@ -15570,6 +15570,106 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/readiness": {
+      "get": {
+        "tags": [
+          "framework_packs::readiness"
+        ],
+        "operationId": "readFrameworkReadiness",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Readiness could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/requirements": {
       "get": {
         "tags": [
@@ -28649,6 +28749,28 @@
           }
         }
       },
+      "CheckCounts": {
+        "type": "object",
+        "required": [
+          "passed",
+          "failed",
+          "insufficientEvidence"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CheckCursor": {
         "type": "object",
         "required": [
@@ -28882,6 +29004,72 @@
                 "$ref": "#/components/schemas/VerifiedRetest"
               }
             ]
+          }
+        }
+      },
+      "CheckGap": {
+        "type": "object",
+        "description": "A check pinned to an applicable control that failed or lacked evidence.",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "checkId",
+          "title",
+          "result",
+          "checkedAt",
+          "requirements"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pinned checks that passed."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Checks pinned to applicable mapped controls' current revisions, each once per control,\nwithout those that were not applicable."
           }
         }
       },
@@ -30151,6 +30339,29 @@
           }
         ]
       },
+      "ControlEvidence": {
+        "type": "object",
+        "description": "A mapped control's evidence today: its freshness, its pinned checks' outcomes and its\nrequired documents not collected.",
+        "required": [
+          "freshness",
+          "checks",
+          "documentsNotCollected"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/CheckCounts",
+            "description": "Checks pinned to the control's current revision, each once, by its worst saved outcome."
+          },
+          "documentsNotCollected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence documents that are missing or stale."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          }
+        }
+      },
       "ControlEvidenceReadiness": {
         "type": "object",
         "required": [
@@ -30186,6 +30397,51 @@
           },
           "scopeEntry": {
             "$ref": "#/components/schemas/ReadinessScopeEntry"
+          }
+        }
+      },
+      "ControlGap": {
+        "type": "object",
+        "description": "An applicable control without current evidence.",
+        "required": [
+          "controlId",
+          "title",
+          "owner",
+          "freshness",
+          "documentsNotCollected",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "documentsNotCollected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence documents that are missing or stale."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Identifiers of the requirements the control is mapped to, in pack order."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -30231,6 +30487,22 @@
           }
         ]
       },
+      "ControlName": {
+        "type": "object",
+        "description": "A control in a missing list, by title.",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ControlPage": {
         "type": "object",
         "required": [
@@ -30253,6 +30525,32 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ControlPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable mapped controls whose evidence is current (due soon included)."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable controls mapped to the framework's requirements."
           }
         }
       },
@@ -31756,6 +32054,60 @@
           }
         }
       },
+      "DocumentGap": {
+        "type": "object",
+        "description": "A required evidence item of an applicable control with no current document.",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "itemId",
+          "name",
+          "state",
+          "evidenceOn",
+          "dueOn",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When a periodic item was due again; absent for a missing or one-off item."
+          },
+          "evidenceOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date the newest linked document is evidence for; absent while none is linked."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvidenceItemState",
+            "description": "`missing` or `stale`."
+          }
+        }
+      },
       "DocumentLimits": {
         "type": "object",
         "description": "Upload limits read once at startup. The size limit never exceeds the evidence store bound.",
@@ -31816,6 +32168,32 @@
             "type": "integer",
             "format": "int64",
             "description": "Documents matching the search and filter across all pages."
+          }
+        }
+      },
+      "DocumentPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Required evidence items with a current document (due soon included)."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Required, active evidence items of applicable mapped controls."
           }
         }
       },
@@ -35140,6 +35518,48 @@
           },
           "origin": {
             "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "FrameworkReadiness": {
+        "type": "object",
+        "description": "An active framework's readiness: the figure, its parts and what each is missing.",
+        "required": [
+          "asOf",
+          "figure",
+          "controls",
+          "checks",
+          "policies",
+          "evidenceDocuments",
+          "requirements"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server judged it; freshness is judged on this date in UTC."
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CheckPart"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ControlPart"
+          },
+          "evidenceDocuments": {
+            "$ref": "#/components/schemas/DocumentPart"
+          },
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "policies": {
+            "$ref": "#/components/schemas/PolicyPart"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementGap"
+            },
+            "description": "Requirements that apply and are not met, in pack order."
           }
         }
       },
@@ -38718,12 +39138,34 @@
             "format": "int32",
             "description": "Control revision that was current when the mapping was recorded."
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ControlEvidence",
+                "description": "The control's evidence today, as readiness judges it."
+              }
+            ]
+          },
           "mappedAt": {
             "type": "string",
             "format": "date-time"
           },
           "mappedByMemberId": {
             "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The control's owner by name."
+              }
+            ]
           },
           "ownerMemberId": {
             "type": "string"
@@ -40754,6 +41196,17 @@
           "origin": {
             "$ref": "#/components/schemas/Origin"
           },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReadinessFigure",
+                "description": "How ready the framework is today: requirements met out of those that apply. Only on an active pack."
+              }
+            ]
+          },
           "recorded": {
             "oneOf": [
               {
@@ -41611,6 +42064,65 @@
           }
         }
       },
+      "PolicyGap": {
+        "type": "object",
+        "description": "A policy the readiness counts that is not in force: one the framework requires, or one\nlinked to an applicable mapped control.",
+        "required": [
+          "title",
+          "required",
+          "state",
+          "policy",
+          "controls",
+          "requirements"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlName"
+            },
+            "description": "The control that carries a required policy, or the applicable controls a policy is\nlinked to."
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyStanding",
+                "description": "The linked policy the state comes from; absent when none is linked."
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True when the framework lists it among its required policies."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requirements it holds back, in pack order."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyGapState"
+          },
+          "title": {
+            "type": "string",
+            "description": "The framework's name for a required policy, or the linked policy's own title."
+          }
+        }
+      },
+      "PolicyGapState": {
+        "type": "string",
+        "description": "Why a policy the readiness counts is not in force.",
+        "enum": [
+          "control_not_adopted",
+          "no_policy_linked",
+          "not_in_force"
+        ]
+      },
       "PolicyLifecycleState": {
         "type": "string",
         "description": "Computed by the server from reviews, publications and effective dates.",
@@ -41656,6 +42168,32 @@
             "items": {
               "$ref": "#/components/schemas/PolicySummary"
             }
+          }
+        }
+      },
+      "PolicyPart": {
+        "type": "object",
+        "required": [
+          "met",
+          "total",
+          "missing"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Counted policies in force."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyGap"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The framework's required policies, and each policy linked to another applicable mapped\ncontrol, each once."
           }
         }
       },
@@ -42850,6 +43388,52 @@
           "reachable"
         ]
       },
+      "ReadinessFigure": {
+        "type": "object",
+        "description": "The one readiness figure of a framework: requirements met out of those that apply.",
+        "required": [
+          "met",
+          "applicable",
+          "percent",
+          "dueSoon",
+          "notMet",
+          "notApplicable"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements that apply: every requirement except sections and those not applicable."
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Met requirements whose evidence or a required document is due soon; part of `met`."
+          },
+          "met": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements met, those due soon included."
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements left out of `applicable` because every control mapped to them is excluded."
+          },
+          "notMet": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`met` out of `applicable` as a whole percentage, rounded down; absent when none applies."
+          }
+        }
+      },
       "ReadinessScopeEntry": {
         "type": "object",
         "required": [
@@ -42866,6 +43450,25 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ReadinessView": {
+        "type": "object",
+        "required": [
+          "access",
+          "pack",
+          "readiness"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackSummary"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/FrameworkReadiness"
           }
         }
       },
@@ -44283,6 +44886,17 @@
             },
             "description": "Policies currently linked to the mapped controls, each once."
           },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequirementReadiness",
+                "description": "Where the requirement stands under the readiness rule; absent on a section."
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/RequirementState"
           },
@@ -44411,6 +45025,36 @@
             "description": "Whether the source makes the item required or addressable."
           }
         }
+      },
+      "RequirementGap": {
+        "type": "object",
+        "description": "A requirement that applies and is not met.",
+        "required": [
+          "identifier",
+          "title",
+          "state"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RequirementReadiness"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementReadiness": {
+        "type": "string",
+        "description": "Where a requirement stands under the readiness rule.",
+        "enum": [
+          "met",
+          "due_soon",
+          "not_met",
+          "not_applicable"
+        ]
       },
       "RequirementRef": {
         "type": "object",

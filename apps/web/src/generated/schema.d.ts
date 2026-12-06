@@ -2436,6 +2436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readFrameworkReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs/{origin}/{framework}/{edition}/requirements": {
         parameters: {
             query?: never;
@@ -4815,6 +4831,14 @@ export interface components {
             /** @description The connector that collects the check's evidence. */
             source: string;
         };
+        CheckCounts: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /** Format: int64 */
+            passed: number;
+        };
         CheckCursor: {
             /** Format: date-time */
             checkedAt: string;
@@ -4877,6 +4901,31 @@ export interface components {
             riskTitle?: string | null;
             state: components["schemas"]["ExceptionState"];
             verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
+        };
+        /** @description A check pinned to an applicable control that failed or lacked evidence. */
+        CheckGap: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            controlId: string;
+            controlTitle: string;
+            requirements: string[];
+            result: components["schemas"]["CheckStatus"];
+            title: string;
+        };
+        CheckPart: {
+            /**
+             * Format: int64
+             * @description Pinned checks that passed.
+             */
+            met: number;
+            missing: components["schemas"]["CheckGap"][];
+            /**
+             * Format: int64
+             * @description Checks pinned to applicable mapped controls' current revisions, each once per control,
+             *     without those that were not applicable.
+             */
+            total: number;
         };
         CheckReview: {
             checkId: string;
@@ -5249,6 +5298,20 @@ export interface components {
             scope: string;
             title: string;
         };
+        /**
+         * @description A mapped control's evidence today: its freshness, its pinned checks' outcomes and its
+         *     required documents not collected.
+         */
+        ControlEvidence: {
+            /** @description Checks pinned to the control's current revision, each once, by its worst saved outcome. */
+            checks: components["schemas"]["CheckCounts"];
+            /**
+             * Format: int64
+             * @description Active required evidence documents that are missing or stale.
+             */
+            documentsNotCollected: number;
+            freshness: components["schemas"]["Freshness"];
+        };
         ControlEvidenceReadiness: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
@@ -5257,6 +5320,20 @@ export interface components {
             counts: components["schemas"]["ScopeEvidenceCounts"];
             nextBefore: string | null;
             scopeEntry: components["schemas"]["ReadinessScopeEntry"];
+        };
+        /** @description An applicable control without current evidence. */
+        ControlGap: {
+            controlId: string;
+            /**
+             * Format: int64
+             * @description Active required evidence documents that are missing or stale.
+             */
+            documentsNotCollected: number;
+            freshness: components["schemas"]["Freshness"];
+            owner: null | components["schemas"]["PersonRef"];
+            /** @description Identifiers of the requirements the control is mapped to, in pack order. */
+            requirements: string[];
+            title: string;
         };
         ControlListSource: {
             content: string;
@@ -5267,10 +5344,28 @@ export interface components {
             /** @enum {string} */
             format: "csv";
         };
+        /** @description A control in a missing list, by title. */
+        ControlName: {
+            controlId: string;
+            title: string;
+        };
         ControlPage: {
             access: components["schemas"]["Member"];
             controls: components["schemas"]["Control"][];
             nextBefore: string | null;
+        };
+        ControlPart: {
+            /**
+             * Format: int64
+             * @description Applicable mapped controls whose evidence is current (due soon included).
+             */
+            met: number;
+            missing: components["schemas"]["ControlGap"][];
+            /**
+             * Format: int64
+             * @description Applicable controls mapped to the framework's requirements.
+             */
+            total: number;
         };
         ControlRequirement: {
             /** Format: int32 */
@@ -5755,6 +5850,26 @@ export interface components {
             /** @description Newest first. */
             versions: components["schemas"]["DocumentVersion"][];
         };
+        /** @description A required evidence item of an applicable control with no current document. */
+        DocumentGap: {
+            controlId: string;
+            controlTitle: string;
+            /**
+             * Format: date
+             * @description When a periodic item was due again; absent for a missing or one-off item.
+             */
+            dueOn: string | null;
+            /**
+             * Format: date
+             * @description The date the newest linked document is evidence for; absent while none is linked.
+             */
+            evidenceOn: string | null;
+            itemId: string;
+            name: string;
+            requirements: string[];
+            /** @description `missing` or `stale`. */
+            state: components["schemas"]["EvidenceItemState"];
+        };
         /** @description Upload limits read once at startup. The size limit never exceeds the evidence store bound. */
         DocumentLimits: {
             contentTypes: string[];
@@ -5768,6 +5883,19 @@ export interface components {
             /**
              * Format: int64
              * @description Documents matching the search and filter across all pages.
+             */
+            total: number;
+        };
+        DocumentPart: {
+            /**
+             * Format: int64
+             * @description Required evidence items with a current document (due soon included).
+             */
+            met: number;
+            missing: components["schemas"]["DocumentGap"][];
+            /**
+             * Format: int64
+             * @description Required, active evidence items of applicable mapped controls.
              */
             total: number;
         };
@@ -6796,6 +6924,21 @@ export interface components {
             name: string;
             origin: components["schemas"]["Origin"];
         };
+        /** @description An active framework's readiness: the figure, its parts and what each is missing. */
+        FrameworkReadiness: {
+            /**
+             * Format: date-time
+             * @description When the server judged it; freshness is judged on this date in UTC.
+             */
+            asOf: string;
+            checks: components["schemas"]["CheckPart"];
+            controls: components["schemas"]["ControlPart"];
+            evidenceDocuments: components["schemas"]["DocumentPart"];
+            figure: components["schemas"]["ReadinessFigure"];
+            policies: components["schemas"]["PolicyPart"];
+            /** @description Requirements that apply and are not met, in pack order. */
+            requirements: components["schemas"]["RequirementGap"][];
+        };
         FrameworkReference: {
             /** Format: int32 */
             controlRevision: number;
@@ -7777,9 +7920,11 @@ export interface components {
              * @description Control revision that was current when the mapping was recorded.
              */
             controlRevision: number;
+            evidence?: null | components["schemas"]["ControlEvidence"];
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;
+            owner?: null | components["schemas"]["PersonRef"];
             ownerMemberId: string;
             title: string;
         };
@@ -8385,6 +8530,7 @@ export interface components {
             mappedRequirementCount: number;
             name: string;
             origin: components["schemas"]["Origin"];
+            readiness?: null | components["schemas"]["ReadinessFigure"];
             recorded: null | components["schemas"]["Recorded"];
             /** Format: int64 */
             requirementCount: number;
@@ -8644,6 +8790,30 @@ export interface components {
             policy: components["schemas"]["PolicySummary"];
         };
         /**
+         * @description A policy the readiness counts that is not in force: one the framework requires, or one
+         *     linked to an applicable mapped control.
+         */
+        PolicyGap: {
+            /**
+             * @description The control that carries a required policy, or the applicable controls a policy is
+             *     linked to.
+             */
+            controls: components["schemas"]["ControlName"][];
+            policy: null | components["schemas"]["PolicyStanding"];
+            /** @description True when the framework lists it among its required policies. */
+            required: boolean;
+            /** @description Requirements it holds back, in pack order. */
+            requirements: string[];
+            state: components["schemas"]["PolicyGapState"];
+            /** @description The framework's name for a required policy, or the linked policy's own title. */
+            title: string;
+        };
+        /**
+         * @description Why a policy the readiness counts is not in force.
+         * @enum {string}
+         */
+        PolicyGapState: "control_not_adopted" | "no_policy_linked" | "not_in_force";
+        /**
          * @description Computed by the server from reviews, publications and effective dates.
          * @enum {string}
          */
@@ -8657,6 +8827,20 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             policies: components["schemas"]["PolicySummary"][];
+        };
+        PolicyPart: {
+            /**
+             * Format: int64
+             * @description Counted policies in force.
+             */
+            met: number;
+            missing: components["schemas"]["PolicyGap"][];
+            /**
+             * Format: int64
+             * @description The framework's required policies, and each policy linked to another applicable mapped
+             *     control, each once.
+             */
+            total: number;
         };
         PolicyPublication: {
             /** @description False for revisions published before approvals recorded effective dates and independence. */
@@ -8969,10 +9153,45 @@ export interface components {
         Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
+        /** @description The one readiness figure of a framework: requirements met out of those that apply. */
+        ReadinessFigure: {
+            /**
+             * Format: int64
+             * @description Requirements that apply: every requirement except sections and those not applicable.
+             */
+            applicable: number;
+            /**
+             * Format: int64
+             * @description Met requirements whose evidence or a required document is due soon; part of `met`.
+             */
+            dueSoon: number;
+            /**
+             * Format: int64
+             * @description Requirements met, those due soon included.
+             */
+            met: number;
+            /**
+             * Format: int64
+             * @description Requirements left out of `applicable` because every control mapped to them is excluded.
+             */
+            notApplicable: number;
+            /** Format: int64 */
+            notMet: number;
+            /**
+             * Format: int64
+             * @description `met` out of `applicable` as a whole percentage, rounded down; absent when none applies.
+             */
+            percent: number | null;
+        };
         ReadinessScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
+        };
+        ReadinessView: {
+            access: components["schemas"]["Member"];
+            pack: components["schemas"]["PackSummary"];
+            readiness: components["schemas"]["FrameworkReadiness"];
         };
         ReassignEvidenceRequest: {
             /** @description An active operator or participant other than the current assignee. */
@@ -9357,6 +9576,7 @@ export interface components {
             parent: string | null;
             /** @description Policies currently linked to the mapped controls, each once. */
             policies: components["schemas"]["PolicyStanding"][];
+            readiness?: null | components["schemas"]["RequirementReadiness"];
             state: components["schemas"]["RequirementState"];
             title: string;
         };
@@ -9409,6 +9629,17 @@ export interface components {
             /** @description Whether the source makes the item required or addressable. */
             specificationType?: string | null;
         };
+        /** @description A requirement that applies and is not met. */
+        RequirementGap: {
+            identifier: string;
+            state: components["schemas"]["RequirementReadiness"];
+            title: string;
+        };
+        /**
+         * @description Where a requirement stands under the readiness rule.
+         * @enum {string}
+         */
+        RequirementReadiness: "met" | "due_soon" | "not_met" | "not_applicable";
         /** @description A requirement of a shipped framework pack edition, by code. */
         RequirementRef: {
             edition: string;
@@ -23776,6 +24007,78 @@ export interface operations {
                 };
             };
             /** @description The mapping could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readFrameworkReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Readiness could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
