@@ -350,3 +350,41 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(list.getByRole("listitem")).toHaveCount(2);
   expect(reads).toEqual([null, "2", null, "2"]);
 });
+
+test("lists Microsoft Entra ID, Okta and Rippling probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const identityProbes: Probe[] = [
+    ...working,
+    { id: "entra_connection", status: "ok", code: "entra_configured" },
+    { id: "entra_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "okta_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE before restarting.",
+    },
+    { id: "okta_workspace", status: "ok", code: "workspace_exists" },
+    { id: "rippling_connection", status: "skipped", code: "not_configured" },
+    { id: "rippling_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(identityProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const entra = connectors.getByRole("listitem").filter({ hasText: "Microsoft Entra ID connection" });
+  await expect(entra.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(entra.locator("[data-mark]")).toHaveCount(1);
+
+  const okta = connectors.getByRole("listitem").filter({ hasText: "Okta connection" });
+  await expect(okta.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(okta.locator("[data-mark]")).toHaveCount(1);
+  await expect(okta.locator("code", { hasText: "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE" })).toHaveCount(1);
+
+  const rippling = connectors.getByRole("listitem").filter({ hasText: "Rippling connection" });
+  await expect(rippling.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(rippling.locator("[data-mark]")).toHaveCount(1);
+
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Microsoft Entra ID connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Okta connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Rippling connector workspace" })).toBeVisible();
+});
