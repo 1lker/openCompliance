@@ -394,7 +394,7 @@ pub(super) async fn document_shares(
         .await
         .map_err(|error| classify(&error))?;
     Ok(Page {
-        items: shared_accounts(&output),
+        items: shared_accounts(&output)?,
         next: next_page(output.next_token()),
     })
 }
@@ -402,20 +402,26 @@ pub(super) async fn document_shares(
 /// The accounts one page of DescribeDocumentPermission lists. The response names them in
 /// `AccountIds` and again, with the version shared, in `AccountSharingInfoList`. The test
 /// judges the union of both, so that an account either list names is never missed, and each
-/// account once.
+/// account once. An entry of either list without an account ID, or with an empty one, leaves
+/// the page unreadable, as in every other listing.
 /// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeDocumentPermission.html
-fn shared_accounts(output: &DescribeDocumentPermissionOutput) -> Vec<String> {
-    let mut accounts = output.account_ids().to_vec();
-    for account in output
+fn shared_accounts(output: &DescribeDocumentPermissionOutput) -> Result<Vec<String>, CallError> {
+    let ids = output
+        .account_ids()
+        .iter()
+        .map(|id| named(Some(id.as_str())));
+    let listed = output
         .account_sharing_info_list()
         .iter()
-        .filter_map(|info| info.account_id())
-    {
-        if !accounts.iter().any(|known| known == account) {
-            accounts.push(account.to_owned());
+        .map(|info| named(info.account_id()));
+    let mut accounts: Vec<String> = Vec::new();
+    for account in ids.chain(listed) {
+        let account = account?;
+        if !accounts.contains(&account) {
+            accounts.push(account);
         }
     }
-    accounts
+    Ok(accounts)
 }
 
 /// The block public sharing setting of the Region of `config`: None when Systems Manager says
@@ -1458,7 +1464,9 @@ mod tests {
 
     /// The accounts a document is shared with are the union of the two lists the response
     /// carries, each account once: one that `AccountIds` leaves out is still read from
-    /// `AccountSharingInfoList`, and the reverse.
+    /// `AccountSharingInfoList`, and the reverse. An entry of either list without an account
+    /// ID, or with an empty one, leaves the page unreadable; a document shared with no account
+    /// lists none.
     #[test]
     fn the_accounts_of_a_document_share_are_the_union_of_both_lists() {
         let info = |account: Option<&str>| {
@@ -1477,16 +1485,33 @@ mod tests {
             }
             shared_accounts(&output.build())
         };
-        assert!(shared(&[], &[]).is_empty());
-        assert_eq!(shared(&["111122223333"], &[]), ["111122223333"]);
-        assert_eq!(shared(&[], &[Some("all")]), ["all"]);
+        let accounts = |names: &[&str]| -> Result<Vec<String>, CallError> {
+            Ok(names.iter().map(|name| (*name).to_owned()).collect())
+        };
+        assert_eq!(shared(&[], &[]), accounts(&[]));
+        assert_eq!(shared(&["111122223333"], &[]), accounts(&["111122223333"]));
+        assert_eq!(shared(&[], &[Some("all")]), accounts(&["all"]));
         assert_eq!(
             shared(
                 &["111122223333", "444455556666"],
-                &[Some("111122223333"), Some("all"), None]
+                &[Some("111122223333"), Some("all")]
             ),
-            ["111122223333", "444455556666", "all"]
+            accounts(&["111122223333", "444455556666", "all"])
         );
+        for (ids, listed) in [
+            (&[""][..], &[][..]),
+            (&["111122223333", ""][..], &[Some("all")][..]),
+            (&[][..], &[None][..]),
+            (&[][..], &[Some("")][..]),
+            (&["111122223333"][..], &[Some("all"), None][..]),
+            (&["111122223333"][..], &[Some("all"), Some("")][..]),
+        ] {
+            assert_eq!(
+                shared(ids, listed),
+                Err(CallError::Unavailable),
+                "{ids:?} {listed:?}"
+            );
+        }
     }
 
     /// Only a customer managed key is judged; an AWS managed key is left out, and a key whose
