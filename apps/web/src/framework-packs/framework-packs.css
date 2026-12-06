@@ -2,11 +2,6 @@
   overflow-wrap: anywhere;
 }
 
-/* A framework's name breaks only between words, so the table gives its column the width of its longest word. */
-.framework-name-cell {
-  overflow-wrap: break-word;
-}
-
 .framework-mono {
   font-family: var(--font-family-code);
 }

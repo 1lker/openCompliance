@@ -141,7 +141,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const clearFilters = () => { setQuery(""); setStateFilter("all"); };
 
   const nameCell = (pack: PackSummary) => (
-    <VStack gap={1} className="framework-name-cell">
+    <VStack gap={1}>
       <Mark kind="framework" id={pack.framework}>
         {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
       </Mark>
