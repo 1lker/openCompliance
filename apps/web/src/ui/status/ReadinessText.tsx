@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formOf, StatusMark } from "./StatusMark";
+import { formOf, StatusMark, type StatusTextSize } from "./StatusMark";
 
 /** Where a framework requirement stands under the readiness rule; the server judges it. */
 export type RequirementReadiness = "met" | "due_soon" | "not_met" | "not_applicable";
@@ -17,7 +17,7 @@ export const READINESS_FORMS: Record<RequirementReadiness, ReadinessForm> = {
   not_applicable: { label: "Not applicable", form: "plain" },
 };
 
-export function ReadinessText({ state, detail }: { state: RequirementReadiness; detail?: ReactNode }) {
+export function ReadinessText({ state, detail, size }: { state: RequirementReadiness; detail?: ReactNode; size?: StatusTextSize }) {
   const { label, form }: ReadinessForm = formOf(READINESS_FORMS, state);
-  return <StatusMark form={form} label={label} detail={detail} />;
+  return <StatusMark form={form} label={label} detail={detail} size={size} />;
 }

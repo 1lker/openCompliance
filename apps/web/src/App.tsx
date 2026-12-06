@@ -209,6 +209,7 @@ function WorkspaceApp({
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
+        || (view === "frameworks" && access?.role === "operator")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
       ))
