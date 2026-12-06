@@ -267,6 +267,30 @@ test("a refresh that answers late never replaces a page loaded after it", async 
   expect(events).toEqual(["refresh asked", "refresh answered", "page"]);
 });
 
+test("loading an older page keeps a failed refresh's warning and Retry until a refresh succeeds", async ({ page }) => {
+  await mockSession(page);
+  const reads = await mockReads(page, [
+    { tokens: [nightly], nextAfter: "7" }, { status: 500 }, { tokens: [page2] }, { tokens: [nightly], nextAfter: "7" },
+  ]);
+  // A revoke that finds the token gone reloads the list; that reload fails, which leaves the first page under a warning.
+  await page.route(/\/api\/api-tokens\/\d+\/revoke$/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/tokens");
+  await page.getByRole("button", { name: "Actions for Nightly export" }).click();
+  await page.getByRole("menuitem", { name: "Revoke" }).click();
+  await page.getByRole("alertdialog", { name: "Revoke Nightly export?" }).getByRole("button", { name: "Revoke API token" }).click();
+  const stale = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(stale).toBeVisible();
+
+  await page.getByRole("button", { name: "Load more API tokens" }).click();
+  await expect(page.getByRole("table", { name: "API tokens" }).getByText("Weekly export")).toBeVisible();
+  expect(reads).toEqual(["", "", "?after=7"]);
+  await expect(stale).toBeVisible();
+
+  await stale.getByRole("button", { name: "Retry" }).click();
+  await expect(stale).toBeHidden();
+  expect(reads).toEqual(["", "", "?after=7", ""]);
+});
+
 test("a revoke the server could not save is offered again and then applies", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];

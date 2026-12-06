@@ -70,7 +70,8 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
       const page = await listApiTokens(access, after, bounded(signal));
       if (!isCurrent()) return;
       setRegister((current) => after && current ? { ...page, tokens: merge(current.tokens, page.tokens) } : page);
-      setStatus("ready");
+      // Only a full load answers a failed refresh: an older page leaves its warning and Retry in place.
+      if (!after) setStatus("ready");
       setPageState("idle");
     } catch (failure) {
       if (!isCurrent() || rejectScope(failure)) return;
