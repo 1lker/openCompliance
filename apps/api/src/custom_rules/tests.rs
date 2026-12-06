@@ -74,6 +74,20 @@ async fn define(app: &Router, cookie: &str, id: &str, cadence_hours: i32) -> Ans
     .await
 }
 
+/// Defines rule `id` under the request ID given.
+async fn define_with(app: &Router, cookie: &str, request_id: &str, id: &str) -> Answer {
+    let mut body = definition_body(id);
+    body["requestId"] = json!(request_id);
+    send(
+        app,
+        Method::POST,
+        RULES,
+        Credentials::Session(cookie),
+        Some(body),
+    )
+    .await
+}
+
 /// Creates a token with `scopes` and, for the push scope, `rules`; its ID and value.
 async fn token(
     app: &Router,
@@ -783,6 +797,11 @@ async fn a_rule_needs_a_free_identifier_and_a_repeated_request_defines_it_once()
     assert_eq!(again.body["rule"], first.body["rule"]);
     let reused = define(&app, &cookie, RULE_A, 48).await;
     assert_eq!(reused.status, StatusCode::CONFLICT);
+    assert_eq!(reused.error(), "request_id_reused");
+    // Another request for an identifier that is already defined.
+    let taken = define_with(&app, &cookie, "another-request", RULE_A).await;
+    assert_eq!(taken.status, StatusCode::CONFLICT, "{}", taken.text);
+    assert_eq!(taken.error(), "rule_id_taken");
     let shipped = define(&app, &cookie, "github.change-approval", 24).await;
     assert_eq!(shipped.status, StatusCode::CONFLICT);
     assert_eq!(shipped.error(), "rule_id_taken");
@@ -1404,4 +1423,88 @@ async fn a_definition_that_waits_for_a_concurrent_one_replays_it_or_names_the_co
     }
     let list = get(&app, &cookie, RULES).await;
     assert_eq!(list.body["rules"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_names_each_rule_once_and_a_repeated_request_must_name_the_same_rules() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        assert_eq!(define(&app, &cookie, rule, 24).await.status, StatusCode::OK);
+    }
+    let first = create_token(
+        &app,
+        &cookie,
+        "Script",
+        &["push_results"],
+        &[RULE_B, RULE_A, RULE_B],
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    let id = first.body["token"]["id"].clone();
+    let granted: Vec<String> = sqlx::query_scalar(
+        "SELECT rule_id FROM api_token_custom_rules WHERE workspace_id = $1
+         ORDER BY rule_id COLLATE \"C\"",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(granted, [RULE_A, RULE_B]);
+    // The same rules in another order, and once each, are the same request.
+    let again = create_token(
+        &app,
+        &cookie,
+        "Script",
+        &["push_results"],
+        &[RULE_A, RULE_B],
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(again.body["token"]["id"], id);
+    let fewer = create_token(&app, &cookie, "Script", &["push_results"], &[RULE_A]).await;
+    assert_eq!(fewer.status, StatusCode::CONFLICT, "{}", fewer.text);
+    assert_eq!(fewer.error(), "request_id_reused");
+    let tokens: i64 = sqlx::query_scalar("SELECT count(*) FROM api_tokens WHERE workspace_id = $1")
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tokens, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_idempotency_key_sent_again_for_another_rule_is_refused() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        assert_eq!(define(&app, &cookie, rule, 24).await.status, StatusCode::OK);
+    }
+    let (_, value) = token(
+        &app,
+        &cookie,
+        "Script",
+        &["push_results"],
+        &[RULE_A, RULE_B],
+    )
+    .await;
+    let body = result("orders-db", "passed", complete(), 1);
+    let first = push_value(&app, &value, RULE_A, "nightly", &body).await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.text);
+    let other = push_value(&app, &value, RULE_B, "nightly", &body).await;
+    assert_eq!(other.status, StatusCode::CONFLICT, "{}", other.text);
+    assert_eq!(other.error(), "idempotency_key_reused");
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 1);
 }
