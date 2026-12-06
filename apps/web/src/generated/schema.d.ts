@@ -1540,6 +1540,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/rippling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRipplingConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/rippling/joiners-and-leavers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRipplingJoinersAndLeavers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/rippling/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runRipplingCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/rippling/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleRipplingCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/slack": {
         parameters: {
             query?: never;
@@ -5143,7 +5207,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -7577,6 +7641,36 @@ export interface components {
          * @enum {string}
          */
         HolderKind: "control" | "audit_engagement";
+        /** @description One person of the roster. No personal email, address, birth date or pay is read. */
+        HrPerson: {
+            department: string | null;
+            /** Format: date */
+            endDate: string | null;
+            /** @description The HR system's own ID of the person. */
+            id: string;
+            /** @description The HR system's ID of the person's manager. */
+            managerId: string | null;
+            /** @description The status exactly as the HR system named it. */
+            sourceStatus: string;
+            /** Format: date */
+            startDate: string | null;
+            status: components["schemas"]["HrPersonStatus"];
+            title: string | null;
+            workEmail: string | null;
+        };
+        /**
+         * @description Where a person stands in the HR system, as each system's own status maps to it.
+         * @enum {string}
+         */
+        HrPersonStatus: "active" | "not_started" | "leaver" | "other";
+        /** @description Every person of one HR system as one run read them. */
+        HrRoster: {
+            /** Format: date-time */
+            asOf: string;
+            /** @description Whether every person and every field the roster holds was read in full. */
+            complete: boolean;
+            people: components["schemas"]["HrPerson"][];
+        };
         /** @enum {string} */
         ImplementationStatus: "not_implemented" | "in_progress" | "implemented";
         ImportControls: components["schemas"]["WriteBinding"] & components["schemas"]["ControlListSource"] & {
@@ -9735,6 +9829,146 @@ export interface components {
         RevokedApiToken: {
             access: components["schemas"]["Member"];
             token: components["schemas"]["ApiTokenRow"];
+        };
+        RipplingAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description Every device, in scope or not, by serial number. */
+            devices: components["schemas"]["RipplingDeviceResult"][];
+            /** Format: int32 */
+            encrypted: number;
+            /**
+             * Format: int32
+             * @description Devices in scope, and how many of them are encrypted, not encrypted or undecided.
+             */
+            inScope: number;
+            /** @description Research names of the parameters that are not set. */
+            missingParameters: string[];
+            /** Format: int32 */
+            notEncrypted: number;
+            outcome: components["schemas"]["RipplingOutcome"];
+            /** Format: int32 */
+            undecided: number;
+        };
+        RipplingConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Rippling company connected in the deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until it is reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["RipplingRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description The check's operator parameters from the deployment settings; null where unset. */
+            parameters: components["schemas"]["RipplingParameters"];
+            roster: null | components["schemas"]["HrRoster"];
+            /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
+            running: boolean;
+            schedule: null | components["schemas"]["RipplingSchedule"];
+            scopes: components["schemas"]["RipplingScope"][];
+        };
+        RipplingDeviceResult: {
+            deviceId: string;
+            /** Format: date-time */
+            lastCheckinAt: string | null;
+            /** Format: date-time */
+            lastMdmSyncAt: string | null;
+            platform: string | null;
+            serialNumber: string | null;
+            standing: components["schemas"]["RipplingDeviceStanding"];
+            /** @description The work email of the device's worker, from the roster. */
+            workerEmail: string | null;
+        };
+        /**
+         * @description What the rule established for one device.
+         * @enum {string}
+         */
+        RipplingDeviceStanding: "encrypted" | "not_encrypted" | "encryption_unknown" | "sync_stale" | "management_unknown" | "lifecycle_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        /** @description The joiners and leavers of a period, for the member who asked. */
+        RipplingJoinersAndLeavers: {
+            access: components["schemas"]["Member"];
+            /** @description People whose start date falls in the period, earliest first. */
+            joiners: components["schemas"]["HrPerson"][];
+            /** @description People whose end date falls in the period, earliest first. */
+            leavers: components["schemas"]["HrPerson"][];
+        };
+        RipplingOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        RipplingOutcome: "passed" | "failed" | "insufficient_evidence";
+        /**
+         * @description The operator parameters of the check, as the deployment settings give them. `None` is a
+         *     parameter the operator has not set: the research states no value for either.
+         */
+        RipplingParameters: {
+            /**
+             * Format: int32
+             * @description The most whole days since a device last synced with device management before its
+             *     encryption state is too old to decide on.
+             */
+            maxDaysSinceMdmSync: number | null;
+            /** @description The device platforms in scope. */
+            platforms: components["schemas"]["RipplingPlatform"][] | null;
+        };
+        /**
+         * @description A device platform, as the Rippling device schema names it.
+         * @enum {string}
+         */
+        RipplingPlatform: "MACOS" | "WINDOWS" | "IOS" | "IPADOS";
+        RipplingRun: {
+            assessment: components["schemas"]["RipplingAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["RipplingRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["RipplingOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["RipplingRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing.
+         * @enum {string}
+         */
+        RipplingRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        RipplingRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        RipplingSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        RipplingScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        RipplingScope: {
+            /**
+             * @description Whether the latest run's listings were allowed under the scope; null before the first
+             *     run, and when the latest run read nothing because its token was refused or unreadable.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
         };
         RiskException: {
             checkId: string;
@@ -17539,7 +17773,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17589,7 +17823,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17639,7 +17873,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17711,7 +17945,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17792,7 +18026,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -18111,6 +18345,288 @@ export interface operations {
                 };
             };
             /** @description No Okta org is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readRipplingConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Rippling connection, the scopes it reads with, the check's parameters, the latest run and the people roster it read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RipplingConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRipplingJoinersAndLeavers: {
+        parameters: {
+            query: {
+                /** @description The first day of the period. */
+                from: string;
+                /** @description The last day of the period, on or after the first. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people whose start or end date falls in the period, from the roster of the latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RipplingJoinersAndLeavers"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Rippling company is connected to this workspace, or no run has read a roster yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The latest run did not read the roster in full, so it lists nobody (roster_incomplete) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The roster could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runRipplingCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RipplingOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RipplingConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Rippling company is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleRipplingCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RipplingScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RipplingConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Rippling company is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
