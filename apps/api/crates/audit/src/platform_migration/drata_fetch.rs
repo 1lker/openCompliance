@@ -530,8 +530,7 @@ where
     match host {
         Host::Ipv4(ip) => {
             let addr = IpAddr::V4(ip);
-            let allowed =
-                !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
+            let allowed = !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
             if !allowed {
                 return Err(DrataFetchError::InvalidResponse {
                     endpoint: endpoint_label.to_owned(),
@@ -545,8 +544,7 @@ where
         }
         Host::Ipv6(ip) => {
             let addr = IpAddr::V6(ip);
-            let allowed =
-                !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
+            let allowed = !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
             if !allowed {
                 return Err(DrataFetchError::InvalidResponse {
                     endpoint: endpoint_label.to_owned(),
@@ -1154,8 +1152,7 @@ pub async fn fetch_drata_snapshot(
     })
 }
 
-const CLI_USAGE: &str =
-    "usage: open-compliance-api fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] (reads DRATA_API_TOKEN env when --token-file is omitted)";
+const CLI_USAGE: &str = "usage: open-compliance-api fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] (reads DRATA_API_TOKEN env when --token-file is omitted)";
 
 /// Operator CLI subcommand: `open-compliance-api fetch-drata-snapshot ...`
 ///
@@ -1635,9 +1632,9 @@ fn write_owner_only_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 fn is_loopback_host(url: &Url) -> bool {
     match url.host() {
-        Some(Host::Domain(domain)) => {
-            domain.trim_end_matches('.').eq_ignore_ascii_case("localhost")
-        }
+        Some(Host::Domain(domain)) => domain
+            .trim_end_matches('.')
+            .eq_ignore_ascii_case("localhost"),
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
         Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
@@ -1693,9 +1690,10 @@ mod ssrf_unit_tests {
         hits.fetch_add(1, Ordering::SeqCst);
         let body = b"%PDF-1.7\n% pinned download\n".to_vec();
         let mut response = (AxumStatusCode::OK, body).into_response();
-        response
-            .headers_mut()
-            .insert(axum_header::CONTENT_TYPE, "application/pdf".parse().unwrap());
+        response.headers_mut().insert(
+            axum_header::CONTENT_TYPE,
+            "application/pdf".parse().unwrap(),
+        );
         response
     }
 

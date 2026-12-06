@@ -328,7 +328,11 @@ async fn drata_cli_end_to_end_auth_no_artifacts_permissions_symlink_and_secret_r
     .await;
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stderr.is_empty(), "unexpected stderr: {stderr}");
-    assert_eq!(stdout.lines().count(), 1, "expected one JSON line: {stdout}");
+    assert_eq!(
+        stdout.lines().count(),
+        1,
+        "expected one JSON line: {stdout}"
+    );
 
     let file_bytes = fs::read(&out_file).unwrap();
     let expected_digest = format!("sha256:{:x}", Sha256::digest(&file_bytes));
@@ -397,11 +401,7 @@ async fn drata_cli_end_to_end_auth_no_artifacts_permissions_symlink_and_secret_r
         use std::os::unix::fs::{PermissionsExt, symlink};
 
         assert_eq!(
-            fs::symlink_metadata(&env_out)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
+            fs::symlink_metadata(&env_out).unwrap().permissions().mode() & 0o777,
             0o600
         );
 

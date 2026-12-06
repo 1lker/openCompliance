@@ -673,8 +673,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
     let csv2 = compressible_csv_bytes(4 * 1024 * 1024, "q2");
     let csv3 = compressible_csv_bytes(4 * 1024 * 1024, "q3");
     let csv4 = compressible_csv_bytes(4 * 1024 * 1024, "q4");
-    let payload_total =
-        pdf1.len() + pdf2.len() + csv1.len() + csv2.len() + csv3.len() + csv4.len();
+    let payload_total = pdf1.len() + pdf2.len() + csv1.len() + csv2.len() + csv3.len() + csv4.len();
 
     let dump = gzip_bytes(
         &serde_json::to_vec(&json!([

@@ -3502,7 +3502,11 @@ async fn chunked_upload_rejects_per_entry_gzip_bombs_and_single_request_bomb() {
     let drata_json_bomb = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &oversized_drata_json)]);
 
     for (platform, name, bomb) in [
-        ("ciso_assistant", "backup-json-bomb.tar.gz", backup_json_bomb),
+        (
+            "ciso_assistant",
+            "backup-json-bomb.tar.gz",
+            backup_json_bomb,
+        ),
         ("ciso_assistant", "manifest-bomb.tar.gz", manifest_bomb),
         ("ciso_assistant", "entry-bomb.tar.gz", ciso_entry_bomb),
         ("drata", "drata-json-bomb.tar.gz", drata_json_bomb),
