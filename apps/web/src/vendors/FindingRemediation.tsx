@@ -1,6 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -12,12 +14,15 @@ import {
 } from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { createRequestId } from "../external-findings/helpers";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { workspaceHref } from "../routes/paths";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import type { VendorFinding } from "./transport";
 
 /** What the drawers of an item that closes by decision say about the record it was opened from. */
@@ -57,13 +62,25 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const opensRisk = Boolean(finding.riskId) && !isRoleRestricted(access, "risk-register");
   return (
     <DecisionRemediation label={finding.title} sourceKind="vendor_finding" sourceId={finding.id}
       item={finding.remediation} copy={VENDOR_COPY} access={access} linked={linked} onSaved={onSaved}
       onAccessChange={onAccessChange}>
       <Text>
         {finding.title}
-        {finding.riskTitle && <Text type="supporting" color="secondary"> · Risk: {finding.riskTitle}</Text>}
+        {finding.riskTitle && (
+          <Text type="supporting" color="secondary">
+            {" · Risk: "}
+            {opensRisk ? (
+              <Link href={workspaceHref("risk-register")} type="inherit" hasUnderline>
+                {finding.riskTitle}
+              </Link>
+            ) : (
+              finding.riskTitle
+            )}
+          </Text>
+        )}
       </Text>
     </DecisionRemediation>
   );
@@ -94,6 +111,7 @@ export function DecisionRemediation({
 }) {
   const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const narrow = useIsNarrow();
   const line = useRef<HTMLElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -103,6 +121,7 @@ export function DecisionRemediation({
   const open = item?.status === "open";
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
+  const indent = children ? 4 : undefined;
 
   // The reload that follows a save replaces the controls, so focus waits for the state it produced.
   useEffect(() => {
@@ -158,20 +177,26 @@ export function DecisionRemediation({
     <VStack gap={1} role="group" aria-label={label}>
       {children}
       {item ? (
-        <VStack gap={1}>
-          <HStack gap={3} vAlign="center" justify="between">
-            <HStack ref={line} tabIndex={-1} gap={4} vAlign="center" wrap="wrap">
+        <VStack gap={1} paddingInlineStart={indent}>
+          <HStack gap={3} vAlign={narrow ? "start" : "center"} justify="between">
+            <Stack
+              ref={line}
+              tabIndex={-1}
+              direction={narrow ? "vertical" : "horizontal"}
+              gap={narrow ? 1 : 4}
+              hAlign="start"
+              vAlign={narrow ? "start" : "center"}
+              wrap={narrow ? undefined : "wrap"}
+            >
               <RemediationStatusText status={item.status} closedByDecision />
               {item.owner && (
-                <HStack gap={2} vAlign="center">
-                  <Person person={item.owner} operator={open && item.unowned && operator ? false : undefined} />
-                  <Text type="supporting" color="secondary">Owner</Text>
-                </HStack>
+                <Person person={item.owner} secondary="Owner"
+                  operator={open && item.unowned && operator ? false : undefined} inline />
               )}
               {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
                 : !item.owner && <Person person={null} />}
               {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
-            </HStack>
+            </Stack>
             {manages && open && (
               <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
                 { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
@@ -182,7 +207,7 @@ export function DecisionRemediation({
           {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
         </VStack>
       ) : manages && (
-        <HStack>
+        <HStack paddingInlineStart={indent}>
           <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
         </HStack>
       )}

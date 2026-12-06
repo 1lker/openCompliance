@@ -20,23 +20,37 @@ function settle<T>(failure: unknown, previous: T | null, onAccessChange: (error?
   return { status: "failed", data: previous };
 }
 
-/** The register page and the open record, both read from the URL route; the last good result survives a failed refresh. */
-export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError) => void) {
+/**
+ * The register page and the open record (full page or side peek), both read from the URL route.
+ * The last good result survives a failed refresh so Retry keeps loaded rows on screen.
+ */
+export function useVendors(route: VendorRoute | null, onAccessChange: (error?: ApiError) => void) {
   const [page, setPage] = useState<Loaded<VendorPage>>({ status: "loading", data: null });
-  const [detail, setDetail] = useState<Loaded<VendorDetail>>({ status: "loading", data: null });
+  const [detail, setDetail] = useState<{ id: string | null; state: Loaded<VendorDetail> }>({
+    id: null,
+    state: { status: "loading", data: null },
+  });
   const [generation, setGeneration] = useState(0);
   const pageRef = useRef<VendorPage | null>(null);
   const detailRef = useRef<VendorDetail | null>(null);
-  const moreRef = useRef<AbortController | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const { view, search, vendorId } = route;
+  const view = route?.view ?? "all";
+  const search = route?.search ?? "";
+  const statusKey = route ? route.status.join(",") : "";
+  const tierKey = route ? route.tier.join(",") : "";
+  const ownerKey = route ? route.owner.join(",") : "";
+  const before = route?.before ?? null;
+  const vendorId = route ? route.vendorId : null;
+  const activeDetailId = route ? (route.vendorId ?? route.peekId) : null;
+  const enabled = route !== null;
 
   useEffect(() => {
-    if (vendorId !== null) return;
+    if (!enabled || vendorId !== null) return;
     const controller = new AbortController();
-    moreRef.current?.abort();
+    const statuses = statusKey ? statusKey.split(",") as VendorRoute["status"] : [];
+    const tiers = tierKey ? tierKey.split(",") as VendorRoute["tier"] : [];
+    const owners = ownerKey ? ownerKey.split(",") : [];
     setPage({ status: "loading", data: pageRef.current });
-    listVendors({ view, search }, null, controller.signal).then((data) => {
+    listVendors({ view, search, status: statuses, tier: tiers, owner: owners }, before, controller.signal).then((data) => {
       pageRef.current = data;
       setPage({ status: "ready", data });
     }, (failure: unknown) => {
@@ -44,51 +58,39 @@ export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError
       setPage(settle(failure, pageRef.current, onAccessChange));
     });
     return () => controller.abort();
-  }, [view, search, vendorId, generation, onAccessChange]);
+  }, [enabled, view, search, statusKey, tierKey, ownerKey, before, vendorId, generation, onAccessChange]);
 
   useEffect(() => {
-    if (vendorId === null) return;
+    if (!enabled || activeDetailId === null) return;
     // A link whose vendor ID cannot name a vendor reads as not found, and is never sent.
-    if (!isProgramRecordId(vendorId)) {
-      setDetail({ status: "missing", data: null });
+    if (!isProgramRecordId(activeDetailId)) {
+      setDetail({ id: activeDetailId, state: { status: "missing", data: null } });
       return;
     }
     const controller = new AbortController();
-    const previous = detailRef.current?.vendor.id === vendorId ? detailRef.current : null;
-    setDetail({ status: "loading", data: previous });
-    loadVendor(vendorId, controller.signal).then((data) => {
+    const previous = detailRef.current?.vendor.id === activeDetailId ? detailRef.current : null;
+    setDetail({ id: activeDetailId, state: { status: "loading", data: previous } });
+    loadVendor(activeDetailId, controller.signal).then((data) => {
       detailRef.current = data;
-      setDetail({ status: "ready", data });
+      setDetail({ id: activeDetailId, state: { status: "ready", data } });
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
       // A link whose vendor ID the server refuses as malformed names no vendor: it reads as not found, not as a failure to retry.
-      setDetail(failure instanceof VendorApiError && failure.status === 400
+      const next: Loaded<VendorDetail> = failure instanceof VendorApiError && failure.status === 400
         ? { status: "missing", data: null }
-        : settle(failure, previous, onAccessChange));
+        : settle(failure, previous, onAccessChange);
+      if (next.status === "missing" && detailRef.current?.vendor.id === activeDetailId) {
+        detailRef.current = null;
+      }
+      setDetail({ id: activeDetailId, state: next });
     });
     return () => controller.abort();
-  }, [vendorId, generation, onAccessChange]);
+  }, [enabled, activeDetailId, generation, onAccessChange]);
 
   const reload = useCallback(() => setGeneration((value) => value + 1), []);
+  const currentDetail: Loaded<VendorDetail> = activeDetailId !== null && detail.id === activeDetailId
+    ? detail.state
+    : { status: "loading", data: null };
 
-  /** Appends the next page of the same list; a new list or search cancels it. */
-  const more = useCallback(() => {
-    const current = pageRef.current;
-    if (!current?.nextBefore || moreRef.current) return;
-    const controller = new AbortController();
-    moreRef.current = controller;
-    setLoadingMore(true);
-    listVendors({ view, search }, current.nextBefore, controller.signal).then((next) => {
-      const merged = { ...next, vendors: [...current.vendors, ...next.vendors] };
-      pageRef.current = merged;
-      setPage({ status: "ready", data: merged });
-    }, (failure: unknown) => {
-      if (!controller.signal.aborted) setPage(settle(failure, pageRef.current, onAccessChange));
-    }).finally(() => {
-      if (moreRef.current === controller) moreRef.current = null;
-      setLoadingMore(false);
-    });
-  }, [view, search, onAccessChange]);
-
-  return { page, detail, reload, more, loadingMore };
+  return { page, detail: currentDetail, reload };
 }

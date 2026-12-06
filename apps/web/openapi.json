@@ -25668,6 +25668,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated statuses: proposed, approved, in_use, ended",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "Comma-separated tiers: low, medium, high, or none for untiered vendors",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Comma-separated owner member IDs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25682,7 +25709,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, view or catalog vendor ID",
+            "description": "Invalid page cursor, view, filter or catalog vendor ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -56396,7 +56423,8 @@
           "tiering",
           "vendors",
           "total",
-          "nextBefore"
+          "nextBefore",
+          "owners"
         ],
         "properties": {
           "access": {
@@ -56408,13 +56436,20 @@
               "null"
             ]
           },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Every member who owns a vendor in this view, for the owner filter."
+          },
           "tiering": {
             "$ref": "#/components/schemas/Tiering"
           },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Vendors matching the view and search across all pages."
+            "description": "Vendors matching the view, search and filters across all pages."
           },
           "vendors": {
             "type": "array",

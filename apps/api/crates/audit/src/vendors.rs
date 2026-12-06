@@ -2,7 +2,7 @@
 //! offboarding. Every change is an immutable revision; reviewers read only vendors selected in
 //! one of their audit engagements.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
     Extension, Json,
@@ -84,6 +84,25 @@ impl VendorStatus {
     fn scheduled(self) -> bool {
         matches!(self, Self::Approved | Self::InUse)
     }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Approved => "approved",
+            Self::InUse => "in_use",
+            Self::Ended => "ended",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "proposed" => Some(Self::Proposed),
+            "approved" => Some(Self::Approved),
+            "in_use" => Some(Self::InUse),
+            "ended" => Some(Self::Ended),
+            _ => None,
+        }
+    }
 }
 
 /// Ordered from least to most critical.
@@ -96,6 +115,25 @@ pub enum Tier {
     Low,
     Medium,
     High,
+}
+
+impl Tier {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "low" => Some(Self::Low),
+            "medium" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -410,10 +448,22 @@ pub struct VendorPage {
     access: Member,
     tiering: tiering::Tiering,
     vendors: Vec<Vendor>,
-    /// Vendors matching the view and search across all pages.
+    /// Vendors matching the view, search and filters across all pages.
     total: i64,
     #[schema(required = true)]
     next_before: Option<String>,
+    /// Every member who owns a vendor in this view, for the owner filter.
+    owners: Vec<PersonRef>,
+}
+
+impl NamesPeople for VendorPage {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.vendors
+            .iter_mut()
+            .flat_map(NamesPeople::people)
+            .chain(self.owners.iter_mut())
+            .collect()
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -449,6 +499,9 @@ pub enum VendorView {
     Subprocessors,
 }
 
+/// The tier filter value for vendors whose tier questions have not been answered yet.
+const NO_TIER: &str = "none";
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListQuery {
@@ -457,6 +510,71 @@ pub struct ListQuery {
     #[serde(default)]
     view: VendorView,
     catalog_vendor_id: Option<String>,
+    status: Option<String>,
+    tier: Option<String>,
+    owner: Option<String>,
+}
+
+/// Comma-separated values of a list filter; an absent or empty filter matches everything.
+fn filter_values(raw: Option<&str>) -> Result<Option<Vec<&str>>, ApiFailure> {
+    let Some(raw) = raw.filter(|raw| !raw.is_empty()) else {
+        return Ok(None);
+    };
+    let values: BTreeSet<&str> = raw.split(',').collect();
+    if values.contains("") {
+        return Err(invalid());
+    }
+    Ok(Some(values.into_iter().collect()))
+}
+
+struct ListFilters {
+    statuses: Option<Vec<&'static str>>,
+    tiers: Option<Vec<&'static str>>,
+    no_tier: bool,
+    owners: Option<Vec<String>>,
+}
+
+impl ListFilters {
+    fn parse(query: &ListQuery) -> Result<Self, ApiFailure> {
+        let statuses = filter_values(query.status.as_deref())?
+            .map(|values| {
+                values
+                    .into_iter()
+                    .map(|value| VendorStatus::parse(value).map(VendorStatus::as_str))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(invalid)
+            })
+            .transpose()?;
+        let (mut tiers, mut no_tier) = (None, false);
+        if let Some(values) = filter_values(query.tier.as_deref())? {
+            let mut parsed = Vec::new();
+            for value in values {
+                if value == NO_TIER {
+                    no_tier = true;
+                } else if let Some(tier) = Tier::parse(value) {
+                    parsed.push(tier.as_str());
+                } else {
+                    return Err(invalid());
+                }
+            }
+            tiers = Some(parsed);
+        }
+        let owners = filter_values(query.owner.as_deref())?
+            .map(|values| {
+                values
+                    .into_iter()
+                    .map(|value| valid_id(value).then(|| value.to_owned()))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(invalid)
+            })
+            .transpose()?;
+        Ok(Self {
+            statuses,
+            tiers,
+            no_tier,
+            owners,
+        })
+    }
 }
 
 /// The fields an operator records on a vendor.
@@ -776,11 +894,14 @@ async fn readable_vendor(
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
         ("search" = Option<String>, Query, description = "Text the vendor name contains, ignoring case"),
         ("view" = Option<VendorView>, Query, description = "all, or subprocessors: vendors marked as subprocessors that are in use"),
-        ("catalogVendorId" = Option<String>, Query, description = "Starter catalog vendor ID to match exactly")
+        ("catalogVendorId" = Option<String>, Query, description = "Starter catalog vendor ID to match exactly"),
+        ("status" = Option<String>, Query, description = "Comma-separated statuses: proposed, approved, in_use, ended"),
+        ("tier" = Option<String>, Query, description = "Comma-separated tiers: low, medium, high, or none for untiered vendors"),
+        ("owner" = Option<String>, Query, description = "Comma-separated owner member IDs")
     ),
     responses(
         (status = 200, description = "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements", body = VendorPage),
-        (status = 400, description = "Invalid page cursor, view or catalog vendor ID", body = ApiError),
+        (status = 400, description = "Invalid page cursor, view, filter or catalog vendor ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot read the vendor register", body = ApiError),
         (status = 404, description = "Vendor register unavailable in this workspace", body = ApiError),
@@ -802,12 +923,18 @@ pub async fn list(
         .map(str::trim)
         .filter(|search| !search.is_empty());
     let catalog_vendor_id = optional_catalog_vendor_id(query.catalog_vendor_id.as_deref())?;
+    let filters = ListFilters::parse(&query)?;
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let filter = format!(
         "v.workspace_id=$1 AND ($2::text IS NULL OR strpos(lower(v.name),lower($2))>0)
          AND (NOT $3 OR (v.processing_role='subprocessor' AND v.status='in_use'))
          AND ($4::text IS NULL OR {})
-         AND ($5::text IS NULL OR created.catalog_vendor_id=$5)",
+         AND ($5::text IS NULL OR created.catalog_vendor_id=$5)
+         AND ($6::text[] IS NULL OR v.status::text=ANY($6))
+         AND (($7::text[] IS NULL AND NOT $8)
+              OR v.tier::text=ANY(COALESCE($7::text[],'{{}}'))
+              OR ($8 AND v.tier IS NULL))
+         AND ($9::text[] IS NULL OR v.owner_member_id=ANY($9))",
         selected_for("$4")
     );
     let subprocessors = query.view == VendorView::Subprocessors;
@@ -821,14 +948,18 @@ pub async fn list(
     .bind(subprocessors)
     .bind(reviewer)
     .bind(catalog_vendor_id.as_deref())
+    .bind(filters.statuses.as_deref())
+    .bind(filters.tiers.as_deref())
+    .bind(filters.no_tier)
+    .bind(filters.owners.as_deref())
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
     let mut vendors = sqlx::query_as::<_, Vendor>(&format!(
         "SELECT {} FROM vendor_current v {joins}
-         WHERE {filter} AND ($6::bigint IS NULL OR v.vendor_id<$6)
-         ORDER BY v.vendor_id DESC LIMIT $7",
-        vendor_fields("$8"),
+         WHERE {filter} AND ($10::bigint IS NULL OR v.vendor_id<$10)
+         ORDER BY v.vendor_id DESC LIMIT $11",
+        vendor_fields("$12"),
         joins = vendor_joins()
     ))
     .bind(&member.workspace_id)
@@ -836,12 +967,37 @@ pub async fn list(
     .bind(subprocessors)
     .bind(reviewer)
     .bind(catalog_vendor_id.as_deref())
+    .bind(filters.statuses.as_deref())
+    .bind(filters.tiers.as_deref())
+    .bind(filters.no_tier)
+    .bind(filters.owners.as_deref())
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(due_soon_days(window))
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    let owners = sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(&format!(
+        "SELECT {owner} FROM (
+            SELECT DISTINCT v.workspace_id,v.owner_member_id
+            FROM vendor_current v
+            WHERE v.workspace_id=$1
+              AND (NOT $2 OR (v.processing_role='subprocessor' AND v.status='in_use'))
+              AND ($3::text IS NULL OR {selected})
+        ) held
+        ORDER BY held.owner_member_id",
+        owner = person_json("held.workspace_id", "held.owner_member_id"),
+        selected = selected_for("$3"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(subprocessors)
+    .bind(reviewer)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .into_iter()
+    .map(|sqlx::types::Json(person)| person)
+    .collect();
     let next_before = if vendors.len() > PAGE_SIZE {
         vendors.truncate(PAGE_SIZE);
         vendors.last().map(|vendor| vendor.id.clone())
@@ -849,14 +1005,16 @@ pub async fn list(
         None
     };
     tx.commit().await.map_err(access::unavailable)?;
-    people::as_seen_by(member.role, &mut vendors);
-    Ok(Json(VendorPage {
+    let mut page = VendorPage {
         access: member,
         tiering: tiering::rule()?.clone(),
         vendors,
         total,
         next_before,
-    }))
+        owners,
+    };
+    people::as_seen_by(page.access.role, [&mut page]);
+    Ok(Json(page))
 }
 
 #[utoipa::path(
