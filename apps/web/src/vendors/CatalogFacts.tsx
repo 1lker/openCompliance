@@ -1,5 +1,6 @@
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,11 +21,6 @@ import {
 } from "./catalog";
 import { catalogQuery } from "./queries";
 import type { CatalogCertification, CatalogLegalEntity, CatalogVendor } from "./transport";
-
-/** The site a link leads to, which is what the operator checks before following it. */
-function siteOf(href: string): string {
-  return new URL(href).hostname.replace(/^www\./, "");
-}
 
 /** One fact of a supporting line. Facts that share a line are joined by "·"; the mark never begins or ends a line. */
 function Fact({ children }: { children: ReactNode }) {
@@ -96,7 +92,7 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
   const mark = catalogMark(vendor);
   const headingId = useId();
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
-  const hasFacts = Boolean(parent || security || vendor.typicalDataAccess.length > 0);
+  const hasFacts = Boolean(parent || vendor.typicalDataAccess.length > 0);
   return (
     <>
       <Divider />
@@ -111,17 +107,17 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
         {hasFacts && (
           <MetadataList label={{ position: "top" }}>
             {parent && <MetadataListItem label="Part of">{parent}</MetadataListItem>}
-            {security && (
-              <MetadataListItem label="Security page">
-                <Link href={security} isExternalLink hasUnderline>{siteOf(security)}</Link>
-              </MetadataListItem>
-            )}
             {vendor.typicalDataAccess.length > 0 && (
               <MetadataListItem label="Usually handles">
                 {vendor.typicalDataAccess.map(sentenceFromToken).join(", ")}. A hint; it does not answer Data shared.
               </MetadataListItem>
             )}
           </MetadataList>
+        )}
+        {security && (
+          <HStack gap={4} wrap="wrap">
+            <Link href={security} isExternalLink hasUnderline>Security page</Link>
+          </HStack>
         )}
         {vendor.legalEntities.length > 1 && (
           <Section title="Legal entities">

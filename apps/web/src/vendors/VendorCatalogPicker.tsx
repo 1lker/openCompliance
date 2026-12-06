@@ -54,7 +54,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
       <Typeahead<CatalogItem>
         label="Start from a catalog vendor"
         isOptional
-        description="Fills in the name, service and country. You can change anything it fills in."
+        description="Fills in the name, legal entity, service, country and links. You can change anything it fills in."
         placeholder={vendors ? "Search the catalog" : "Loading the catalog"}
         searchSource={source}
         value={pick.chosen ? toItem(pick.chosen) : null}

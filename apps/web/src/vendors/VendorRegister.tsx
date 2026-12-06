@@ -428,12 +428,14 @@ function VendorLinks({ vendor }: { vendor: Vendor }) {
 }
 
 function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
+  // Narrow, a label beside its value leaves the value too little room: the label goes above it.
+  const narrow = useIsNarrow();
   const answers = tiering.questions.map((question) => {
     const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
     return { question: question.text, answer: answer?.label ?? "Not answered" };
   });
   return (
-    <MetadataList>
+    <MetadataList label={narrow ? { position: "top" } : undefined}>
       <MetadataListItem label="Data shared">{dataSharedLabels[vendor.dataShared]}</MetadataListItem>
       <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
       <MetadataListItem label="Country">{vendor.country}</MetadataListItem>

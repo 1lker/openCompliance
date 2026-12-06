@@ -123,11 +123,12 @@ function catalogPicker(drawer: Locator) {
   return drawer.getByRole("combobox", { name: /^Start from a catalog vendor/ });
 }
 
-/** Picks a catalog vendor, as an operator would: a vendor picked before is cleared from the picker first. */
+/** Picks a catalog vendor, as an operator would: a vendor picked before is opened for a new search first. */
 async function pickVendor(page: Page, drawer: Locator, name: string) {
-  const clear = drawer.getByRole("button", { name: "Clear selection" }).first();
-  if (await clear.isVisible()) await clear.click();
-  await catalogPicker(drawer).click();
+  const picked = drawer.getByRole("button", { name: /^Start from a catalog vendor/ });
+  if (await picked.isVisible()) await picked.click();
+  else await catalogPicker(drawer).click();
+  await catalogPicker(drawer).fill(name);
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
 }
 
@@ -327,7 +328,7 @@ test("the catalog's certifications are the vendor's own statements, each with it
     .toHaveAttribute("href", "https://trust.paperlane.example/soc2");
   await expect(reference.getByRole("link", { name: /^Source of ISO 27001, Signing platform/ }))
     .toHaveAttribute("href", "https://trust.paperlane.example/iso");
-  await expect(reference.getByRole("link", { name: /^paperlane\.example\s*\(opens in new tab\)$/ })).toHaveAttribute("href", paperlane.securityPageUrl!);
+  await expect(reference.getByRole("link", { name: /^Security page\s*\(opens in new tab\)$/ })).toHaveAttribute("href", paperlane.securityPageUrl!);
   // The legal entity and the four links are the form's; one legal entity needs no list beside it.
   for (const name of [/^Trust page/, /^Data processing agreement/, /^Subprocessor list/, /^Website/]) {
     await expect(reference.getByRole("link", { name })).toHaveCount(0);
@@ -448,6 +449,7 @@ test("clearing the picked vendor removes its catalog reference and keeps what th
   const drawer = await openAddDrawer(page);
   await pickVendor(page, drawer, "Paperlane");
   await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toBeVisible();
+  // The catalog picker comes before the owner's, so its clear button is the first.
   await drawer.getByRole("button", { name: "Clear selection" }).first().click();
   await expect(catalogPicker(drawer)).toHaveValue("");
   await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toHaveCount(0);
