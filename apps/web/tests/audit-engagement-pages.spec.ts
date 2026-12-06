@@ -448,7 +448,7 @@ test("empty second page and 404 stale removal on page 2 keep Pagination and Prev
   await secondRowLink.click();
   await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1&peek=eng-2$/);
   const peek = page.getByRole("dialog");
-  await expect(peek.getByText("Engagement unavailable")).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
@@ -625,7 +625,7 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   // 404 in peek shows "Engagement unavailable" and removes the stale row from the register table.
   await table.getByRole("link", { name: secondEngagement.title, exact: true }).click();
   const missingPeek = page.getByRole("dialog");
-  await expect(missingPeek.getByText("Engagement unavailable")).toBeVisible();
+  await expect(missingPeek.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(missingPeek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toHaveCount(0);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
