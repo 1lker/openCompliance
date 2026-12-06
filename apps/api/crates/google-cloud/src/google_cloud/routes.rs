@@ -15,7 +15,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Scope,
+    Config, Parameters, Scope,
     auth::{self, AuthError, CredentialSource},
     collect, rules, schedule,
     source::{Fetch, Google, RESOURCE_MANAGER, Request, SourceError, TokenScope},
@@ -376,11 +376,23 @@ async fn granted_on(
     )
 }
 
-/// Checks each required permission on each project with `testIamPermissions`. In organization
-/// scope it also checks the permission to read the policy of each folder and of the
-/// organization above the project, once per folder, because the basic-roles test reads them.
+/// Checks each required permission on each project with `testIamPermissions` using default
+/// parameters (opt-in log-content permissions excluded). In organization scope it also checks
+/// the permission to read the policy of each folder and of the organization above the project,
+/// once per folder, because the basic-roles test reads them.
 pub async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
-    let required = rules::permissions(scope);
+    verify_with_parameters(fetch, scope, &Parameters::default()).await
+}
+
+/// Checks each permission Verify probes for `scope` and `parameters` on each project with
+/// `testIamPermissions`. Opt-in `logging.logEntries.list` is probed only when
+/// `parameters.app_control_log_window_hours` is set.
+pub async fn verify_with_parameters(
+    fetch: &impl Fetch,
+    scope: &Scope,
+    parameters: &Parameters,
+) -> (Vec<ProjectAccess>, bool) {
+    let required = rules::permissions_for(scope, parameters);
     let on_project: Vec<&str> = required
         .iter()
         .copied()
@@ -435,21 +447,26 @@ pub async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAcces
     (projects, listed.gaps.is_empty())
 }
 
-fn verified_health(projects: &[ProjectAccess], complete: bool) -> HealthChange {
+fn has_required_missing(project: &ProjectAccess) -> bool {
+    project
+        .missing_permissions
+        .iter()
+        .any(|permission| !rules::is_opt_in(permission))
+}
+
+pub fn verified_health(projects: &[ProjectAccess], complete: bool) -> HealthChange {
     let degraded = !complete
         || projects
             .iter()
-            .any(|project| !project.reachable || !project.missing_permissions.is_empty());
+            .any(|project| !project.reachable || has_required_missing(project));
     if projects.is_empty() || degraded {
         HealthChange {
             state: HealthState::Degraded,
-            reason: Some(
-                if projects.iter().any(|p| !p.missing_permissions.is_empty()) {
-                    CoverageReason::MissingPermission
-                } else {
-                    CoverageReason::SourceUnavailable
-                },
-            ),
+            reason: Some(if projects.iter().any(has_required_missing) {
+                CoverageReason::MissingPermission
+            } else {
+                CoverageReason::SourceUnavailable
+            }),
         }
     } else {
         HealthChange {
@@ -483,7 +500,8 @@ pub async fn verify(
     let (credential, projects, complete) = match auth::tokens(&client, &config.credentials).await {
         Ok(tokens) => {
             let google = Google::new(client, tokens);
-            let (projects, complete) = verify_with(&google, &config.scope).await;
+            let (projects, complete) =
+                verify_with_parameters(&google, &config.scope, &config.parameters).await;
             (CredentialState::Accepted, projects, complete)
         }
         Err(error) => (
@@ -519,7 +537,7 @@ pub async fn verify(
         checked_at: Utc::now(),
         credential,
         health: change.state,
-        required_permissions: rules::permissions(&config.scope),
+        required_permissions: rules::permissions_for(&config.scope, &config.parameters),
         projects,
         projects_complete: complete,
     }))
@@ -632,4 +650,36 @@ pub async fn configure_schedule(
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(connection))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CoverageReason, HealthState, ProjectAccess, verified_health};
+
+    #[test]
+    fn p1_281_8_gcp_missing_opt_in_log_entries_permission_never_degrades_verify_health() {
+        let opt_in_only = vec![ProjectAccess {
+            project_id: "northwind-prod-421".to_owned(),
+            project_name: "Northwind production".to_owned(),
+            reachable: true,
+            missing_permissions: vec!["logging.logEntries.list".to_owned()],
+        }];
+        let healthy = verified_health(&opt_in_only, true);
+        assert_eq!(
+            healthy.state,
+            HealthState::Verified,
+            "missing opt-in logging.logEntries.list must never degrade GCP connector health: {healthy:?}"
+        );
+        assert_eq!(healthy.reason, None);
+
+        let required_missing = vec![ProjectAccess {
+            project_id: "northwind-prod-421".to_owned(),
+            project_name: "Northwind production".to_owned(),
+            reachable: true,
+            missing_permissions: vec!["logging.sinks.list".to_owned()],
+        }];
+        let degraded = verified_health(&required_missing, true);
+        assert_eq!(degraded.state, HealthState::Degraded);
+        assert_eq!(degraded.reason, Some(CoverageReason::MissingPermission));
+    }
 }

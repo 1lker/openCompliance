@@ -4,39 +4,14 @@
       "count": 1
     }
   },
-  "src/activity/WorkspaceActivity.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "src/appearance.tsx": {
     "no-restricted-syntax": {
       "count": 1
     }
   },
-  "src/applicability-statements/ApplicabilityStatements.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/applicability-statements/StatementControlCatalog.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/applicability-statements/StatementControlList.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
   "src/controls/ControlEvidence.tsx": {
     "no-restricted-syntax": {
       "count": 13
-    }
-  },
-  "src/controls/ControlEvidenceRequests.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "src/controls/ControlFields.tsx": {
@@ -69,11 +44,6 @@
       "count": 1
     }
   },
-  "src/controls/FocusedEvidenceRequest.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/controls/ManualEvidenceDetails.tsx": {
     "no-restricted-syntax": {
       "count": 1
@@ -87,26 +57,6 @@
   "src/evidence/FocusedCheckException.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/members/MemberTable.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/members/MembersView.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/members/OneTimeCodeDialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/policies/PolicyRevisionView.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "src/policy-acknowledgements/AssignedPolicies.tsx": {

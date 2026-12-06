@@ -211,17 +211,110 @@ test("the create action waits for the register, and a failed load opens nothing 
   await expect(page.getByRole("dialog", { name: "Create API token", exact: true })).toBeVisible();
 });
 
-test("more API tokens load after the last one shown, below the first page", async ({ page }) => {
+test("API tokens page forward and back with Pagination instead of Load more", async ({ page }) => {
   await mockSession(page);
-  const reads = await mockReads(page, [{ tokens: [nightly], nextAfter: "7" }, { tokens: [page2] }]);
+  const reads: string[] = [];
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const after = url.searchParams.get("after");
+    return route.fulfill({ json: {
+      access: operator,
+      tokens: after === "7" ? [page2] : [nightly],
+      nextAfter: after === "7" ? null : "7",
+      expiry,
+      requestsPerMinute: 60,
+    } });
+  });
   await page.goto("/tokens");
   const table = page.getByRole("table", { name: "API tokens" });
+  const pages = page.getByRole("navigation", { name: "API token pages" });
   await expect(table.getByText("Nightly export")).toBeVisible();
-  await page.getByRole("button", { name: "Load more API tokens" }).click();
+  await expect(table.getByText("Weekly export")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
   await expect(table.getByText("Weekly export")).toBeVisible();
-  await expect(table.getByText("Nightly export")).toBeVisible();
+  await expect(table.getByText("Nightly export")).toHaveCount(0);
   expect(reads).toEqual(["", "?after=7"]);
-  await expect(page.getByRole("button", { name: "Load more API tokens" })).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Nightly export")).toBeVisible();
+  await expect(table.getByText("Weekly export")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+});
+
+test("a failed API token page keeps the rows already shown, offers Retry, and recovers on Retry", async ({ page }) => {
+  await mockSession(page);
+  const reads: string[] = [];
+  let page2Failures = 1;
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const after = url.searchParams.get("after");
+    if (after === "7") {
+      if (page2Failures > 0) {
+        page2Failures -= 1;
+        return route.fulfill({ status: 500, json: { error: "failed" } });
+      }
+      return route.fulfill({ json: { access: operator, tokens: [page2], nextAfter: null, expiry, requestsPerMinute: 60 } });
+    }
+    return route.fulfill({ json: { access: operator, tokens: [nightly], nextAfter: "7", expiry, requestsPerMinute: 60 } });
+  });
+  await page.goto("/tokens");
+  const table = page.getByRole("table", { name: "API tokens" });
+  const pages = page.getByRole("navigation", { name: "API token pages" });
+  await expect(table.getByText("Nightly export")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const main = page.getByRole("main");
+  const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(failure).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(table.getByText("Nightly export")).toBeVisible();
+  await expect(table.getByText("Weekly export")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await retry.click();
+  await expect(table.getByText("Weekly export")).toBeVisible();
+  await expect(table.getByText("Nightly export")).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(reads).toEqual(["", "?after=7", "?after=7"]);
+});
+
+test("an empty later API token page keeps Pagination so the previous page stays in reach", async ({ page }) => {
+  await mockSession(page);
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    return route.fulfill({ json: {
+      access: operator,
+      tokens: after === "7" ? [] : [nightly],
+      nextAfter: after === "7" ? null : "7",
+      expiry,
+      requestsPerMinute: 60,
+    } });
+  });
+  await page.goto("/tokens");
+  const table = page.getByRole("table", { name: "API tokens" });
+  const pages = page.getByRole("navigation", { name: "API token pages" });
+  await expect(table.getByText("Nightly export")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Nightly export")).toBeVisible();
 });
 
 test("a refresh that answers late never replaces a page loaded after it", async ({ page }) => {
@@ -246,49 +339,52 @@ test("a refresh that answers late never replaces a page loaded after it", async 
     await route.fulfill({ json });
     events.push("refresh answered");
   });
-  // A revoke that finds the token gone reloads the list; that reload fails, which offers Retry beside Load more.
+  // A revoke that finds the token gone reloads the list; that reload fails, which offers Retry beside Pagination.
   await page.route(/\/api\/api-tokens\/\d+\/revoke$/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/tokens");
   await page.getByRole("button", { name: "Actions for Nightly export" }).click();
   await page.getByRole("menuitem", { name: "Revoke" }).click();
   await page.getByRole("alertdialog", { name: "Revoke Nightly export?" }).getByRole("button", { name: "Revoke API token" }).click();
-  const stale = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const stale = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(stale).toBeVisible();
+  await expect(retry).toBeVisible();
 
-  await stale.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect.poll(() => events).toEqual(["refresh asked"]);
-  const loading = page.getByRole("button", { name: "Load more API tokens" }).click();
+  const loading = page.getByRole("navigation", { name: "API token pages" }).getByRole("button", { name: "Go to next page" }).click();
   await page.waitForTimeout(300);
   release();
   await loading;
   const table = page.getByRole("table", { name: "API tokens" });
   await expect(table.getByText("Weekly export")).toBeVisible();
-  await expect(table.getByText("Nightly export")).toBeVisible();
+  await expect(table.getByText("Nightly export")).toHaveCount(0);
   expect(events).toEqual(["refresh asked", "refresh answered", "page"]);
 });
 
-test("loading an older page keeps a failed refresh's warning and Retry until a refresh succeeds", async ({ page }) => {
+test("a failed reload after a changed token keeps the shown rows until Retry succeeds", async ({ page }) => {
   await mockSession(page);
   const reads = await mockReads(page, [
-    { tokens: [nightly], nextAfter: "7" }, { status: 500 }, { tokens: [page2] }, { tokens: [nightly], nextAfter: "7" },
+    { tokens: [nightly], nextAfter: "7" }, { status: 500 }, { tokens: [nightly], nextAfter: "7" },
   ]);
-  // A revoke that finds the token gone reloads the list; that reload fails, which leaves the first page under a warning.
   await page.route(/\/api\/api-tokens\/\d+\/revoke$/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/tokens");
   await page.getByRole("button", { name: "Actions for Nightly export" }).click();
   await page.getByRole("menuitem", { name: "Revoke" }).click();
   await page.getByRole("alertdialog", { name: "Revoke Nightly export?" }).getByRole("button", { name: "Revoke API token" }).click();
-  const stale = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const stale = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(stale).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
 
-  await page.getByRole("button", { name: "Load more API tokens" }).click();
-  await expect(page.getByRole("table", { name: "API tokens" }).getByText("Weekly export")).toBeVisible();
-  expect(reads).toEqual(["", "", "?after=7"]);
-  await expect(stale).toBeVisible();
-
-  await stale.getByRole("button", { name: "Retry" }).click();
-  await expect(stale).toBeHidden();
-  expect(reads).toEqual(["", "", "?after=7", ""]);
+  await retry.click();
+  await expect(stale).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
+  expect(reads).toEqual(["", "", ""]);
 });
 
 test("a revoke the server could not save is offered again and then applies", async ({ page }) => {
@@ -348,6 +444,68 @@ for (const [refusal, status, heading] of [
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Create API token", exact: true, disabled: false })).toHaveCount(0);
+  });
+}
+
+const outOfScopeReplies: ReadonlyArray<{
+  kind: string;
+  reply: { status?: number; contentType?: string; body?: string; json?: unknown };
+}> = [
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        tokens: [nightly],
+        nextAfter: null,
+        expiry,
+        requestsPerMinute: 60,
+      },
+    },
+  },
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+];
+
+for (const { kind, reply } of outOfScopeReplies) {
+  test(`an API token reply with ${kind} settles in the unavailable state without looping session checks`, async ({ page }) => {
+    let sessionReads = 0;
+    let tokenReads = 0;
+    let replyValid = false;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(tokensPath, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      tokenReads += 1;
+      if (replyValid) {
+        return route.fulfill({ json: { access: operator, tokens: [nightly], nextAfter: null, expiry, requestsPerMinute: 60 } });
+      }
+      return route.fulfill(reply);
+    });
+
+    await page.goto("/tokens");
+    const unavailable = page.getByRole("heading", { name: "API tokens unavailable", exact: true });
+    const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
+    await expect(unavailable).toBeVisible();
+    await expect(recheck).toBeVisible();
+    await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create API token", exact: true, disabled: false })).toHaveCount(0);
+
+    await page.waitForTimeout(300);
+    expect(sessionReads).toBe(1);
+    expect(tokenReads).toBe(1);
+    await expect(unavailable).toBeVisible();
+
+    replyValid = true;
+    await recheck.click();
+    await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
+    expect(sessionReads).toBe(2);
+    expect(tokenReads).toBe(2);
   });
 }
 
