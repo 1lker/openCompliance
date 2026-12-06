@@ -1086,6 +1086,18 @@ mod tests {
                 "https://sqs.us-isob-east-1.sc2s.sgov.gov/111122223333/probe",
                 "arn:aws-iso-b:sns:us-isob-east-1:111122223333:probe",
             ),
+            (
+                "eu-isoe-west-1",
+                "aws-iso-e",
+                "https://sqs.eu-isoe-west-1.cloud.adc-e.uk/111122223333/probe",
+                "arn:aws-iso-e:sns:eu-isoe-west-1:111122223333:probe",
+            ),
+            (
+                "us-isof-south-1",
+                "aws-iso-f",
+                "https://sqs.us-isof-south-1.csp.hci.ic.gov/111122223333/probe",
+                "arn:aws-iso-f:sns:us-isof-south-1:111122223333:probe",
+            ),
         ] {
             assert_eq!(partition(region).name, name, "{region}");
             assert_eq!(
@@ -1317,28 +1329,73 @@ mod tests {
     /// A probe of one resource is granted by the error its API documents for a resource that
     /// is not there, and by nothing else that comes back with a code: a service error, a
     /// validation error, or an authentication error is not a grant, and a refusal or a limit
-    /// keeps its own meaning.
+    /// keeps its own meaning. Each probe grants exactly the wire codes its API documents, and
+    /// the not-found code of another service is not one of them.
     #[test]
     fn a_probe_of_one_resource_is_granted_only_by_its_documented_not_found_error() {
-        let probes: [(&str, &[&str]); 9] = [
-            ("sqs:GetQueueAttributes", missing::QUEUE),
-            ("sns:GetTopicAttributes", missing::TOPIC),
-            ("kms:DescribeKey", missing::KEY),
-            ("lambda:GetPolicy", missing::FUNCTION),
-            ("ecr:DescribeRepositories", missing::REPOSITORY),
-            ("ecr:GetRepositoryPolicy", missing::REPOSITORY_POLICY),
-            ("ssm:DescribeDocumentPermission", missing::DOCUMENT),
-            ("kms:GetKeyPolicy", missing::KEY),
-            ("lambda:ListFunctionUrlConfigs", missing::FUNCTION),
+        let probes: [(&str, &[&str], &[&str]); 9] = [
+            (
+                "sqs:GetQueueAttributes",
+                missing::QUEUE,
+                &[
+                    "QueueDoesNotExist",
+                    "AWS.SimpleQueueService.NonExistentQueue",
+                ],
+            ),
+            (
+                "sns:GetTopicAttributes",
+                missing::TOPIC,
+                &["NotFound", "NotFoundException"],
+            ),
+            ("kms:DescribeKey", missing::KEY, &["NotFoundException"]),
+            (
+                "lambda:GetPolicy",
+                missing::FUNCTION,
+                &["ResourceNotFoundException"],
+            ),
+            (
+                "ecr:DescribeRepositories",
+                missing::REPOSITORY,
+                &["RepositoryNotFoundException"],
+            ),
+            (
+                "ecr:GetRepositoryPolicy",
+                missing::REPOSITORY_POLICY,
+                &[
+                    "RepositoryNotFoundException",
+                    "RepositoryPolicyNotFoundException",
+                ],
+            ),
+            (
+                "ssm:DescribeDocumentPermission",
+                missing::DOCUMENT,
+                &["InvalidDocument"],
+            ),
+            ("kms:GetKeyPolicy", missing::KEY, &["NotFoundException"]),
+            (
+                "lambda:ListFunctionUrlConfigs",
+                missing::FUNCTION,
+                &["ResourceNotFoundException"],
+            ),
         ];
-        for (action, not_found) in probes {
-            assert!(!not_found.is_empty(), "{action}");
-            for code in not_found {
+        for (action, not_found, documented) in probes {
+            assert_eq!(not_found, documented, "{action}");
+            for code in documented {
                 assert_eq!(
                     granted_or_not_found(&sqs_error(Some(code)), not_found),
                     Ok(()),
                     "{action}: {code}"
                 );
+            }
+            // What another service answers to a read of a resource that is not there.
+            for (_, _, others) in probes {
+                for code in others.iter().filter(|code| !documented.contains(code)) {
+                    assert_eq!(
+                        granted_or_not_found(&sqs_error(Some(code)), not_found),
+                        Err(CallError::Unavailable),
+                        "{action}: {code}"
+                    );
+                }
             }
             for code in [
                 "InternalError",
