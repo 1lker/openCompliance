@@ -3065,8 +3065,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/governance/cadence",
-            route_guard::get(Members(MANAGE_PROGRAM), governance::cadence::read)
-                .put(Members(MANAGE_PROGRAM), governance::cadence::update)
+            route_guard::get(Members(MANAGE_PROGRAM), governance::cadence::read),
+        )
+        .route(
+            "/governance/cadence",
+            route_guard::put(Members(MANAGE_PROGRAM), governance::cadence::update)
                 .layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
