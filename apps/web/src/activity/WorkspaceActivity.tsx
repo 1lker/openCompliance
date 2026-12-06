@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
@@ -213,7 +214,7 @@ function idTargets(event: ActivityEvent) {
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
     if (value === null || named.has(field)) return [];
-    if (field === "auditItemId" && (changeRecordEvents.has(event.kind) || event.kind === dueDateChanged)) return [];
+    if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
     if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
@@ -225,6 +226,40 @@ function idTargets(event: ActivityEvent) {
 /** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
 function eventPerson(person: ActivityEvent["member"], memberId: string) {
   return person ?? memberId;
+}
+
+/**
+ * A due date change in three layers (DESIGN.md pattern 17: actor, action sentence, the record, then the details): who changed
+ * which request, one supporting line with when, the old and the new date and the control, then the reason in body text.
+ */
+function DueDateChangeRow({ event, people }: { event: ActivityEvent; people: ReturnType<typeof useMemberPeople> }) {
+  const actor = eventPerson(event.member, event.memberId);
+  const facts = [
+    <CheckTimestamp key="time" value={event.recordedAt} />,
+    event.previousDueOn !== null && event.dueOn !== null
+      ? <span key="due">Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} /></span>
+      : null,
+    event.controlTitle !== null ? <bdi key="control">{withNumber(event.controlTitle, "revision", event.controlRevision)}</bdi> : null,
+  ].filter((fact) => fact !== null);
+  return (
+    <ListItem
+      label={(
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          {people(actor)}
+          <Text weight="semibold">{labels.get(dueDateChanged)}</Text>
+          {event.evidenceRequestPrompt !== null && <Text><bdi>{event.evidenceRequestPrompt}</bdi></Text>}
+        </HStack>
+      )}
+      description={(
+        <VStack gap={1}>
+          <Text type="supporting">
+            {facts.flatMap((fact, index) => (index === 0 ? [fact] : [" · ", fact]))}
+          </Text>
+          {event.dueChangeReason !== null && <WrittenText as="p"><bdi>{event.dueChangeReason}</bdi></WrittenText>}
+        </VStack>
+      )}
+    />
+  );
 }
 
 /**
@@ -282,10 +317,6 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             </Text>
           )}
           {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
-          {event.previousDueOn !== null && event.dueOn !== null && (
-            <Text type="supporting">Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} /></Text>
-          )}
-          {event.dueChangeReason !== null && <ActivityText label="Reason" value={event.dueChangeReason} />}
         </VStack>
       )}
     />
@@ -320,7 +351,9 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   return (
     <VStack as="section" aria-label="Recorded workspace activity" gap={3}>
       <List aria-label="Activity events" hasDividers>
-        {state.events.map((event) => <ActivityRow key={event.id} event={event} people={people} />)}
+        {state.events.map((event) => event.kind === dueDateChanged
+          ? <DueDateChangeRow key={event.id} event={event} people={people} />
+          : <ActivityRow key={event.id} event={event} people={people} />)}
       </List>
       {state.paging === "error" && <Banner status="error" role="alert" title="Could not load older activity." />}
       {state.nextBefore !== null && (
