@@ -251,7 +251,7 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
 
     const submitButton = form.getByRole("button", { name: "Attach Prowler report", exact: true });
     await submitButton.click();
-    await expect(form.getByRole("alert")).toContainText(/Could not attach the Prowler report/i);
+    await expect(form.getByRole("alert").filter({ hasText: /Could not attach the Prowler report/i })).toBeVisible();
     expect(writes).toHaveLength(1);
 
     // Retry same file & coverage -> MUST reuse exact same requestId and exact same report bytes
@@ -348,23 +348,23 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
 
   await selectValidFile(form, "wrong-account.ocsf.json", makeSyntheticOcsfReport("a"));
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText(`configured account ${ACCOUNT}`);
+  await expect(form.getByRole("alert").filter({ hasText: `configured account ${ACCOUNT}` })).toBeVisible();
 
   // Changing file rotates retry ID
   await selectValidFile(form, "suppressed.ocsf.json", makeSyntheticOcsfReport("b"));
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Suppressed Prowler findings cannot be attached");
+  await expect(form.getByRole("alert").filter({ hasText: "Suppressed Prowler findings cannot be attached" })).toBeVisible();
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
 
   // Duplicate report 409
   await selectValidFile(form, "duplicate.ocsf.json", makeSyntheticOcsfReport("c"));
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("already attached to control revision 2");
+  await expect(form.getByRole("alert").filter({ hasText: "already attached to control revision 2" })).toBeVisible();
 
   // request_id_reused rotates retry ID so immediate retry uses a fresh requestId and succeeds
   await selectValidFile(form, "reused-conflict.ocsf.json", makeSyntheticOcsfReport("d"));
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("conflicts with an earlier scanner attachment");
+  await expect(form.getByRole("alert").filter({ hasText: "conflicts with an earlier scanner attachment" })).toBeVisible();
   await submit.click();
   await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
   expect(writes[4]?.requestId).not.toBe(writes[3]?.requestId);
@@ -708,7 +708,7 @@ test("preserves selected file, in-flight POST, and idempotency nonce across tran
 
     // Release first POST with a transient 503 failure, then retry — MUST reuse the exact original idempotency requestId
     releaseHeldPost();
-    await expect(form.getByRole("alert")).toContainText(/Could not attach the Prowler report/i);
+    await expect(form.getByRole("alert").filter({ hasText: /Could not attach the Prowler report/i })).toBeVisible();
     await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
     expect(abortedPosts).toBe(0);
 
@@ -758,7 +758,7 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
 
   // 413 Payload Too Large shows a non-transient rejection message (does not advise idempotent retry)
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("exceeds the server payload size limit");
+  await expect(form.getByRole("alert").filter({ hasText: "exceeds the server payload size limit" })).toBeVisible();
 
   // POST 404 whose confirmation GET reveals controlRevision 3 pins stale revision and prompts reload
   await selectValidFile(form, "stale404.ocsf.json", makeSyntheticOcsfReport("stale404"));
