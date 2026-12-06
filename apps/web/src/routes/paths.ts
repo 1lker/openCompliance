@@ -33,6 +33,7 @@ export const viewPaths = {
   okta: "/okta",
   rippling: "/rippling",
   "setup-check": "/setup-check",
+  migrations: "/migrations",
   connectors: "/connectors",
   notifications: "/notifications",
   tests: "/tests",

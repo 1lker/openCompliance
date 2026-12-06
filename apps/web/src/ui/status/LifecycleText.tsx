@@ -178,6 +178,17 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
+  migration: { completed: done("Completed") },
+  migration_action: { create: on("Will create"), reuse: plain("Will reuse") },
+  migration_disposition: { created: on("Created"), reused: plain("Reused") },
+  migration_finding: {
+    missing_link: attention("Missing link"),
+    unsupported_field: attention("Unsupported"),
+    unsupported_entity: attention("Unsupported item"),
+    outside_period: attention("Outside period"),
+    validation_rejected: attention("Validation rejected"),
+    no_inferred_pass: plain("Provenance only"),
+  },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

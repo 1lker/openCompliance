@@ -314,10 +314,26 @@ pub fn all() -> &'static [ValidPack] {
     })
 }
 
-pub(crate) fn find(framework: &str, edition: &str) -> Option<&'static ValidPack> {
+pub fn find(framework: &str, edition: &str) -> Option<&'static ValidPack> {
     all()
         .iter()
         .find(|pack| pack.file.framework == framework && pack.file.edition == edition)
+}
+
+/// Every requirement identifier in a shipped pack paired with whether it is a non-mappable section.
+pub fn shipped_requirements(framework: &str, edition: &str) -> Option<Vec<(String, bool)>> {
+    let pack = find(framework, edition)?;
+    let mappable = pack.mappable();
+    Some(
+        pack.file
+            .requirements
+            .iter()
+            .map(|requirement| {
+                let is_section = !mappable.contains(requirement.identifier.as_str());
+                (requirement.identifier.clone(), is_section)
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

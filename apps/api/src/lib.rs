@@ -293,6 +293,12 @@ mod handoff_package {
     #[cfg(test)]
     pub(crate) use signed_app::signed_app;
 }
+/// `open_compliance_audit::platform_migration`, with the migration tests that drive the router.
+mod platform_migration {
+    pub(crate) use open_compliance_audit::platform_migration::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.
 mod vendors {
@@ -735,7 +741,11 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
-        control_register::reviews::set_interval
+        control_register::reviews::set_interval,
+        platform_migration::routes::list,
+        platform_migration::routes::preview,
+        platform_migration::routes::run,
+        platform_migration::routes::detail
     ),
     components(schemas(
         Health,
@@ -3000,6 +3010,21 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/handoff-signing-keys/rotate",
             route_guard::post(Members(ADMINISTER), handoff_package::routes::rotate)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/migrations",
+            route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::list)
+                .post(Members(MANAGE_PROGRAM), platform_migration::routes::run)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), platform_migration::routes::preview)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/{id}",
+            route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
         )
 }
 
