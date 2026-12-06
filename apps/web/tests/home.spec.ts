@@ -880,15 +880,23 @@ test("reads in the dark appearance with every text readable", { tag: "@matrix" }
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("lists a risk acceptance waiting on the approver in Needs attention, opening the risk register", async ({ page }) => {
+test("lists a risk acceptance waiting on the approver and an accepted risk past its review date in Needs attention, each opening the risk register", async ({ page }) => {
   await routeWorkspace(page, operator);
   const decision = item({
     kind: "risk_acceptance_decision", primaryAction: "decide_risk_acceptance", id: "31", parentId: "6", revision: 4,
     title: "Shared cloud console logging gap", waitingSince: "2026-12-01",
   });
+  const review = item({
+    kind: "risk_acceptance_review", primaryAction: "review_risk_acceptance", id: "29", parentId: "5", revision: 2,
+    title: "Legacy settlement batch cannot be signed", dueOn: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+  });
   await page.route("**/api/my-work", (route) => route.fulfill({ json: {
-    ...myWork, access: operator, asked: [...myWork.asked, "risk_acceptance_decision"],
-    groups: { ...myWork.groups, waiting: group([...myWork.groups.waiting.items, decision]) },
+    ...myWork, access: operator, asked: [...myWork.asked, "risk_acceptance_decision", "risk_acceptance_review"],
+    groups: {
+      ...myWork.groups,
+      overdue: group([...myWork.groups.overdue.items, review]),
+      waiting: group([...myWork.groups.waiting.items, decision]),
+    },
   } }));
   await page.goto("/");
 
@@ -896,5 +904,9 @@ test("lists a risk acceptance waiting on the approver in Needs attention, openin
   await expect(row.getByText("Risk acceptance", { exact: true })).toBeVisible();
   await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
   await expect(row.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute("href", "/risk-register");
-  await expect(queue(page).getByText("4 open · most urgent first", { exact: true })).toBeVisible();
+  const due = queue(page).getByRole("row").filter({ hasText: review.title });
+  await expect(due.getByText("Risk acceptance review", { exact: true })).toBeVisible();
+  await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveCount(1);
+  await expect(due.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(queue(page).getByText(/^5 open/)).toBeVisible();
 });
