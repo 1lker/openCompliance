@@ -88,6 +88,7 @@ const rippling: Connector = {
   provider: "rippling",
   collection: "connected",
   health: "healthy",
+  healthReason: null,
   resources: [],
   secretReference: { source: "file", reference: "/run/secrets/rippling_api_token" },
   previousSecretReference: null,
