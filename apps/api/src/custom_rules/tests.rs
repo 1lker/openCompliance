@@ -1165,15 +1165,24 @@ async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pa
         StatusCode::OK
     );
     let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
-    // A passing result observed three days ago: past the rule's 48 hours today.
-    let answer = push_value(
-        &app,
-        &value,
-        RULE_A,
-        "restore",
-        &result("orders-db", "passed", complete(), 72),
-    )
-    .await;
+    // Every date comes from the database's UTC day, with twelve hours of margin either side of
+    // the rule's 48 hours, so the test reads the same across midnight.
+    let day: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let noon = |days_ago: u64| {
+        (day - chrono::Days::new(days_ago))
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_utc()
+    };
+    // A passing result observed at noon three days ago: past the rule's 48 hours today.
+    let observed = noon(3);
+    let mut body = result("orders-db", "passed", complete(), 0);
+    body["observedAt"] = json!(timestamp(observed));
+    let answer = push_value(&app, &value, RULE_A, "restore", &body).await;
     assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
     let pushed = answer.body["resultId"].as_str().unwrap().to_owned();
     let imported = send(
@@ -1204,6 +1213,32 @@ async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pa
     )
     .await;
     assert_eq!(mapped.status, StatusCode::CREATED, "{}", mapped.text);
+    // The control is in a program scope, so the scoped control readiness lists it too.
+    let scope = send(
+        &app,
+        Method::POST,
+        "/api/program/scope",
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "scope-backups",
+            "kind": "system", "name": "Orders database", "description": "Synthetic readiness fixture",
+        })),
+    )
+    .await;
+    assert_eq!(scope.status, StatusCode::CREATED, "{}", scope.text);
+    let scope = scope.body["entry"]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO control_scope_links
+            (workspace_id, control_id, control_revision, scope_entry_id, linked_by_member_id)
+         VALUES ($1, $2::bigint, 1, $3::bigint, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(&control)
+    .bind(&scope)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let scoped = format!("/api/workspace/readiness/control-evidence?scopeEntryId={scope}");
 
     // Today the rule is not reported, so its passed result is listed as not passing.
     let today = get(&app, &cookie, &format!("{pack}/readiness")).await;
@@ -1222,35 +1257,69 @@ async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pa
         item["controls"][0]["evidence"]["checks"],
         json!({"passed":0,"failed":0,"insufficientEvidence":0,"notReported":1})
     );
+    // The scoped control readiness judges the check the same way: it does not pass, and it
+    // holds the control back from evidenced.
+    let in_scope = get(&app, &cookie, &scoped).await;
+    assert_eq!(in_scope.status, StatusCode::OK, "{}", in_scope.text);
+    let not_reported = json!({
+        "passed":0,"failed":0,"insufficientEvidence":0,"notApplicable":0,"notReported":1
+    });
+    assert_eq!(
+        in_scope.body["counts"]["currentCheckOutcomes"],
+        not_reported
+    );
+    assert_eq!(
+        in_scope.body["controls"][0]["currentCheckOutcomes"],
+        not_reported
+    );
+    assert_eq!(in_scope.body["controls"][0]["evidenced"], json!(false));
+    assert_eq!(
+        (
+            &in_scope.body["counts"]["freshness"]["evidenced"],
+            &in_scope.body["counts"]["freshness"]["checkNotPassing"]
+        ),
+        (&json!(0), &json!(1))
+    );
 
-    // Everything was recorded three days ago, and a closed audit period of the framework ended
-    // two days ago: the result was then inside the rule's cadence, so the check passed.
+    // Everything was recorded when the result was observed. A closed audit period of the
+    // framework ended two days ago: the result was then 36 hours old, inside the rule's 48, so
+    // the check passed.
     for statement in [
-        "UPDATE custom_rule_results SET received_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
-        "UPDATE program_controls SET created_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
-        "UPDATE framework_requirement_mappings SET mapped_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
-        "UPDATE control_evidence_links SET linked_at = statement_timestamp() - interval '72 hours' WHERE workspace_id = $1",
+        "UPDATE custom_rule_results SET received_at = $2 WHERE workspace_id = $1",
+        "UPDATE program_controls SET created_at = $2 WHERE workspace_id = $1",
+        "UPDATE framework_requirement_mappings SET mapped_at = $2 WHERE workspace_id = $1",
+        "UPDATE control_evidence_links SET linked_at = $2 WHERE workspace_id = $1",
     ] {
         sqlx::query(statement)
             .bind(&workspace)
+            .bind(observed)
             .execute(&pool)
             .await
             .unwrap();
     }
-    let period: String = sqlx::query_scalar(
-        "INSERT INTO audit_engagements
-            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
-             request_digest, framework_pack_id)
-         SELECT $1, 'Backups audit', today - 30, today - 1, 'operator', 'backups-audit',
-                sha256('backups-audit'::bytea), p.id
-         FROM framework_packs p, (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
-         WHERE p.workspace_id = $1 AND p.framework = 'readiness-ops'
-         RETURNING id",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let engagement = |request: &'static str, until: chrono::NaiveDate| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "INSERT INTO audit_engagements
+                    (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+                     request_digest, framework_pack_id)
+                 SELECT $1, 'Backups audit', $3::date - 30, $3, 'operator', $2,
+                        sha256($2::bytea), p.id
+                 FROM framework_packs p
+                 WHERE p.workspace_id = $1 AND p.framework = 'readiness-ops'
+                 RETURNING id",
+            )
+            .bind(&workspace)
+            .bind(request)
+            .bind(until)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let period = engagement("backups-audit", day - chrono::Days::new(1)).await;
     let then = get(&app, &cookie, &format!("{pack}/readiness?period={period}")).await;
     assert_eq!(then.status, StatusCode::OK, "{}", then.text);
     let checks = &then.body["readiness"]["checks"];
@@ -1267,6 +1336,42 @@ async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pa
     assert_eq!(
         again.body["readiness"]["checks"],
         today.body["readiness"]["checks"]
+    );
+
+    // A fresh result arrives today: the rule is reported again, so the pinned check passes today
+    // in both readings.
+    let answer = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "restore-again",
+        &result("orders-db", "passed", complete(), 0),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    let now = get(&app, &cookie, &format!("{pack}/readiness")).await;
+    let checks = &now.body["readiness"]["checks"];
+    assert_eq!(
+        (&checks["met"], &checks["total"], &checks["missing"]),
+        (&json!(1), &json!(1), &json!([]))
+    );
+    let in_scope = get(&app, &cookie, &scoped).await;
+    assert_eq!(
+        in_scope.body["counts"]["currentCheckOutcomes"],
+        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":0,"notReported":0})
+    );
+    assert_eq!(in_scope.body["controls"][0]["evidenced"], json!(true));
+    // A closed period that ended yesterday: the result before it was then 60 hours old, and
+    // today's result came after it, so the check was not reported on its last day.
+    let later = engagement("backups-audit-later", day).await;
+    let then = get(&app, &cookie, &format!("{pack}/readiness?period={later}")).await;
+    assert_eq!(then.status, StatusCode::OK, "{}", then.text);
+    let checks = &then.body["readiness"]["checks"];
+    assert_eq!((&checks["met"], &checks["total"]), (&json!(0), &json!(1)));
+    let gap = find_by(&checks["missing"], "checkId", &pushed);
+    assert_eq!(
+        (&gap["result"], &gap["notReported"]),
+        (&json!("passed"), &json!(true))
     );
 }
 
