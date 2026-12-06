@@ -74,11 +74,28 @@ export function soleCountry(vendor: CatalogVendor): string | null {
   return codes.size === 1 && only ? only : null;
 }
 
-/** An https link with a host and no credentials: the only links the catalog's entries and the register take. */
+/** The register's limits as the server keeps them: a text up to `TEXT_MAX` characters, a title up to `TITLE_MAX`. */
+export const TEXT_MAX = 2000;
+export const TITLE_MAX = 160;
+
+/** The characters in a text, as the server counts them. */
+export function characterCount(value: string): number {
+  return [...value].length;
+}
+
+/**
+ * An https link the register and the catalog's entries take, as the server checks it: written out as `https://` and
+ * a host, no credentials, no whitespace or control character, and at most `TEXT_MAX` characters. `new URL` alone also
+ * takes `https:host`, `https:/path`, `https:\path`, `https:///host` and `https://@host`, which a browser shows as a
+ * path on the page the link is on.
+ */
 export function isHttpsLink(href: string): boolean {
+  if (characterCount(href) > TEXT_MAX || /[\s\p{Cc}]/u.test(href)) return false;
+  const authority = /^https:\/\/([^/\\?#]*)/i.exec(href)?.[1];
+  if (!authority || authority.includes("@")) return false;
   try {
     const url = new URL(href);
-    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "" && !/\s/.test(href);
+    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "";
   } catch {
     return false;
   }

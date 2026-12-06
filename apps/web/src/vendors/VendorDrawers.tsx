@@ -13,7 +13,7 @@ import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/Docum
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { isHttpsLink } from "./catalog";
+import { characterCount, isHttpsLink, TEXT_MAX, TITLE_MAX } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
 import {
@@ -199,7 +199,11 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   });
   // While the register is checked for the picked vendor, nothing is typed or saved that the answer would overwrite.
   const locked = write.busy || pick.checking;
+  // The links and the legal entity are checked as the server checks them, so a value it would refuse never enables saving.
   const badLink = (key: LinkField) => fields[key].trim() !== "" && !isHttpsLink(fields[key].trim());
+  const linkMessage = (key: LinkField) => characterCount(fields[key].trim()) > TEXT_MAX
+    ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter an https address, such as https://example.com.";
+  const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
   const missing = !fields.name.trim() ? "Enter the vendor name."
@@ -211,8 +215,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? "Give the contract reference with its date."
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
             : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
-              : linkFields.some(([key]) => badLink(key)) ? "Enter each link as an https address."
-                : null;
+              : legalEntityTooLong ? `Keep the legal entity to ${TITLE_MAX} characters or fewer.`
+                : linkFields.some(([key]) => badLink(key)) ? "Enter each link as an https address."
+                  : null;
   function submit() {
     const { dataShared, processingRole } = fields;
     if (missing || pick.checking || !dataShared || !processingRole) return;
@@ -245,7 +250,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
       <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
-        onChange={set("legalEntity")} isDisabled={locked} />
+        onChange={set("legalEntity")} isDisabled={locked}
+        status={legalEntityTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined} />
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={locked} />
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked} width="100%"
@@ -273,7 +279,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
       {linkFields.map(([key, label]) => (
         <TextInput key={key} label={label} isOptional type="url" value={fields[key]} onChange={set(key)} isDisabled={locked}
-          status={badLink(key) ? { type: "error", message: "Enter an https address, such as https://example.com." } : undefined} />
+          status={badLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
       ))}
       {pick.chosen && !pick.checking && <CatalogFacts access={access} vendor={pick.chosen} />}
       {registered && (

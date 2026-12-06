@@ -186,14 +186,31 @@ fn valid_slug(value: &str) -> bool {
         })
 }
 
-/// An https URL with a host, no credentials, no whitespace and at most `TEXT_MAX` characters: the
-/// links of the catalog and of the register.
+const HTTPS_PREFIX: &str = "https://";
+
+/// An https URL written out as `https://` and a host, no credentials, no whitespace and at most
+/// `TEXT_MAX` characters: the links of the catalog and of the register. The parser alone also takes
+/// `https:host`, `https:/path`, `https:\path` and `https:///host`, which a browser reads as a path on
+/// the page the link is shown on, and `https://@host`, so the text itself must have the form.
 pub(crate) fn is_https_link(value: &str) -> bool {
     if value.chars().count() > TEXT_MAX
         || value
             .chars()
             .any(|ch| ch.is_whitespace() || ch.is_control())
     {
+        return false;
+    }
+    let Some((scheme, after_scheme)) = value.split_at_checked(HTTPS_PREFIX.len()) else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case(HTTPS_PREFIX) {
+        return false;
+    }
+    let authority = after_scheme
+        .split(['/', '\\', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
         return false;
     }
     Url::parse(value).is_ok_and(|parsed| {
@@ -775,6 +792,32 @@ mod tests {
         }
         assert!(with_link("trustPageUrl", "https://example.com/a?b=c#d").is_ok());
         assert!(with_link("trustPageUrl", "https://example.com:8443/path").is_ok());
+    }
+
+    #[test]
+    fn a_link_is_written_out_as_https_and_a_host() {
+        // Not one is written as `https://` and a host, though the parser takes most as an https URL and a
+        // browser reads them as a path on the page the link is shown on.
+        for value in [
+            "https:example.com",
+            "https:/settings",
+            "https:\\settings",
+            "https:\\\\example.com",
+            "https:///example.com",
+            "https://\\example.com",
+            "https://@example.com",
+            "https://:@example.com",
+        ] {
+            assert_link_refused(value);
+        }
+        for value in [
+            "https://example.com",
+            "HTTPS://Example.com/Path",
+            "https://example.com/a@b",
+            "https://example.com?mail=a@b",
+        ] {
+            assert!(with_link("trustPageUrl", value).is_ok(), "{value}");
+        }
     }
 
     #[test]
