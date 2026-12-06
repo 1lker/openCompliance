@@ -7,6 +7,8 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import {
+  pixel,
+  proportional,
   Table,
   TableSelectionToolbar,
   useTableSelection,
@@ -187,11 +189,11 @@ function RegisterTable({ access, page, filters, isFetching, onNavigateSearch, on
       ),
     }]
     : [
-      { key: "request", header: "Request", renderCell: (request) => <RequestTitle request={request} /> },
-      { key: "owner", header: "Owner", renderCell: (request) => <Person person={request.assigneeActive ? request.assignee : null} /> },
-      { key: "state", header: "State", renderCell: (request) => <EvidenceRequestStateText state={request.state} /> },
-      { key: "dueOn", header: "Due date", renderCell: (request) => <DueText date={request.dueOn} state="none" /> },
-      { key: "lastSubmittedAt", header: "Last submitted", renderCell: (request) => <LastSubmitted request={request} /> },
+      { key: "request", header: "Request", width: proportional(3, { minWidth: 240 }), renderCell: (request) => <RequestTitle request={request} /> },
+      { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (request) => <Person person={request.assigneeActive ? request.assignee : null} /> },
+      { key: "state", header: "State", width: pixel(148), renderCell: (request) => <EvidenceRequestStateText state={request.state} /> },
+      { key: "dueOn", header: "Due date", width: pixel(132), renderCell: (request) => <DueText date={request.dueOn} state="none" /> },
+      { key: "lastSubmittedAt", header: "Last submitted", width: pixel(160), renderCell: (request) => <LastSubmitted request={request} /> },
     ];
 
   const setFilter = (facet: keyof RegisterFilters, values: string[]) =>
