@@ -15,6 +15,8 @@ const refusals: Record<string, ApiTokenFailure> = {
   invalid_expiry: { field: "expiresOn", message: "Choose a date after today." },
   expiry_too_late: { field: "expiresOn", message: "Choose a date no later than this server allows." },
   request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
+  invalid_custom_rules: { message: "Choose the custom rules a token with the push scope reports for." },
+  unknown_custom_rule: { message: "A chosen custom rule no longer exists. Close the form and try again." },
 };
 const TOKEN_CHANGED = "This API token was changed by another administrator. The list now shows the current state.";
 

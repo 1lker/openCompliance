@@ -44,6 +44,8 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The custom rule the event is about, by title. */
+  customRuleTitle: string | null;
 };
 export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
 const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "out_of_scope"]);
@@ -256,10 +258,14 @@ function decodeEvent(value: unknown): ActivityEvent {
 }
 
 /** The token name and the refusal reason the server adds to an API token event. */
-function decodeApiToken({ apiTokenName, apiTokenRefusal }: Record<string, unknown>) {
+function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleTitle }: Record<string, unknown>) {
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
-  return { apiTokenName: optionalText(apiTokenName), apiTokenRefusal: refusal as ApiTokenRefusal | null };
+  return {
+    apiTokenName: optionalText(apiTokenName),
+    apiTokenRefusal: refusal as ApiTokenRefusal | null,
+    customRuleTitle: optionalText(customRuleTitle),
+  };
 }
 
 /** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */

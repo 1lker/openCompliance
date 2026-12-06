@@ -245,7 +245,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule"),
+    validateSearch: searchParams("rule", "custom"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const connectorCoverageRoute = createRoute({

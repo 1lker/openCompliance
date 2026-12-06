@@ -47,7 +47,9 @@ function focusElement(target: FocusTarget) {
 }
 
 function scopeLabels(token: ApiTokenRow) {
-  return token.scopes.map((scope) => apiTokenScopes[scope].label).join(", ");
+  return token.scopes.map((scope) => scope === "push_results" && token.customRules.length > 0
+    ? `${apiTokenScopes[scope].label} for ${token.customRules.map((rule) => rule.title).join(", ")}`
+    : apiTokenScopes[scope].label).join(", ");
 }
 
 /** A token never used: an active one may still be, a revoked or expired one never will be. */
@@ -293,7 +295,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
       )}
 
       {creating && (
-        <CreateApiTokenDrawer expiry={register.expiry} busy={vm.busy} error={createError}
+        <CreateApiTokenDrawer access={access} expiry={register.expiry} busy={vm.busy} error={createError}
           onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget({ kind: "create" }); }}
           onSubmit={(input) => void create(input)} />
       )}

@@ -443,6 +443,10 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         let check_id = answer.body["resultId"].as_str().unwrap().to_owned();
         let check = get(&app, &cookie, &format!("/api/checks/{check_id}")).await;
         assert_eq!(check.body["check"]["status"], stored_as, "{subject}");
+        let source = &check.body["check"]["selfReported"];
+        assert_eq!(source["ruleId"], RULE_A, "{subject}");
+        assert_eq!(source["tokenName"], "Backup script", "{subject}");
+        assert!(check.body["check"]["source"].is_null(), "{subject}");
         checks.push((subject, stored_as));
     }
     let missing = push_value(

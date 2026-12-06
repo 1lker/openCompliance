@@ -1,14 +1,20 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { listCustomRules } from "../custom-rules/transport";
+import { sessionScopeKey } from "../data/queryClient";
+import { bounded } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, type ApiTokenScope, type ExpiryChoice, type NewApiToken } from "./transport";
 
-type Field = "name" | "scopes" | "expiresOn";
+type Field = "name" | "scopes" | "customRules" | "expiresOn";
 
 const scopeKeys = Object.keys(apiTokenScopes) as ApiTokenScope[];
 
@@ -34,7 +40,8 @@ function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry:
 }
 
 /** DESIGN.md pattern 2: the form that creates an API token. Its value is shown once, after it is created. */
-export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onSubmit }: {
+export default function CreateApiTokenDrawer({ access, expiry, busy, error, onClose, onSubmit }: {
+  access: WorkspaceAccess;
   expiry: ExpiryChoice;
   busy: boolean;
   /** The answer to the last submit: under the expiry field when it belongs there, else at the top. */
@@ -44,6 +51,13 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
 }) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(["read_status"]);
+  const [customRules, setCustomRules] = useState<string[]>([]);
+  const pushes = scopes.includes("push_results");
+  const rules = useQuery({
+    queryKey: ["custom-rules", ...sessionScopeKey(access)],
+    queryFn: ({ signal }) => listCustomRules(access, bounded(signal)),
+    enabled: pushes,
+  });
   const [expiresOn, setExpiresOn] = useState<ISODateString | undefined>(expiry.defaultExpiresOn as ISODateString);
   // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
@@ -62,6 +76,7 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
     if (busy) return;
     const next = nameProblem(name)
       ?? (scopes.length ? null : { field: "scopes" as const, message: "Choose at least one scope." })
+      ?? (!pushes || customRules.length ? null : { field: "customRules" as const, message: "Choose at least one custom rule." })
       ?? expiryProblem(expiresOn, dateRejected, expiry);
     setProblem(next);
     if (next || !expiresOn) {
@@ -69,13 +84,14 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
       return;
     }
     serverError.submitted();
-    onSubmit({ name: name.trim(), scopes, expiresOn });
+    onSubmit({ name: name.trim(), scopes, customRules: pushes ? customRules : [], expiresOn });
   }
 
   return (
     <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created"
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || scopes.length !== 1 || expiresOn !== expiry.defaultExpiresOn || dateRejected}
+      isDirty={Boolean(name.trim()) || scopes.length !== 1 || customRules.length > 0 || expiresOn !== expiry.defaultExpiresOn
+        || dateRejected}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
@@ -91,6 +107,23 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
             description={<>{apiTokenScopes[scope].description}</>} />
         ))}
       </CheckboxList>
+      {pushes && (rules.data?.length ? (
+        <CheckboxList label="Custom rules" description="The token reports results for these rules only."
+          value={customRules} isDisabled={busy} status={fieldStatus(shown, "customRules")}
+          onChange={(next) => { setCustomRules(next); if (problem?.field === "customRules") setProblem(null); }}>
+          {rules.data.map((rule) => (
+            <CheckboxListItem key={rule.id} value={rule.id} label={rule.title} description={<>{rule.id}</>} />
+          ))}
+        </CheckboxList>
+      ) : (
+        <Text type="supporting" color="secondary" role="status">
+          {rules.isPending
+            ? "Loading custom rules…"
+            : rules.isError
+              ? "Could not load the custom rules. Close the form and try again."
+              : "No custom rule is defined yet. Define one on Tests first."}
+        </Text>
+      ))}
       <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
         description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}

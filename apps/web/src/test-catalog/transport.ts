@@ -1,6 +1,7 @@
 import { ApiError, isRecord, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isCustomEntry } from "../custom-rules/transport";
 
 export type TestCatalog = components["schemas"]["TestCatalog"];
 export type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
@@ -34,7 +35,8 @@ async function read(path: string, access: WorkspaceAccess, signal: AbortSignal) 
 
 export async function readCatalog(access: WorkspaceAccess, signal: AbortSignal): Promise<TestCatalog> {
   const payload = await read(catalogPath, access, signal);
-  if (!Array.isArray(payload.entries) || !Array.isArray(payload.unknown)) throw new ApiError(500);
+  if (!Array.isArray(payload.entries) || !Array.isArray(payload.unknown) || !Array.isArray(payload.custom)
+    || !payload.custom.every(isCustomEntry)) throw new ApiError(500);
   return payload as TestCatalog;
 }
 

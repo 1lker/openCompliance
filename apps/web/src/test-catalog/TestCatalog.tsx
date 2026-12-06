@@ -19,6 +19,8 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { EntryState, lastCompleteRun, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
 import TestRecord from "./TestRecord";
+import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
+import CustomRules from "../custom-rules/CustomRules";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
 import "./test-catalog.css";
 
@@ -158,6 +160,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
           />
         </VStack>
       )}
+      <CustomRules access={access} entries={catalog.data.value.custom} narrow={narrow} onDefined={() => void catalog.load()} />
       <UnknownRules rules={catalog.data.value.unknown} narrow={narrow} />
     </VStack>
   );
@@ -168,7 +171,10 @@ export default function TestCatalog({ access, search, onAccessChange }: {
   search: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const ruleId = new URLSearchParams(search).get("rule");
+  const params = new URLSearchParams(search);
+  const ruleId = params.get("rule");
   if (ruleId) return <TestRecord key={ruleId} access={access} ruleId={ruleId} onAccessChange={onAccessChange} />;
+  const customId = params.get("custom");
+  if (customId) return <CustomRuleRecord key={customId} access={access} ruleId={customId} onAccessChange={onAccessChange} />;
   return <CatalogList access={access} onAccessChange={onAccessChange} />;
 }

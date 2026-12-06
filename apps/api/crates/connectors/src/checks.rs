@@ -44,6 +44,25 @@ pub struct Check {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<CheckSource>)]
     source: Option<Json<CheckSource>>,
+    /// Present when a script reported the check for a custom rule through an API token: the
+    /// result is self-reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<SelfReportedSource>)]
+    self_reported: Option<Json<SelfReportedSource>>,
+}
+
+/// The custom rule and the API token behind a self-reported check, and the coverage the script
+/// stated.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SelfReportedSource {
+    rule_id: String,
+    rule_title: String,
+    token_name: String,
+    /// complete, incomplete or not_stated.
+    coverage: String,
+    #[schema(required = true)]
+    coverage_reason: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -216,7 +235,18 @@ async fn read_scoped(
                          AND health.provider = record.provider
                        ORDER BY health.id DESC LIMIT 1
                    )
-               ) END AS source
+               ) END AS source,
+               (SELECT jsonb_build_object(
+                           'ruleId', reported.rule_id, 'ruleTitle', rule.title,
+                           'tokenName', token.name, 'coverage', reported.coverage,
+                           'coverageReason', reported.coverage_reason)
+                FROM custom_rule_results reported
+                JOIN custom_rules rule
+                  ON (rule.workspace_id, rule.id) = (reported.workspace_id, reported.rule_id)
+                JOIN api_tokens token
+                  ON (token.workspace_id, token.id) = (reported.workspace_id, reported.api_token_id)
+                WHERE reported.workspace_id = checks.workspace_id
+                  AND reported.check_id = checks.id) AS self_reported
         FROM checks
         LEFT JOIN connector_check_records record
           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id

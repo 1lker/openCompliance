@@ -41,6 +41,8 @@ const labels = new Map([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["api_token_result_pushed", "Self-reported result pushed with an API token"],
+  ["custom_rule_created", "Custom rule defined"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
@@ -181,6 +183,7 @@ function namedTargets(event: ActivityEvent) {
     named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
   }
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
+  if (event.customRuleTitle !== null) named.push({ label: "Custom rule", value: event.customRuleTitle });
   if (event.apiTokenName !== null) named.push({ label: "API token", value: event.apiTokenName });
   if (event.apiTokenRefusal !== null) named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal] });
   return named;

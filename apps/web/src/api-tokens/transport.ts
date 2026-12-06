@@ -25,6 +25,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     label: "Read status",
     description: "How many checks passed, failed or lack evidence, and when the latest ran. No evidence or records.",
   },
+  push_results: {
+    label: "Push results",
+    description: "Report results for the custom rules chosen below, and no other. No status, evidence or records.",
+  },
 };
 
 /** The bound the API puts on a token's name, the same as a member's display name. */
@@ -49,6 +53,8 @@ function isTokenId(value: unknown): value is string {
 function isApiTokenRow(value: unknown): value is ApiTokenRow {
   return isRecord(value) && isTokenId(value.id) && typeof value.name === "string" && value.name.trim() !== ""
     && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
+    && Array.isArray(value.customRules)
+    && value.customRules.every((rule) => isRecord(rule) && typeof rule.id === "string" && typeof rule.title === "string")
     && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)
     && typeof value.state === "string" && states.has(value.state)
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isTimestamp(value.expiresAt)
