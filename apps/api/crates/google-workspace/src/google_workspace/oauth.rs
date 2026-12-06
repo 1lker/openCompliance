@@ -14,8 +14,8 @@ use oauth2::{
 use url::Url;
 
 use super::{
-    AccountObservation, Directory, MAX_TOKEN_LENGTH, REQUEST_TIMEOUT, Reading, SCOPES, Scope,
-    SourceError, admins,
+    AccountObservation, Directory, EssentialEightReading, MAX_TOKEN_LENGTH, REQUEST_TIMEOUT,
+    Reading, SCOPES, Scope, SourceError, admins,
 };
 
 const AUTHORIZATION: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -351,19 +351,42 @@ impl DirectoryGrant {
         directory.collect(scope, self.0.secret()).await
     }
 
-    /// The administrator collection and the full user list read under the same access token.
+    /// The administrator collection, full user/policy reading, and Essential Eight Chrome/device
+    /// reading under the same access token.
     pub async fn collect_all(
         self,
         directory: &Directory,
         customer_id: &str,
         expected: &[String],
         granted: &[String],
-    ) -> (admins::Collection, Reading) {
+    ) -> (admins::Collection, Reading, EssentialEightReading) {
+        self.collect_all_with_policy_schemas(directory, customer_id, expected, granted, &[])
+            .await
+    }
+
+    /// The same combined collection while also resolving any distinct Chrome Policy API
+    /// sub-namespaces named in operator-configured `extra_policy_schemas`.
+    pub async fn collect_all_with_policy_schemas(
+        self,
+        directory: &Directory,
+        customer_id: &str,
+        expected: &[String],
+        granted: &[String],
+        extra_policy_schemas: &[String],
+    ) -> (admins::Collection, Reading, EssentialEightReading) {
         let collection = directory
             .collect_admins(customer_id, expected, granted, self.0.secret())
             .await;
         let reading = directory.read(customer_id, granted, self.0.secret()).await;
-        (collection, reading)
+        let essential_eight = directory
+            .read_essential_eight_with_policy_schemas(
+                customer_id,
+                granted,
+                self.0.secret(),
+                extra_policy_schemas,
+            )
+            .await;
+        (collection, reading, essential_eight)
     }
 }
 
@@ -371,7 +394,7 @@ impl DirectoryGrant {
 mod tests {
     use super::*;
     use crate::google_workspace::READ_SCOPE;
-    use axum::{Form, Json, Router, http::StatusCode, routing::post};
+    use axum::{Form, Json, Router, http::StatusCode, response::IntoResponse, routing::post};
     use serde_json::json;
     use std::collections::HashMap;
     use tokio::net::TcpListener;
@@ -423,6 +446,11 @@ mod tests {
                 "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
                 "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
                 "https://www.googleapis.com/auth/cloud-identity.policies.readonly",
+                "https://www.googleapis.com/auth/admin.directory.orgunit.readonly",
+                "https://www.googleapis.com/auth/chrome.management.policy.readonly",
+                "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly",
+                "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly",
+                "https://www.googleapis.com/auth/chrome.management.reports.readonly",
             ]
         );
         drop(challenge);
@@ -541,5 +569,109 @@ mod tests {
             .check_client(&ClientSecret::new("accepted".into()))
             .await;
         assert_eq!(status, ClientStatus::Unreachable);
+    }
+
+    #[tokio::test]
+    async fn refresh_classifies_revoked_grants_and_rejects_unknown_scopes() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/token", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/token",
+            post(async |Form(form): Form<HashMap<String, String>>| {
+                assert_eq!(form["grant_type"], "refresh_token");
+                match form["refresh_token"].as_str() {
+                    "revoked" => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "invalid_grant"})),
+                    )
+                        .into_response(),
+                    "unauthorized" => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "unauthorized_client"})),
+                    )
+                        .into_response(),
+                    "unknown-error" => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "temporarily_unavailable"})),
+                    )
+                        .into_response(),
+                    "unknown-scope" => Json(json!({
+                        "access_token": "fixture-access",
+                        "token_type": "Bearer",
+                        "scope": "https://www.googleapis.com/auth/chrome.management.policy"
+                    }))
+                    .into_response(),
+                    "legacy-four-scopes" => {
+                        let legacy_scopes = [
+                            "https://www.googleapis.com/auth/admin.directory.user.readonly",
+                            "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
+                            "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
+                            "https://www.googleapis.com/auth/cloud-identity.policies.readonly",
+                        ]
+                        .join(" ");
+                        Json(json!({
+                            "access_token": "fixture-access",
+                            "token_type": "Bearer",
+                            "scope": legacy_scopes
+                        }))
+                        .into_response()
+                    }
+                    _ => StatusCode::BAD_REQUEST.into_response(),
+                }
+            }),
+        );
+        tokio::spawn(axum::serve(listener, app).into_future());
+        let mut oauth = OAuth::new("fixture-client", REDIRECT).unwrap();
+        oauth.client = oauth.client.set_token_uri(TokenUrl::new(endpoint).unwrap());
+        let secret = ClientSecret::new("fixture-secret".into());
+
+        // Expired/revoked refresh token -> Refused (Authentication), never granted.
+        assert_eq!(
+            oauth
+                .refresh(&RefreshToken::from_opened(b"revoked").unwrap(), &secret)
+                .await
+                .unwrap_err(),
+            RefreshError::Refused
+        );
+        assert_eq!(
+            oauth
+                .refresh(
+                    &RefreshToken::from_opened(b"unauthorized").unwrap(),
+                    &secret
+                )
+                .await
+                .unwrap_err(),
+            RefreshError::Refused
+        );
+        // Unknown error or unknown/write scope -> Unavailable, never grants permission.
+        assert_eq!(
+            oauth
+                .refresh(
+                    &RefreshToken::from_opened(b"unknown-error").unwrap(),
+                    &secret
+                )
+                .await
+                .unwrap_err(),
+            RefreshError::Unavailable
+        );
+        assert_eq!(
+            oauth
+                .refresh(
+                    &RefreshToken::from_opened(b"unknown-scope").unwrap(),
+                    &secret
+                )
+                .await
+                .unwrap_err(),
+            RefreshError::Unavailable
+        );
+        // Existing legacy connections with only the original 4 read-only scopes still refresh cleanly.
+        let (_, scopes) = oauth
+            .refresh(
+                &RefreshToken::from_opened(b"legacy-four-scopes").unwrap(),
+                &secret,
+            )
+            .await
+            .unwrap();
+        assert_eq!(scopes.len(), 4);
     }
 }

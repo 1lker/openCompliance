@@ -199,7 +199,7 @@ test("a not found answer on a link while the control itself is gone still withdr
   const link = await openLinkDrawer(page, section, requiredItem.name);
   await link.getByRole("button", { name: "Link version" }).click();
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
 });
 
 test("the items chosen in the starter library drawer survive a refetch while it is open", async ({ page }) => {
@@ -368,8 +368,7 @@ const malformedItems: [string, (item: Record<string, unknown>) => Record<string,
 for (const [problem, damage] of malformedItems) {
   test(`an item list with ${problem} is refused instead of shown`, async ({ page }) => {
     await mockEvidenceItems(page, [], { items: [damage({ ...evidenceItems[0] }), evidenceItems[1]] });
-    await page.goto("/?view=controls");
-    await page.getByRole("button", { name: "Periodic access review", exact: true }).click();
+    await page.goto(`/controls/${control.id}`);
     const section = page.getByRole("region", { name: "Evidence items", exact: true });
     await expect(section.getByText("Could not load evidence items.")).toBeVisible({ timeout: 20_000 });
     await expect(section.getByRole("listitem")).toHaveCount(0);
@@ -509,8 +508,7 @@ test("the loading states of the items and of an item's history are skeletons siz
     if (route.request().method() === "GET") await gate;
     await route.fallback();
   });
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
+  await page.goto(`/controls/${control.id}`);
   const section = page.getByRole("region", { name: "Evidence items", exact: true });
   const bars = section.locator('[aria-busy="true"] [aria-hidden="true"]');
   await expect(bars.first()).toBeVisible();

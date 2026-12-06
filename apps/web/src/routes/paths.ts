@@ -42,6 +42,8 @@ export const viewPaths = {
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";
+const controlRecordPathPrefix = `${viewPaths.controls}/`;
+const controlPathSearchKey = "controlId";
 
 const viewByPath = new Map<string, WorkspaceView>(
   (Object.entries(viewPaths) as [WorkspaceView, string][]).map(([view, path]) => [path, view]),
@@ -68,12 +70,23 @@ function changeDetailSegment(path: string): string | undefined {
   }
 }
 
+function controlRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(controlRecordPathPrefix)) return undefined;
+  const segment = path.slice(controlRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
   if (path === homePath) return "overview";
   if (path === `${changeDetailPrefix}$changeId` || changeDetailSegment(path) !== undefined) return "changes";
-  return viewByPath.get(path);
+  return viewByPath.get(path) ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -101,6 +114,13 @@ export function hrefForViewSearch(search: string): string {
     params.delete("changeId");
     if (changeId) return withQuery(`${changeDetailPrefix}${encodeURIComponent(changeId)}`, params);
   }
+  if (view === "controls") {
+    const controlId = params.get(controlPathSearchKey);
+    if (controlId) {
+      params.delete(controlPathSearchKey);
+      return withQuery(`${controlRecordPathPrefix}${encodeURIComponent(controlId)}`, params);
+    }
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -110,16 +130,21 @@ export function hrefForViewSearch(search: string): string {
  */
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
-  const trimmed = trimTrailingSlash(pathname);
-  const view = trimmed === homePath ? undefined : viewForPath(trimmed);
+  const path = trimTrailingSlash(pathname);
+  const view = path === homePath ? undefined : viewForPath(path);
   if (view === undefined) {
     const query = params.toString();
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
   if (view === "changes") {
-    const changeId = changeDetailSegment(trimmed);
+    const changeId = changeDetailSegment(path);
     if (changeId !== undefined && changeId !== "$changeId") params.set("changeId", changeId);
+  }
+  if (view === "controls") {
+    const controlId = controlRecordIdForPath(path);
+    if (controlId !== undefined) params.set(controlPathSearchKey, controlId);
+    else params.delete(controlPathSearchKey);
   }
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;

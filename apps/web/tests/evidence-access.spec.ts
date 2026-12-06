@@ -105,8 +105,11 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
     await context.close();
   }
   const operatorNavigation = page.getByRole("button", { name: "Open navigation", exact: true });
-  if (await operatorNavigation.isVisible()) await operatorNavigation.click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  const nav = (await operatorNavigation.isVisible())
+    ? (await operatorNavigation.click(), page.getByRole("dialog", { name: "Navigation", exact: true }))
+    : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("button", { name: "Operator", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 

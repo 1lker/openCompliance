@@ -19,7 +19,7 @@ use crate::{
     access::{self, ended as access_ended},
     api_error,
     config::setting,
-    oidc_provider::{Config, Provider},
+    oidc_provider::{self, Config, Provider},
     oidc_store,
 };
 
@@ -31,12 +31,16 @@ const ACCESS_ENDED_REDIRECT: &str = "/?signIn=access_ended";
 /// path, where an operator starts and a role without the overview is sent on to its start screen.
 const REVIEWER_START: &str = "/my-work";
 
-/// Where a member lands once an identity sign-in has started their session.
-fn landing(member: &access::Member) -> &'static str {
+/// Where a member lands once an identity sign-in has started their session: the validated
+/// same-origin workspace path they opened, or the role's default start screen otherwise.
+fn landing(member: &access::Member, return_to: Option<&str>) -> String {
+    if let Some(target) = return_to.and_then(oidc_provider::safe_return_to) {
+        return target;
+    }
     if member.is_reviewer() {
-        REVIEWER_START
+        REVIEWER_START.to_owned()
     } else {
-        "/"
+        "/".to_owned()
     }
 }
 
@@ -49,6 +53,9 @@ pub struct AuthOptions {
 #[serde(rename_all = "camelCase")]
 pub struct StartLogin {
     workspace_id: String,
+    /// Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen.
+    #[serde(default)]
+    return_to: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -305,7 +312,12 @@ pub async fn start(
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
     }
 
-    let attempt = provider.begin();
+    let mut attempt = provider.begin();
+    let return_to = payload
+        .return_to
+        .as_deref()
+        .and_then(oidc_provider::safe_return_to);
+    attempt.pending.set_return_to(return_to);
     let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
     let browser_secret = access::random_token()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
@@ -332,7 +344,7 @@ pub async fn start(
     get,
     path = "/api/oidc/callback",
     responses(
-        (status = 303, description = "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
+        (status = 303, description = "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
         (status = 401, description = "Identity sign-in was invalid or unavailable", body = ApiError),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
@@ -364,6 +376,7 @@ pub async fn callback(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(failed)?;
+    let return_to = attempt.pending.0.return_to().map(str::to_owned);
     let identity = provider
         .complete(payload.code, &payload.state, attempt.pending.0)
         .await
@@ -440,7 +453,8 @@ pub async fn callback(
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
 
-    let mut response = Redirect::to(landing(&member)).into_response();
+    let target = landing(&member, return_to.as_deref());
+    let mut response = Redirect::to(&target).into_response();
     let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
     response.headers_mut().append(name, value);
     response
@@ -460,10 +474,99 @@ mod tests {
 
     #[test]
     fn an_identity_sign_in_lands_a_reviewer_on_my_work_and_every_other_role_on_the_home_path() {
-        let landing_of = |role| landing(&Member::new("northwind", "priya-shah", role, &[]));
+        let landing_of = |role| landing(&Member::new("northwind", "priya-shah", role, &[]), None);
         assert_eq!(landing_of(Role::Reviewer), "/my-work");
         for role in [Role::Operator, Role::Tester, Role::Participant] {
             assert_eq!(landing_of(role), "/", "{role:?}");
+        }
+    }
+
+    #[test]
+    fn an_identity_sign_in_accepts_same_origin_workspace_return_paths() {
+        let accepted = [
+            "/controls",
+            "/controls?control=ctrl-1",
+            "/evidence?check=chk-1&revision=rev-2",
+            "/evidence?afterCheckedAt=2026-01-10T00%3A00%3A00Z&q=acme+corp",
+            "/audit-engagements?engagement=eng-1&item=item-1",
+            "/notifications?status=failed&page=2",
+            "/my-work",
+            "/?view=controls&control=ctrl-1",
+        ];
+        for role in [
+            Role::Operator,
+            Role::Reviewer,
+            Role::Tester,
+            Role::Participant,
+        ] {
+            let member = Member::new("northwind", "priya-shah", role, &[]);
+            for path in accepted {
+                assert_eq!(landing(&member, Some(path)), path, "{role:?} {path}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_identity_sign_in_refuses_unsafe_return_paths_and_falls_back_to_start_screen() {
+        let overlong = format!("/controls?control={}", "a".repeat(1024));
+        let refused = [
+            "",
+            "/",
+            "/?",
+            "/?signIn=access_ended",
+            "/?view=overview",
+            "/?view=controls&signIn=access_ended",
+            "controls",
+            "./controls",
+            "../controls",
+            "https://evil.example/controls",
+            "http://evil.example/controls",
+            "http://127.0.0.1:3000/controls",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "//evil.example/controls",
+            "///evil.example/controls",
+            "/\\evil.example/controls",
+            "/controls\\..\\evil",
+            "/\t/evil.example",
+            "/\n/evil.example",
+            "/controls\r\nLocation: https://evil.example",
+            "/controls\0",
+            "/controls with space",
+            "/controls#section",
+            "/caf\u{00e9}",
+            "/controls/../api/oidc/callback",
+            "/controls/./foo",
+            "/..",
+            "/a//b",
+            "/%2f/evil.example",
+            "/%2F/evil.example",
+            "/%5cevil.example",
+            "/%2e%2e/api/session",
+            "/%0d%0aLocation:https://evil.example",
+            "/%+1/controls",
+            "/%ZZ/controls",
+            "/http:evil.example",
+            "/api",
+            "/api/",
+            "/api/oidc/callback",
+            "/api/oidc/start",
+            "/API/session",
+            "/assets",
+            "/assets/app.js",
+            "/Assets/index.js",
+            overlong.as_str(),
+        ];
+        for (role, expected) in [
+            (Role::Reviewer, "/my-work"),
+            (Role::Operator, "/"),
+            (Role::Tester, "/"),
+            (Role::Participant, "/"),
+        ] {
+            let member = Member::new("northwind", "priya-shah", role, &[]);
+            for path in refused {
+                assert_eq!(landing(&member, Some(path)), expected, "{role:?} {path:?}");
+            }
         }
     }
 }

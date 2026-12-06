@@ -26,10 +26,14 @@ async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function openAccountArea(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) >= 1024) return;
+async function openAccountArea(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  }
   await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
 }
 
 test("every custom property a stylesheet reads is defined, so no declaration is dropped", { tag: "@matrix" }, async ({ page }) => {
@@ -113,6 +117,7 @@ async function openNotificationsAsOperator(page: Page, access: WorkspaceAccess =
 async function openAndCloseAbout(page: Page, opener: Locator, closeWith: "Escape" | "Close") {
   await opener.focus();
   await opener.press("Enter");
+  await page.getByRole("menuitem", { name: "About", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "About Open Compliance" });
   await expect(dialog).toBeVisible();
@@ -136,10 +141,11 @@ test.describe("About", () => {
   });
 
   test("credits Astryx with its link and license from the account area, and returns focus on close", { tag: "@matrix" }, async ({ page }) => {
-    await openAccountArea(page);
-    const opener = page.getByRole("button", { name: "About", exact: true });
+    const area = await openAccountArea(page);
+    const opener = area.getByRole("button", { name: "Operator", exact: true });
     await opener.focus();
     await opener.press("Enter");
+    await page.getByRole("menuitem", { name: "About", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "About Open Compliance" });
     await expect(dialog).toBeVisible();
@@ -161,8 +167,8 @@ test.describe("About", () => {
   });
 
   test("opens from the rail, each license under its own heading, and closes with its one Close button", { tag: "@matrix" }, async ({ page }) => {
-    await openAccountArea(page);
-    await openAndCloseAbout(page, page.getByRole("button", { name: "About", exact: true }), "Close");
+    const area = await openAccountArea(page);
+    await openAndCloseAbout(page, area.getByRole("button", { name: "Operator", exact: true }), "Close");
   });
 
   test("opens from the collapsed rail's icon", { tag: "@matrix" }, async ({ page }) => {
@@ -170,7 +176,7 @@ test.describe("About", () => {
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-    await openAndCloseAbout(page, nav.getByRole("button", { name: "About", exact: true }), "Escape");
+    await openAndCloseAbout(page, nav.getByRole("button", { name: "Operator", exact: true }), "Escape");
   });
 
   test("serves the Astryx license text it links to", async ({ request, baseURL }) => {
@@ -193,8 +199,8 @@ test("About opens from the participant's account area", { tag: "@matrix" }, asyn
     json: { access: participant, assignments: [], nextBefore: null },
   }));
   await page.goto("/?view=assigned-policies");
-  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  const opener = page.getByRole("button", { name: "About", exact: true });
+  const area = await openAccountArea(page);
+  const opener = area.getByRole("button", { name: "Participant", exact: true });
   await expect(opener).toBeVisible();
   await openAndCloseAbout(page, opener, "Close");
 });
@@ -256,7 +262,7 @@ for (const { label, access, roster } of railWorkspaces) {
         if (roster) await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
         await openNotificationsAsOperator(page, access);
         const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-        if (roster) await expect(nav.getByRole("button", { name: "Switch role", exact: true })).toBeVisible();
+        if (roster) await expect(nav.getByRole("button", { name: /Priya Shah/ })).toBeVisible();
         if (collapsed) {
           await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
           await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
