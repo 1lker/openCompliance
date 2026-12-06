@@ -437,6 +437,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         open_compliance_views::api_status::read,
         custom_rules::list,
         custom_rules::create,
+        open_compliance_views::custom_rule_view::catalog,
         open_compliance_views::custom_rule_view::read,
         custom_rules::push,
         workspace_activity::list,
@@ -2621,6 +2622,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(OWN_CONTROLS.or(&[Role::Reviewer])),
                 test_catalog_routes::list,
+            ),
+        )
+        .route(
+            "/test-catalog/custom-rules",
+            route_guard::get(
+                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                open_compliance_views::custom_rule_view::catalog,
             ),
         )
         .route(

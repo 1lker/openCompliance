@@ -1,7 +1,7 @@
 //! Custom rules as the catalog and a rule's record show them: the definition, whether a result
-//! arrived within the rule's cadence, the latest result per subject and the results newest first.
-//! Every result is self-reported: a token pushed it. A reviewer reads only the results selected for
-//! their engagements, and only the rules with such a result.
+//! arrived within the rule's cadence, how many subjects' latest results have each outcome, and the
+//! results newest first. Every result is self-reported: a token pushed it. A reviewer reads only the
+//! results selected for their engagements, and only the rules with such a result.
 
 use axum::{
     Json,
@@ -11,10 +11,9 @@ use axum::{
     },
     http::HeaderMap,
 };
-use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -22,13 +21,18 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     checks::{CheckStatus, ResultCoverage},
-    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, not_found},
+    control_register::{
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TITLE_MAX, not_found,
+    },
     page_cursor::{AfterQuery, after_cursor},
     test_catalog_view::{PinnedControl, VISIBLE, Viewer},
 };
 use open_compliance_controls::custom_rules::{
     CustomRuleDefinition, definition_columns, valid_rule_id,
 };
+
+/// The contract's tag of every custom rule route.
+const OPENAPI_TAG: &str = "custom_rules";
 
 /// Whether a custom rule has a result within its cadence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
@@ -42,21 +46,18 @@ pub enum ReportState {
     NotReported,
 }
 
-/// The latest self-reported result for one subject.
+/// How many subjects a rule has results for, and how many of their latest results have each
+/// outcome.
 #[derive(Debug, Serialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = CustomSubjectResult)]
-pub struct SubjectResult {
-    subject: String,
-    /// The stored outcome, after the coverage rule.
-    result: CheckStatus,
-    coverage: ResultCoverage,
-    #[schema(required = true)]
-    coverage_reason: Option<String>,
-    checked_at: DateTime<Utc>,
-    check_id: String,
-    /// The API token that pushed it.
-    token_name: String,
+#[schema(as = CustomResultCounts)]
+pub struct ResultCounts {
+    /// Subjects with a result.
+    subjects: i64,
+    passed: i64,
+    failed: i64,
+    insufficient_evidence: i64,
+    not_applicable: i64,
 }
 
 #[derive(FromRow)]
@@ -65,6 +66,8 @@ struct EntryRow {
     rule: CustomRuleDefinition,
     state: ReportState,
     latest_reported_at: Option<DateTime<Utc>>,
+    #[sqlx(flatten)]
+    results: ResultCounts,
 }
 
 /// A custom rule in the catalog. Its results are self-reported.
@@ -77,8 +80,8 @@ pub struct CustomEntry {
     /// When the latest result was observed; null before the first.
     #[schema(required = true)]
     latest_reported_at: Option<DateTime<Utc>>,
-    /// The latest result per subject, by subject.
-    subjects: Vec<SubjectResult>,
+    /// Each subject's latest result, counted by outcome.
+    results: ResultCounts,
 }
 
 /// The visible results of the workspace's custom rules, `record` being the result.
@@ -86,67 +89,195 @@ const RESULTS: &str = "FROM custom_rule_results record
      JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
      JOIN api_tokens token ON (token.workspace_id, token.id) = (record.workspace_id, record.api_token_id)";
 
-/// The workspace's custom rules, or the one named, with whether each is reported and its latest
-/// result per subject. A reviewer gets only the rules with a result selected for them.
-pub async fn entries(
-    connection: &mut PgConnection,
-    viewer: Viewer<'_>,
-    rule_id: Option<&str>,
-) -> Result<Vec<CustomEntry>, sqlx::Error> {
-    let rows: Vec<EntryRow> = sqlx::query_as(&format!(
-        "SELECT {columns}, latest.at AS latest_reported_at,
-                CASE WHEN latest.at IS NOT NULL
-                          AND EXTRACT(EPOCH FROM statement_timestamp() - latest.at)
-                              <= rule.cadence_hours * 3600.0
-                     THEN 'reported' ELSE 'not_reported' END AS state
-         FROM custom_rules rule
+/// The custom rules the viewer may see, `latest` holding the time of each one's latest visible
+/// result: `$1` is the workspace, `$2` the reviewer, `$3` one rule's identifier and `$4` text the
+/// rule's title or identifier contains, ignoring case.
+fn seen_rules() -> String {
+    format!(
+        "FROM custom_rules rule
          CROSS JOIN LATERAL (
              SELECT max(checks.checked_at) AS at {RESULTS}
              WHERE {VISIBLE} AND record.rule_id = rule.id
          ) latest
          WHERE rule.workspace_id = $1 AND ($3::text IS NULL OR rule.id = $3)
            AND ($2::text IS NULL OR latest.at IS NOT NULL)
-         ORDER BY rule.id COLLATE \"C\"",
+           AND ($4::text IS NULL OR strpos(lower(rule.title), lower($4)) > 0
+                OR strpos(lower(rule.id), lower($4)) > 0)"
+    )
+}
+
+/// What a read of the custom rules asks for.
+#[derive(Clone, Copy, Default)]
+struct Selection<'a> {
+    /// Only this rule.
+    rule_id: Option<&'a str>,
+    /// Only rules whose title or identifier contains this text, ignoring case.
+    search: Option<&'a str>,
+    /// Only rules after this identifier.
+    after: Option<&'a str>,
+}
+
+/// Up to `limit` of the custom rules the viewer may see, by identifier, with whether each is
+/// reported and its subjects' latest results counted by outcome. A reviewer gets only the rules
+/// with a result selected for them, counted over those results.
+async fn entries(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    selection: Selection<'_>,
+    limit: usize,
+) -> Result<Vec<CustomEntry>, sqlx::Error> {
+    let rows: Vec<EntryRow> = sqlx::query_as(&format!(
+        "SELECT seen.*, counts.*
+         FROM (
+             SELECT {columns}, latest.at AS latest_reported_at,
+                    CASE WHEN latest.at IS NOT NULL
+                              AND EXTRACT(EPOCH FROM statement_timestamp() - latest.at)
+                                  <= rule.cadence_hours * 3600.0
+                         THEN 'reported' ELSE 'not_reported' END AS state
+             {seen}
+               AND ($5::text IS NULL OR rule.id COLLATE \"C\" > $5)
+             ORDER BY rule.id COLLATE \"C\"
+             LIMIT $6
+         ) seen
+         CROSS JOIN LATERAL (
+             SELECT count(*) AS subjects,
+                    count(*) FILTER (WHERE latest_result.status = 'passed') AS passed,
+                    count(*) FILTER (WHERE latest_result.status = 'failed') AS failed,
+                    count(*) FILTER (WHERE latest_result.status = 'insufficient_evidence')
+                        AS insufficient_evidence,
+                    count(*) FILTER (WHERE latest_result.status = 'not_applicable')
+                        AS not_applicable
+             FROM (
+                 SELECT DISTINCT ON (record.subject COLLATE \"C\") checks.status
+                 {RESULTS}
+                 WHERE {VISIBLE} AND record.rule_id = seen.id
+                 ORDER BY record.subject COLLATE \"C\", checks.checked_at DESC, checks.id DESC
+             ) latest_result
+         ) counts
+         ORDER BY seen.id COLLATE \"C\"",
         columns = definition_columns(),
+        seen = seen_rules(),
     ))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
-    .bind(rule_id)
+    .bind(selection.rule_id)
+    .bind(selection.search)
+    .bind(selection.after)
+    .bind(i64::try_from(limit).unwrap_or(i64::MAX))
     .fetch_all(&mut *connection)
     .await?;
-    let mut subjects: BTreeMap<String, Vec<SubjectResult>> = BTreeMap::new();
-    let rows_by_subject: Vec<SubjectOfRule> = sqlx::query_as(&format!(
-        "SELECT DISTINCT ON (record.rule_id, record.subject) record.rule_id, record.subject,
-                checks.status AS result, record.coverage, record.coverage_reason,
-                checks.checked_at, record.check_id, token.name AS token_name
-         {RESULTS}
-         WHERE {VISIBLE} AND ($3::text IS NULL OR record.rule_id = $3)
-         ORDER BY record.rule_id, record.subject, checks.checked_at DESC, record.check_id DESC"
-    ))
-    .bind(viewer.workspace)
-    .bind(viewer.reviewer)
-    .bind(rule_id)
-    .fetch_all(&mut *connection)
-    .await?;
-    for row in rows_by_subject {
-        subjects.entry(row.rule_id).or_default().push(row.subject);
-    }
     Ok(rows
         .into_iter()
         .map(|row| CustomEntry {
-            subjects: subjects.remove(&row.rule.id).unwrap_or_default(),
             rule: row.rule,
             state: row.state,
             latest_reported_at: row.latest_reported_at,
+            results: row.results,
         })
         .collect())
 }
 
-#[derive(FromRow)]
-struct SubjectOfRule {
-    rule_id: String,
-    #[sqlx(flatten)]
-    subject: SubjectResult,
+/// How many custom rules the viewer may see match `search`.
+async fn total(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    search: Option<&str>,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(&format!("SELECT count(*) {}", seen_rules()))
+        .bind(viewer.workspace)
+        .bind(viewer.reviewer)
+        .bind(None::<&str>)
+        .bind(search)
+        .fetch_one(connection)
+        .await
+}
+
+#[derive(Deserialize)]
+pub struct CatalogQuery {
+    after: Option<String>,
+    search: Option<String>,
+}
+
+/// The workspace's custom rules in the catalog, a page at a time.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomCatalogPage {
+    access: Member,
+    /// By identifier.
+    rules: Vec<CustomEntry>,
+    /// Pass as `after` to read the next page.
+    #[schema(required = true)]
+    next_after: Option<String>,
+    /// How many rules match the search, of those this viewer may see.
+    total: i64,
+}
+
+#[utoipa::path(
+    get, path = "/api/test-catalog/custom-rules", operation_id = "listCustomCatalog",
+    tag = OPENAPI_TAG,
+    params(
+        ("after" = Option<String>, Query, description = "The nextAfter value of the previous page"),
+        ("search" = Option<String>, Query, description = "Text the rule's title or identifier contains, ignoring case; at most 160 characters")
+    ),
+    responses(
+        (status = 200, description = "The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them", body = CustomCatalogPage),
+        (status = 400, description = "Invalid page cursor or search", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator or reviewer access is required", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 500, description = "The rules could not be read", body = ApiError)
+    )
+)]
+pub async fn catalog(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<CatalogQuery>, QueryRejection>,
+) -> Result<Json<CustomCatalogPage>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| access::invalid())?;
+    if query
+        .after
+        .as_deref()
+        .is_some_and(|after| !valid_rule_id(after))
+    {
+        return Err(access::invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    if search.is_some_and(|search| search.contains('\0') || search.chars().count() > TITLE_MAX) {
+        return Err(access::invalid());
+    }
+    let viewer = Viewer {
+        workspace: &member.workspace_id,
+        reviewer: member.reviewer_scope(),
+    };
+    let selection = Selection {
+        rule_id: None,
+        search,
+        after: query.after.as_deref(),
+    };
+    let mut rules = entries(&mut tx, viewer, selection, PAGE_SIZE + 1)
+        .await
+        .map_err(access::unavailable)?;
+    let total = total(&mut tx, viewer, search)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let next_after = (rules.len() > PAGE_SIZE)
+        .then(|| {
+            rules.truncate(PAGE_SIZE);
+            rules.last().map(|entry| entry.rule.id.clone())
+        })
+        .flatten();
+    Ok(Json(CustomCatalogPage {
+        access: member,
+        rules,
+        next_after,
+        total,
+    }))
 }
 
 /// One self-reported result of a custom rule.
@@ -185,6 +316,7 @@ pub struct CustomRuleDetail {
 
 #[utoipa::path(
     get, path = "/api/custom-rules/{ruleId}", operation_id = "readCustomRule",
+    tag = OPENAPI_TAG,
     params(
         ("ruleId" = String, Path, description = "The custom rule's identifier"),
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page of results")
@@ -192,7 +324,7 @@ pub struct CustomRuleDetail {
     responses(
         (status = 200, description = "The rule, whether it is reported, its self-reported results newest first and the controls that pin one", body = CustomRuleDetail),
         (status = 400, description = "Invalid page cursor", body = ApiError),
-        (status = 404, description = "Unknown rule, or no result of it selected for this reviewer", body = ApiError),
+        (status = 404, description = "Unknown rule, no result of it selected for this reviewer, or unavailable in the public demo", body = ApiError),
         (status = 500, description = "The rule could not be read", body = ApiError)
     )
 )]
@@ -212,7 +344,11 @@ pub async fn read(
         workspace: &member.workspace_id,
         reviewer: member.reviewer_scope(),
     };
-    let entry = entries(&mut tx, viewer, Some(&rule_id))
+    let selection = Selection {
+        rule_id: Some(&rule_id),
+        ..Selection::default()
+    };
+    let entry = entries(&mut tx, viewer, selection, 1)
         .await
         .map_err(access::unavailable)?
         .pop()

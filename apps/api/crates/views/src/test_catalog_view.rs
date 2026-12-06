@@ -183,8 +183,6 @@ pub(crate) struct UnknownRule {
 pub struct Catalog {
     pub(crate) entries: Vec<CatalogEntry>,
     unknown: Vec<UnknownRule>,
-    /// The workspace's custom rules, whose results are self-reported.
-    pub(crate) custom: Vec<crate::custom_rule_view::CustomEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
 }
@@ -603,7 +601,6 @@ pub(crate) async fn catalog(
     Ok(Catalog {
         entries,
         unknown,
-        custom: Vec::new(),
         access: None,
     })
 }

@@ -24,6 +24,7 @@ use crate::{
 const RULES: &str = "/api/custom-rules";
 const TOKENS: &str = "/api/api-tokens";
 const CATALOG: &str = "/api/test-catalog";
+const CUSTOM_CATALOG: &str = "/api/test-catalog/custom-rules";
 const STATUS: &str = "/api/v1/status";
 const ACTIVITY: &str = "/api/workspace/activity";
 const RULE_A: &str = "backups.restore-tested";
@@ -185,7 +186,7 @@ async fn get(app: &Router, cookie: &str, path: &str) -> Answer {
 }
 
 fn custom_entry<'a>(catalog: &'a Value, rule: &str) -> Option<&'a Value> {
-    catalog["custom"]
+    catalog["rules"]
         .as_array()
         .unwrap()
         .iter()
@@ -253,6 +254,7 @@ async fn a_push_token_reports_only_for_its_rules_and_reads_no_status_or_evidence
         format!("/api/checks/{check_id}"),
         format!("{RULES}/{RULE_A}"),
         CATALOG.to_owned(),
+        CUSTOM_CATALOG.to_owned(),
         RULES.to_owned(),
         "/api/documents".to_owned(),
     ] {
@@ -365,7 +367,7 @@ async fn a_push_token_names_its_rules_and_only_rules_of_its_workspace() {
     let none = get(&app, &cookie, &format!("{RULES}/no.such-rule")).await;
     assert_eq!(record.status, StatusCode::NOT_FOUND);
     assert_eq!(record.text, none.text);
-    let catalog = get(&app, &cookie, CATALOG).await;
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
     assert!(custom_entry(&catalog.body, RULE_B).is_none());
     let check = get(
         &app,
@@ -488,18 +490,19 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     .await;
     assert_eq!(missing.status, StatusCode::BAD_REQUEST);
 
-    let catalog = get(&app, &cookie, CATALOG).await;
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
     let entry = custom_entry(&catalog.body, RULE_A).unwrap();
+    assert_eq!(
+        entry["results"],
+        json!({
+            "subjects": 5, "passed": 1, "failed": 1, "insufficientEvidence": 3,
+            "notApplicable": 0,
+        })
+    );
     let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
     assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["results"], entry["results"]);
     for (subject, stored_as) in checks {
-        let shown = entry["subjects"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|row| row["subject"] == subject)
-            .unwrap();
-        assert_eq!(shown["result"], stored_as, "{subject}");
         let row = record.body["results"]
             .as_array()
             .unwrap()
@@ -584,7 +587,7 @@ async fn a_rule_with_no_result_within_its_cadence_is_not_reported() {
         assert_eq!(define(&app, &cookie, rule, 24).await.status, StatusCode::OK);
     }
     let state = |catalog: &Value, rule: &str| custom_entry(catalog, rule).unwrap()["state"].clone();
-    let catalog = get(&app, &cookie, CATALOG).await;
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
     assert_eq!(state(&catalog.body, RULE_A), "not_reported");
     assert_eq!(
         custom_entry(&catalog.body, RULE_A).unwrap()["latestReportedAt"],
@@ -618,7 +621,7 @@ async fn a_rule_with_no_result_within_its_cadence_is_not_reported() {
     .await;
     assert_eq!(old.status, StatusCode::CREATED, "{}", old.text);
 
-    let catalog = get(&app, &cookie, CATALOG).await;
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
     assert_eq!(state(&catalog.body, RULE_A), "reported");
     assert_eq!(state(&catalog.body, RULE_B), "not_reported");
     let record = get(&app, &cookie, &format!("{RULES}/{RULE_B}")).await;
@@ -701,9 +704,10 @@ async fn a_reviewer_reads_only_selected_results_and_only_program_managers_define
     assert_eq!(hidden.status, StatusCode::CREATED);
 
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
-    let catalog = get(&app, &reviewer, CATALOG).await;
+    let catalog = get(&app, &reviewer, CUSTOM_CATALOG).await;
     assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.text);
-    assert_eq!(catalog.body["custom"], json!([]));
+    assert_eq!(catalog.body["rules"], json!([]));
+    assert_eq!(catalog.body["total"], 0);
     assert_eq!(
         get(&app, &reviewer, &format!("{RULES}/{RULE_A}"))
             .await
@@ -712,12 +716,15 @@ async fn a_reviewer_reads_only_selected_results_and_only_program_managers_define
     );
 
     select_for_reviewer(&pool, &workspace, "reviewer", &selected_id).await;
-    let catalog = get(&app, &reviewer, CATALOG).await;
-    let custom = catalog.body["custom"].as_array().unwrap();
+    let catalog = get(&app, &reviewer, CUSTOM_CATALOG).await;
+    assert_eq!(catalog.body["total"], 1);
+    let custom = catalog.body["rules"].as_array().unwrap();
     assert_eq!(custom.len(), 1);
     assert_eq!(custom[0]["rule"]["id"], RULE_A);
-    assert_eq!(custom[0]["subjects"].as_array().unwrap().len(), 1);
-    assert_eq!(custom[0]["subjects"][0]["subject"], "db-1");
+    // Only the selected result is counted: db-1 passed; db-2's failure is not the reviewer's.
+    assert_eq!(custom[0]["results"]["subjects"], 1);
+    assert_eq!(custom[0]["results"]["passed"], 1);
+    assert_eq!(custom[0]["results"]["failed"], 0);
     let record = get(&app, &reviewer, &format!("{RULES}/{RULE_A}")).await;
     assert_eq!(record.status, StatusCode::OK, "{}", record.text);
     assert_eq!(record.body["results"].as_array().unwrap().len(), 1);
@@ -1518,4 +1525,147 @@ async fn a_custom_rule_subject_is_not_counted_as_a_repository() {
     // The GitHub check's repository; the pushed result's subject is not one.
     assert_eq!(overview.body["repositoryCount"], 1, "{}", overview.text);
     assert_eq!(overview.body["total"], 2, "{}", overview.text);
+}
+
+fn rule_ids(page: &Answer) -> Vec<String> {
+    page.body["rules"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{}", page.text))
+        .iter()
+        .map(|entry| entry["rule"]["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_custom_catalog_pages_by_identifier_and_searches_titles_and_identifiers() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    let mut drill = definition_body(RULE_A);
+    drill["title"] = json!("Nightly Restore Drill");
+    let defined = send(
+        &app,
+        Method::POST,
+        RULES,
+        Credentials::Session(&cookie),
+        Some(drill),
+    )
+    .await;
+    assert_eq!(defined.status, StatusCode::OK, "{}", defined.text);
+    let scripted = (0..=PAGE_SIZE)
+        .map(|n| format!("script.rule-{n:03}"))
+        .collect::<Vec<_>>();
+    for id in scripted.iter().rev() {
+        let created = define(&app, &cookie, id, 24).await;
+        assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    }
+    let mut ids = vec![RULE_A.to_owned()];
+    ids.extend(scripted);
+
+    let first = get(&app, &cookie, CUSTOM_CATALOG).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    assert_eq!(rule_ids(&first), ids[..PAGE_SIZE]);
+    assert_eq!(first.body["nextAfter"], ids[PAGE_SIZE - 1]);
+    assert_eq!(first.body["total"], ids.len());
+    let next = get(
+        &app,
+        &cookie,
+        &format!("{CUSTOM_CATALOG}?after={}", ids[PAGE_SIZE - 1]),
+    )
+    .await;
+    assert_eq!(next.status, StatusCode::OK, "{}", next.text);
+    assert_eq!(rule_ids(&next), ids[PAGE_SIZE..]);
+    assert_eq!(next.body["nextAfter"], Value::Null);
+    assert_eq!(next.body["total"], ids.len());
+
+    // A search matches the title or the identifier, ignoring case; blank is no search.
+    for (search, expected) in [
+        ("restore%20DRILL", vec![RULE_A.to_owned()]),
+        ("RESTORE-TESTED", vec![RULE_A.to_owned()]),
+        ("Rule-030", vec![format!("script.rule-{PAGE_SIZE:03}")]),
+    ] {
+        let found = get(&app, &cookie, &format!("{CUSTOM_CATALOG}?search={search}")).await;
+        assert_eq!(found.status, StatusCode::OK, "{search}: {}", found.text);
+        assert_eq!(rule_ids(&found), expected, "{search}");
+        assert_eq!(found.body["total"], expected.len(), "{search}");
+        assert_eq!(found.body["nextAfter"], Value::Null, "{search}");
+    }
+    let blank = get(&app, &cookie, &format!("{CUSTOM_CATALOG}?search=%20%20")).await;
+    assert_eq!(blank.body["total"], ids.len(), "{}", blank.text);
+    let paged_search = get(
+        &app,
+        &cookie,
+        &format!("{CUSTOM_CATALOG}?search=script&after=script.rule-028"),
+    )
+    .await;
+    assert_eq!(
+        rule_ids(&paged_search),
+        ["script.rule-029", "script.rule-030"]
+    );
+    assert_eq!(paged_search.body["total"], PAGE_SIZE + 1);
+
+    for query in [
+        "after=Not.A.Rule".to_owned(),
+        "after=%00".to_owned(),
+        "search=a%00b".to_owned(),
+        format!(
+            "search={}",
+            "a".repeat(crate::control_register::TITLE_MAX + 1)
+        ),
+    ] {
+        let refused = get(&app, &cookie, &format!("{CUSTOM_CATALOG}?{query}")).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::BAD_REQUEST,
+            "{query}: {}",
+            refused.text
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_custom_catalog_counts_each_subjects_latest_result() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    for (key, subject, outcome, hours_ago) in [
+        ("orders-1", "orders-db", "failed", 48),
+        ("billing-1", "billing-db", "passed", 24),
+        ("orders-2", "orders-db", "passed", 1),
+    ] {
+        let answer = push_value(
+            &app,
+            &value,
+            RULE_A,
+            key,
+            &result(subject, outcome, complete(), hours_ago),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    }
+    let counts = json!({
+        "subjects": 2, "passed": 2, "failed": 0, "insufficientEvidence": 0, "notApplicable": 0,
+    });
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
+    assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.text);
+    assert_eq!(
+        custom_entry(&catalog.body, RULE_A).unwrap()["results"],
+        counts
+    );
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.body["entry"]["results"], counts, "{}", record.text);
+    assert!(record.body["entry"].get("subjects").is_none());
+    // The shipped catalogue no longer carries custom rules.
+    let shipped = get(&app, &cookie, CATALOG).await;
+    assert_eq!(shipped.status, StatusCode::OK, "{}", shipped.text);
+    assert!(shipped.body.get("custom").is_none(), "{}", shipped.text);
 }
