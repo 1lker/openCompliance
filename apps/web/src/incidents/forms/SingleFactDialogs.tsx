@@ -5,6 +5,7 @@ import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -164,7 +165,7 @@ function ChangeOwnerDialog({
                   value={ownerMemberId}
                   onChange={(value) => { setOwnerMemberId(value); setProblem(null); }}
                   onAuthFailure={onAccessChange}
-                  knownPeople={incident.owner ? [incident.owner] : undefined}
+                  knownPeople={[incident.owner]}
                   isRequired
                   isDisabled={write.busy}
                   width="100%"
@@ -453,11 +454,12 @@ function PinEngagementDialog({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
+  const [cursors, setCursors] = useState<string[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [engagementId, setEngagementId] = useState("");
+  const [selectedEngagement, setSelectedEngagement] = useState<AuditEngagement | null>(null);
   const [redactRestrictedFields, setRedactRestrictedFields] = useState(true);
   const [problem, setProblem] = useState<FieldProblem<"engagement"> | null>(null);
   const [focusCount, setFocusCount] = useState(0);
@@ -477,17 +479,12 @@ function PinEngagementDialog({
     loadControllerRef.current?.abort();
     const controller = new AbortController();
     loadControllerRef.current = controller;
-    if (after) setLoadingMore(true);
-    else setLoading(true);
+    setLoading(true);
     setLoadError("");
     try {
       const page = await listAuditEngagements(after, controller.signal);
       if (controller.signal.aborted) return;
-      setEngagements((current) => {
-        if (!after) return page.engagements;
-        const seen = new Set(current.map((item) => item.id));
-        return [...current, ...page.engagements.filter((item) => !seen.has(item.id))];
-      });
+      setEngagements(page.engagements);
       setNextAfter(page.nextAfter ?? null);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -499,7 +496,6 @@ function PinEngagementDialog({
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
-        setLoadingMore(false);
       }
     }
   }, [onAccessChange]);
@@ -513,15 +509,41 @@ function PinEngagementDialog({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
+  const pageNumber = cursors.length + 1;
+  const activeCursor = cursors.at(-1);
+
+  function goToPage(targetPage: number) {
+    if (targetPage > pageNumber && nextAfter) {
+      const nextCursors = [...cursors, nextAfter];
+      setCursors(nextCursors);
+      void loadPage(nextAfter);
+    } else if (targetPage < pageNumber) {
+      const nextCursors = cursors.slice(0, Math.max(targetPage - 1, 0));
+      setCursors(nextCursors);
+      void loadPage(nextCursors.at(-1));
+    }
+  }
+
+  const availableEngagements = useMemo(() => {
+    const byId = new Map<string, AuditEngagement>();
+    if (selectedEngagement && !pinnedIds.has(selectedEngagement.id) && !selectedEngagement.revokedAt) {
+      byId.set(selectedEngagement.id, selectedEngagement);
+    }
+    for (const engagement of engagements) {
+      if (!pinnedIds.has(engagement.id) && !engagement.revokedAt) {
+        byId.set(engagement.id, engagement);
+      }
+    }
+    return [...byId.values()];
+  }, [engagements, pinnedIds, selectedEngagement]);
+
   const availableOptions = useMemo(
-    () => engagements
-      .filter((engagement) => !pinnedIds.has(engagement.id) && !engagement.revokedAt)
-      .map((engagement) => ({
-        value: engagement.id,
-        label: engagement.title,
-        description: `${formatDate(engagement.periodFrom)} – ${formatDate(engagement.periodUntil)}`,
-      })),
-    [engagements, pinnedIds],
+    () => availableEngagements.map((engagement) => ({
+      value: engagement.id,
+      label: engagement.title,
+      description: `${formatDate(engagement.periodFrom)} – ${formatDate(engagement.periodUntil)}`,
+    })),
+    [availableEngagements],
   );
 
   function close() {
@@ -578,7 +600,7 @@ function PinEngagementDialog({
                         label="Retry"
                         variant="secondary"
                         isDisabled={write.busy}
-                        onClick={() => void loadPage()}
+                        onClick={() => void loadPage(activeCursor)}
                       />
                     )}
                   />
@@ -590,7 +612,9 @@ function PinEngagementDialog({
                 ) : availableOptions.length === 0 ? (
                   !loadError && (
                     <Text type="supporting" color="secondary">
-                      No unpinned audit engagements are available in this workspace.
+                      {pageNumber > 1
+                        ? "No unpinned audit engagements on this page."
+                        : "No unpinned audit engagements are available in this workspace."}
                     </Text>
                   )
                 ) : (
@@ -599,24 +623,26 @@ function PinEngagementDialog({
                     placeholder="Choose an engagement"
                     options={availableOptions}
                     value={engagementId || undefined}
-                    onChange={(value) => { setEngagementId(value ?? ""); setProblem(null); }}
+                    onChange={(value) => {
+                      const nextId = value ?? "";
+                      setEngagementId(nextId);
+                      setSelectedEngagement(availableEngagements.find((item) => item.id === nextId) ?? null);
+                      setProblem(null);
+                    }}
                     isDisabled={write.busy}
                     width="100%"
                     status={fieldStatus(problem, "engagement")}
                   />
                 )}
-                {nextAfter && !loading && (
-                  <HStack>
-                    <Button
-                      type="button"
-                      label="Load more engagements"
-                      variant="secondary"
-                      size="sm"
-                      isLoading={loadingMore}
-                      isDisabled={write.busy || loadingMore}
-                      onClick={() => void loadPage(nextAfter)}
-                    />
-                  </HStack>
+                {(pageNumber > 1 || nextAfter !== null) && (
+                  <Pagination
+                    variant="none"
+                    label="Audit engagement pages"
+                    page={pageNumber}
+                    hasMore={nextAfter !== null}
+                    isDisabled={write.busy || loading}
+                    onChange={goToPage}
+                  />
                 )}
                 <CheckboxInput
                   label="Redact restricted breach fields for reviewers"

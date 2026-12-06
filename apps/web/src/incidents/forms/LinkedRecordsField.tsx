@@ -2,8 +2,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +14,7 @@ import { listControls } from "../../controls/transport";
 import { classificationLabels, listDocuments } from "../../evidence-documents/transport";
 import { listScopeEntries, scopeKinds } from "../../program-scope/transport";
 import { listRisks } from "../../risk-register/transport";
+import { MAX_LINKED_SELECTIONS } from "./formHelpers";
 
 export type LinkedOption = {
   id: string;
@@ -48,6 +51,8 @@ function LinkedRecordPicker({
   loadPage,
   onAccessChange,
   isDisabled = false,
+  searchable = false,
+  error: externalError,
 }: {
   label: string;
   buttonLabel: string;
@@ -55,31 +60,34 @@ function LinkedRecordPicker({
   description?: string;
   selected: readonly LinkedOption[];
   onChange: (next: LinkedOption[]) => void;
-  loadPage: (before: string | null, signal: AbortSignal) => Promise<PageResult>;
+  loadPage: (before: string | null, search: string, signal: AbortSignal) => Promise<PageResult>;
   onAccessChange: (error?: ApiError) => void;
   isDisabled?: boolean;
+  searchable?: boolean;
+  error?: string;
 }) {
   const [activated, setActivated] = useState(false);
   const [loaded, setLoaded] = useState<LinkedOption[]>([]);
+  const [cursors, setCursors] = useState<string[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [limitError, setLimitError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  const fetchMore = useCallback(async (before: string | null) => {
+  const fetchPage = useCallback(async (before: string | null, query: string) => {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    if (before === null) setLoading(true);
-    else setLoadingMore(true);
-    setError(null);
+    setLoading(true);
+    setLoadError(null);
     try {
-      const page = await loadPage(before, controller.signal);
+      const page = await loadPage(before, query, controller.signal);
       if (controller.signal.aborted) return;
-      setLoaded((current) => (before === null ? page.items : mergeOptions(current, page.items)));
+      setLoaded(page.items);
       setNextBefore(page.nextBefore);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -87,23 +95,43 @@ function LinkedRecordPicker({
         onAccessChange(failure);
         return;
       }
-      setError(`Could not load ${noun}.`);
+      setLoadError(`Could not load ${noun}.`);
     } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-        setLoadingMore(false);
-      }
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [loadPage, noun, onAccessChange]);
 
   function openChoices() {
     setActivated(true);
-    void fetchMore(null);
+    setCursors([]);
+    void fetchPage(null, search);
+  }
+
+  const pageNumber = cursors.length + 1;
+  const activeCursor = cursors.at(-1) ?? null;
+
+  function goToPage(targetPage: number) {
+    if (targetPage > pageNumber && nextBefore) {
+      const nextCursors = [...cursors, nextBefore];
+      setCursors(nextCursors);
+      void fetchPage(nextBefore, search);
+    } else if (targetPage < pageNumber) {
+      const nextCursors = cursors.slice(0, Math.max(targetPage - 1, 0));
+      setCursors(nextCursors);
+      void fetchPage(nextCursors.at(-1) ?? null, search);
+    }
+  }
+
+  function handleSearchChange(nextQuery: string) {
+    setSearch(nextQuery);
+    setCursors([]);
+    void fetchPage(null, nextQuery);
   }
 
   const allOptions = mergeOptions(selected, loaded);
   const selectedIds = selected.map((item) => item.id);
   const byId = new Map(allOptions.map((item) => [item.id, item]));
+  const statusError = externalError ?? limitError;
 
   return (
     <VStack gap={2} hAlign="stretch">
@@ -118,13 +146,16 @@ function LinkedRecordPicker({
               key={item.id}
               label={item.label}
               isDisabled={isDisabled}
-              onRemove={() => onChange(selected.filter((entry) => entry.id !== item.id))}
+              onRemove={() => {
+                setLimitError(null);
+                onChange(selected.filter((entry) => entry.id !== item.id));
+              }}
             />
           ))}
         </HStack>
       )}
       {!activated ? (
-        <HStack>
+        <VStack gap={1.5} hAlign="start">
           <Button
             type="button"
             label={buttonLabel}
@@ -133,21 +164,36 @@ function LinkedRecordPicker({
             isDisabled={isDisabled}
             onClick={openChoices}
           />
-        </HStack>
+          {statusError && <Banner status="error" role="alert" title={statusError} />}
+        </VStack>
       ) : (
         <VStack gap={2} hAlign="stretch">
-          {error && (
+          {searchable && (
+            <TextInput
+              label={`Search ${noun}`}
+              isLabelHidden
+              placeholder={`Search ${noun}`}
+              type="search"
+              startIcon="search"
+              hasClear
+              value={search}
+              onChange={handleSearchChange}
+              isDisabled={isDisabled}
+              width="100%"
+            />
+          )}
+          {loadError && (
             <Banner
               status="error"
               role="alert"
-              title={error}
+              title={loadError}
               endContent={(
                 <Button
                   type="button"
                   label="Retry"
                   variant="secondary"
                   isDisabled={isDisabled}
-                  onClick={() => void fetchMore(null)}
+                  onClick={() => void fetchPage(activeCursor, search)}
                 />
               )}
             />
@@ -155,7 +201,11 @@ function LinkedRecordPicker({
           {loading ? (
             <Skeleton width="100%" height="var(--spacing-10)" />
           ) : allOptions.length === 0 ? (
-            !error && <Text type="supporting" color="secondary">No {noun} recorded in this workspace.</Text>
+            !loadError && (
+              <Text type="supporting" color="secondary">
+                {search.trim() ? `No ${noun} match this search.` : `No ${noun} recorded in this workspace.`}
+              </Text>
+            )
           ) : (
             <MultiSelector
               label={label}
@@ -168,25 +218,28 @@ function LinkedRecordPicker({
               }))}
               value={selectedIds}
               onChange={(ids) => {
+                if (ids.length > MAX_LINKED_SELECTIONS) {
+                  setLimitError(`Select at most ${MAX_LINKED_SELECTIONS} ${noun}.`);
+                  return;
+                }
+                setLimitError(null);
                 const next = ids.map((id) => byId.get(id)).filter((item): item is LinkedOption => item !== undefined);
                 onChange(next);
               }}
               hasClear
               isDisabled={isDisabled}
+              status={statusError ? { type: "error", message: statusError } : undefined}
             />
           )}
-          {nextBefore && !loading && (
-            <HStack>
-              <Button
-                type="button"
-                label={`Load more ${noun}`}
-                variant="secondary"
-                size="sm"
-                isLoading={loadingMore}
-                isDisabled={isDisabled || loadingMore}
-                onClick={() => void fetchMore(nextBefore)}
-              />
-            </HStack>
+          {(pageNumber > 1 || nextBefore !== null) && (
+            <Pagination
+              variant="none"
+              label={`${label} pages`}
+              page={pageNumber}
+              hasMore={nextBefore !== null}
+              isDisabled={isDisabled || loading}
+              onChange={goToPage}
+            />
           )}
         </VStack>
       )}
@@ -201,14 +254,16 @@ export function AffectedSystemsField({
   onChange,
   onAccessChange,
   isDisabled,
+  error,
 }: {
   access: WorkspaceAccess;
   selected: readonly LinkedOption[];
   onChange: (next: LinkedOption[]) => void;
   onAccessChange: (error?: ApiError) => void;
   isDisabled?: boolean;
+  error?: string;
 }) {
-  const loadPage = useCallback(async (before: string | null, signal: AbortSignal): Promise<PageResult> => {
+  const loadPage = useCallback(async (before: string | null, _search: string, signal: AbortSignal): Promise<PageResult> => {
     const page = await listScopeEntries(access, before, signal);
     return {
       items: page.items.map((entry) => ({
@@ -231,6 +286,7 @@ export function AffectedSystemsField({
       loadPage={loadPage}
       onAccessChange={onAccessChange}
       isDisabled={isDisabled}
+      error={error}
     />
   );
 }
@@ -242,14 +298,16 @@ export function LinkedControlsField({
   onChange,
   onAccessChange,
   isDisabled,
+  error,
 }: {
   access: WorkspaceAccess;
   selected: readonly LinkedOption[];
   onChange: (next: LinkedOption[]) => void;
   onAccessChange: (error?: ApiError) => void;
   isDisabled?: boolean;
+  error?: string;
 }) {
-  const loadPage = useCallback(async (before: string | null, signal: AbortSignal): Promise<PageResult> => {
+  const loadPage = useCallback(async (before: string | null, _search: string, signal: AbortSignal): Promise<PageResult> => {
     const page = await listControls(access, before, signal);
     return {
       items: page.controls.map((control) => ({
@@ -271,6 +329,7 @@ export function LinkedControlsField({
       loadPage={loadPage}
       onAccessChange={onAccessChange}
       isDisabled={isDisabled}
+      error={error}
     />
   );
 }
@@ -282,14 +341,16 @@ export function LinkedRisksField({
   onChange,
   onAccessChange,
   isDisabled,
+  error,
 }: {
   access: WorkspaceAccess;
   selected: readonly LinkedOption[];
   onChange: (next: LinkedOption[]) => void;
   onAccessChange: (error?: ApiError) => void;
   isDisabled?: boolean;
+  error?: string;
 }) {
-  const loadPage = useCallback(async (before: string | null, signal: AbortSignal): Promise<PageResult> => {
+  const loadPage = useCallback(async (before: string | null, _search: string, signal: AbortSignal): Promise<PageResult> => {
     const page = await listRisks(access, before, signal);
     return {
       items: page.items.map((risk) => ({
@@ -310,6 +371,7 @@ export function LinkedRisksField({
       loadPage={loadPage}
       onAccessChange={onAccessChange}
       isDisabled={isDisabled}
+      error={error}
     />
   );
 }
@@ -320,14 +382,16 @@ export function LinkedDocumentsField({
   onChange,
   onAccessChange,
   isDisabled,
+  error,
 }: {
   selected: readonly LinkedOption[];
   onChange: (next: LinkedOption[]) => void;
   onAccessChange: (error?: ApiError) => void;
   isDisabled?: boolean;
+  error?: string;
 }) {
-  const loadPage = useCallback(async (before: string | null, signal: AbortSignal): Promise<PageResult> => {
-    const page = await listDocuments({ search: "", classification: null }, before, signal);
+  const loadPage = useCallback(async (before: string | null, search: string, signal: AbortSignal): Promise<PageResult> => {
+    const page = await listDocuments({ search, classification: null }, before, signal);
     return {
       items: page.documents.map((doc) => ({
         id: doc.id,
@@ -348,6 +412,8 @@ export function LinkedDocumentsField({
       loadPage={loadPage}
       onAccessChange={onAccessChange}
       isDisabled={isDisabled}
+      searchable
+      error={error}
     />
   );
 }

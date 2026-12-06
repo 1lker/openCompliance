@@ -31,7 +31,7 @@ const priya = person("priya-shah", "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
 
 const settings: IncidentSettings = {
-  breachDueSoonHours: 24,
+  breachDueSoonHours: null,
   severityTiers: [
     {
       severity: "critical",
@@ -648,7 +648,7 @@ test("appends an immutable timeline entry and exposes no edit or delete affordan
   });
 
   await page.goto("/incidents/201");
-  await page.getByRole("button", { name: "Add entry", exact: true }).click();
+  await page.getByRole("button", { name: "Add timeline entry", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add timeline entry", exact: true });
   await expect(drawer).toBeVisible();
 
@@ -793,7 +793,8 @@ test("records an exercise separately so real incident totals stay excluded", asy
   expect(createBodies[0]?.isExercise).toBe(true);
   // Switches to Exercises view and keeps real Incidents total at 1 (excluding EX-0001).
   await expect(page).toHaveURL(/mode=exercises/);
-  await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
+  const incidentsTotal = page.getByRole("term").filter({ hasText: /^Incidents$/ }).locator("+ dd");
+  await expect(incidentsTotal).toHaveText("1");
 });
 
 test("single-fact dialogs change severity, status, owner, and pin to engagement with redaction enabled by default", async ({ page }) => {
@@ -801,6 +802,8 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   let current = makeSecurityDetail();
   const pinBodies: Record<string, unknown>[] = [];
   const severityBodies: Record<string, unknown>[] = [];
+  const stateBodies: Record<string, unknown>[] = [];
+  const ownerBodies: Record<string, unknown>[] = [];
 
   await page.route(/\/api\/incidents\/201$/, (route) =>
     route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
@@ -810,6 +813,26 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
     severityBodies.push(body);
     current = { ...current, severity: body.severity as IncidentDetail["severity"] };
     return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+  await page.route(/\/api\/incidents\/201\/state$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    stateBodies.push(body);
+    current = {
+      ...current,
+      state: body.state as IncidentDetail["state"],
+      csfFunction: (body.csfFunction as IncidentDetail["csfFunction"]) ?? null,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:01:00Z", settings, incident: current } });
+  });
+  await page.route(/\/api\/incidents\/201\/owner$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    ownerBodies.push(body);
+    current = {
+      ...current,
+      ownerMemberId: String(body.ownerMemberId),
+      owner: body.ownerMemberId === "omar-haddad" ? omar : priya,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:02:00Z", settings, incident: current } });
   });
   await page.route(/\/api\/audit-engagements(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -873,6 +896,40 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   await expect(toast(page, "Severity updated.")).toBeVisible();
   expect(severityBodies).toHaveLength(1);
   expect(severityBodies[0]?.severity).toBe("critical");
+
+  // Single-fact dialog: Change status
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status" }).click();
+  const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
+  await expect(statusDialog).toBeVisible();
+  await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
+  await page.getByRole("option", { name: "Contained", exact: true }).click();
+  await statusDialog.getByRole("combobox", { name: /^NIST CSF 2\.0 function/ }).click();
+  await page.getByRole("option", { name: "Respond", exact: true }).click();
+  await statusDialog.getByRole("textbox", { name: /^Reason/ }).fill("Revoked compromised deploy token.");
+  await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await expect(toast(page, "Status updated.")).toBeVisible();
+  expect(stateBodies).toHaveLength(1);
+  expect(stateBodies[0]).toMatchObject({
+    state: "contained",
+    csfFunction: "respond",
+    reason: "Revoked compromised deploy token.",
+  });
+
+  // Single-fact dialog: Change owner
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change owner" }).click();
+  const ownerDialog = page.getByRole("dialog", { name: "Change owner", exact: true });
+  await expect(ownerDialog).toBeVisible();
+  await expect(chosenPerson(ownerDialog, "Owner")).toHaveText("Priya Shah");
+  await chosenPerson(ownerDialog, "Owner").click();
+  await ownerDialog.getByRole("combobox", { name: /^Owner/ }).fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(chosenPerson(ownerDialog, "Owner")).toHaveText("Omar Haddad");
+  await ownerDialog.getByRole("button", { name: "Save owner", exact: true }).click();
+  await expect(toast(page, "Owner updated.")).toBeVisible();
+  expect(ownerBodies).toHaveLength(1);
+  expect(ownerBodies[0]).toMatchObject({ ownerMemberId: "omar-haddad" });
 
   // Single-fact dialog: Pin to audit engagement (redaction checked by default)
   await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
@@ -964,18 +1021,14 @@ test("edit incident keeps reporter and reported time required and preserves them
     if (req.method() === "PUT") {
       const body = req.postDataJSON() as Record<string, unknown>;
       putBodies.push(body);
-      const nextReporterId = typeof body.reporterMemberId === "string" ? body.reporterMemberId : null;
+      const nextReporterId = typeof body.reporterMemberId === "string" ? body.reporterMemberId : current.reporterMemberId;
       current = {
         ...current,
         title: String(body.title),
         description: String(body.description),
-        reportedAt: typeof body.reportedAt === "string" ? body.reportedAt : null,
+        reportedAt: typeof body.reportedAt === "string" ? body.reportedAt : current.reportedAt,
         reporterMemberId: nextReporterId,
-        reporter: nextReporterId === "priya-shah"
-          ? priya
-          : nextReporterId === "omar-haddad"
-            ? omar
-            : null,
+        reporter: nextReporterId === "omar-haddad" ? omar : priya,
       };
       return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:05:00Z", settings, incident: current } });
     }
@@ -1078,4 +1131,106 @@ test("closing a past-deadline breach without authority notification recorded is 
     rootCause: "Overly permissive export bucket policy.",
     correctiveActions: "Restricted bucket ACL and rotated export keys.",
   });
+});
+
+test("incident settings drawer configures breach due-soon window and severity tiers and clears back to not set", async ({ page }) => {
+  await routeBaseSession(page);
+  let currentSettings: IncidentSettings = {
+    ...settings,
+    breachDueSoonHours: null,
+    severityTiers: settings.severityTiers.map((tier) => ({ ...tier })),
+  };
+  const savedPayloads: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        ...makePage([makeSecurityDetail()], "exclude"),
+        settings: currentSettings,
+      },
+    }),
+  );
+  await page.route(/\/api\/incidents\/settings$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      return route.fulfill({ json: { access: operator, settings: currentSettings } });
+    }
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      savedPayloads.push(body);
+      const tiers = body.severityTiers as Array<{
+        severity: IncidentSettings["severityTiers"][number]["severity"];
+        label: string;
+        criteria: string;
+        initialResponseSlaMinutes?: number | null;
+      }>;
+      currentSettings = {
+        ...currentSettings,
+        breachDueSoonHours: typeof body.breachDueSoonHours === "number" ? body.breachDueSoonHours : null,
+        severityTiers: currentSettings.severityTiers.map((existing) => {
+          const updated = tiers.find((tier) => tier.severity === existing.severity);
+          return updated
+            ? {
+              ...existing,
+              label: updated.label,
+              criteria: updated.criteria,
+              initialResponseSlaMinutes: updated.initialResponseSlaMinutes ?? null,
+            }
+            : existing;
+        }),
+      };
+      return route.fulfill({ json: { access: operator, settings: currentSettings } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "More incident actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Incident settings", exact: true }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Incident settings", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText(/Not set/)).toBeVisible();
+
+  const dueSoonInput = drawer.getByRole("spinbutton", { name: /Due-soon reminder window/ });
+  for (const outOfRange of ["0", "72"]) {
+    await dueSoonInput.fill(outOfRange);
+    await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
+    await expect(dueSoonInput).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(savedPayloads).toHaveLength(0);
+
+  await dueSoonInput.fill("12");
+  await drawer.getByRole("textbox", { name: /^SEV-1 label/ }).fill("Critical / P1");
+  await drawer.getByRole("textbox", { name: /^SEV-1 criteria/ }).fill("Confirmed production outage or personal data exposure.");
+  await drawer.getByRole("spinbutton", { name: /^SEV-1 initial response time/ }).fill("30");
+  await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
+
+  await expect(toast(page, "Incident settings saved.")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0]).toMatchObject({ breachDueSoonHours: 12 });
+  expect(savedPayloads[0]?.severityTiers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        severity: "critical",
+        label: "Critical / P1",
+        criteria: "Confirmed production outage or personal data exposure.",
+        initialResponseSlaMinutes: 30,
+      }),
+    ]),
+  );
+
+  // Reopen settings, clear the due-soon window, and verify null is persisted.
+  await page.getByRole("button", { name: "More incident actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Incident settings", exact: true }).click();
+  const drawer2 = page.getByRole("dialog", { name: "Incident settings", exact: true });
+  await expect(drawer2).toBeVisible();
+  const dueSoonInput2 = drawer2.getByRole("spinbutton", { name: /Due-soon reminder window/ });
+  await dueSoonInput2.fill("");
+  await drawer2.getByRole("button", { name: "Save settings", exact: true }).click();
+
+  await expect(toast(page, "Incident settings saved.")).toBeVisible();
+  expect(savedPayloads).toHaveLength(2);
+  expect(savedPayloads[1]).toMatchObject({ breachDueSoonHours: null });
 });

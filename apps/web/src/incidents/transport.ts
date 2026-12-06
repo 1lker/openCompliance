@@ -1,6 +1,7 @@
 import { ApiError, isRecord, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { withRequestTimeout } from "../requestTimeout";
+import type { components } from "../generated/schema";
+import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
 import { sameAccess } from "../workspace-session/selectors";
 import {
   decodeActivityPage,
@@ -12,6 +13,8 @@ import {
   decodeTimelineEntryResponse,
   decodeTimelinePage,
   type AppendTimelineEntryInput,
+  type ChangeIncidentSeverityInput,
+  type ChangeIncidentStateInput,
   type CloseIncidentInput,
   type CreateIncidentInput,
   type IncidentActivityPage,
@@ -20,15 +23,17 @@ import {
   type IncidentFollowUpResponse,
   type IncidentListQuery,
   type IncidentPage,
-  type IncidentSeverity,
   type IncidentSettingsResponse,
   type IncidentState,
   type IncidentTimelineEntryResponse,
   type IncidentTimelinePage,
-  type CsfFunction,
+  type PinIncidentEngagementInput,
   type UpdateBreachAssessmentInput,
   type UpdateIncidentInput,
+  type UpdateIncidentSettingsInput,
 } from "./types";
+
+type Schemas = components["schemas"];
 
 const INCIDENTS_PATH = "/api/incidents";
 
@@ -41,7 +46,7 @@ export class IncidentApiError extends ApiError {
 }
 
 async function requestJson(path: string, init: RequestInit): Promise<unknown> {
-  const signal = init.signal ? withRequestTimeout(init.signal) : AbortSignal.timeout(10_000);
+  const signal = init.signal ? withRequestTimeout(init.signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const response = await fetch(path, { ...init, signal, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
@@ -172,15 +177,26 @@ export async function loadIncidentSettings(
   return decoded;
 }
 
+export async function updateIncidentSettings(
+  access: WorkspaceAccess,
+  requestId: string,
+  input: UpdateIncidentSettingsInput,
+  signal?: AbortSignal,
+): Promise<IncidentSettingsResponse> {
+  const body: Schemas["UpdateIncidentSettings"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeSettingsResponse(await requestJson(`${INCIDENTS_PATH}/settings`, jsonPut(body, signal)));
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
 export async function createIncident(
   access: WorkspaceAccess,
   requestId: string,
   input: CreateIncidentInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
-  const decoded = decodeIncidentDetailResponse(
-    await requestJson(INCIDENTS_PATH, jsonPost({ ...writeEnvelope(access, requestId), ...input }, signal)),
-  );
+  const body: Schemas["CreateIncident"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(await requestJson(INCIDENTS_PATH, jsonPost(body, signal)));
   assertSameScope(access, decoded.access);
   return decoded;
 }
@@ -192,11 +208,9 @@ export async function updateIncident(
   input: UpdateIncidentInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["UpdateIncident"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}`,
-      jsonPut({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}`, jsonPut(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -206,14 +220,12 @@ export async function changeIncidentState(
   access: WorkspaceAccess,
   id: string,
   requestId: string,
-  input: { state: Exclude<IncidentState, "closed">; reason?: string | null; csfFunction?: CsfFunction | null },
+  input: Omit<ChangeIncidentStateInput, "state"> & { state: Exclude<IncidentState, "closed"> },
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["ChangeIncidentState"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}/state`,
-      jsonPost({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/state`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -226,11 +238,9 @@ export async function changeIncidentOwner(
   ownerMemberId: string,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["ChangeIncidentOwner"] = { ...writeEnvelope(access, requestId), ownerMemberId };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}/owner`,
-      jsonPost({ ...writeEnvelope(access, requestId), ownerMemberId }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/owner`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -240,14 +250,12 @@ export async function changeIncidentSeverity(
   access: WorkspaceAccess,
   id: string,
   requestId: string,
-  input: { severity: IncidentSeverity; reason?: string | null },
+  input: ChangeIncidentSeverityInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["ChangeIncidentSeverity"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}/severity`,
-      jsonPost({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/severity`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -260,11 +268,9 @@ export async function appendTimelineEntry(
   input: AppendTimelineEntryInput,
   signal?: AbortSignal,
 ): Promise<IncidentTimelineEntryResponse> {
+  const body: Schemas["AppendTimelineEntry"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeTimelineEntryResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}/timeline`,
-      jsonPost({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/timeline`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -277,11 +283,9 @@ export async function updateBreachAssessment(
   input: UpdateBreachAssessmentInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["UpsertBreachAssessment"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}/breach`,
-      jsonPut({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/breach`, jsonPut(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -294,11 +298,9 @@ export async function closeIncident(
   input: CloseIncidentInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["CloseIncident"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(id)}/close`,
-      jsonPost({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/close`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
@@ -312,10 +314,14 @@ export async function completeIncidentFollowUp(
   note?: string | null,
   signal?: AbortSignal,
 ): Promise<IncidentFollowUpResponse> {
+  const body: Schemas["CompleteFollowUp"] = {
+    ...writeEnvelope(access, requestId),
+    ...(note ? { note } : {}),
+  };
   const decoded = decodeFollowUpResponse(
     await requestJson(
       `${INCIDENTS_PATH}/${encodeURIComponent(incidentId)}/follow-ups/${encodeURIComponent(followUpId)}/complete`,
-      jsonPost({ ...writeEnvelope(access, requestId), ...(note ? { note } : {}) }, signal),
+      jsonPost(body, signal),
     ),
   );
   assertSameScope(access, decoded.access);
@@ -326,14 +332,12 @@ export async function pinIncidentToEngagement(
   access: WorkspaceAccess,
   incidentId: string,
   requestId: string,
-  input: { engagementId: string; redactRestrictedFields?: boolean },
+  input: PinIncidentEngagementInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
+  const body: Schemas["PinIncidentEngagement"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(
-      `${INCIDENTS_PATH}/${encodeURIComponent(incidentId)}/engagements`,
-      jsonPost({ ...writeEnvelope(access, requestId), ...input }, signal),
-    ),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(incidentId)}/engagements`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;

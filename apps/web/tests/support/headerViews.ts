@@ -291,7 +291,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
         totalIncidents: 0, openIncidents: 0, criticalOrHighOpen: 0, openBreaches: 0,
         breachDecisionPending: 0, breachesPastDeadline: 0, breachesDueSoon: 0, exerciseCount: 0,
       },
-      settings: { breachDueSoonHours: 24, severityTiers: [], art33Checklist: [], art34Checklist: [] },
+      settings: { breachDueSoonHours: null, severityTiers: [], art33Checklist: [], art34Checklist: [] },
       incidents: [],
     }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],

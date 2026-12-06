@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "../../api";
 import { createRequestId } from "../../audit-engagements/helpers";
+import { DEFAULT_SEVERITY_TIERS } from "../display";
 import { IncidentApiError } from "../transport";
 import type { IncidentSettings, SeverityTierSetting } from "../types";
-import { DEFAULT_SEVERITY_TIERS } from "../display";
 
 export const MAX_TITLE_CHARS = 160;
-export const MAX_SUMMARY_CHARS = 240;
-export const MAX_TEXT_CHARS = 4000;
-export const MAX_REF_CHARS = 200;
-export const MAX_APPROX_COUNT = 1_000_000_000;
+export const MAX_TEXT_CHARS = 2000;
+export const MAX_LINKED_SELECTIONS = 50;
+export const MAX_INT32 = 2_147_483_647;
 
 export function trimText(value: string): string {
   return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
@@ -69,20 +68,28 @@ const ERROR_MESSAGES: Record<string, string> = {
     "Enter written reasoning for the selected notification decision.",
   breach_not_applicable:
     "This record is a security-only incident. Flag it as a personal data breach to record breach details.",
+  breach_assessment_exists:
+    "A breach assessment is already recorded on this incident, so it cannot be downgraded to a security-only incident.",
   incident_closed:
     "This incident is closed and cannot be edited. Reopen it first if changes are needed.",
+  incident_already_closed:
+    "This incident is already closed.",
+  invalid_state_transition:
+    "That status transition is not allowed from the incident's current state.",
   use_close_endpoint:
     "Use Close incident to record root cause, corrective actions, and follow-up items.",
-  reopen_reason_required:
-    "Enter a reason to reopen a closed incident.",
-  invalid_owner:
-    "Choose an active workspace member as the owner.",
-  invalid_reporter:
-    "Choose an active workspace member as the reporter.",
-  invalid_engagement:
-    "Choose an audit engagement in this workspace.",
-  invalid_notified_at:
-    "Authority notification time requires an awareness time and cannot be earlier than awareness.",
+  reason_required:
+    "Enter a written reason for this change.",
+  aware_at_required:
+    "Enter awareness time before recording when the supervisory authority was notified.",
+  invalid_timestamp_order:
+    "Notification time cannot be earlier than awareness time.",
+  exercise_flag_immutable:
+    "Whether a record is an exercise cannot be changed after creation.",
+  follow_up_already_completed:
+    "This follow-up item is already completed.",
+  request_id_conflict:
+    "The request conflicted with an earlier save. Review your changes and try again.",
   session_binding_mismatch:
     "Your active session changed. Reload and try again.",
   role_not_allowed:
@@ -102,16 +109,28 @@ export function incidentErrorMessage(failure: unknown, fallback = "The change co
 }
 
 /**
- * Coordinates one incident write mutation: keeps a stable idempotency `requestId` across retries,
+ * Coordinates one incident write mutation: keeps a stable idempotency `requestId` across retries
+ * of identical input, rotates it when input changes after an attempt or on `409 request_id_conflict`,
  * aborts on unmount, routes 401 to `onAccessChange`, and preserves user input on failure.
  */
 export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId("inc"));
+  const attemptedRef = useRef(false);
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  function rotateRequestId() {
+    requestIdRef.current = createRequestId("inc");
+    attemptedRef.current = false;
+  }
+
+  function clearError() {
+    setError("");
+    if (attemptedRef.current) rotateRequestId();
+  }
 
   async function run<T>(
     write: (requestId: string, signal: AbortSignal) => Promise<T>,
@@ -121,18 +140,22 @@ export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
     if (busy) return;
     setBusy(true);
     setError("");
+    attemptedRef.current = true;
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
       const result = await write(requestIdRef.current, controller.signal);
       if (controller.signal.aborted) return;
-      requestIdRef.current = createRequestId("inc");
+      rotateRequestId();
       onSuccess(result);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
         onAccessChange(failure);
         return;
+      }
+      if (failure instanceof IncidentApiError && failure.status === 409 && failure.code === "request_id_conflict") {
+        rotateRequestId();
       }
       setError(incidentErrorMessage(failure, fallback));
     } finally {
@@ -144,7 +167,7 @@ export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
     busy,
     error,
     setError,
-    clearError: () => setError(""),
+    clearError,
     run,
   };
 }

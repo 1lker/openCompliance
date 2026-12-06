@@ -61,7 +61,7 @@ export function IncidentStateText({ state }: { state: IncidentState }) {
 export function IncidentSeverityText({ severity, settings }: { severity: IncidentSeverity; settings?: IncidentSettings }) {
   const label = severityLabel(severity, settings);
   if (severity === "critical") return <StatusMark form="attention" label={label} />;
-  return <Text type="body" color={severity === "low" ? "secondary" : "primary"}>{label}</Text>;
+  return <Text color={severity === "low" ? "secondary" : "primary"}>{label}</Text>;
 }
 
 /**
@@ -78,7 +78,7 @@ export function BreachClockText({
   > | null;
   fallbackText?: string;
 }) {
-  if (!breach) return <Text type="body" color="secondary">{fallbackText}</Text>;
+  if (!breach) return <Text color="secondary">{fallbackText}</Text>;
   const { clockState, notificationDeadlineAt, authorityNotifiedAt } = breach;
   return <BreachClockStateMark state={clockState} deadlineAt={notificationDeadlineAt} notifiedAt={authorityNotifiedAt} />;
 }

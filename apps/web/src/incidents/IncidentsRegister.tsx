@@ -1,6 +1,7 @@
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -20,8 +21,8 @@ import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
-import { PageHeaderActions } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -38,6 +39,7 @@ import {
   BreachAssessmentDrawer,
   CloseIncidentDrawer,
   IncidentFormDrawer,
+  IncidentSettingsDrawer,
   SingleFactDialogs,
   TimelineEntryDrawer,
   type SingleFactAction,
@@ -72,6 +74,7 @@ import {
 
 type ActiveDrawer =
   | { kind: "create" }
+  | { kind: "settings" }
   | { kind: "edit"; incident: IncidentDetail }
   | { kind: "timeline"; incident: IncidentDetail }
   | { kind: "breach"; incident: IncidentDetail }
@@ -93,29 +96,27 @@ function RegisterSkeleton() {
 }
 
 /**
- * Real-incident summary strip (DESIGN-GATE checks 1 & 4: horizontal MetadataList <= 5 facts inside one Panel).
+ * Real-incident summary strip built on the Astryx table-page facts pattern (no Panel frame).
  * Exercise records are strictly excluded from these totals per IAN-98 Acceptance #4.
  */
-function SummaryFacts({ summary, narrow }: { summary: IncidentRegisterSummary; narrow: boolean }) {
+function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
   return (
-    <Panel layout="padded">
-      <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={narrow ? { position: "top" } : undefined}>
-        <MetadataListItem label="Incidents">
-          <Text type="body" hasTabularNumbers>{summary.totalIncidents}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Open">
-          <Text type="body" hasTabularNumbers>{summary.openIncidents}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Open breaches">
-          <Text type="body" hasTabularNumbers>{summary.openBreaches}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Past 72-hour deadline">
-          {summary.breachesPastDeadline > 0
-            ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
-            : <Text type="body" hasTabularNumbers>{summary.breachesPastDeadline}</Text>}
-        </MetadataListItem>
-      </MetadataList>
-    </Panel>
+    <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+      <MetadataListItem label="Incidents">
+        <Text hasTabularNumbers>{summary.totalIncidents}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Open">
+        <Text hasTabularNumbers>{summary.openIncidents}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Open breaches">
+        <Text hasTabularNumbers>{summary.openBreaches}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Past 72-hour deadline">
+        {summary.breachesPastDeadline > 0
+          ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
+          : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>}
+      </MetadataListItem>
+    </MetadataList>
   );
 }
 
@@ -206,6 +207,7 @@ export default function IncidentsRegister({
   }
 
   function openPeek(id: string, replace = false) {
+    setDrawer(null);
     updateRoute({ peekId: id }, { replace });
   }
 
@@ -309,7 +311,7 @@ export default function IncidentsRegister({
           {incident.title}
         </Link>
         <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact><span className="oc-machine-text">{incident.reference}</span></Fact>
+          <Fact><Text as="span" type="supporting" className="oc-machine-text">{incident.reference}</Text></Fact>
           <Fact>{INCIDENT_KIND_LABELS[incident.kind]}</Fact>
           {belowWide && <Fact>{severityLabel(incident.severity, page?.settings)}</Fact>}
           {incident.isExercise && <Fact>Exercise</Fact>}
@@ -336,17 +338,18 @@ export default function IncidentsRegister({
                 items={rowMenuItems(incident)}
               />
             </HStack>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact><span className="oc-machine-text">{incident.reference}</span></Fact>
-              <Fact>{INCIDENT_KIND_LABELS[incident.kind]}</Fact>
-              <Fact>{severityLabel(incident.severity, page?.settings)}</Fact>
-              {incident.isExercise && <Fact>Exercise</Fact>}
-            </Text>
-            <HStack gap={3} wrap="wrap" vAlign="center">
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              <Text type="supporting" color="secondary" className="oc-facts-line">
+                <Fact><Text as="span" type="supporting" className="oc-machine-text">{incident.reference}</Text></Fact>
+                <Fact>{severityLabel(incident.severity, page?.settings)}</Fact>
+                {incident.isExercise && <Fact>Exercise</Fact>}
+              </Text>
               <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} inline />
-              <IncidentStateText state={incident.state} />
             </HStack>
-            {isBreachKind(incident.kind) && <BreachClockText breach={incident.breach} />}
+            <HStack gap={3} wrap="wrap" vAlign="center">
+              <IncidentStateText state={incident.state} />
+              {isBreachKind(incident.kind) && <BreachClockText breach={incident.breach} />}
+            </HStack>
           </VStack>
         );
       },
@@ -387,7 +390,7 @@ export default function IncidentsRegister({
         renderCell: (incident) => (
           isBreachKind(incident.kind)
             ? <BreachClockText breach={incident.breach} />
-            : <Text type="body" color="secondary">Not a breach</Text>
+            : <Text color="secondary">Not a breach</Text>
         ),
       },
       {
@@ -435,7 +438,7 @@ export default function IncidentsRegister({
   }
 
   return (
-    <VStack gap={5}>
+    <VStack gap={6}>
       {canManage && (
         <PageHeaderActions>
           <Button
@@ -444,10 +447,25 @@ export default function IncidentsRegister({
             variant="primary"
             onClick={() => setDrawer({ kind: "create" })}
           />
+          <PageHeaderMenu
+            label="More incident actions"
+            items={[
+              {
+                id: "settings",
+                label: "Incident settings",
+                onClick: () => setDrawer({ kind: "settings" }),
+              },
+            ]}
+          />
         </PageHeaderActions>
       )}
 
-      {page && <SummaryFacts summary={page.summary} narrow={narrow} />}
+      {page && (
+        <>
+          <SummaryFacts summary={page.summary} />
+          <Divider />
+        </>
+      )}
 
       <Region
         title={route.mode === "exercises" ? "Exercises" : "Recorded incidents"}
@@ -457,7 +475,7 @@ export default function IncidentsRegister({
           : undefined}
       >
         <VStack gap={4}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+          <HStack gap={3} wrap="wrap" vAlign="center">
             <SegmentedControl
               label="Record mode"
               value={route.mode}
@@ -643,6 +661,20 @@ export default function IncidentsRegister({
         />
       )}
 
+      {canManage && drawer?.kind === "settings" && (
+        <IncidentSettingsDrawer
+          access={access}
+          isOpen
+          initialSettings={effectiveSettings}
+          onClose={() => setDrawer(null)}
+          onSaved={(_, message) => {
+            setDrawer(null);
+            toast.done(message);
+          }}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
       {canManage && drawer?.kind === "edit" && (
         <IncidentFormDrawer
           access={access}
@@ -694,6 +726,32 @@ export default function IncidentsRegister({
           onOpenBreachAssessment={() => setDrawer({ kind: "breach", incident: closeIncidentTarget })}
           onAccessChange={onAccessChange}
         />
+      )}
+
+      {canManage && drawer?.kind === "close" && !closeIncidentTarget && (
+        <InfoDrawer title="Close incident" isOpen onClose={() => setDrawer(null)}>
+          {detailQuery.notFound ? (
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title="Incident not found"
+              description="It may not exist, or it may not be shared with you."
+            />
+          ) : detailQuery.isError ? (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load incident."
+              endContent={<Button label="Retry" variant="secondary" onClick={detailQuery.retry} />}
+            />
+          ) : (
+            <VStack gap={3} aria-busy="true" aria-label="Loading incident">
+              <Skeleton width="65%" height="var(--spacing-5)" />
+              <Skeleton width="100%" height="var(--spacing-10)" />
+              <Skeleton width="100%" height="var(--spacing-10)" />
+            </VStack>
+          )}
+        </InfoDrawer>
       )}
 
       {canManage && (

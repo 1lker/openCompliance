@@ -57,7 +57,7 @@ const priya = person("priya-shah", "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
 
 const settings: IncidentSettings = {
-  breachDueSoonHours: 24,
+  breachDueSoonHours: null,
   severityTiers: [...DEFAULT_SEVERITY_TIERS],
   art33Checklist: [...DEFAULT_ART33_CHECKLIST],
   art34Checklist: [...DEFAULT_ART34_CHECKLIST],
@@ -595,7 +595,7 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
   await page.getByRole("button", { name: "More actions for Add static check blocking public S3 policies" }).click();
   await page.getByRole("menuitem", { name: "Mark completed", exact: true }).click();
   const completeDialog = page.getByRole("dialog", { name: "Complete follow-up item" });
-  await completeDialog.getByLabel("Completion note (optional)").fill("Added policy check in CI.");
+  await completeDialog.getByRole("textbox", { name: /^Completion note/ }).fill("Added policy check in CI.");
   await completeDialog.getByRole("button", { name: "Mark completed", exact: true }).click();
   await expect(completeDialog).toHaveCount(0);
   await expect(page.getByText("Added policy check in CI.")).toBeVisible();
@@ -660,6 +660,20 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   await expect(page.getByRole("button", { name: "Update assessment", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close incident", exact: true })).toHaveCount(0);
   await expect(page.getByText("Personal contact details exposed externally without encryption.")).toHaveCount(0);
+
+  // Reviewer on Details tab sees linked record titles as plain text without operator-only route links,
+  // while keeping the audit engagement link.
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  const detailsPanel = page.getByRole("tabpanel", { name: "Details" });
+  await expect(detailsPanel.getByText("Customer exports storage")).toBeVisible();
+  await expect(detailsPanel.getByText("Restrict public storage access")).toBeVisible();
+  await expect(detailsPanel.getByText("Misconfigured cloud bucket")).toBeVisible();
+  await expect(detailsPanel.getByText("Bucket access log export")).toBeVisible();
+  await expect(
+    detailsPanel.locator('a[href^="/program-scope"], a[href^="/controls"], a[href^="/risk-register"], a[href^="/evidence"]'),
+  ).toHaveCount(0);
+  await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
+    .toHaveAttribute("href", "/engagements?engagement=eng-9");
 
   // Session expiry (401) withdraws rows and returns to sign-in.
   let signedIn: WorkspaceAccess | undefined = operator;
@@ -741,4 +755,50 @@ test("breach assessment tab renders phased update references and breach type for
   await expect(redactedPanel.getByText("Confidentiality, Integrity")).toBeVisible();
   await expect(redactedPanel.getByText(/DPA-PHASE-2/)).toHaveCount(0);
   await expect(redactedPanel.getByText(/DPA-PHASE-3/)).toHaveCount(0);
+});
+
+test("row-menu Close incident surfaces a retryable error on load failure and does not lock out side peek", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let failSecurityDetail = true;
+
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) =>
+    route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));
+  await page.route("**/api/incidents/101", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: breachDetail } }));
+  await page.route("**/api/incidents/102", (route) => {
+    if (failSecurityDetail) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: securityDetail } });
+  });
+
+  await page.goto("/incidents");
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+
+  // Trigger Close incident from row menu while detail endpoint fails with 500.
+  await page.getByRole("button", { name: `More actions for ${securityIncident.title}` }).click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
+
+  const errorDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(errorDrawer).toBeVisible();
+  await expect(errorDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(errorDrawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+
+  // Closing the failed drawer does not lock out opening side peek for another row.
+  await page.keyboard.press("Escape");
+  await expect(errorDrawer).toHaveCount(0);
+  await page.getByRole("link", { name: breachIncident.title, exact: true }).click();
+  const peekDialog = page.getByRole("dialog", { name: breachIncident.title });
+  await expect(peekDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peekDialog).toHaveCount(0);
+
+  // Re-opening Close incident and clicking Retry loads the close form once the API succeeds.
+  await page.getByRole("button", { name: `More actions for ${securityIncident.title}` }).click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
+  const retryDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(retryDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  failSecurityDetail = false;
+  await retryDrawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(retryDrawer.getByRole("textbox", { name: /^Root cause/ })).toBeVisible();
 });

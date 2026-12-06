@@ -1,14 +1,19 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDateTime } from "../../ui/format";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { CSF_FUNCTION_LABELS, TIMELINE_KIND_LABELS } from "../display";
-import { useIncidentCacheSync } from "../queries";
+import { useIncidentCacheSync, useIncidentTimelinePage } from "../queries";
 import { appendTimelineEntry } from "../transport";
 import {
   CSF_FUNCTIONS,
@@ -20,8 +25,8 @@ import {
 import {
   focusFirstInvalid,
   isValidText,
-  MAX_SUMMARY_CHARS,
   MAX_TEXT_CHARS,
+  MAX_TITLE_CHARS,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
@@ -33,11 +38,15 @@ import {
   type UtcDateTimeDraft,
 } from "./UtcDateTimeField";
 
+type CorrectionCandidate = Pick<IncidentTimelineEntry, "id" | "summary" | "occurredAt">;
+
 export interface TimelineEntryDrawerProps {
   access: WorkspaceAccess;
   isOpen: boolean;
-  incident: Pick<IncidentDetail, "id" | "reference" | "title" | "state">;
-  entries?: readonly Pick<IncidentTimelineEntry, "id" | "summary" | "occurredAt">[];
+  incident: Pick<IncidentDetail, "id" | "reference" | "title" | "state"> & {
+    timelineNextBefore?: string | null;
+  };
+  entries?: readonly CorrectionCandidate[];
   onClose: () => void;
   onSaved: (entry: IncidentTimelineEntry, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -94,6 +103,8 @@ export function TimelineEntryDrawer({
   const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(null);
   const [occurredAt, setOccurredAt] = useState<UtcDateTimeDraft>(emptyDateTimeDraft);
   const [correctionOfEntryId, setCorrectionOfEntryId] = useState<string | null>(null);
+  const [selectedCorrection, setSelectedCorrection] = useState<CorrectionCandidate | null>(null);
+  const [correctionCursors, setCorrectionCursors] = useState<string[]>([]);
   const [summary, setSummary] = useState("");
   const [body, setBody] = useState("");
   const [problem, setProblem] = useState<FieldProblem<TimelineField> | null>(null);
@@ -103,12 +114,23 @@ export function TimelineEntryDrawer({
   const write = useIncidentWrite(onAccessChange);
   const { syncAfterTimelineAppend } = useIncidentCacheSync(access);
 
+  const activeCorrectionCursor = correctionCursors.at(-1) ?? null;
+  const pagedTimeline = useIncidentTimelinePage(
+    access,
+    incident.id,
+    activeCorrectionCursor,
+    isOpen && entryKind === "correction" && correctionCursors.length > 0,
+    onAccessChange,
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     setEntryKind("investigation");
     setCsfFunction(null);
     setOccurredAt(emptyDateTimeDraft());
     setCorrectionOfEntryId(null);
+    setSelectedCorrection(null);
+    setCorrectionCursors([]);
     setSummary("");
     setBody("");
     setProblem(null);
@@ -120,14 +142,37 @@ export function TimelineEntryDrawer({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
+  const pageEntries: readonly CorrectionCandidate[] = correctionCursors.length === 0
+    ? (entries ?? [])
+    : (pagedTimeline.data?.entries ?? []);
+  const correctionNextBefore = correctionCursors.length === 0
+    ? (incident.timelineNextBefore ?? null)
+    : (pagedTimeline.data?.nextBefore ?? null);
+  const correctionPageNumber = correctionCursors.length + 1;
+
+  const visibleCorrectionEntries = useMemo(() => {
+    const byId = new Map<string, CorrectionCandidate>();
+    if (selectedCorrection) byId.set(selectedCorrection.id, selectedCorrection);
+    for (const entry of pageEntries) byId.set(entry.id, entry);
+    return [...byId.values()];
+  }, [pageEntries, selectedCorrection]);
+
   const correctionOptions = useMemo(
-    () => (entries ?? []).map((entry) => ({
+    () => visibleCorrectionEntries.map((entry) => ({
       value: entry.id,
       label: entry.summary,
       description: formatDateTime(entry.occurredAt),
     })),
-    [entries],
+    [visibleCorrectionEntries],
   );
+
+  function goToCorrectionPage(targetPage: number) {
+    if (targetPage > correctionPageNumber && correctionNextBefore) {
+      setCorrectionCursors([...correctionCursors, correctionNextBefore]);
+    } else if (targetPage < correctionPageNumber) {
+      setCorrectionCursors(correctionCursors.slice(0, Math.max(targetPage - 1, 0)));
+    }
+  }
 
   const isDirty =
     entryKind !== "investigation"
@@ -142,9 +187,9 @@ export function TimelineEntryDrawer({
   }
 
   function validateSummary(): FieldProblem<TimelineField> | null {
-    return isValidText(summary, MAX_SUMMARY_CHARS)
+    return isValidText(summary, MAX_TITLE_CHARS)
       ? null
-      : { field: "summary", message: `Enter a summary of up to ${MAX_SUMMARY_CHARS} characters.` };
+      : { field: "summary", message: `Enter a summary of up to ${MAX_TITLE_CHARS} characters.` };
   }
 
   function validateBody(): FieldProblem<TimelineField> | null {
@@ -224,25 +269,65 @@ export function TimelineEntryDrawer({
         onChange={(value) => {
           if (isManualKind(value)) {
             setEntryKind(value);
-            if (value !== "correction") setCorrectionOfEntryId(null);
+            if (value !== "correction") {
+              setCorrectionOfEntryId(null);
+              setSelectedCorrection(null);
+              setCorrectionCursors([]);
+            }
           }
         }}
         isDisabled={write.busy}
         width="100%"
       />
 
-      {entryKind === "correction" && correctionOptions.length > 0 && (
-        <Selector
-          label="Corrects entry"
-          description="Select the earlier timeline entry this correction supersedes."
-          options={correctionOptions}
-          value={correctionOfEntryId}
-          onChange={(value) => setCorrectionOfEntryId(value || null)}
-          hasClear
-          isOptional
-          isDisabled={write.busy}
-          width="100%"
-        />
+      {entryKind === "correction" && (correctionOptions.length > 0 || correctionPageNumber > 1 || correctionNextBefore !== null) && (
+        <VStack gap={2} hAlign="stretch">
+          {correctionCursors.length > 0 && pagedTimeline.isError && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load older timeline entries."
+              endContent={(
+                <Button
+                  type="button"
+                  label="Retry"
+                  variant="secondary"
+                  isDisabled={write.busy}
+                  onClick={pagedTimeline.retry}
+                />
+              )}
+            />
+          )}
+          {correctionCursors.length > 0 && pagedTimeline.isLoading ? (
+            <Skeleton width="100%" height="var(--spacing-10)" />
+          ) : (
+            <Selector
+              label="Corrects entry"
+              description="Select the earlier timeline entry this correction supersedes."
+              options={correctionOptions}
+              value={correctionOfEntryId}
+              onChange={(value) => {
+                const nextId = value || null;
+                setCorrectionOfEntryId(nextId);
+                setSelectedCorrection(nextId ? (visibleCorrectionEntries.find((item) => item.id === nextId) ?? null) : null);
+              }}
+              hasClear
+              isOptional
+              isDisabled={write.busy}
+              width="100%"
+            />
+          )}
+          {(correctionPageNumber > 1 || correctionNextBefore !== null) && (
+            <Pagination
+              variant="none"
+              label="Timeline entry pages"
+              page={correctionPageNumber}
+              hasMore={correctionNextBefore !== null}
+              isDisabled={write.busy || pagedTimeline.isFetching}
+              onChange={goToCorrectionPage}
+            />
+          )}
+        </VStack>
       )}
 
       <Selector

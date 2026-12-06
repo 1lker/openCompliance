@@ -1,6 +1,7 @@
 export { BreachAssessmentDrawer, type BreachAssessmentDrawerProps } from "./BreachAssessmentDrawer";
 export { CloseIncidentDrawer, type CloseIncidentDrawerProps } from "./CloseIncidentDrawer";
 export { IncidentFormDrawer, type IncidentFormDrawerProps } from "./IncidentFormDrawer";
+export { IncidentSettingsDrawer, type IncidentSettingsDrawerProps } from "./IncidentSettingsDrawer";
 export {
   SingleFactDialogs,
   type SingleFactAction,

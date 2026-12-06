@@ -35,6 +35,7 @@ import {
 import {
   focusFirstInvalid,
   isValidText,
+  MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
   severityOptions,
@@ -75,9 +76,14 @@ type IncidentField =
   | "title"
   | "description"
   | "owner"
+  | "reporter"
   | "detectedAt"
   | "reportedAt"
-  | "awareAt";
+  | "awareAt"
+  | "affectedSystems"
+  | "linkedControls"
+  | "linkedRisks"
+  | "linkedDocuments";
 
 type DateFieldError = { part: "date" | "time"; message: string };
 
@@ -138,7 +144,7 @@ function buildInitialState(
     isExercise: incident.isExercise,
     severity: incident.severity,
     ownerMemberId: incident.ownerActive ? incident.ownerMemberId : "",
-    reporterMemberId: incident.reporterMemberId ?? "",
+    reporterMemberId: incident.reporterMemberId,
     csfFunction: incident.csfFunction,
     detectedAt: isoToDraft(incident.detectedAt),
     reportedAt: isoToDraft(incident.reportedAt),
@@ -208,6 +214,8 @@ export function IncidentFormDrawer({
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
+  const isEditing = incident !== null;
+
   useEffect(() => {
     if (!isOpen) return;
     const next = buildInitialState(access, incident, defaultExercise);
@@ -232,8 +240,8 @@ export function IncidentFormDrawer({
     return addHoursUtc(parsed.iso, 72);
   }, [draft.awareAt, showInitialBreach]);
 
-  const knownOwners = incident?.owner ? [incident.owner] : undefined;
-  const knownReporters = incident?.reporter ? [incident.reporter] : undefined;
+  const knownOwners = incident ? [incident.owner] : undefined;
+  const knownReporters = incident ? [incident.reporter] : undefined;
 
   const isDirty =
     draft.title !== opened.title
@@ -285,6 +293,29 @@ export function IncidentFormDrawer({
       : { field: "owner", message: "Choose an incident owner." };
   }
 
+  function validateReporter(): FieldProblem<IncidentField> | null {
+    if (!isEditing) return null;
+    return draft.reporterMemberId.trim() !== ""
+      ? null
+      : { field: "reporter", message: "Choose an incident reporter." };
+  }
+
+  function validateLinkedCounts(): FieldProblem<IncidentField> | null {
+    if (draft.affectedSystems.length > MAX_LINKED_SELECTIONS) {
+      return { field: "affectedSystems", message: `Select at most ${MAX_LINKED_SELECTIONS} scope entries.` };
+    }
+    if (draft.linkedControls.length > MAX_LINKED_SELECTIONS) {
+      return { field: "linkedControls", message: `Select at most ${MAX_LINKED_SELECTIONS} controls.` };
+    }
+    if (draft.linkedRisks.length > MAX_LINKED_SELECTIONS) {
+      return { field: "linkedRisks", message: `Select at most ${MAX_LINKED_SELECTIONS} risks.` };
+    }
+    if (draft.linkedDocuments.length > MAX_LINKED_SELECTIONS) {
+      return { field: "linkedDocuments", message: `Select at most ${MAX_LINKED_SELECTIONS} evidence documents.` };
+    }
+    return null;
+  }
+
   function blurText(field: "title" | "description") {
     const filled = field === "title" ? draft.title.trim() !== "" : draft.description.trim() !== "";
     if (!filled) return;
@@ -305,12 +336,14 @@ export function IncidentFormDrawer({
     if (write.busy) return;
     const titleError = validateTitle();
     const ownerError = validateOwner();
+    const reporterError = validateReporter();
     const detected = parseUtcDateTime(draft.detectedAt, "Detected time", true);
-    const reported = parseUtcDateTime(draft.reportedAt, "Reported time", false);
+    const reported = parseUtcDateTime(draft.reportedAt, "Reported time", isEditing);
     const aware = showInitialBreach
       ? parseUtcDateTime(draft.awareAt, "Awareness time", false)
       : { kind: "empty" as const };
     const descriptionError = validateDescription();
+    const linkedError = validateLinkedCounts();
 
     const nextDateProblems: {
       detectedAt?: DateFieldError;
@@ -321,7 +354,7 @@ export function IncidentFormDrawer({
     if (reported.kind === "invalid") nextDateProblems.reportedAt = { part: reported.part, message: reported.message };
     if (aware.kind === "invalid") nextDateProblems.awareAt = { part: aware.part, message: aware.message };
 
-    const firstFieldProblem = titleError ?? ownerError ?? descriptionError;
+    const firstFieldProblem = titleError ?? ownerError ?? reporterError ?? descriptionError ?? linkedError;
     setProblem(firstFieldProblem);
     setDateProblems(nextDateProblems);
 
@@ -329,22 +362,20 @@ export function IncidentFormDrawer({
       firstFieldProblem
       || detected.kind !== "valid"
       || reported.kind === "invalid"
+      || (isEditing && reported.kind !== "valid")
       || aware.kind === "invalid"
     ) {
       setFocusCount((count) => count + 1);
       return;
     }
 
-    const common = {
+    const basePayload = {
       title: trimText(draft.title),
       description: trimText(draft.description),
       kind: draft.kind,
-      isExercise: draft.isExercise,
       severity: draft.severity,
       detectedAt: detected.iso,
-      reportedAt: reported.kind === "valid" ? reported.iso : null,
       ownerMemberId: draft.ownerMemberId,
-      reporterMemberId: draft.reporterMemberId || null,
       csfFunction: draft.csfFunction,
       affectedSystemIds: draft.affectedSystems.map((item) => item.id),
       linkedControlIds: draft.linkedControls.map((item) => item.id),
@@ -353,22 +384,37 @@ export function IncidentFormDrawer({
     };
 
     void write.run(
-      (requestId, signal) => (
-        incident
-          ? updateIncident(access, incident.id, requestId, common, signal)
-          : createIncident(
+      (requestId, signal) => {
+        if (incident && reported.kind === "valid") {
+          return updateIncident(
             access,
+            incident.id,
             requestId,
             {
-              ...common,
-              ...(showInitialBreach ? {
-                processingRole: draft.processingRole,
-                awareAt: aware.kind === "valid" ? aware.iso : null,
-              } : {}),
+              ...basePayload,
+              isExercise: incident.isExercise,
+              reportedAt: reported.iso,
+              reporterMemberId: draft.reporterMemberId,
             },
             signal,
-          )
-      ),
+          );
+        }
+        return createIncident(
+          access,
+          requestId,
+          {
+            ...basePayload,
+            isExercise: draft.isExercise,
+            reportedAt: reported.kind === "valid" ? reported.iso : null,
+            reporterMemberId: draft.reporterMemberId || null,
+            ...(showInitialBreach ? {
+              processingRole: draft.processingRole,
+              awareAt: aware.kind === "valid" ? aware.iso : null,
+            } : {}),
+          },
+          signal,
+        );
+      },
       (response) => {
         syncSavedIncident(response.incident);
         onSaved(
@@ -473,12 +519,14 @@ export function IncidentFormDrawer({
         role="operator"
         label="Reporter"
         value={draft.reporterMemberId}
-        onChange={(value) => setDraft((current) => ({ ...current, reporterMemberId: value }))}
+        onChange={(value) => { setDraft((current) => ({ ...current, reporterMemberId: value })); clearField("reporter"); }}
         onAuthFailure={onAccessChange}
-        isOptional
+        isRequired={isEditing}
+        isOptional={!isEditing}
         isDisabled={write.busy}
         knownPeople={knownReporters}
         width="100%"
+        status={fieldStatus(problem, "reporter")}
       />
 
       <UtcDateTimeField
@@ -496,8 +544,8 @@ export function IncidentFormDrawer({
         description="When the incident was reported internally (UTC, 24-hour clock)."
         value={draft.reportedAt}
         onChange={(value) => { setDraft((current) => ({ ...current, reportedAt: value })); clearField("reportedAt"); }}
-        onBlur={() => blurDateTime("reportedAt", "Reported time", false)}
-        isOptional
+        onBlur={() => blurDateTime("reportedAt", "Reported time", isEditing)}
+        isOptional={!isEditing}
         isDisabled={write.busy}
         error={dateProblems.reportedAt ?? null}
       />
@@ -575,32 +623,48 @@ export function IncidentFormDrawer({
       <AffectedSystemsField
         access={access}
         selected={draft.affectedSystems}
-        onChange={(affectedSystems) => setDraft((current) => ({ ...current, affectedSystems }))}
+        onChange={(affectedSystems) => {
+          setDraft((current) => ({ ...current, affectedSystems }));
+          clearField("affectedSystems");
+        }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
+        error={problem?.field === "affectedSystems" ? problem.message : undefined}
       />
 
       <LinkedControlsField
         access={access}
         selected={draft.linkedControls}
-        onChange={(linkedControls) => setDraft((current) => ({ ...current, linkedControls }))}
+        onChange={(linkedControls) => {
+          setDraft((current) => ({ ...current, linkedControls }));
+          clearField("linkedControls");
+        }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
+        error={problem?.field === "linkedControls" ? problem.message : undefined}
       />
 
       <LinkedRisksField
         access={access}
         selected={draft.linkedRisks}
-        onChange={(linkedRisks) => setDraft((current) => ({ ...current, linkedRisks }))}
+        onChange={(linkedRisks) => {
+          setDraft((current) => ({ ...current, linkedRisks }));
+          clearField("linkedRisks");
+        }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
+        error={problem?.field === "linkedRisks" ? problem.message : undefined}
       />
 
       <LinkedDocumentsField
         selected={draft.linkedDocuments}
-        onChange={(linkedDocuments) => setDraft((current) => ({ ...current, linkedDocuments }))}
+        onChange={(linkedDocuments) => {
+          setDraft((current) => ({ ...current, linkedDocuments }));
+          clearField("linkedDocuments");
+        }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
+        error={problem?.field === "linkedDocuments" ? problem.message : undefined}
       />
     </FormDrawer>
   );

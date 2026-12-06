@@ -1,41 +1,45 @@
-import { decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord } from "../api";
+import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
-import type { PersonRecord } from "../ui/Person";
 
-export const INCIDENT_KINDS = ["security", "personal_data_breach", "both"] as const;
-export type IncidentKind = (typeof INCIDENT_KINDS)[number];
+type Schemas = components["schemas"];
+type WriteEnvelopeKeys = "workspaceId" | "memberId" | "requestId";
 
-export const INCIDENT_SEVERITIES = ["critical", "high", "medium", "low"] as const;
-export type IncidentSeverity = (typeof INCIDENT_SEVERITIES)[number];
+export type IncidentKind = Schemas["IncidentKind"];
+export const INCIDENT_KINDS = ["security", "personal_data_breach", "both"] as const satisfies readonly IncidentKind[];
 
-export const INCIDENT_STATES = ["open", "investigating", "contained", "resolved", "closed"] as const;
-export type IncidentState = (typeof INCIDENT_STATES)[number];
+export type IncidentSeverity = Schemas["IncidentSeverity"];
+export const INCIDENT_SEVERITIES = ["critical", "high", "medium", "low"] as const satisfies readonly IncidentSeverity[];
 
-export const CSF_FUNCTIONS = ["govern", "identify", "protect", "detect", "respond", "recover"] as const;
-export type CsfFunction = (typeof CSF_FUNCTIONS)[number];
+export type IncidentState = Schemas["IncidentState"];
+export const INCIDENT_STATES = ["open", "investigating", "contained", "resolved", "closed"] as const satisfies readonly IncidentState[];
 
-export const EXERCISE_FILTERS = ["exclude", "only", "include"] as const;
-export type ExerciseFilter = (typeof EXERCISE_FILTERS)[number];
+export type CsfFunction = Schemas["CsfFunction"];
+export const CSF_FUNCTIONS = ["govern", "identify", "protect", "detect", "respond", "recover"] as const satisfies readonly CsfFunction[];
 
-export const BREACH_PROCESSING_ROLES = ["controller", "processor", "both"] as const;
-export type BreachProcessingRole = (typeof BREACH_PROCESSING_ROLES)[number];
+export type ExerciseFilter = Schemas["ExerciseFilter"];
+export const EXERCISE_FILTERS = ["exclude", "only", "include"] as const satisfies readonly ExerciseFilter[];
 
-export const BREACH_CIA_TYPES = ["confidentiality", "integrity", "availability"] as const;
-export type BreachCiaType = (typeof BREACH_CIA_TYPES)[number];
+export type BreachProcessingRole = Schemas["BreachProcessingRole"];
+export const BREACH_PROCESSING_ROLES = ["controller", "processor", "both"] as const satisfies readonly BreachProcessingRole[];
 
-export const BREACH_RISK_LEVELS = ["unlikely", "likely", "high_risk"] as const;
-export type BreachRiskLevel = (typeof BREACH_RISK_LEVELS)[number];
+export type BreachCiaType = Schemas["BreachCiaType"];
+export const BREACH_CIA_TYPES = ["confidentiality", "integrity", "availability"] as const satisfies readonly BreachCiaType[];
 
-export const NOTIFICATION_DECISIONS = ["pending", "notify", "not_required"] as const;
-export type NotificationDecision = (typeof NOTIFICATION_DECISIONS)[number];
+export type BreachRiskLevel = Schemas["BreachRiskLevel"];
+export const BREACH_RISK_LEVELS = ["unlikely", "likely", "high_risk"] as const satisfies readonly BreachRiskLevel[];
 
+export type NotificationDecision = Schemas["NotificationDecision"];
+export const NOTIFICATION_DECISIONS = ["pending", "notify", "not_required"] as const satisfies readonly NotificationDecision[];
+
+export type Art34ExemptionBasis = Schemas["Art34ExemptionBasis"];
 export const ART34_EXEMPTION_BASES = [
   "encryption_unintelligible",
   "risk_mitigated",
   "disproportionate_effort_public_notice",
-] as const;
-export type Art34ExemptionBasis = (typeof ART34_EXEMPTION_BASES)[number];
+] as const satisfies readonly Art34ExemptionBasis[];
 
+export type BreachClockState = Schemas["BreachClockState"];
 export const BREACH_CLOCK_STATES = [
   "unstarted",
   "pending",
@@ -44,8 +48,7 @@ export const BREACH_CLOCK_STATES = [
   "notified_on_time",
   "notified_late",
   "not_required",
-] as const;
-export type BreachClockState = (typeof BREACH_CLOCK_STATES)[number];
+] as const satisfies readonly BreachClockState[];
 
 export const BREACH_STATUS_FILTERS = [
   "open_breach",
@@ -58,6 +61,7 @@ export const BREACH_STATUS_FILTERS = [
 ] as const;
 export type BreachStatusFilter = (typeof BREACH_STATUS_FILTERS)[number];
 
+export type TimelineEntryKind = Schemas["TimelineEntryKind"];
 export const TIMELINE_ENTRY_KINDS = [
   "detection",
   "triage",
@@ -72,350 +76,60 @@ export const TIMELINE_ENTRY_KINDS = [
   "state_change",
   "closure",
   "note",
-] as const;
-export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
+] as const satisfies readonly TimelineEntryKind[];
 
-export const FOLLOW_UP_STATUSES = ["open", "completed"] as const;
-export type FollowUpStatus = (typeof FOLLOW_UP_STATUSES)[number];
+export type IncidentFollowUpStatus = Schemas["IncidentFollowUpStatus"];
+export type FollowUpStatus = IncidentFollowUpStatus;
+export const FOLLOW_UP_STATUSES = ["open", "completed"] as const satisfies readonly IncidentFollowUpStatus[];
 
-export interface SeverityTierSetting {
-  severity: IncidentSeverity;
-  code: string;
-  label: string;
-  criteria: string;
-  initialResponseSlaMinutes: number | null;
-}
+type Classification = Schemas["Classification"];
+const CLASSIFICATIONS = ["internal", "confidential", "restricted"] as const satisfies readonly Classification[];
 
-export interface ChecklistItemDefinition {
-  id: string;
-  label: string;
-  citation: string;
-}
+export type PersonRef = Schemas["PersonRef"];
+export type SeverityTierSetting = Schemas["SeverityTierSetting"];
+export type ChecklistStep = Schemas["ChecklistStep"];
+export type ChecklistItemDefinition = ChecklistStep;
+export type IncidentWorkspaceSettings = Schemas["IncidentWorkspaceSettings"];
+export type IncidentSettings = IncidentWorkspaceSettings;
+export type IncidentRegisterSummary = Schemas["IncidentRegisterSummary"];
+export type IncidentBreachSummary = Schemas["IncidentBreachSummary"];
+export type IncidentScopeEntry = Schemas["IncidentScopeEntry"];
+export type IncidentAffectedSystem = IncidentScopeEntry;
+export type IncidentControlRef = Schemas["IncidentControlRef"];
+export type IncidentLinkedControl = IncidentControlRef;
+export type IncidentRiskRef = Schemas["IncidentRiskRef"];
+export type IncidentLinkedRisk = IncidentRiskRef;
+export type IncidentDocumentRef = Schemas["IncidentDocumentRef"];
+export type IncidentLinkedDocument = IncidentDocumentRef;
+export type IncidentEngagementPin = Schemas["IncidentEngagementPin"];
+export type IncidentFollowUp = Schemas["IncidentFollowUp"];
+export type IncidentTimelineEntry = Schemas["IncidentTimelineEntry"];
+export type BreachAssessment = Schemas["BreachAssessment"];
+export type IncidentSummary = Schemas["IncidentSummary"];
+export type IncidentDetail = Schemas["IncidentDetail"];
+export type IncidentPage = Schemas["IncidentPage"];
+export type IncidentDetailResponse = Schemas["IncidentDetailResponse"];
+export type IncidentTimelinePage = Schemas["IncidentTimelinePage"];
+export type IncidentTimelineEntryResponse = Schemas["IncidentTimelineEntryResponse"];
+export type IncidentFollowUpPage = Schemas["IncidentFollowUpPage"];
+export type IncidentFollowUpResponse = Schemas["IncidentFollowUpResponse"];
+export type IncidentActivityEvent = Schemas["IncidentActivityEvent"];
+export type IncidentActivityPage = Schemas["IncidentActivityPage"];
+export type IncidentSettingsResponse = Schemas["IncidentSettingsResponse"];
 
-export interface IncidentSettings {
-  breachDueSoonHours: number | null;
-  severityTiers: SeverityTierSetting[];
-  art33Checklist: ChecklistItemDefinition[];
-  art34Checklist: ChecklistItemDefinition[];
-}
-
-export interface IncidentRegisterSummary {
-  totalIncidents: number;
-  openIncidents: number;
-  criticalOrHighOpen: number;
-  openBreaches: number;
-  breachDecisionPending: number;
-  breachesPastDeadline: number;
-  breachesDueSoon: number;
-  exerciseCount: number;
-}
-
-export interface IncidentBreachSummary {
-  processingRole: BreachProcessingRole;
-  awareAt: string | null;
-  notificationDeadlineAt: string | null;
-  clockState: BreachClockState;
-  isLate: boolean;
-  authorityNotificationDecision: NotificationDecision;
-  dataSubjectsNotificationDecision: NotificationDecision;
-  authorityNotifiedAt: string | null;
-  dataSubjectsNotifiedAt: string | null;
-  processorControllerInformedAt: string | null;
-  restrictedFieldsRedacted: boolean;
-}
-
-export type IncidentSummary = {
-  id: string;
-  reference: string;
-  kind: IncidentKind;
-  isExercise: boolean;
-  title: string;
-  description: string;
-  severity: IncidentSeverity;
-  state: IncidentState;
-  csfFunction: CsfFunction | null;
-  detectedAt: string;
-  reportedAt: string | null;
-  containedAt: string | null;
-  resolvedAt: string | null;
-  closedAt: string | null;
-  ownerMemberId: string;
-  owner: PersonRecord | null;
-  ownerActive: boolean;
-  reporterMemberId: string | null;
-  reporter: PersonRecord | null;
-  affectedSystemsCount: number;
-  timelineCount: number;
-  openFollowUpCount: number;
-  engagementCount: number;
-  breach: IncidentBreachSummary | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export interface IncidentAffectedSystem {
-  id: string;
-  kind: string;
-  name: string;
-}
-
-export interface IncidentLinkedControl {
-  id: string;
-  title: string;
-}
-
-export interface IncidentLinkedRisk {
-  id: string;
-  title: string;
-}
-
-export interface IncidentLinkedDocument {
-  id: string;
-  title: string;
-  classification: string;
-}
-
-export interface IncidentEngagementPin {
-  engagementId: string;
-  title: string;
-  redactRestrictedFields: boolean;
-  pinnedAt: string;
-  pinnedBy: PersonRecord | null;
-}
-
-export interface IncidentFollowUp {
-  id: string;
-  incidentId: string;
-  incidentReference: string;
-  incidentTitle: string;
-  title: string;
-  ownerMemberId: string;
-  owner: PersonRecord | null;
-  ownerActive: boolean;
-  dueOn: string | null;
-  overdue: boolean;
-  status: FollowUpStatus;
-  completedAt: string | null;
-  completedBy: PersonRecord | null;
-  completionNote: string | null;
-  createdAt: string;
-  createdBy: PersonRecord | null;
-}
-
-export interface IncidentTimelineEntry {
-  id: string;
-  incidentId: string;
-  occurredAt: string;
-  entryKind: TimelineEntryKind;
-  csfFunction: CsfFunction | null;
-  summary: string;
-  body: string | null;
-  redacted: boolean;
-  correctionOfEntryId: string | null;
-  authorMemberId: string;
-  author: PersonRecord | null;
-  recordedAt: string;
-}
-
-export interface BreachAssessment {
-  processingRole: BreachProcessingRole;
-  awareAt: string | null;
-  notificationDeadlineAt: string | null;
-  clockState: BreachClockState;
-  isLate: boolean;
-  breachTypes: BreachCiaType[];
-  riskToIndividuals: BreachRiskLevel | null;
-  dataSubjectCategories: string[];
-  approximateDataSubjects: number | null;
-  personalDataCategories: string[];
-  approximateRecords: number | null;
-  likelyConsequences: string | null;
-  measuresTaken: string | null;
-  dpoContact: string | null;
-  processorControllerInformedAt: string | null;
-  authorityNotificationDecision: NotificationDecision;
-  authorityDecisionReasoning: string | null;
-  authorityDecidedBy: PersonRecord | null;
-  authorityDecidedAt: string | null;
-  authorityNotifiedAt: string | null;
-  authorityNotificationRef: string | null;
-  phasedUpdateRefs: string[];
-  delayReason: string | null;
-  dataSubjectsNotificationDecision: NotificationDecision;
-  dataSubjectsDecisionReasoning: string | null;
-  dataSubjectsDecidedBy: PersonRecord | null;
-  dataSubjectsDecidedAt: string | null;
-  dataSubjectsNotifiedAt: string | null;
-  dataSubjectsExemptionBasis: Art34ExemptionBasis | null;
-  art33Checklist: string[];
-  art34Checklist: string[];
-  restrictedFieldsRedacted: boolean;
-}
-
-export type IncidentDetail = IncidentSummary & {
-  affectedSystems: IncidentAffectedSystem[];
-  linkedControls: IncidentLinkedControl[];
-  linkedRisks: IncidentLinkedRisk[];
-  linkedDocuments: IncidentLinkedDocument[];
-  rootCause: string | null;
-  correctiveActions: string | null;
-  lessonsLearned: string | null;
-  followUpItems: IncidentFollowUp[];
-  engagements: IncidentEngagementPin[];
-  breachAssessment: BreachAssessment | null;
-  timeline: IncidentTimelineEntry[];
-  timelineNextBefore: string | null;
-  createdBy: PersonRecord | null;
-  updatedBy: PersonRecord | null;
-};
-
-export interface IncidentPage {
-  access: WorkspaceAccess;
-  asOf: string;
-  total: number;
-  nextBefore: string | null;
-  summary: IncidentRegisterSummary;
-  settings: IncidentSettings;
-  incidents: IncidentSummary[];
-}
-
-export interface IncidentDetailResponse {
-  access: WorkspaceAccess;
-  asOf: string;
-  settings: IncidentSettings;
-  incident: IncidentDetail;
-}
-
-export interface IncidentTimelinePage {
-  access: WorkspaceAccess;
-  entries: IncidentTimelineEntry[];
-  nextBefore: string | null;
-}
-
-export interface IncidentTimelineEntryResponse {
-  access: WorkspaceAccess;
-  entry: IncidentTimelineEntry;
-}
-
-export interface IncidentFollowUpPage {
-  access: WorkspaceAccess;
-  followUps: IncidentFollowUp[];
-  total: number;
-  nextBefore: string | null;
-}
-
-export interface IncidentFollowUpResponse {
-  access: WorkspaceAccess;
-  followUp: IncidentFollowUp;
-}
-
-export type IncidentActivityEvent = {
-  id: string;
-  kind: string;
-  recordedAt: string;
-  memberId: string;
-  member: PersonRecord | null;
-  auditEngagementId: string | null;
-  auditEngagementTitle: string | null;
-};
-
-export interface IncidentActivityPage {
-  access: WorkspaceAccess;
-  events: IncidentActivityEvent[];
-  nextBefore: string | null;
-}
-
-export interface IncidentSettingsResponse {
-  access: WorkspaceAccess;
-  settings: IncidentSettings;
-}
-
-export interface CreateIncidentInput {
-  title: string;
-  description: string;
-  kind: IncidentKind;
-  isExercise?: boolean;
-  severity: IncidentSeverity;
-  detectedAt: string;
-  reportedAt?: string | null;
-  ownerMemberId: string;
-  reporterMemberId?: string | null;
-  csfFunction?: CsfFunction | null;
-  affectedSystemIds?: string[];
-  linkedControlIds?: string[];
-  linkedRiskIds?: string[];
-  linkedDocumentIds?: string[];
-  awareAt?: string | null;
-  processingRole?: BreachProcessingRole | null;
-}
-
-export interface UpdateIncidentInput {
-  title: string;
-  description: string;
-  kind: IncidentKind;
-  isExercise?: boolean;
-  severity: IncidentSeverity;
-  detectedAt: string;
-  reportedAt?: string | null;
-  ownerMemberId: string;
-  reporterMemberId?: string | null;
-  csfFunction?: CsfFunction | null;
-  affectedSystemIds?: string[];
-  linkedControlIds?: string[];
-  linkedRiskIds?: string[];
-  linkedDocumentIds?: string[];
-}
-
-export interface AppendTimelineEntryInput {
-  entryKind: TimelineEntryKind;
-  occurredAt?: string | null;
-  csfFunction?: CsfFunction | null;
-  summary: string;
-  body: string;
-  correctionOfEntryId?: string | null;
-}
-
-export interface UpdateBreachAssessmentInput {
-  flagAsBreach?: boolean;
-  processingRole: BreachProcessingRole;
-  awareAt?: string | null;
-  breachTypes?: BreachCiaType[];
-  riskToIndividuals?: BreachRiskLevel | null;
-  dataSubjectCategories?: string[];
-  approximateDataSubjects?: number | null;
-  personalDataCategories?: string[];
-  approximateRecords?: number | null;
-  likelyConsequences?: string | null;
-  measuresTaken?: string | null;
-  dpoContact?: string | null;
-  processorControllerInformedAt?: string | null;
-  authorityNotificationDecision: NotificationDecision;
-  authorityDecisionReasoning?: string | null;
-  authorityNotifiedAt?: string | null;
-  authorityNotificationRef?: string | null;
-  phasedUpdateRefs?: string[];
-  delayReason?: string | null;
-  dataSubjectsNotificationDecision: NotificationDecision;
-  dataSubjectsDecisionReasoning?: string | null;
-  dataSubjectsNotifiedAt?: string | null;
-  dataSubjectsExemptionBasis?: Art34ExemptionBasis | null;
-  art33Checklist?: string[];
-  art34Checklist?: string[];
-}
-
-export interface CloseIncidentFollowUpInput {
-  title: string;
-  ownerMemberId: string;
-  dueOn?: string | null;
-}
-
-export interface CloseIncidentInput {
-  rootCause: string;
-  correctiveActions: string;
-  lessonsLearned?: string | null;
-  resolvedAt?: string | null;
-  followUpItems?: CloseIncidentFollowUpInput[];
-}
+export type CreateIncidentInput = Omit<Schemas["CreateIncident"], WriteEnvelopeKeys>;
+export type UpdateIncidentInput = Omit<Schemas["UpdateIncident"], WriteEnvelopeKeys>;
+export type UpdateIncidentSettingsInput = Omit<Schemas["UpdateIncidentSettings"], WriteEnvelopeKeys>;
+export type UpdateSeverityTierInput = Schemas["UpdateSeverityTierInput"];
+export type ChangeIncidentOwnerInput = Omit<Schemas["ChangeIncidentOwner"], WriteEnvelopeKeys>;
+export type ChangeIncidentSeverityInput = Omit<Schemas["ChangeIncidentSeverity"], WriteEnvelopeKeys>;
+export type ChangeIncidentStateInput = Omit<Schemas["ChangeIncidentState"], WriteEnvelopeKeys>;
+export type AppendTimelineEntryInput = Omit<Schemas["AppendTimelineEntry"], WriteEnvelopeKeys>;
+export type UpdateBreachAssessmentInput = Omit<Schemas["UpsertBreachAssessment"], WriteEnvelopeKeys>;
+export type CloseIncidentFollowUpInput = Schemas["CloseIncidentFollowUpInput"];
+export type CloseIncidentInput = Omit<Schemas["CloseIncident"], WriteEnvelopeKeys>;
+export type CompleteFollowUpInput = Omit<Schemas["CompleteFollowUp"], WriteEnvelopeKeys>;
+export type PinIncidentEngagementInput = Omit<Schemas["PinIncidentEngagement"], WriteEnvelopeKeys>;
 
 export interface IncidentListQuery {
   before?: string | null;
@@ -496,7 +210,7 @@ function asStringArray(value: unknown, field: string): string[] {
   return value;
 }
 
-function decodePerson(value: unknown, field: string): PersonRecord | null {
+function decodeOptionalPerson(value: unknown, field: string): PersonRef | null {
   if (value === undefined || value === null) return null;
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
     throw new Error(`Invalid incident ${field}`);
@@ -509,10 +223,15 @@ function decodePerson(value: unknown, field: string): PersonRecord | null {
     : { id: value.id, displayName: value.displayName, active: value.active };
 }
 
-function decodePersonMatchingId(value: unknown, memberId: string | null, field: string): PersonRecord | null {
-  if (value === undefined || value === null) return null;
+function decodeRequiredPerson(value: unknown, field: string): PersonRef {
+  const decoded = decodeOptionalPerson(value, field);
+  if (!decoded) throw new Error(`Invalid incident ${field}`);
+  return decoded;
+}
+
+function decodeRequiredPersonMatchingId(value: unknown, memberId: string, field: string): PersonRef {
   const decoded = personOf(value, memberId);
-  if (decoded === undefined) throw new Error(`Invalid incident ${field}`);
+  if (!decoded) throw new Error(`Invalid incident ${field}`);
   return decoded;
 }
 
@@ -527,7 +246,7 @@ export function decodeSeverityTierSetting(value: unknown): SeverityTierSetting {
   };
 }
 
-export function decodeChecklistItem(value: unknown): ChecklistItemDefinition {
+export function decodeChecklistItem(value: unknown): ChecklistStep {
   if (!isRecord(value)) throw new Error("Invalid checklist item");
   return {
     id: asNonEmptyString(value.id, "checklist id"),
@@ -536,7 +255,7 @@ export function decodeChecklistItem(value: unknown): ChecklistItemDefinition {
   };
 }
 
-export function decodeIncidentSettings(value: unknown): IncidentSettings {
+export function decodeIncidentSettings(value: unknown): IncidentWorkspaceSettings {
   if (!isRecord(value) || !Array.isArray(value.severityTiers) || !Array.isArray(value.art33Checklist) || !Array.isArray(value.art34Checklist)) {
     throw new Error("Invalid incident settings payload");
   }
@@ -583,7 +302,7 @@ export function decodeBreachSummary(value: unknown): IncidentBreachSummary | nul
 export function decodeIncidentSummary(value: unknown): IncidentSummary {
   if (!isRecord(value)) throw new Error("Invalid incident summary payload");
   const ownerMemberId = asNonEmptyString(value.ownerMemberId, "ownerMemberId");
-  const reporterMemberId = asOptionalString(value.reporterMemberId, "reporterMemberId");
+  const reporterMemberId = asNonEmptyString(value.reporterMemberId, "reporterMemberId");
   return {
     id: asNonEmptyString(value.id, "id"),
     reference: asNonEmptyString(value.reference, "reference"),
@@ -595,15 +314,15 @@ export function decodeIncidentSummary(value: unknown): IncidentSummary {
     state: asOneOf(value.state, INCIDENT_STATES, "state"),
     csfFunction: asOptionalOneOf(value.csfFunction, CSF_FUNCTIONS, "csfFunction"),
     detectedAt: asTimestamp(value.detectedAt, "detectedAt"),
-    reportedAt: asOptionalTimestamp(value.reportedAt, "reportedAt"),
+    reportedAt: asTimestamp(value.reportedAt, "reportedAt"),
     containedAt: asOptionalTimestamp(value.containedAt, "containedAt"),
     resolvedAt: asOptionalTimestamp(value.resolvedAt, "resolvedAt"),
     closedAt: asOptionalTimestamp(value.closedAt, "closedAt"),
     ownerMemberId,
-    owner: decodePersonMatchingId(value.owner, ownerMemberId, "owner"),
+    owner: decodeRequiredPersonMatchingId(value.owner, ownerMemberId, "owner"),
     ownerActive: asBoolean(value.ownerActive, "ownerActive"),
     reporterMemberId,
-    reporter: decodePersonMatchingId(value.reporter, reporterMemberId, "reporter"),
+    reporter: decodeRequiredPersonMatchingId(value.reporter, reporterMemberId, "reporter"),
     affectedSystemsCount: asCount(value.affectedSystemsCount, "affectedSystemsCount"),
     timelineCount: asCount(value.timelineCount, "timelineCount"),
     openFollowUpCount: asCount(value.openFollowUpCount, "openFollowUpCount"),
@@ -628,7 +347,7 @@ export function decodeTimelineEntry(value: unknown): IncidentTimelineEntry {
     redacted: asBoolean(value.redacted, "redacted"),
     correctionOfEntryId: asOptionalString(value.correctionOfEntryId, "correctionOfEntryId"),
     authorMemberId,
-    author: decodePersonMatchingId(value.author, authorMemberId, "author"),
+    author: decodeRequiredPersonMatchingId(value.author, authorMemberId, "author"),
     recordedAt: asTimestamp(value.recordedAt, "recordedAt"),
   };
 }
@@ -643,16 +362,16 @@ export function decodeFollowUp(value: unknown): IncidentFollowUp {
     incidentTitle: asString(value.incidentTitle, "incidentTitle"),
     title: asNonEmptyString(value.title, "followUp title"),
     ownerMemberId,
-    owner: decodePersonMatchingId(value.owner, ownerMemberId, "followUp owner"),
+    owner: decodeRequiredPersonMatchingId(value.owner, ownerMemberId, "followUp owner"),
     ownerActive: asBoolean(value.ownerActive, "followUp ownerActive"),
     dueOn: asOptionalString(value.dueOn, "dueOn"),
     overdue: asBoolean(value.overdue, "overdue"),
     status: asOneOf(value.status, FOLLOW_UP_STATUSES, "followUp status"),
     completedAt: asOptionalTimestamp(value.completedAt, "completedAt"),
-    completedBy: decodePerson(value.completedBy, "completedBy"),
+    completedBy: decodeOptionalPerson(value.completedBy, "completedBy"),
     completionNote: asOptionalString(value.completionNote, "completionNote"),
     createdAt: asTimestamp(value.createdAt, "followUp createdAt"),
-    createdBy: decodePerson(value.createdBy, "followUp createdBy"),
+    createdBy: decodeRequiredPerson(value.createdBy, "followUp createdBy"),
   };
 }
 
@@ -679,7 +398,7 @@ export function decodeBreachAssessment(value: unknown): BreachAssessment | null 
     processorControllerInformedAt: asOptionalTimestamp(value.processorControllerInformedAt, "processorControllerInformedAt"),
     authorityNotificationDecision: asOneOf(value.authorityNotificationDecision, NOTIFICATION_DECISIONS, "authorityNotificationDecision"),
     authorityDecisionReasoning: asOptionalString(value.authorityDecisionReasoning, "authorityDecisionReasoning"),
-    authorityDecidedBy: decodePerson(value.authorityDecidedBy, "authorityDecidedBy"),
+    authorityDecidedBy: decodeOptionalPerson(value.authorityDecidedBy, "authorityDecidedBy"),
     authorityDecidedAt: asOptionalTimestamp(value.authorityDecidedAt, "authorityDecidedAt"),
     authorityNotifiedAt: asOptionalTimestamp(value.authorityNotifiedAt, "authorityNotifiedAt"),
     authorityNotificationRef: asOptionalString(value.authorityNotificationRef, "authorityNotificationRef"),
@@ -687,7 +406,7 @@ export function decodeBreachAssessment(value: unknown): BreachAssessment | null 
     delayReason: asOptionalString(value.delayReason, "delayReason"),
     dataSubjectsNotificationDecision: asOneOf(value.dataSubjectsNotificationDecision, NOTIFICATION_DECISIONS, "dataSubjectsNotificationDecision"),
     dataSubjectsDecisionReasoning: asOptionalString(value.dataSubjectsDecisionReasoning, "dataSubjectsDecisionReasoning"),
-    dataSubjectsDecidedBy: decodePerson(value.dataSubjectsDecidedBy, "dataSubjectsDecidedBy"),
+    dataSubjectsDecidedBy: decodeOptionalPerson(value.dataSubjectsDecidedBy, "dataSubjectsDecidedBy"),
     dataSubjectsDecidedAt: asOptionalTimestamp(value.dataSubjectsDecidedAt, "dataSubjectsDecidedAt"),
     dataSubjectsNotifiedAt: asOptionalTimestamp(value.dataSubjectsNotifiedAt, "dataSubjectsNotifiedAt"),
     dataSubjectsExemptionBasis: asOptionalOneOf(value.dataSubjectsExemptionBasis, ART34_EXEMPTION_BASES, "dataSubjectsExemptionBasis"),
@@ -725,7 +444,7 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
       return {
         id: asNonEmptyString(item.id, "document id"),
         title: asNonEmptyString(item.title, "document title"),
-        classification: asString(item.classification, "document classification"),
+        classification: asOneOf(item.classification, CLASSIFICATIONS, "document classification"),
       };
     }),
     rootCause: asOptionalString(value.rootCause, "rootCause"),
@@ -739,14 +458,14 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
         title: asNonEmptyString(item.title, "engagement title"),
         redactRestrictedFields: asBoolean(item.redactRestrictedFields, "redactRestrictedFields"),
         pinnedAt: asTimestamp(item.pinnedAt, "pinnedAt"),
-        pinnedBy: decodePerson(item.pinnedBy, "pinnedBy"),
+        pinnedBy: decodeRequiredPerson(item.pinnedBy, "pinnedBy"),
       };
     }),
     breachAssessment: decodeBreachAssessment(value.breachAssessment),
     timeline: value.timeline.map(decodeTimelineEntry),
     timelineNextBefore: asOptionalString(value.timelineNextBefore, "timelineNextBefore"),
-    createdBy: decodePerson(value.createdBy, "createdBy"),
-    updatedBy: decodePerson(value.updatedBy, "updatedBy"),
+    createdBy: decodeRequiredPerson(value.createdBy, "createdBy"),
+    updatedBy: decodeRequiredPerson(value.updatedBy, "updatedBy"),
   };
 }
 
@@ -816,7 +535,7 @@ export function decodeActivityEvent(value: unknown): IncidentActivityEvent {
     kind: asNonEmptyString(value.kind, "activity kind"),
     recordedAt: asTimestamp(value.recordedAt, "activity recordedAt"),
     memberId,
-    member: decodePersonMatchingId(value.member, memberId, "activity member"),
+    member: decodeRequiredPersonMatchingId(value.member, memberId, "activity member"),
     auditEngagementId: asOptionalString(value.auditEngagementId, "auditEngagementId"),
     auditEngagementTitle: asOptionalString(value.auditEngagementTitle, "auditEngagementTitle"),
   };

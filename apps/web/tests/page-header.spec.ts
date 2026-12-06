@@ -49,7 +49,7 @@ const operatorViews: ViewCase[] = [
   { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"], described: true },
   { name: "Controls", path: viewPaths.controls, primary: "New control", described: true },
   { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk", described: true },
-  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", described: true },
+  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"], described: true },
   { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry", described: true },
   { name: "Statement of Applicability", path: viewPaths["applicability-statements"], primary: "New statement", described: true },
   {

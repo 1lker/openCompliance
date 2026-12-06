@@ -9,6 +9,7 @@ import {
   listIncidents,
   loadIncidentActivity,
   loadIncidentDetail,
+  loadIncidentSettings,
   loadIncidentTimeline,
 } from "./transport";
 import type {
@@ -17,6 +18,8 @@ import type {
   IncidentDetailResponse,
   IncidentListQuery,
   IncidentPage,
+  IncidentSettings,
+  IncidentSettingsResponse,
   IncidentSummary,
   IncidentTimelinePage,
 } from "./types";
@@ -24,6 +27,7 @@ import type {
 /** Query keys for the incidents feature, all scoped to the verified session. */
 export const incidentKeys = {
   all: (access: WorkspaceAccess) => ["incidents", ...sessionScopeKey(access)] as const,
+  settings: (access: WorkspaceAccess) => [...incidentKeys.all(access), "settings"] as const,
   lists: (access: WorkspaceAccess) => [...incidentKeys.all(access), "list"] as const,
   list: (access: WorkspaceAccess, queryKeyString: string) => [...incidentKeys.lists(access), queryKeyString] as const,
   details: (access: WorkspaceAccess) => [...incidentKeys.all(access), "detail"] as const,
@@ -132,6 +136,20 @@ export function useIncidentDetail(
   );
 }
 
+export function useIncidentSettings(
+  access: WorkspaceAccess,
+  enabled: boolean,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  return useScopedQuery<IncidentSettingsResponse>(
+    incidentKeys.all(access),
+    incidentKeys.settings(access),
+    (signal) => loadIncidentSettings(access, signal),
+    onAccessChange,
+    { enabled },
+  );
+}
+
 export function useIncidentTimelinePage(
   access: WorkspaceAccess,
   incidentId: string,
@@ -222,6 +240,19 @@ export function useIncidentCacheSync(access: WorkspaceAccess) {
     void queryClient.invalidateQueries({ queryKey: [...detailKey, "activity"] });
   }, [access, queryClient]);
 
+  const syncSavedSettings = useCallback((settings: IncidentSettings) => {
+    queryClient.setQueryData<IncidentSettingsResponse>(incidentKeys.settings(access), { access, settings });
+    queryClient.setQueriesData<IncidentPage>({ queryKey: incidentKeys.lists(access) }, (current) => (
+      current ? { ...current, settings } : current
+    ));
+    queryClient.setQueriesData<IncidentDetailResponse>({ queryKey: incidentKeys.details(access) }, (current) => (
+      current ? { ...current, settings } : current
+    ));
+    // Server recomputes breach clockState and breachesDueSoon when breachDueSoonHours changes.
+    void queryClient.invalidateQueries({ queryKey: incidentKeys.lists(access) });
+    void queryClient.invalidateQueries({ queryKey: incidentKeys.details(access) });
+  }, [access, queryClient]);
+
   const syncAfterTimelineAppend = useCallback((incidentId: string) => {
     const detailKey = incidentKeys.detail(access, incidentId);
     void queryClient.invalidateQueries({ queryKey: detailKey });
@@ -234,5 +265,5 @@ export function useIncidentCacheSync(access: WorkspaceAccess) {
     void queryClient.invalidateQueries({ queryKey: incidentKeys.lists(access) });
   }, [access, queryClient]);
 
-  return { syncSavedIncident, syncAfterTimelineAppend, syncAfterFollowUpChange };
+  return { syncSavedIncident, syncSavedSettings, syncAfterTimelineAppend, syncAfterFollowUpChange };
 }

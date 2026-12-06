@@ -44,13 +44,14 @@ import {
   type NotificationDecision,
 } from "../types";
 import {
+  charCount,
   focusFirstInvalid,
   formatTagList,
   isValidOptionalText,
   isValidText,
-  MAX_APPROX_COUNT,
-  MAX_REF_CHARS,
+  MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
+  MAX_TITLE_CHARS,
   parseTagList,
   trimText,
   useIncidentWrite,
@@ -76,13 +77,16 @@ export interface BreachAssessmentDrawerProps {
 }
 
 type BreachField =
+  | "dataSubjectCategories"
   | "approximateDataSubjects"
+  | "personalDataCategories"
   | "approximateRecords"
   | "likelyConsequences"
   | "measuresTaken"
   | "dpoContact"
   | "authorityDecisionReasoning"
   | "authorityNotificationRef"
+  | "phasedUpdateRefs"
   | "delayReason"
   | "dataSubjectsDecisionReasoning";
 
@@ -179,17 +183,29 @@ function countProblem(
   rejected: boolean,
 ): FieldProblem<BreachField> | null {
   if (rejected) {
-    return {
-      field,
-      message: `Enter a whole number from 0 to ${MAX_APPROX_COUNT.toLocaleString("en")}.`,
-    };
+    return { field, message: "Enter a non-negative whole number." };
   }
   if (value === undefined) return null;
-  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_APPROX_COUNT) {
-    return {
-      field,
-      message: `Enter a whole number from 0 to ${MAX_APPROX_COUNT.toLocaleString("en")}.`,
-    };
+  if (!Number.isSafeInteger(value) || value < 0) {
+    return { field, message: "Enter a non-negative whole number." };
+  }
+  return null;
+}
+
+function tagListProblem(
+  field: "dataSubjectCategories" | "personalDataCategories" | "phasedUpdateRefs",
+  raw: string,
+  noun: string,
+): FieldProblem<BreachField> | null {
+  if (raw.includes("\0")) {
+    return { field, message: `Enter valid ${noun}.` };
+  }
+  const items = parseTagList(raw);
+  if (items.length > MAX_LINKED_SELECTIONS) {
+    return { field, message: `Enter at most ${MAX_LINKED_SELECTIONS} ${noun}.` };
+  }
+  if (items.some((item) => charCount(item) > MAX_TITLE_CHARS)) {
+    return { field, message: `Keep each entry to ${MAX_TITLE_CHARS} characters or fewer.` };
   }
   return null;
 }
@@ -371,16 +387,19 @@ export function BreachAssessmentDrawer({
       };
   }
 
-  function validateOptionalLong(field: "likelyConsequences" | "measuresTaken", value: string): FieldProblem<BreachField> | null {
+  function validateOptionalLong(
+    field: "likelyConsequences" | "measuresTaken" | "dpoContact",
+    value: string,
+  ): FieldProblem<BreachField> | null {
     return isValidOptionalText(value, MAX_TEXT_CHARS)
       ? null
       : { field, message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }
 
-  function validateOptionalShort(field: "dpoContact" | "authorityNotificationRef", value: string): FieldProblem<BreachField> | null {
-    return isValidOptionalText(value, MAX_REF_CHARS)
+  function validateNotificationRef(value: string): FieldProblem<BreachField> | null {
+    return isValidOptionalText(value, MAX_TITLE_CHARS)
       ? null
-      : { field, message: `Use up to ${MAX_REF_CHARS} characters.` };
+      : { field: "authorityNotificationRef", message: `Use up to ${MAX_TITLE_CHARS} characters.` };
   }
 
   function blurDate(
@@ -439,13 +458,20 @@ export function BreachAssessmentDrawer({
     }
 
     const firstProblem =
-      countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected)
+      tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, "data subject categories")
+      ?? countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected)
+      ?? tagListProblem("personalDataCategories", draft.personalDataCategoriesText, "personal data categories")
       ?? countProblem("approximateRecords", draft.approximateRecords, recordsRejected)
       ?? validateOptionalLong("likelyConsequences", draft.likelyConsequences)
       ?? validateOptionalLong("measuresTaken", draft.measuresTaken)
-      ?? validateOptionalShort("dpoContact", draft.dpoContact)
+      ?? validateOptionalLong("dpoContact", draft.dpoContact)
       ?? validateAuthorityReasoning()
-      ?? validateOptionalShort("authorityNotificationRef", draft.authorityNotificationRef)
+      ?? (draft.authorityNotificationDecision === "notify"
+        ? (
+          validateNotificationRef(draft.authorityNotificationRef)
+          ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, "phased update references")
+        )
+        : null)
       ?? validateDelayReason()
       ?? validateDataSubjectsReasoning();
 
@@ -570,9 +596,9 @@ export function BreachAssessmentDrawer({
       <MetadataList label={{ position: "top" }}>
         <MetadataListItem label="72-hour statutory deadline (GDPR Art. 33(1))">
           {effectiveDeadline ? (
-            <Text type="body"><DateText value={effectiveDeadline} withTime /></Text>
+            <Text><DateText value={effectiveDeadline} withTime /></Text>
           ) : (
-            <Text type="body" color="secondary">Enter awareness time to compute the 72-hour deadline</Text>
+            <Text color="secondary">Enter awareness time to compute the 72-hour deadline</Text>
           )}
         </MetadataListItem>
         {incident.breachAssessment && (
@@ -632,10 +658,20 @@ export function BreachAssessmentDrawer({
         label="Categories of data subjects"
         description="Comma-separated categories, such as Customers, Employees, Contractors."
         value={draft.dataSubjectCategoriesText}
-        onChange={(value) => setDraft((current) => ({ ...current, dataSubjectCategoriesText: value }))}
+        onChange={(value) => {
+          setDraft((current) => ({ ...current, dataSubjectCategoriesText: value }));
+          clearField("dataSubjectCategories");
+        }}
+        onBlur={() => {
+          if (draft.dataSubjectCategoriesText.trim()) {
+            const next = tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, "data subject categories");
+            if (next) setProblem((current) => current ?? next);
+          }
+        }}
         isOptional
         isDisabled={write.busy}
         width="100%"
+        status={fieldStatus(problem, "dataSubjectCategories")}
       />
 
       <NumberInput
@@ -670,10 +706,20 @@ export function BreachAssessmentDrawer({
         label="Categories of personal data records"
         description="Comma-separated categories, such as Names, Email addresses, Billing records."
         value={draft.personalDataCategoriesText}
-        onChange={(value) => setDraft((current) => ({ ...current, personalDataCategoriesText: value }))}
+        onChange={(value) => {
+          setDraft((current) => ({ ...current, personalDataCategoriesText: value }));
+          clearField("personalDataCategories");
+        }}
+        onBlur={() => {
+          if (draft.personalDataCategoriesText.trim()) {
+            const next = tagListProblem("personalDataCategories", draft.personalDataCategoriesText, "personal data categories");
+            if (next) setProblem((current) => current ?? next);
+          }
+        }}
         isOptional
         isDisabled={write.busy}
         width="100%"
+        status={fieldStatus(problem, "personalDataCategories")}
       />
 
       <NumberInput
@@ -747,7 +793,7 @@ export function BreachAssessmentDrawer({
         onChange={(value) => { setDraft((current) => ({ ...current, dpoContact: value })); clearField("dpoContact"); }}
         onBlur={() => {
           if (draft.dpoContact.trim()) {
-            const next = validateOptionalShort("dpoContact", draft.dpoContact);
+            const next = validateOptionalLong("dpoContact", draft.dpoContact);
             if (next) setProblem((current) => current ?? next);
           }
         }}
@@ -840,7 +886,7 @@ export function BreachAssessmentDrawer({
             }}
             onBlur={() => {
               if (draft.authorityNotificationRef.trim()) {
-                const next = validateOptionalShort("authorityNotificationRef", draft.authorityNotificationRef);
+                const next = validateNotificationRef(draft.authorityNotificationRef);
                 if (next) setProblem((current) => current ?? next);
               }
             }}
@@ -854,10 +900,20 @@ export function BreachAssessmentDrawer({
             label="Phased update references"
             description="Comma-separated references for phased follow-up filings (GDPR Art. 33(4))."
             value={draft.phasedUpdateRefsText}
-            onChange={(value) => setDraft((current) => ({ ...current, phasedUpdateRefsText: value }))}
+            onChange={(value) => {
+              setDraft((current) => ({ ...current, phasedUpdateRefsText: value }));
+              clearField("phasedUpdateRefs");
+            }}
+            onBlur={() => {
+              if (draft.phasedUpdateRefsText.trim()) {
+                const next = tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, "phased update references");
+                if (next) setProblem((current) => current ?? next);
+              }
+            }}
             isOptional
             isDisabled={write.busy}
             width="100%"
+            status={fieldStatus(problem, "phasedUpdateRefs")}
           />
         </>
       )}

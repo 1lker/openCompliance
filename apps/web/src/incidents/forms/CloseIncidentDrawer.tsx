@@ -23,6 +23,7 @@ import {
   focusFirstInvalid,
   isValidOptionalText,
   isValidText,
+  MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
   trimText,
@@ -47,7 +48,13 @@ export interface CloseIncidentDrawerProps {
   onOpenBreachAssessment?: () => void;
 }
 
-type CloseField = "rootCause" | "correctiveActions" | "lessonsLearned" | `followUp:${string}:title` | `followUp:${string}:owner` | `followUp:${string}:dueOn`;
+type CloseField =
+  | "rootCause"
+  | "correctiveActions"
+  | "lessonsLearned"
+  | `followUp:${string}:title`
+  | `followUp:${string}:owner`
+  | `followUp:${string}:dueOn`;
 
 type FollowUpDraft = {
   key: string;
@@ -72,7 +79,7 @@ function missingBreachPrerequisites(incident: IncidentDetail): string[] {
   }
   if (
     assessment
-    && (assessment.isLate || assessment.clockState === "notified_late")
+    && assessment.clockState === "notified_late"
     && !trimText(assessment.delayReason ?? "")
   ) {
     missing.push("Written reason for delayed notification is missing.");
@@ -143,6 +150,7 @@ export function CloseIncidentDrawer({
   }
 
   function addFollowUp() {
+    if (followUps.length >= MAX_LINKED_SELECTIONS) return;
     const key = String(nextKey.current++);
     setFollowUps((current) => [
       ...current,
@@ -211,6 +219,10 @@ export function CloseIncidentDrawer({
       write.setError(
         `Cannot close personal data breach until notification documentation is complete: ${missingBreach.join(" ")}`,
       );
+      return;
+    }
+    if (followUps.length > MAX_LINKED_SELECTIONS) {
+      write.setError(`Add at most ${MAX_LINKED_SELECTIONS} follow-up items when closing an incident.`);
       return;
     }
 
@@ -376,12 +388,12 @@ export function CloseIncidentDrawer({
             type="button"
             label="Add follow-up item"
             variant="secondary"
-            isDisabled={write.busy}
+            isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
             onClick={addFollowUp}
           />
         </HStack>
         <Text type="supporting" color="secondary">
-          Add owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
+          Add up to {MAX_LINKED_SELECTIONS} owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
         </Text>
 
         {followUps.map((item, index) => {

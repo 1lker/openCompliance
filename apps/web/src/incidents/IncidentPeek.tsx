@@ -25,6 +25,7 @@ import {
   IncidentStateText,
   NOTIFICATION_DECISION_LABELS,
 } from "./display";
+import type { SingleFactAction } from "./forms";
 import { incidentDetailHref } from "./route";
 import {
   isBreachKind,
@@ -32,7 +33,6 @@ import {
   type IncidentSettings,
   type IncidentSummary,
 } from "./types";
-import type { SingleFactAction } from "./forms";
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -181,8 +181,8 @@ export default function IncidentPeek({
     >
       <VStack gap={4}>
         {(hasPrevious || hasNext || record) && (
-          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-            {record ? <IncidentStateText state={record.state} /> : <span />}
+          <HStack gap={2} justify={record ? "between" : "end"} vAlign="center" wrap="wrap">
+            {record && <IncidentStateText state={record.state} />}
             <HStack gap={1} vAlign="center">
               <IconButton
                 label="Previous incident"
