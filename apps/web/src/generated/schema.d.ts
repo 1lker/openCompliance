@@ -4653,6 +4653,26 @@ export interface components {
             access: components["schemas"]["Member"];
             evidence: components["schemas"]["ManualEvidence"];
         };
+        /**
+         * @description A closed audit period of the framework: an engagement judged against its pack, not revoked,
+         *     whose period ended before today. The figure can be read as of its last day.
+         */
+        AuditPeriod: {
+            /** @description The engagement's ID; send it as `period` to read the figure as of `lastDay`. */
+            engagementId: string;
+            /**
+             * Format: date
+             * @description The period's last day (UTC), or a point-in-time engagement's as-of date.
+             */
+            lastDay: string;
+            /**
+             * Format: date
+             * @description The first day of an operating period (a Type 2 examination); absent for a point-in-time
+             *     engagement, judged at `lastDay` only.
+             */
+            startsOn: string | null;
+            title: string;
+        };
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
@@ -5051,6 +5071,12 @@ export interface components {
             failed: number;
             /** Format: int64 */
             insufficientEvidence: number;
+            /**
+             * Format: int64
+             * @description Passed, but the custom rule behind it has no result within its cadence: not counted as
+             *     passed.
+             */
+            notReported: number;
             /** Format: int64 */
             passed: number;
         };
@@ -5124,6 +5150,11 @@ export interface components {
             checkedAt: string;
             controlId: string;
             controlTitle: string;
+            /**
+             * @description The custom rule behind the check had no result within its cadence on the judged day, so
+             *     even a passed result does not count.
+             */
+            notReported: boolean;
             requirements: string[];
             result: components["schemas"]["CheckStatus"];
             selfReported?: null | components["schemas"]["SelfReportedSource"];
@@ -5584,6 +5615,15 @@ export interface components {
              * @description Applicable controls mapped to the framework's requirements.
              */
             total: number;
+        };
+        /**
+         * @description An applicable mapped control with recurring evidence, and its schedule periods that overlap
+         *     the audit period.
+         */
+        ControlPeriods: {
+            controlId: string;
+            periods: components["schemas"]["SchedulePeriod"][];
+            title: string;
         };
         ControlRequirement: {
             /** Format: int32 */
@@ -7354,13 +7394,19 @@ export interface components {
         FrameworkReadiness: {
             /**
              * Format: date-time
-             * @description When the server judged it; freshness is judged on this date in UTC.
+             * @description When the server read it.
              */
             asOf: string;
             checks: components["schemas"]["CheckPart"];
             controls: components["schemas"]["ControlPart"];
             evidenceDocuments: components["schemas"]["DocumentPart"];
             figure: components["schemas"]["ReadinessFigure"];
+            /**
+             * Format: date
+             * @description The UTC day the rule is applied on: today, or the last day of the closed audit period
+             *     asked for. As of a past day, only the records made by its end count.
+             */
+            judgedOn: string;
             policies: components["schemas"]["PolicyPart"];
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
@@ -8965,6 +9011,11 @@ export interface components {
             sourceEdition?: string | null;
             sourceNote: string;
         };
+        /**
+         * @description Whether a schedule period of a control had evidence, judged as of an audit period's last day.
+         * @enum {string}
+         */
+        PeriodEvidence: "covered" | "gap" | "open" | "not_required";
         PeriodPreview: {
             access: components["schemas"]["Member"];
             /** @description One answer per requested record, in request order. Check records requested without a digest return the current one. */
@@ -9651,7 +9702,16 @@ export interface components {
         };
         ReadinessView: {
             access: components["schemas"]["Member"];
+            /**
+             * @description For an operating period, each applicable mapped control with recurring evidence and its
+             *     schedule periods inside it, with whether each had evidence by the period's last day.
+             *     Empty for today's figure and for a point-in-time engagement.
+             */
+            evidencePeriods: components["schemas"]["ControlPeriods"][];
             pack: components["schemas"]["PackSummary"];
+            period: null | components["schemas"]["AuditPeriod"];
+            /** @description Every closed audit period of the framework, latest first, to read the figure as of. */
+            periods: components["schemas"]["AuditPeriod"][];
             readiness: components["schemas"]["FrameworkReadiness"];
         };
         ReassignEvidenceRequest: {
@@ -10602,6 +10662,17 @@ export interface components {
         RunGitHubSettingsTestsRequest: {
             memberId: string;
             workspaceId: string;
+        };
+        /** @description One calendar period of a control's evidence schedule inside an audit period. */
+        SchedulePeriod: {
+            /**
+             * Format: date
+             * @description Its last day.
+             */
+            end: string;
+            /** Format: date */
+            start: string;
+            state: components["schemas"]["PeriodEvidence"];
         };
         ScheduleRequest: {
             enabled: boolean;
@@ -24941,7 +25012,10 @@ export interface operations {
     };
     readFrameworkReadiness: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A closed audit period's engagement ID, from `periods`: the figure as of that period's last day, from the records made by its end. Today's figure without it */
+                period?: string;
+            };
             header?: never;
             path: {
                 /** @description shipped or custom */
@@ -24955,13 +25029,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing */
+            /** @description Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing, judged today or as of a closed audit period's last day, and the framework's closed audit periods */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessView"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -24982,7 +25065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Pack unavailable in this scope */
+            /** @description Pack unavailable in this scope, or `audit_period_unavailable`: the period is not a closed audit period of this framework */
             404: {
                 headers: {
                     [name: string]: unknown;
