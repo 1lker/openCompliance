@@ -22,9 +22,11 @@ export type StatusForm = "on" | "plain" | "done" | "progress" | "attention" | "f
 
 export type BadgeTone = "error" | "warning";
 
+export type StatusTextSize = "body" | "supporting";
+
 type MarkIcon = IconName | OcIconName;
 
-type StatusMarkProps =
+type StatusMarkProps = (
   | {
     form: "plain";
     label: ReactNode;
@@ -33,7 +35,11 @@ type StatusMarkProps =
     icon?: MarkIcon;
   }
   | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: ReactNode }
-  | { form: "badge"; tone: BadgeTone; label: string; detail?: ReactNode };
+  | { form: "badge"; tone: BadgeTone; label: string; detail?: ReactNode }
+) & {
+  /** Text step for the status word and its mark slot. Defaults to body (14 px); use `"supporting"` (12 px) inside a supporting line. */
+  size?: StatusTextSize;
+};
 
 /** A value the client does not know (a newer server, a damaged record) reads as plain "Not available". */
 export const UNKNOWN_STATUS = { label: "Not available", form: "plain" } as const;
@@ -53,9 +59,9 @@ export function formOf<T, F = typeof UNKNOWN_STATUS>(
 const BADGE_ICONS: Record<BadgeTone, MarkIcon> = { error: "close", warning: "warning" };
 const DOT_LABELS = { done: "Done", progress: "In progress" } as const;
 
-function Detail({ children }: { children?: ReactNode }) {
+function Detail({ children, size }: { children?: ReactNode; size: StatusTextSize }) {
   if (children === undefined || children === null || children === false) return null;
-  return <Text type="body" color="secondary">· {children}</Text>;
+  return <Text type={size} color="secondary">· {children}</Text>;
 }
 
 function markOf(props: StatusMarkProps) {
@@ -93,22 +99,39 @@ function Mark(props: StatusMarkProps) {
  * never stands alone. Only the families in this folder use it.
  */
 export function StatusMark(props: StatusMarkProps) {
+  const size = props.size ?? "body";
+  const statusSize = size === "supporting" ? "supporting" : undefined;
   if (props.form === "badge") {
     return (
-      <HStack as="span" gap={1.5} vAlign="center" wrap="wrap" className="oc-status-text" data-status-form="badge">
+      <HStack
+        as="span"
+        gap={1.5}
+        vAlign="center"
+        wrap="wrap"
+        className="oc-status-text"
+        data-status-form="badge"
+        data-status-size={statusSize}
+      >
         <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
-        <Detail>{props.detail}</Detail>
+        <Detail size={size}>{props.detail}</Detail>
       </HStack>
     );
   }
   const muted = props.form === "on" || props.form === "plain";
   return (
-    <HStack as="span" gap={1.5} vAlign="start" className="oc-status-text" data-status-form={props.form}>
+    <HStack
+      as="span"
+      gap={1.5}
+      vAlign="start"
+      className="oc-status-text"
+      data-status-form={props.form}
+      data-status-size={statusSize}
+    >
       <Mark {...props} />
-      <Text type="body" color={muted ? "secondary" : "primary"}>
+      <Text type={size} color={muted ? "secondary" : "primary"}>
         {props.label}
         {props.detail !== undefined && props.detail !== null && props.detail !== false && (
-          <Text type="body" color="secondary"> · {props.detail}</Text>
+          <Text type={size} color="secondary"> · {props.detail}</Text>
         )}
       </Text>
     </HStack>
