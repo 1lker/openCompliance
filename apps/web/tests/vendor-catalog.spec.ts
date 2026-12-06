@@ -571,6 +571,26 @@ test("the history shows the legal entity and each link a revision changed under 
   await expect(created.getByText("Data processing agreement link", { exact: true })).toHaveCount(0);
 });
 
+test("a long web address in the history wraps inside its revision at every width", { tag: "@matrix" }, async ({ page }) => {
+  const address = `https://trust.paperlane.example/legal/data-processing-addendum/${"7f3a9c2e1b4d4f6a".repeat(4)}/document?download=${"7f3a9c2e1b4d4f6a".repeat(2)}`;
+  const first = registered({
+    id: "44", name: "Paperlane", status: "proposed", revision: 1, change: "created", dpaUrl: "https://paperlane.example/legal/dpa",
+    revisedAt: "2026-11-02T09:05:00Z",
+  });
+  const second = registered({ ...first, revision: 2, change: "edited", dpaUrl: address, revisedAt: "2026-11-03T09:05:00Z" });
+  await openRegister(page);
+  await page.route("**/api/vendors/44", (route) => route.fulfill({
+    json: { access: manager, tiering, vendor: second, reviews: [], revisions: [second, first], revisionsNextBefore: null },
+  }));
+  await page.goto("/?view=vendors&vendor=44&tab=history");
+  const edited = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").filter({ hasText: "Revision 2" });
+  await expect(edited.getByText(address)).toBeVisible();
+  // Nothing in the revision is wider than the box that holds it, so no part of the address is cut off.
+  const widerThanItsBox = await edited.evaluate((revision) => [revision, ...revision.querySelectorAll("*")]
+    .some((element) => element.scrollWidth > element.clientWidth + 1));
+  expect(widerThanItsBox).toBe(false);
+});
+
 test("a vendor's parent company is named whether or not it is a catalog vendor itself", async ({ page }) => {
   const vendors = [
     catalogVendor({ id: "workhub", name: "Workhub" }),
