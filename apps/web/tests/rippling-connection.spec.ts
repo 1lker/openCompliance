@@ -114,9 +114,10 @@ async function expectNoHorizontalOverflow(page: Page) {
 /** Below 640 px the period fields and Show stack, each as wide as the form. */
 async function expectPeriodFormStackedWhenNarrow(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) >= 640) return;
-  const form = await page.getByRole("form", { name: "Joiners and leavers period" }).boundingBox();
-  const show = await page.getByRole("button", { name: "Show" }).boundingBox();
-  const to = await page.getByLabel("To").boundingBox();
+  const region = page.getByRole("region", { name: "Joiners and leavers" });
+  const form = await region.getByRole("form", { name: "Joiners and leavers period" }).boundingBox();
+  const show = await region.getByRole("button", { name: "Show" }).boundingBox();
+  const to = await region.getByLabel("To", { exact: true }).boundingBox();
   expect(form && show && to).toBeTruthy();
   expect(Math.abs(show!.width - form!.width)).toBeLessThanOrEqual(1);
   expect(show!.y).toBeGreaterThan(to!.y + to!.height);
