@@ -3538,5 +3538,99 @@ async fn run_now_records_connection_health_on_success_failure_and_recovery() {
     test.server.abort();
 }
 
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps() {
+    let source = Synthetic::new(&EVERY);
+    let test = harness(&source).await;
+
+    // A clean run records healthy with no failure reason.
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    let repository_test = |report: &Value, rule_id: &str| -> Value {
+        report["repositories"][0]["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["ruleId"] == rule_id)
+            .cloned()
+            .unwrap_or_else(|| panic!("rule {rule_id} missing from report: {report}"))
+    };
+
+    // Scenario A: per-repository plan/feature refusals (code scanning 403 when GHAS is not
+    // enabled, secret scanning 404 when the repository is public or secret scanning is disabled)
+    // still produce insufficient_evidence with source_unavailable on those rules without
+    // degrading the verified GitHub connection health.
+    let code_alerts =
+        "/repos/northwind/payments-api/code-scanning/alerts?state=open&ref=refs/heads/main";
+    let secret_alerts =
+        "/repos/northwind/payments-api/secret-scanning/alerts?state=open&hide_secret=true";
+    source.with(|github| {
+        github
+            .refused
+            .insert(code_alerts.to_owned(), StatusCode::FORBIDDEN);
+        github
+            .refused
+            .insert(secret_alerts.to_owned(), StatusCode::NOT_FOUND);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    for rule_id in [
+        rules::CODE_SCANNING_CRITICAL_HIGH.id,
+        rules::SECRET_ALERTS_RESOLVED.id,
+    ] {
+        let entry = repository_test(&report, rule_id);
+        assert_eq!(entry["outcome"], "insufficient_evidence", "{report}");
+        assert_eq!(
+            entry["coverageReasons"],
+            json!(["source_unavailable"]),
+            "{report}"
+        );
+    }
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    // Scenario B: omitted security_and_analysis on the repository response (for example a GitHub
+    // Free private repository) with no code security configuration leaves secret scanning as
+    // insufficient_evidence with source_unavailable while keeping connection health healthy.
+    source.with(|github| {
+        github.refused.clear();
+        github.security_and_analysis = Value::Null;
+        github.configuration = None;
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let secret_scanning = repository_test(&report, rules::SECRET_SCANNING.id);
+    assert_eq!(
+        secret_scanning["outcome"],
+        "insufficient_evidence",
+        "{report}"
+    );
+    assert_eq!(
+        secret_scanning["coverageReasons"],
+        json!(["source_unavailable"]),
+        "{report}"
+    );
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    test.server.abort();
+}
+
 mod alerts;
 mod visibility;

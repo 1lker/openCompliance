@@ -25,6 +25,9 @@ struct SourceState {
     denied_repositories: BTreeSet<u64>,
     graphql_status: Option<StatusCode>,
     reviews_status: Option<StatusCode>,
+    missing_pulls: BTreeSet<u64>,
+    token_permissions: Option<Value>,
+    requests: usize,
 }
 
 #[derive(Clone)]
@@ -48,7 +51,13 @@ impl HealthSource {
             state.denied_repositories.clear();
             state.graphql_status = None;
             state.reviews_status = None;
+            state.missing_pulls.clear();
+            state.token_permissions = None;
         });
+    }
+
+    fn requests(&self) -> usize {
+        self.0.lock().unwrap().requests
     }
 
     fn by_name(&self, owner: &str, name: &str) -> Option<u64> {
@@ -90,12 +99,14 @@ async fn health_access_token(
     State(source): State<HealthSource>,
     Json(request): Json<Value>,
 ) -> Response {
-    let (override_status, known, denied) = {
-        let state = source.0.lock().unwrap();
+    let (override_status, known, denied, token_permissions) = {
+        let mut state = source.0.lock().unwrap();
+        state.requests += 1;
         (
             state.token_status,
             state.repositories.clone(),
             state.denied_repositories.clone(),
+            state.token_permissions.clone(),
         )
     };
     if let Some(status) = override_status {
@@ -119,11 +130,12 @@ async fn health_access_token(
         None if request.get("repositories").is_none() => "listing".to_owned(),
         None => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
     };
+    let permissions = token_permissions.unwrap_or_else(|| request["permissions"].clone());
     (
         StatusCode::CREATED,
         Json(json!({
             "token": token,
-            "permissions": request["permissions"].clone(),
+            "permissions": permissions,
         })),
     )
         .into_response()
@@ -149,6 +161,7 @@ async fn health_installation_repositories(
     State(source): State<HealthSource>,
     headers: HeaderMap,
 ) -> Json<Value> {
+    source.set(|state| state.requests += 1);
     let repositories: Vec<Value> = token_repositories(&source, &headers)
         .into_iter()
         .map(|(id, full_name)| json!({"id": id, "full_name": full_name, "archived": false}))
@@ -185,6 +198,9 @@ async fn health_detail(
     State(source): State<HealthSource>,
     AxumPath((owner, name, number)): AxumPath<(String, String, u64)>,
 ) -> Response {
+    if source.0.lock().unwrap().missing_pulls.contains(&number) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let Some(id) = source.by_name(&owner, &name) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -300,6 +316,17 @@ async fn assert_health(router: &Router, cookie: &str, health: &str, reason: Opti
         Some(expected) => assert_eq!(github["healthReason"], expected, "inventory: {github}"),
         None => assert_eq!(github["healthReason"], Value::Null, "inventory: {github}"),
     }
+}
+
+async fn health_event_count(pool: &sqlx::PgPool, workspace: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'github'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 async fn select_repositories(
@@ -710,6 +737,160 @@ async fn verify_repositories_capture_and_window_record_connection_health() {
     assert_eq!(verified["coverage"]["checkpoint"], "2026-01-01T01:00:00Z");
     assert_eq!(verified["coverage"]["lastWindow"]["complete"], true);
     assert_health(&router, &operator, "healthy", None).await;
+
+    server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn capture_nonexistent_pull_request_leaves_verified_connection_healthy() {
+    let (pool, router, source, workspace, member, operator, server) =
+        setup_without_legacy_repository().await;
+    select_repositories(&pool, &router, &operator, &workspace, &member, &[API_REPO]).await;
+
+    let (status, body) = post_fixture(
+        &router,
+        &operator,
+        "/api/connectors/github/verify",
+        json!({"workspaceId": workspace, "memberId": member}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_health(&router, &operator, "healthy", None).await;
+
+    let events_before = health_event_count(&pool, &workspace).await;
+    source.set(|state| {
+        state.missing_pulls.insert(99_999);
+    });
+
+    let (status, body) = post_fixture(
+        &router,
+        &operator,
+        "/api/connectors/github/capture",
+        json!({"workspaceId": workspace, "pullRequest": 99_999}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_health(&router, &operator, "healthy", None).await;
+    assert_eq!(health_event_count(&pool, &workspace).await, events_before);
+
+    server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn disconnected_connector_refuses_verify_endpoints_without_calling_github_or_writing_health()
+ {
+    let (pool, router, source, workspace, member, operator, server) =
+        setup_without_legacy_repository().await;
+    select_repositories(&pool, &router, &operator, &workspace, &member, &[API_REPO]).await;
+
+    let (status, body) = post_fixture(
+        &router,
+        &operator,
+        "/api/connectors/github/verify",
+        json!({"workspaceId": workspace, "memberId": member}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_health(&router, &operator, "healthy", None).await;
+
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/github/disconnect")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &operator)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let body = String::from_utf8_lossy(&body);
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let events_before = health_event_count(&pool, &workspace).await;
+    let requests_before = source.requests();
+    source.set(|state| state.token_status = Some(StatusCode::UNAUTHORIZED));
+
+    for path in [
+        "/api/connectors/github/verify",
+        "/api/connectors/github/repositories/verify",
+    ] {
+        let (status, body) = post_fixture(
+            &router,
+            &operator,
+            path,
+            json!({"workspaceId": workspace, "memberId": member}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
+        assert_eq!(body["error"], "connector_disconnected", "{path}: {body}");
+        assert_eq!(source.requests(), requests_before, "{path}");
+        assert_eq!(
+            health_event_count(&pool, &workspace).await,
+            events_before,
+            "{path}"
+        );
+    }
+
+    server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn verify_connection_without_legacy_repository_enforces_exact_read_only_permissions() {
+    let (pool, router, source, workspace, member, operator, server) =
+        setup_without_legacy_repository().await;
+    select_repositories(&pool, &router, &operator, &workspace, &member, &[API_REPO]).await;
+
+    let (status, body) = post_fixture(
+        &router,
+        &operator,
+        "/api/connectors/github/verify",
+        json!({"workspaceId": workspace, "memberId": member}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_health(&router, &operator, "healthy", None).await;
+
+    for permissions in [
+        // Missing pull_requests:read.
+        json!({"metadata": "read"}),
+        // Overly broad write grant.
+        json!({"metadata": "read", "pull_requests": "write"}),
+        // Overly broad extra permission.
+        json!({"metadata": "read", "pull_requests": "read", "contents": "read"}),
+    ] {
+        source.set(|state| state.token_permissions = Some(permissions.clone()));
+        let (status, body) = post_fixture(
+            &router,
+            &operator,
+            "/api/connectors/github/verify",
+            json!({"workspaceId": workspace, "memberId": member}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{permissions}: {body}");
+        assert_eq!(
+            body["error"],
+            "source_scope_unavailable",
+            "{permissions}: {body}"
+        );
+        assert_health(&router, &operator, "failing", Some("missing_permission")).await;
+
+        source.reset();
+        let (status, body) = post_fixture(
+            &router,
+            &operator,
+            "/api/connectors/github/verify",
+            json!({"workspaceId": workspace, "memberId": member}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_health(&router, &operator, "healthy", None).await;
+    }
 
     server.abort();
 }
