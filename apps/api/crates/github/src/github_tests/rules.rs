@@ -163,7 +163,7 @@ pub const ORGANIZATION_RULES: [RuleIdentity; 3] = [
     COLLABORATORS_TWO_FACTOR,
 ];
 
-const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in full, for example because the GitHub App has not been granted Members (read), GitHub refused a filter it shows only to organization owners, limited requests, or a page did not arrive; or a filtered listing returned every account the unfiltered listing did, because a filter GitHub ignored cannot be told from a real answer.";
+const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in full, for example because the GitHub App has not been granted Members (read), GitHub refused a filter it shows only to organization owners, limited requests, or a page did not arrive; or the listings disagree: a filtered listing returned every account the unfiltered listing did, because a filter GitHub ignored cannot be told from a real answer, or a filtered listing named an account the unfiltered listing did not, because the organization changed while it was read.";
 
 pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
@@ -294,7 +294,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             version: MEMBERS_TWO_FACTOR.version,
             checks: "Every member of the organization, and the members GitHub lists with the two-factor filters for disabled and for insecure methods, each listing read through every page.",
             passes_when: "Both filtered listings were read in full and are empty.",
-            fails_when: "A filtered listing names at least one member, and neither filtered listing returned every member.",
+            fails_when: "Every listing was read in full, each filtered listing names only members of the unfiltered listing without returning all of them, and at least one filtered listing names a member.",
             insufficient_when: TWO_FACTOR_ACCOUNTS_INSUFFICIENT,
         }],
     },
@@ -306,7 +306,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             version: COLLABORATORS_TWO_FACTOR.version,
             checks: "Every outside collaborator of the organization, and the outside collaborators GitHub lists with the two-factor filters for disabled and for insecure methods, each listing read through every page.",
             passes_when: "Both filtered listings were read in full and are empty.",
-            fails_when: "A filtered listing names at least one outside collaborator, and neither filtered listing returned every outside collaborator.",
+            fails_when: "Every listing was read in full, each filtered listing names only outside collaborators of the unfiltered listing without returning all of them, and at least one filtered listing names an outside collaborator.",
             insufficient_when: TWO_FACTOR_ACCOUNTS_INSUFFICIENT,
         }],
     },
