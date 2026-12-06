@@ -1008,6 +1008,7 @@ fn listed_instance(instance: &aws_sdk_rds::types::DbInstance) -> Result<DbInstan
     Ok(DbInstance {
         id: named(instance.db_instance_identifier())?,
         engine: reported(instance.engine()),
+        cluster: reported(instance.db_cluster_identifier()),
         publicly_accessible: instance.publicly_accessible(),
         at_rest: at_rest(
             instance.storage_encryption_type(),
@@ -2058,9 +2059,9 @@ mod tests {
     }
 
     /// Each RDS converter carries what RDS answers into what the tests judge: the identifier,
-    /// the engine, public access, the encryption type and the encryption flag, where each kind
-    /// names its flag differently (StorageEncrypted on instances, clusters and cluster
-    /// snapshots, Encrypted on DB snapshots).
+    /// the engine, the cluster of an instance, public access, the encryption type and the
+    /// encryption flag, where each kind names its flag differently (StorageEncrypted on
+    /// instances, clusters and cluster snapshots, Encrypted on DB snapshots).
     #[test]
     fn rds_responses_carry_their_identifier_engine_and_encryption_into_the_listing() {
         use aws_sdk_rds::types::{
@@ -2071,6 +2072,7 @@ mod tests {
             &DbInstance::builder()
                 .db_instance_identifier("orders")
                 .engine("postgres")
+                .db_cluster_identifier("billing")
                 .publicly_accessible(true)
                 .storage_encrypted(true)
                 .storage_encryption_type(kind("sse-kms"))
@@ -2079,6 +2081,7 @@ mod tests {
         .unwrap();
         assert_eq!(instance.id, "orders");
         assert_eq!(instance.engine.as_deref(), Some("postgres"));
+        assert_eq!(instance.cluster.as_deref(), Some("billing"));
         assert_eq!(instance.publicly_accessible, Some(true));
         assert_eq!(
             instance.at_rest,
@@ -2095,6 +2098,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(private.publicly_accessible, Some(false));
+        assert_eq!(private.cluster, None);
+        let blank = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("blank")
+                .db_cluster_identifier("")
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(blank.cluster, None);
 
         let cluster = listed_cluster(
             &DbCluster::builder()

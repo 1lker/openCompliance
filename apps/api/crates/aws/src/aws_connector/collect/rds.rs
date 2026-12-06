@@ -2,10 +2,15 @@
 //! accessible DB instances, encryption at rest of instances, clusters and snapshots, and
 //! manual snapshots that every AWS account may restore. The same API lists DocumentDB and
 //! Neptune clusters and their snapshots: clusters are asked for with its engine filter, and
-//! snapshots are kept by engine from the listing of every engine.
+//! snapshots are kept by engine from the listing of every engine. A run reads each listing of a
+//! Region once, for every test that needs it, so the tests of one run judge the same answers.
 //! https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html
 
-use super::{Evaluation, Gap, RegionVerdict, all_pages, regional};
+use std::collections::HashMap;
+
+use tokio::time::Instant;
+
+use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
 use crate::aws_connector::source::{AtRest, CallError, DbInstance, DbResource, Snapshots, Source};
 
 const INSTANCES_CALL: &str = "RDS DescribeDBInstances";
@@ -22,6 +27,128 @@ pub(crate) const DOCUMENTDB: &str = "docdb";
 /// The engine of Amazon Neptune clusters and their snapshots.
 /// https://docs.aws.amazon.com/neptune/latest/apiref/API_DescribeDBClusters.html
 pub(crate) const NEPTUNE: &str = "neptune";
+/// The start of every Amazon Aurora engine the RDS API reports: aurora-mysql, aurora-postgresql
+/// and the first aurora.
+/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html
+const AURORA: &str = "aurora";
+
+type Read<T> = Result<T, CallError>;
+
+/// What the tests read in one Region.
+struct RegionReads {
+    region: String,
+    instances: Read<Vec<DbInstance>>,
+    /// DescribeDBClusters of every engine.
+    clusters: Read<Vec<DbResource>>,
+    /// DescribeDBClusters with the engine filter, by engine.
+    engine_clusters: Vec<(&'static str, Read<Vec<DbResource>>)>,
+    /// The account's automated and manual DB snapshots.
+    snapshots: Read<Vec<DbResource>>,
+    manual_snapshots: Read<Vec<DbResource>>,
+    /// The account's automated and manual DB cluster snapshots, of every engine.
+    cluster_snapshots: Read<Vec<DbResource>>,
+    manual_cluster_snapshots: Read<Vec<DbResource>>,
+    /// The restore attribute of each manual snapshot the listings returned.
+    restores: HashMap<(SnapshotKind, String), Read<Option<Vec<String>>>>,
+}
+
+impl RegionReads {
+    fn engine_clusters(&self, engine: &str) -> Read<Vec<DbResource>> {
+        self.engine_clusters
+            .iter()
+            .find(|(candidate, _)| *candidate == engine)
+            .map_or(Err(CallError::Unavailable), |(_, listing)| listing.clone())
+    }
+
+    fn restore(&self, kind: SnapshotKind, snapshot: &str) -> Read<Option<Vec<String>>> {
+        self.restores
+            .get(&(kind, snapshot.to_owned()))
+            .cloned()
+            .unwrap_or(Err(CallError::Unavailable))
+    }
+}
+
+/// Every selected Region's RDS reads, in the order of the Regions.
+pub(crate) struct Reads(Vec<RegionReads>);
+
+/// Reads, once per Region, every listing the RDS tests share and the restore attribute of each
+/// manual snapshot. A read that fails or ends after the deadline is kept as the gap it is, and
+/// each test names it.
+pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: Instant) -> Reads {
+    let mut read = Vec::new();
+    for region in regions {
+        let instances = by(
+            deadline,
+            all_pages(|token| source.db_instances(region, token)),
+        )
+        .await;
+        let clusters = by(
+            deadline,
+            all_pages(|token| source.db_clusters(region, None, token)),
+        )
+        .await;
+        let mut engine_clusters = Vec::new();
+        for engine in [DOCUMENTDB, NEPTUNE] {
+            let listing = by(
+                deadline,
+                all_pages(|token| source.db_clusters(region, Some(engine), token)),
+            )
+            .await;
+            engine_clusters.push((engine, listing));
+        }
+        let snapshots = by(
+            deadline,
+            all_pages(|token| source.db_snapshots(region, Snapshots::AutomatedAndManual, token)),
+        )
+        .await;
+        let manual_snapshots = by(
+            deadline,
+            all_pages(|token| source.db_snapshots(region, Snapshots::Manual, token)),
+        )
+        .await;
+        let cluster_snapshots = by(
+            deadline,
+            all_pages(|token| {
+                source.db_cluster_snapshots(region, Snapshots::AutomatedAndManual, token)
+            }),
+        )
+        .await;
+        let manual_cluster_snapshots = by(
+            deadline,
+            all_pages(|token| source.db_cluster_snapshots(region, Snapshots::Manual, token)),
+        )
+        .await;
+        let mut restores = HashMap::new();
+        for snapshot in manual_snapshots.iter().flatten() {
+            let answer = by(
+                deadline,
+                source.db_snapshot_restore(region, &snapshot.id),
+            )
+            .await;
+            restores.insert((SnapshotKind::Db, snapshot.id.clone()), answer);
+        }
+        for snapshot in manual_cluster_snapshots.iter().flatten() {
+            let answer = by(
+                deadline,
+                source.db_cluster_snapshot_restore(region, &snapshot.id),
+            )
+            .await;
+            restores.insert((SnapshotKind::Cluster, snapshot.id.clone()), answer);
+        }
+        read.push(RegionReads {
+            region: region.clone(),
+            instances,
+            clusters,
+            engine_clusters,
+            snapshots,
+            manual_snapshots,
+            cluster_snapshots,
+            manual_cluster_snapshots,
+            restores,
+        });
+    }
+    Reads(read)
+}
 
 /// What one Region's reads found for one test: its failures, the reads that left a gap, and
 /// whether any read answered.
@@ -35,14 +162,14 @@ struct Findings {
 impl Findings {
     /// The items of a listing read to its last page; a listing that failed is a gap that
     /// names the call.
-    fn listed<T>(&mut self, call: &str, listing: Result<Vec<T>, CallError>) -> Vec<T> {
+    fn listed<T: Clone>(&mut self, call: &str, listing: &Read<Vec<T>>) -> Vec<T> {
         match listing {
             Ok(items) => {
                 self.read = true;
-                items
+                items.clone()
             }
             Err(error) => {
-                self.gaps.push(Gap::call(call, error));
+                self.gaps.push(Gap::call(call, *error));
                 Vec::new()
             }
         }
@@ -96,12 +223,13 @@ fn encrypted(state: &AtRest) -> Result<bool, String> {
 }
 
 /// Sorts resources by their encryption at rest into the Region's findings: each one not
-/// encrypted fails, and each one RDS did not say about is a gap that names the call.
-fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, &AtRest)>) {
+/// encrypted fails, and each one RDS did not say about, or whose state could not be found, is a
+/// gap that names the call.
+fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, Result<&AtRest, String>)>) {
     let mut plain = Vec::new();
     let mut unknown = Vec::new();
     for (name, state) in resources {
-        match encrypted(state) {
+        match state.and_then(encrypted) {
             Ok(true) => {}
             Ok(false) => plain.push(name),
             Err(why) => unknown.push(format!("{name}, {why}")),
@@ -117,6 +245,47 @@ fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, &AtRest)
             "{call} did not say whether these are encrypted at rest: {}.",
             unknown.join("; ")
         )));
+    }
+}
+
+/// Whether AWS makes the DB cluster the owner of the encryption of the DB instances in it.
+/// Aurora says each DB instance of the cluster shares its storage and its KMS key; DocumentDB
+/// says storage encryption is enabled cluster-wide and applied to every instance; Neptune
+/// documents `StorageEncrypted` of a DB instance as not supported because the DB cluster
+/// manages it.
+/// https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html
+/// https://docs.aws.amazon.com/documentdb/latest/developerguide/encryption-at-rest.html
+/// https://docs.aws.amazon.com/neptune/latest/apiref/API_DBInstance.html
+fn cluster_managed(engine: Option<&str>) -> bool {
+    engine.is_some_and(|engine| {
+        engine == DOCUMENTDB || engine == NEPTUNE || engine.starts_with(AURORA)
+    })
+}
+
+/// A DB instance in evidence text and the encryption state that judges it. An instance of an
+/// Aurora, DocumentDB or Neptune cluster is judged by its DB cluster's state, read from the
+/// cluster listing of the same test, and is unknown when that listing does not hold the
+/// cluster: its own field is never read in its place. Any other instance is judged by its own.
+fn instance_state<'a>(
+    instance: &'a DbInstance,
+    clusters: &'a [DbResource],
+) -> (String, Result<&'a AtRest, String>) {
+    let name = named("DB instance", &instance.id, instance.engine.as_deref());
+    let Some(cluster) = instance
+        .cluster
+        .as_deref()
+        .filter(|_| cluster_managed(instance.engine.as_deref()))
+    else {
+        return (name, Ok(&instance.at_rest));
+    };
+    match clusters.iter().find(|candidate| candidate.id == cluster) {
+        Some(found) => (format!("{name} of DB cluster {cluster}"), Ok(&found.at_rest)),
+        None => (
+            name,
+            Err(format!(
+                "its DB cluster {cluster} was not among the DB clusters read"
+            )),
+        ),
     }
 }
 
@@ -145,7 +314,7 @@ fn of_engine(
         .collect()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum SnapshotKind {
     Db,
     Cluster,
@@ -167,12 +336,11 @@ impl SnapshotKind {
     }
 }
 
-/// Reads the restore attribute of each manual snapshot. A snapshot whose values hold `all`
+/// Judges the restore attribute of each manual snapshot. A snapshot whose values hold `all`
 /// is public and fails. A read that failed, or an answer without the restore attribute, is
 /// a gap that names the call and the snapshots, never a private snapshot.
-async fn exposure<S: Source>(
-    source: &S,
-    region: &str,
+fn exposure(
+    region: &RegionReads,
     kind: SnapshotKind,
     snapshots: &[DbResource],
     findings: &mut Findings,
@@ -182,15 +350,7 @@ async fn exposure<S: Source>(
     let mut missing = Vec::new();
     let mut failed: Vec<(CallError, Vec<String>)> = Vec::new();
     for snapshot in snapshots {
-        let answer = match kind {
-            SnapshotKind::Db => source.db_snapshot_restore(region, &snapshot.id).await,
-            SnapshotKind::Cluster => {
-                source
-                    .db_cluster_snapshot_restore(region, &snapshot.id)
-                    .await
-            }
-        };
-        match answer {
+        match region.restore(kind, &snapshot.id) {
             Ok(Some(values)) => {
                 if values.iter().any(|value| value == EVERY_ACCOUNT) {
                     public.push(named(kind.noun(), &snapshot.id, snapshot.engine.as_deref()));
@@ -224,14 +384,11 @@ async fn exposure<S: Source>(
 }
 
 /// `aws-rds-not-public`: every DB instance the RDS API lists, of any engine.
-pub(crate) async fn instances_not_public<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for region in &reads.0 {
         let mut findings = Findings::default();
-        let instances = findings.listed(
-            INSTANCES_CALL,
-            all_pages(|token| source.db_instances(region, token)).await,
-        );
+        let instances = findings.listed(INSTANCES_CALL, &region.instances);
         let describe =
             |instance: &DbInstance| named("DB instance", &instance.id, instance.engine.as_deref());
         let public: Vec<String> = instances
@@ -259,7 +416,7 @@ pub(crate) async fn instances_not_public<S: Source>(source: &S, regions: &[Strin
             "{} read; none is publicly accessible.",
             counted(instances.len(), "DB instance")
         );
-        verdicts.push((region.clone(), findings.verdict(passes)));
+        verdicts.push((region.region.clone(), findings.verdict(passes)));
     }
     regional(
         "Publicly accessible DB instances",
@@ -268,33 +425,20 @@ pub(crate) async fn instances_not_public<S: Source>(source: &S, regions: &[Strin
     )
 }
 
-/// `aws-rds-encrypted`: every DB instance and DB cluster the RDS API lists, of any engine.
-pub(crate) async fn instances_and_clusters_encrypted<S: Source>(
-    source: &S,
-    regions: &[String],
-) -> Evaluation {
+/// `aws-rds-encrypted`: every DB instance and DB cluster the RDS API lists, of any engine. An
+/// instance of an Aurora, DocumentDB or Neptune cluster is judged by its cluster.
+pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for region in &reads.0 {
         let mut findings = Findings::default();
-        let instances = findings.listed(
-            INSTANCES_CALL,
-            all_pages(|token| source.db_instances(region, token)).await,
-        );
-        let clusters = findings.listed(
-            CLUSTERS_CALL,
-            all_pages(|token| source.db_clusters(region, None, token)).await,
-        );
+        let instances = findings.listed(INSTANCES_CALL, &region.instances);
+        let clusters = findings.listed(CLUSTERS_CALL, &region.clusters);
         at_rest(
             &mut findings,
             INSTANCES_CALL,
             instances
                 .iter()
-                .map(|instance| {
-                    (
-                        named("DB instance", &instance.id, instance.engine.as_deref()),
-                        &instance.at_rest,
-                    )
-                })
+                .map(|instance| instance_state(instance, &clusters))
                 .collect(),
         );
         at_rest(
@@ -305,7 +449,7 @@ pub(crate) async fn instances_and_clusters_encrypted<S: Source>(
                 .map(|cluster| {
                     (
                         named("DB cluster", &cluster.id, cluster.engine.as_deref()),
-                        &cluster.at_rest,
+                        Ok(&cluster.at_rest),
                     )
                 })
                 .collect(),
@@ -315,7 +459,7 @@ pub(crate) async fn instances_and_clusters_encrypted<S: Source>(
             counted(instances.len(), "DB instance"),
             counted(clusters.len(), "DB cluster")
         );
-        verdicts.push((region.clone(), findings.verdict(passes)));
+        verdicts.push((region.region.clone(), findings.verdict(passes)));
     }
     regional(
         "Encryption at rest of DB instances and clusters",
@@ -326,33 +470,26 @@ pub(crate) async fn instances_and_clusters_encrypted<S: Source>(
 
 /// `aws-rds-snapshots-not-public`: the account's manual DB snapshots and DB cluster
 /// snapshots, of any engine, and the restore attribute of each.
-pub(crate) async fn snapshots_not_public<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+pub(crate) fn snapshots_not_public(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for region in &reads.0 {
         let mut findings = Findings::default();
-        let snapshots = findings.listed(
-            SNAPSHOTS_CALL,
-            all_pages(|token| source.db_snapshots(region, Snapshots::Manual, token)).await,
-        );
-        let cluster_snapshots = findings.listed(
-            CLUSTER_SNAPSHOTS_CALL,
-            all_pages(|token| source.db_cluster_snapshots(region, Snapshots::Manual, token)).await,
-        );
-        exposure(source, region, SnapshotKind::Db, &snapshots, &mut findings).await;
+        let snapshots = findings.listed(SNAPSHOTS_CALL, &region.manual_snapshots);
+        let cluster_snapshots =
+            findings.listed(CLUSTER_SNAPSHOTS_CALL, &region.manual_cluster_snapshots);
+        exposure(region, SnapshotKind::Db, &snapshots, &mut findings);
         exposure(
-            source,
             region,
             SnapshotKind::Cluster,
             &cluster_snapshots,
             &mut findings,
-        )
-        .await;
+        );
         let passes = format!(
             "{} and {} read; none is restorable by every AWS account.",
             counted(snapshots.len(), "manual DB snapshot"),
             counted(cluster_snapshots.len(), "manual DB cluster snapshot")
         );
-        verdicts.push((region.clone(), findings.verdict(passes)));
+        verdicts.push((region.region.clone(), findings.verdict(passes)));
     }
     regional(
         "Public RDS snapshots",
@@ -363,22 +500,12 @@ pub(crate) async fn snapshots_not_public<S: Source>(source: &S, regions: &[Strin
 
 /// `aws-rds-snapshots-encrypted`: the account's automated and manual DB snapshots and DB
 /// cluster snapshots, of any engine.
-pub(crate) async fn snapshots_encrypted<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+pub(crate) fn snapshots_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for region in &reads.0 {
         let mut findings = Findings::default();
-        let snapshots = findings.listed(
-            SNAPSHOTS_CALL,
-            all_pages(|token| source.db_snapshots(region, Snapshots::AutomatedAndManual, token))
-                .await,
-        );
-        let cluster_snapshots = findings.listed(
-            CLUSTER_SNAPSHOTS_CALL,
-            all_pages(|token| {
-                source.db_cluster_snapshots(region, Snapshots::AutomatedAndManual, token)
-            })
-            .await,
-        );
+        let snapshots = findings.listed(SNAPSHOTS_CALL, &region.snapshots);
+        let cluster_snapshots = findings.listed(CLUSTER_SNAPSHOTS_CALL, &region.cluster_snapshots);
         for (call, kind, listed) in [
             (SNAPSHOTS_CALL, SnapshotKind::Db, &snapshots),
             (
@@ -395,7 +522,7 @@ pub(crate) async fn snapshots_encrypted<S: Source>(source: &S, regions: &[String
                     .map(|snapshot| {
                         (
                             named(kind.noun(), &snapshot.id, snapshot.engine.as_deref()),
-                            &snapshot.at_rest,
+                            Ok(&snapshot.at_rest),
                         )
                     })
                     .collect(),
@@ -406,7 +533,7 @@ pub(crate) async fn snapshots_encrypted<S: Source>(source: &S, regions: &[String
             counted(snapshots.len(), "DB snapshot"),
             counted(cluster_snapshots.len(), "DB cluster snapshot")
         );
-        verdicts.push((region.clone(), findings.verdict(passes)));
+        verdicts.push((region.region.clone(), findings.verdict(passes)));
     }
     regional(
         "Encryption at rest of RDS snapshots",
@@ -416,20 +543,13 @@ pub(crate) async fn snapshots_encrypted<S: Source>(source: &S, regions: &[String
 }
 
 /// `aws-documentdb-cluster-encrypted-at-rest` and `aws-neptune-encrypted-at-rest`: every DB
-/// cluster of one engine the RDS API lists, asked for with the engine filter. `product` names the engine in evidence text.
-pub(crate) async fn clusters_encrypted<S: Source>(
-    source: &S,
-    regions: &[String],
-    engine: &'static str,
-    product: &str,
-) -> Evaluation {
+/// cluster of one engine the RDS API lists, asked for with the engine filter. `product` names
+/// the engine in evidence text.
+pub(crate) fn clusters_encrypted(reads: &Reads, engine: &'static str, product: &str) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for region in &reads.0 {
         let mut findings = Findings::default();
-        let listed = findings.listed(
-            CLUSTERS_CALL,
-            all_pages(|token| source.db_clusters(region, Some(engine), token)).await,
-        );
+        let listed = findings.listed(CLUSTERS_CALL, &region.engine_clusters(engine));
         let clusters = of_engine(&mut findings, CLUSTERS_CALL, engine, listed);
         at_rest(
             &mut findings,
@@ -439,7 +559,7 @@ pub(crate) async fn clusters_encrypted<S: Source>(
                 .map(|cluster| {
                     (
                         named("DB cluster", &cluster.id, cluster.engine.as_deref()),
-                        &cluster.at_rest,
+                        Ok(&cluster.at_rest),
                     )
                 })
                 .collect(),
@@ -448,7 +568,7 @@ pub(crate) async fn clusters_encrypted<S: Source>(
             "{} read; all are encrypted at rest.",
             counted(clusters.len(), &format!("{product} cluster"))
         );
-        verdicts.push((region.clone(), findings.verdict(passes)));
+        verdicts.push((region.region.clone(), findings.verdict(passes)));
     }
     regional(
         &format!("Encryption at rest of {product} clusters"),
@@ -460,28 +580,17 @@ pub(crate) async fn clusters_encrypted<S: Source>(
 /// `aws-documentdb-manual-snapshot-not-public` and `aws-neptune-snapshots-not-public`: the
 /// account's manual DB cluster snapshots of one engine, kept from the listing of every
 /// engine, and the restore attribute of each.
-pub(crate) async fn cluster_snapshots_not_public<S: Source>(
-    source: &S,
-    regions: &[String],
+pub(crate) fn cluster_snapshots_not_public(
+    reads: &Reads,
     engine: &'static str,
     product: &str,
 ) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for region in &reads.0 {
         let mut findings = Findings::default();
-        let listed = findings.listed(
-            CLUSTER_SNAPSHOTS_CALL,
-            all_pages(|token| source.db_cluster_snapshots(region, Snapshots::Manual, token)).await,
-        );
+        let listed = findings.listed(CLUSTER_SNAPSHOTS_CALL, &region.manual_cluster_snapshots);
         let snapshots = of_engine(&mut findings, CLUSTER_SNAPSHOTS_CALL, engine, listed);
-        exposure(
-            source,
-            region,
-            SnapshotKind::Cluster,
-            &snapshots,
-            &mut findings,
-        )
-        .await;
+        exposure(region, SnapshotKind::Cluster, &snapshots, &mut findings);
         let passes = format!(
             "{} read; none is restorable by every AWS account.",
             counted(
@@ -489,7 +598,7 @@ pub(crate) async fn cluster_snapshots_not_public<S: Source>(
                 &format!("manual {product} cluster snapshot")
             )
         );
-        verdicts.push((region.clone(), findings.verdict(passes)));
+        verdicts.push((region.region.clone(), findings.verdict(passes)));
     }
     regional(
         &format!("Public {product} cluster snapshots"),

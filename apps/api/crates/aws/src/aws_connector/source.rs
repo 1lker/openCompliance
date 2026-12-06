@@ -194,6 +194,9 @@ pub(crate) struct AtRest {
 pub(crate) struct DbInstance {
     pub(crate) id: String,
     pub(crate) engine: Option<String>,
+    /// The DB cluster the instance is a member of (`DBClusterIdentifier`), none for an instance
+    /// that belongs to no cluster or when RDS did not say.
+    pub(crate) cluster: Option<String>,
     /// None when RDS did not say.
     pub(crate) publicly_accessible: Option<bool>,
     pub(crate) at_rest: AtRest,

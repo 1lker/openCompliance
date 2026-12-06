@@ -76,6 +76,8 @@ struct Fake {
     /// The restore attribute values of a manual snapshot, by Region and snapshot.
     db_snapshot_restore: HashMap<(String, String), Answer<Option<Vec<String>>>>,
     db_cluster_snapshot_restore: HashMap<(String, String), Answer<Option<Vec<String>>>>,
+    /// Every RDS read the run made, as the call and its arguments, in order.
+    rds_reads: Arc<Mutex<Vec<String>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -204,6 +206,7 @@ fn db_instance(id: &str, publicly_accessible: Option<bool>, at_rest: AtRest) -> 
     DbInstance {
         id: id.to_owned(),
         engine: Some("postgres".to_owned()),
+        cluster: None,
         publicly_accessible,
         at_rest,
     }
@@ -388,6 +391,7 @@ fn healthy() -> Fake {
         db_cluster_snapshots: HashMap::new(),
         db_snapshot_restore: HashMap::new(),
         db_cluster_snapshot_restore: HashMap::new(),
+        rds_reads: Arc::default(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -439,6 +443,12 @@ fn healthy() -> Fake {
 
 fn get<K: std::hash::Hash + Eq, T: Clone>(map: &HashMap<K, Answer<T>>, key: &K) -> Answer<T> {
     map.get(key).cloned().unwrap_or(Err(CallError::Unavailable))
+}
+
+impl Fake {
+    fn read_rds(&self, call: String) {
+        self.rds_reads.lock().unwrap().push(call);
+    }
 }
 
 impl Source for Fake {
@@ -537,6 +547,7 @@ impl Source for Fake {
         get(&self.image_state, &region.to_owned())
     }
     async fn db_instances(&self, region: &str, token: Option<String>) -> Answer<Page<DbInstance>> {
+        self.read_rds(format!("DescribeDBInstances {region} {token:?}"));
         get(&self.db_instances, &(region.to_owned(), token))
     }
     async fn db_clusters(
@@ -545,6 +556,7 @@ impl Source for Fake {
         engine: Option<&'static str>,
         token: Option<String>,
     ) -> Answer<Page<DbResource>> {
+        self.read_rds(format!("DescribeDBClusters {region} {engine:?} {token:?}"));
         get(&self.db_clusters, &(region.to_owned(), engine, token))
     }
     async fn db_snapshots(
@@ -553,6 +565,7 @@ impl Source for Fake {
         kind: Snapshots,
         token: Option<String>,
     ) -> Answer<Page<DbResource>> {
+        self.read_rds(format!("DescribeDBSnapshots {region} {kind:?} {token:?}"));
         get(&self.db_snapshots, &(region.to_owned(), kind, token))
     }
     async fn db_cluster_snapshots(
@@ -561,6 +574,9 @@ impl Source for Fake {
         kind: Snapshots,
         token: Option<String>,
     ) -> Answer<Page<DbResource>> {
+        self.read_rds(format!(
+            "DescribeDBClusterSnapshots {region} {kind:?} {token:?}"
+        ));
         get(
             &self.db_cluster_snapshots,
             &(region.to_owned(), kind, token),
@@ -571,6 +587,7 @@ impl Source for Fake {
         region: &str,
         snapshot: &str,
     ) -> Answer<Option<Vec<String>>> {
+        self.read_rds(format!("DescribeDBSnapshotAttributes {region} {snapshot}"));
         get(
             &self.db_snapshot_restore,
             &(region.to_owned(), snapshot.to_owned()),
@@ -581,6 +598,9 @@ impl Source for Fake {
         region: &str,
         snapshot: &str,
     ) -> Answer<Option<Vec<String>>> {
+        self.read_rds(format!(
+            "DescribeDBClusterSnapshotAttributes {region} {snapshot}"
+        ));
         get(
             &self.db_cluster_snapshot_restore,
             &(region.to_owned(), snapshot.to_owned()),
@@ -2388,11 +2408,12 @@ async fn documentdb_clusters_must_be_encrypted_at_rest() {
     );
 }
 
-/// The DocumentDB snapshot test reads the restore attribute of manual docdb cluster
-/// snapshots only: a public one fails, a public Aurora snapshot is not its finding and its
-/// attributes are not read, and an unread attribute is a gap that names the snapshot.
+/// The DocumentDB snapshot test judges the restore attribute of manual docdb cluster
+/// snapshots only: a public one fails, a public Aurora snapshot, or one whose attribute could
+/// not be read, is not its finding, and an unread attribute of its own is a gap that names the
+/// snapshot.
 #[tokio::test]
-async fn a_public_documentdb_snapshot_fails_and_other_engines_are_not_read() {
+async fn a_public_documentdb_snapshot_fails_and_other_engines_are_not_judged() {
     let mut fake = healthy();
     fake.db_cluster_snapshot_restore.insert(
         (US.to_owned(), DOCUMENTDB_SNAPSHOT.to_owned()),
@@ -2612,6 +2633,153 @@ async fn an_empty_engine_is_a_gap_never_a_pass() {
         us.contains("DB instance legacy-db (engine not reported)"),
         "{us}"
     );
+}
+
+/// An instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, the
+/// owner of that encryption: its own fields neither pass nor fail it. One whose cluster is not
+/// among the DB clusters read is a gap that names the cluster, never a pass, and an instance
+/// of any other engine, or of no cluster, is judged by its own fields.
+#[tokio::test]
+async fn an_instance_of_a_cluster_managed_engine_is_judged_by_its_cluster() {
+    let member = |engine: &str, cluster: &str, at_rest: AtRest| DbInstance {
+        engine: Some(engine.to_owned()),
+        cluster: Some(cluster.to_owned()),
+        ..db_instance("member", Some(false), at_rest)
+    };
+    for (engine, cluster) in [
+        ("aurora-postgresql", "orders-aurora"),
+        ("aurora-mysql", "sessions-aurora"),
+        ("aurora", "legacy-aurora"),
+        ("docdb", DOCUMENTDB_CLUSTER),
+        ("neptune", NEPTUNE_CLUSTER),
+    ] {
+        let account = |instance: DbInstance, state: AtRest| {
+            let mut fake = healthy();
+            fake.db_instances
+                .insert((EU.to_owned(), None), page(vec![instance]));
+            fake.db_clusters.insert(
+                (EU.to_owned(), None, None),
+                page(vec![db_resource(cluster, engine, state)]),
+            );
+            fake
+        };
+        for own in [stored(None, None), stored(Some("none"), Some(false))] {
+            let fake = account(member(engine, cluster, own), kms());
+            assert_eq!(
+                outcome(&fake, rules::RDS_ENCRYPTED).await,
+                Outcome::Passed,
+                "{engine}"
+            );
+        }
+
+        let fake = account(
+            member(engine, cluster, kms()),
+            stored(Some("none"), Some(false)),
+        );
+        let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+        assert_eq!(evaluation.outcome, Outcome::Failed, "{engine}");
+        let eu = region_fact(&evaluation, EU);
+        let instance = format!("DB instance member ({engine}) of DB cluster {cluster}");
+        assert!(eu.contains(&instance), "{eu}");
+        assert!(
+            eu.contains(&format!("DB cluster {cluster} ({engine})")),
+            "{eu}"
+        );
+
+        let fake = account(member(engine, "ghost", kms()), kms());
+        assert_eq!(
+            settled(&fake, rules::RDS_ENCRYPTED).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{engine}"
+        );
+        let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+        assert_eq!(evaluation.unread, vec![EU.to_owned()], "{engine}");
+        let named = format!(
+            "RDS DescribeDBInstances did not say whether these are encrypted at rest: \
+             DB instance member ({engine}), its DB cluster ghost was not among the DB clusters \
+             read."
+        );
+        assert!(region_fact(&evaluation, EU).contains(&named));
+
+        let mut fake = account(member(engine, cluster, kms()), kms());
+        fake.db_clusters
+            .insert((EU.to_owned(), None, None), Err(CallError::Denied));
+        assert_eq!(
+            outcome(&fake, rules::RDS_ENCRYPTED).await,
+            Outcome::InsufficientEvidence,
+            "{engine}"
+        );
+        let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+        let eu = region_fact(&evaluation, EU);
+        assert!(eu.contains("RDS DescribeDBClusters was denied"), "{eu}");
+    }
+
+    let plain = stored(Some("none"), Some(false));
+    let aurora_without_cluster = DbInstance {
+        engine: Some("aurora-postgresql".to_owned()),
+        ..db_instance("member", Some(false), plain.clone())
+    };
+    for (instance, expected, shown) in [
+        (
+            member("postgres", "multi-az-cluster", plain.clone()),
+            Outcome::Failed,
+            "DB instance member (postgres)",
+        ),
+        (
+            member("postgres", "multi-az-cluster", kms()),
+            Outcome::Passed,
+            "",
+        ),
+        (
+            aurora_without_cluster,
+            Outcome::Failed,
+            "DB instance member (aurora-postgresql)",
+        ),
+    ] {
+        let mut fake = healthy();
+        fake.db_instances
+            .insert((EU.to_owned(), None), page(vec![instance]));
+        let evaluation = evaluated(&fake, rules::RDS_ENCRYPTED).await;
+        assert_eq!(evaluation.outcome, expected, "{shown}");
+        let eu = region_fact(&evaluation, EU);
+        assert!(eu.contains(shown), "{eu}");
+        assert!(!eu.contains("of DB cluster"), "{eu}");
+    }
+}
+
+/// A run reads each RDS listing of a Region once, and the restore attribute of each manual
+/// snapshot once, however many tests judge it: the eight RDS family tests share the reads.
+#[tokio::test]
+async fn a_run_reads_each_rds_listing_of_a_region_once() {
+    let fake = healthy();
+    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    let mut read = fake.rds_reads.lock().unwrap().clone();
+    read.sort();
+    let mut expected = Vec::new();
+    for region in regions() {
+        for call in [
+            "DescribeDBInstances {region} None",
+            "DescribeDBClusters {region} None None",
+            "DescribeDBClusters {region} Some(\"docdb\") None",
+            "DescribeDBClusters {region} Some(\"neptune\") None",
+            "DescribeDBSnapshots {region} AutomatedAndManual None",
+            "DescribeDBSnapshots {region} Manual None",
+            "DescribeDBClusterSnapshots {region} AutomatedAndManual None",
+            "DescribeDBClusterSnapshots {region} Manual None",
+            "DescribeDBSnapshotAttributes {region} orders-before-migration",
+            "DescribeDBClusterSnapshotAttributes {region} billing-archive",
+            "DescribeDBClusterSnapshotAttributes {region} catalog-docs-archive",
+            "DescribeDBClusterSnapshotAttributes {region} knowledge-graph-archive",
+        ] {
+            expected.push(call.replace("{region}", &region));
+        }
+    }
+    expected.sort();
+    assert_eq!(read, expected);
 }
 
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty

@@ -865,35 +865,16 @@ pub(crate) async fn run_all<S: Source>(
     let volumes = test_by(deadline, ec2::volumes_encrypted(source, regions)).await;
     let snapshots = test_by(deadline, ec2::public_snapshots(source, regions)).await;
     let images = test_by(deadline, ec2::public_images(source, regions)).await;
-    let rds_public = test_by(deadline, rds::instances_not_public(source, regions)).await;
-    let rds_encrypted = test_by(
-        deadline,
-        rds::instances_and_clusters_encrypted(source, regions),
-    )
-    .await;
-    let rds_snapshots_public = test_by(deadline, rds::snapshots_not_public(source, regions)).await;
-    let rds_snapshots_encrypted =
-        test_by(deadline, rds::snapshots_encrypted(source, regions)).await;
-    let documentdb_encrypted = test_by(
-        deadline,
-        rds::clusters_encrypted(source, regions, rds::DOCUMENTDB, "DocumentDB"),
-    )
-    .await;
-    let documentdb_snapshots_public = test_by(
-        deadline,
-        rds::cluster_snapshots_not_public(source, regions, rds::DOCUMENTDB, "DocumentDB"),
-    )
-    .await;
-    let neptune_encrypted = test_by(
-        deadline,
-        rds::clusters_encrypted(source, regions, rds::NEPTUNE, "Neptune"),
-    )
-    .await;
-    let neptune_snapshots_public = test_by(
-        deadline,
-        rds::cluster_snapshots_not_public(source, regions, rds::NEPTUNE, "Neptune"),
-    )
-    .await;
+    let rds = rds::read(source, regions, deadline).await;
+    let rds_public = rds::instances_not_public(&rds);
+    let rds_encrypted = rds::instances_and_clusters_encrypted(&rds);
+    let rds_snapshots_public = rds::snapshots_not_public(&rds);
+    let rds_snapshots_encrypted = rds::snapshots_encrypted(&rds);
+    let documentdb_encrypted = rds::clusters_encrypted(&rds, rds::DOCUMENTDB, "DocumentDB");
+    let documentdb_snapshots_public =
+        rds::cluster_snapshots_not_public(&rds, rds::DOCUMENTDB, "DocumentDB");
+    let neptune_encrypted = rds::clusters_encrypted(&rds, rds::NEPTUNE, "Neptune");
+    let neptune_snapshots_public = rds::cluster_snapshots_not_public(&rds, rds::NEPTUNE, "Neptune");
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(

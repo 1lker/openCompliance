@@ -637,7 +637,7 @@ pub const CATALOG_RDS_ENCRYPTED: CatalogRule = catalog(
     "Encryption cannot be turned on in place: restore the database from an encrypted copy of a snapshot and retire the plain one.",
     &[RuleVersion {
         version: "aws-rds-encrypted@1",
-        checks: "The encryption at rest of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included (Security Hub CSPM RDS.3 and RDS.27). StorageEncryptionType is read first, because a resource encrypted with an AWS owned key reports StorageEncrypted false; without it, StorageEncrypted decides.",
+        checks: "The encryption at rest of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included (Security Hub CSPM RDS.3 and RDS.27). StorageEncryptionType is read first, because a resource encrypted with an AWS owned key reports StorageEncrypted false; without it, StorageEncrypted decides. A DB instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, which AWS makes the owner of that encryption.",
         passes_when: "Every DB instance and DB cluster is encrypted at rest, or there is none, in every selected Region.",
         fails_when: "A DB instance or DB cluster is not encrypted at rest; the result names it and its engine.",
         insufficient_when: RDS_READ_FAILURE,
