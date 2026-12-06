@@ -10,7 +10,7 @@ use sqlx::{PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use super::{
-    rules::{ORGANIZATION_RULES, REPOSITORY_RULES},
+    rules::{JUDGED_RULES, ORGANIZATION_RULES, REPOSITORY_RULES},
     run::MISSING_PERMISSION_KEY,
 };
 use crate::{
@@ -90,6 +90,7 @@ struct Row {
 fn rule(id: &str) -> Option<RuleIdentity> {
     REPOSITORY_RULES
         .into_iter()
+        .chain(JUDGED_RULES)
         .chain(ORGANIZATION_RULES)
         .find(|rule| rule.id == id)
 }
@@ -128,7 +129,9 @@ pub async fn read(
     installation: NonZeroU64,
     selected: &[SelectedRepository],
 ) -> Result<Report, sqlx::Error> {
-    let repository_rules: Vec<&str> = REPOSITORY_RULES.iter().map(|rule| rule.id).collect();
+    let every_repository_rule: Vec<RuleIdentity> =
+        REPOSITORY_RULES.into_iter().chain(JUDGED_RULES).collect();
+    let repository_rules: Vec<&str> = every_repository_rule.iter().map(|rule| rule.id).collect();
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     let rows = sqlx::query_as::<_, Row>(
         "SELECT DISTINCT ON (record.rule_id, record.target_id)
@@ -176,12 +179,12 @@ pub async fn read(
                 .map(|(_, tests)| {
                     tests
                         .iter()
-                        .filter(|test| REPOSITORY_RULES.iter().any(|rule| rule.id == test.rule_id))
+                        .filter(|test| repository_rules.contains(&test.rule_id))
                         .cloned()
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            order(&mut tests, &REPOSITORY_RULES);
+            order(&mut tests, &every_repository_rule);
             TargetTests {
                 target_id: id,
                 name: repository.full_name.clone(),
