@@ -2,15 +2,20 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use serde_json::{Value, json};
 
 use super::{
-    Scope,
-    essential_eight_constants::{LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone},
+    Parameters, Scope,
+    essential_eight::classify_app_control_event,
+    essential_eight_constants::{
+        LOGGING_ENTRIES_MAX_PAGE_SIZE, TimestampRelation, extract_zone, hours_to_seconds,
+        normalize_enum_upper, normalize_token_lower, timestamp_relation,
+    },
     source::{
         APP_ENGINE, BACKUP_DR, CLOUD_FUNCTIONS, COMPUTE, CONTAINER, Fetch, IAM, LOGGING, Listing,
         OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER, SERVICE_USAGE, SQL_ADMIN, STORAGE,
-        SourceError, TokenScope, WEB_SECURITY_SCANNER, list_aggregated, list_all, list_post,
+        SourceError, TokenScope, WEB_SECURITY_SCANNER, list_aggregated, list_all, list_post_until,
     },
 };
 
@@ -20,10 +25,18 @@ const POLICY_VERSION: u8 = 3;
 /// Security Command Center v2 AIP-160 query filter for active, unmuted vulnerability findings.
 pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
 
-/// Cloud Logging v2 filter targeting application control channels (Windows CodeIntegrity /
-/// AppLocker via Ops Agent, or Linux fapolicyd / auditd). No recency timestamp is embedded here:
-/// the lookback window comes strictly from operator configuration.
-pub(crate) const APP_CONTROL_LOG_FILTER: &str = "logName:(Microsoft-Windows-CodeIntegrity OR Microsoft-Windows-AppLocker OR fapolicyd OR auditd)";
+/// Cloud Logging v2 filter targeting application control channels:
+/// - Google Cloud Ops Agent Windows Event Log receiver (`logs/windows_event_log` with
+///   `jsonPayload.Channel` matching CodeIntegrity or AppLocker)
+/// - Direct/legacy Windows log names and Linux `fapolicyd` / `auditd` logs.
+///
+/// No recency timestamp is embedded here: [`build_app_control_log_filter`] prepends the
+/// operator-configured `timestamp >= ...` bound.
+pub(crate) const APP_CONTROL_LOG_FILTER: &str = "(logName:(\"Microsoft-Windows-CodeIntegrity\" OR \"Microsoft-Windows-AppLocker\" OR \"fapolicyd\" OR \"auditd\") OR (logName:\"logs/windows_event_log\" AND jsonPayload.Channel:(\"Microsoft-Windows-CodeIntegrity\" OR \"Microsoft-Windows-AppLocker\")))";
+
+pub(crate) fn build_app_control_log_filter(cutoff_rfc3339: &str) -> String {
+    format!("timestamp >= \"{cutoff_rfc3339}\" AND {APP_CONTROL_LOG_FILTER}")
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
@@ -204,6 +217,17 @@ pub struct Snapshot {
     pub(crate) gke_clusters: Listing,
 }
 
+impl Snapshot {
+    /// Whether the only coverage gap affecting `CLOUD_LOGGING_APP_CONTROL_EVENTS` is a
+    /// `PermissionDenied` on the opt-in `logging.logEntries.list` read (while required
+    /// `logging.sinks.list` succeeded). Missing opt-in log-reading permission makes only that
+    /// test insufficient evidence and never degrades connector health.
+    pub(crate) fn only_opt_in_log_entries_denied(&self) -> bool {
+        self.logging_sinks.gaps.is_empty()
+            && self.logging_app_control_entries.gaps == [SourceError::PermissionDenied]
+    }
+}
+
 /// The allow policy of a project, folder or organization, by its resource name.
 async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, SourceError> {
     fetch
@@ -270,10 +294,108 @@ fn valid_project_child_resource<'a>(
     is_safe_path_segment(segment).then_some(trimmed)
 }
 
+fn service_is_enabled(enabled_services: &Listing, service_host: &str) -> bool {
+    let target = service_host.to_ascii_lowercase();
+    let suffix = format!("/services/{target}");
+    enabled_services.items.iter().any(|service| {
+        let name_match = service["name"]
+            .as_str()
+            .and_then(normalize_token_lower)
+            .is_some_and(|name| name == target || name.ends_with(&suffix))
+            || service["config"]["name"]
+                .as_str()
+                .and_then(normalize_token_lower)
+                .is_some_and(|name| name == target);
+        let state_ok = service["state"]
+            .as_str()
+            .and_then(normalize_enum_upper)
+            .is_none_or(|state| state == "ENABLED");
+        name_match && state_ok
+    })
+}
+
+async fn collect_app_control_log_entries(
+    fetch: &impl Fetch,
+    project_id: &str,
+    window_hours: Option<u32>,
+    now: DateTime<Utc>,
+) -> Listing {
+    let Some(window_hours) = window_hours else {
+        return Listing::default();
+    };
+    let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
+        return Listing::default();
+    };
+    let Some(cutoff) =
+        TimeDelta::try_seconds(window_secs).and_then(|delta| now.checked_sub_signed(delta))
+    else {
+        return Listing::default();
+    };
+    let cutoff_rfc3339 = cutoff.to_rfc3339_opts(SecondsFormat::Secs, true);
+    let base_body = json!({
+        "resourceNames": [format!("projects/{project_id}")],
+        "filter": build_app_control_log_filter(&cutoff_rfc3339),
+        "orderBy": "timestamp desc",
+        "pageSize": LOGGING_ENTRIES_MAX_PAGE_SIZE,
+    });
+
+    let mut saw_allowed = false;
+    let mut saw_blocked = false;
+    let mut saw_invalid_timestamp = false;
+    let mut saw_any_entry = false;
+
+    list_post_until(
+        fetch,
+        &format!("{LOGGING}/entries:list"),
+        &base_body,
+        "entries",
+        TokenScope::Platform,
+        |items, retained| {
+            for entry in items {
+                let relation = entry["timestamp"]
+                    .as_str()
+                    .and_then(|ts| timestamp_relation(ts, now));
+                match relation {
+                    Some(TimestampRelation::ElapsedSeconds(elapsed)) => {
+                        if elapsed > window_secs {
+                            continue;
+                        }
+                        let (allowed, blocked) = classify_app_control_event(entry);
+                        let mut keep = false;
+                        if allowed && !saw_allowed {
+                            saw_allowed = true;
+                            keep = true;
+                        }
+                        if blocked && !saw_blocked {
+                            saw_blocked = true;
+                            keep = true;
+                        }
+                        if keep || (!saw_any_entry && retained.is_empty()) {
+                            retained.push(entry.clone());
+                        }
+                        saw_any_entry = true;
+                    }
+                    _ => {
+                        if !saw_invalid_timestamp {
+                            saw_invalid_timestamp = true;
+                            retained.push(entry.clone());
+                        }
+                        saw_any_entry = true;
+                    }
+                }
+            }
+            saw_allowed && saw_blocked
+        },
+    )
+    .await
+}
+
 pub async fn snapshot(
     fetch: &impl Fetch,
     project: Project,
     ancestors_read: &mut AncestorPolicies,
+    parameters: &Parameters,
+    now: DateTime<Utc>,
 ) -> Snapshot {
     let id = project.id.clone();
     let iam_policy = allow_policy(fetch, &format!("projects/{id}")).await;
@@ -553,7 +675,7 @@ pub async fn snapshot(
     )
     .await;
 
-    // Cloud Logging sinks and application control events.
+    // Cloud Logging sinks and opt-in application control events.
     let logging_sinks = list_all(
         fetch,
         &format!("{LOGGING}/projects/{id}/sinks"),
@@ -561,34 +683,46 @@ pub async fn snapshot(
         TokenScope::Platform,
     )
     .await;
-    let logging_app_control_entries = list_post(
-        fetch,
-        &format!("{LOGGING}/entries:list"),
-        &json!({
-            "resourceNames": [format!("projects/{id}")],
-            "filter": APP_CONTROL_LOG_FILTER,
-            "pageSize": LOGGING_ENTRIES_MAX_PAGE_SIZE
-        }),
-        "entries",
-        TokenScope::Platform,
-    )
-    .await;
+    let logging_app_control_entries =
+        collect_app_control_log_entries(fetch, &id, parameters.app_control_log_window_hours, now)
+            .await;
 
     // Online service runtimes (Cloud Functions v2, App Engine, GKE).
-    let cloud_functions = list_all(
-        fetch,
-        &format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
-        "functions",
-        TokenScope::Platform,
-    )
-    .await;
-    let app_engine_services = list_all(
-        fetch,
-        &format!("{APP_ENGINE}/apps/{id}/services"),
-        "services",
-        TokenScope::Platform,
-    )
-    .await;
+    // When Service Usage returned a complete enabled-services listing, skip disabled optional
+    // runtime APIs rather than generating false coverage gaps.
+    let services_readable = enabled_services.gaps.is_empty();
+    let should_query_service = |service_host: &str| {
+        !services_readable || service_is_enabled(&enabled_services, service_host)
+    };
+    let cloud_functions = if should_query_service("cloudfunctions.googleapis.com") {
+        list_all(
+            fetch,
+            &format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
+            "functions",
+            TokenScope::Platform,
+        )
+        .await
+    } else {
+        Listing::default()
+    };
+    let app_engine_services = if should_query_service("appengine.googleapis.com") {
+        let listed = list_all(
+            fetch,
+            &format!("{APP_ENGINE}/apps/{id}/services"),
+            "services",
+            TokenScope::Platform,
+        )
+        .await;
+        // Projects without an initialized App Engine app return 404 NotFound for
+        // `apps/{id}/services`; treat that initial 404 as zero services, not a coverage gap.
+        if listed.items.is_empty() && listed.gaps == [SourceError::NotFound] {
+            Listing::default()
+        } else {
+            listed
+        }
+    } else {
+        Listing::default()
+    };
     let mut app_engine_versions = Listing::default();
     for service in &app_engine_services.items {
         let service_id = service["id"]
@@ -619,13 +753,17 @@ pub async fn snapshot(
             .await,
         );
     }
-    let gke_clusters = list_all(
-        fetch,
-        &format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
-        "clusters",
-        TokenScope::Platform,
-    )
-    .await;
+    let gke_clusters = if should_query_service("container.googleapis.com") {
+        list_all(
+            fetch,
+            &format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
+            "clusters",
+            TokenScope::Platform,
+        )
+        .await
+    } else {
+        Listing::default()
+    };
 
     Snapshot {
         project,

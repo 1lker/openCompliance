@@ -389,7 +389,10 @@ fn e8_compliant() -> Recorded {
     source.set(
         format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
         Ok(json!({ "services": [
-            { "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"), "state": "ENABLED" }
+            { "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"), "state": "ENABLED" },
+            { "name": format!("projects/{PROJECT}/services/cloudfunctions.googleapis.com"), "state": "ENABLED" },
+            { "name": format!("projects/{PROJECT}/services/appengine.googleapis.com"), "state": "ENABLED" },
+            { "name": format!("projects/{PROJECT}/services/container.googleapis.com"), "state": "ENABLED" }
         ] })),
     );
     let scan_config = format!("projects/{PROJECT}/scanConfigs/daily-web");
@@ -449,14 +452,20 @@ fn e8_compliant() -> Recorded {
         None,
         Ok(json!({ "entries": [
             {
-                "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
                 "timestamp": recent_2h,
-                "jsonPayload": { "EventID": 3076 }
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
             },
             {
-                "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
                 "timestamp": recent_2h,
-                "jsonPayload": { "EventID": 3077 }
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3077
+                }
             }
         ] })),
     );
@@ -494,7 +503,8 @@ fn e8_compliant() -> Recorded {
 }
 
 async fn run_with(source: &Recorded, proj: Project, params: &Parameters) -> Vec<CheckResult> {
-    let snapshot = collect::snapshot(source, proj, &mut AncestorPolicies::default()).await;
+    let snapshot =
+        collect::snapshot(source, proj, &mut AncestorPolicies::default(), params, now()).await;
     rules::results(&snapshot, params, now(), now())
 }
 
@@ -1113,7 +1123,9 @@ async fn test_03_vulnerability_scanning_cadence() {
     let mut no_container_scan = e8_compliant();
     no_container_scan.set(
         format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
-        Ok(json!({ "services": [] })),
+        Ok(json!({ "services": [
+            { "name": format!("projects/{PROJECT}/services/container.googleapis.com"), "state": "ENABLED" }
+        ] })),
     );
     assert!(failed(
         &run_with(&no_container_scan, project(), &params).await,
@@ -1145,6 +1157,12 @@ async fn test_03_vulnerability_scanning_cadence() {
 
     // GKE ApiDisabled is benign when container.googleapis.com is not enabled
     let mut gke_off = e8_compliant();
+    gke_off.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [
+            { "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"), "state": "ENABLED" }
+        ] })),
+    );
     gke_off.set(
         format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
         Err(SourceError::ApiDisabled),
@@ -1644,7 +1662,7 @@ async fn test_11_backupdr_vault_security_and_resilience() {
 async fn test_12_cloud_logging_app_control_events() {
     let params = full_parameters();
 
-    // Pass (both allowed 3076 and blocked 3077 entries + enabled sink)
+    // Pass (genuine AppLocker allow 8002 + WDAC block 3077 entries + enabled sink)
     assert!(passed(
         &run_with(&e8_compliant(), project(), &params).await,
         CLOUD_LOGGING_APP_CONTROL_EVENTS
@@ -1712,9 +1730,12 @@ async fn test_12_cloud_logging_app_control_events() {
         format!("{LOGGING}/entries:list"),
         None,
         Ok(json!({ "entries": [{
-            "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+            "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
             "timestamp": (now() - Duration::hours(1)).to_rfc3339(),
-            "jsonPayload": { "EventID": 3076 }
+            "jsonPayload": {
+                "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                "EventID": 8002
+            }
         }] })),
     );
     assert!(insufficient(
@@ -1854,15 +1875,27 @@ async fn test_14_unsupported_online_service_runtimes() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
     ));
 
-    let mut not_found = e8_compliant();
-    not_found.set(
+    // App Engine 404 NotFound (no App Engine application initialized) is zero services, not a gap.
+    let mut app_engine_uninitialized = e8_compliant();
+    app_engine_uninitialized.set(
         format!("{APP_ENGINE}/apps/{PROJECT}/services"),
         Err(SourceError::NotFound),
     );
+    assert!(passed(
+        &run_with(&app_engine_uninitialized, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Permission denied on an enabled runtime API still yields InsufficientEvidence.
+    let mut app_engine_denied = e8_compliant();
+    app_engine_denied.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Err(SourceError::PermissionDenied),
+    );
     assert!(insufficient_with_reason(
-        &run_with(&not_found, project(), &params).await,
+        &run_with(&app_engine_denied, project(), &params).await,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-        CoverageReason::SourceUnavailable
+        CoverageReason::MissingPermission
     ));
 }
 
@@ -2581,4 +2614,348 @@ async fn p1_281_7_scc_proto3_omitted_upstream_fix_and_non_cve_findings() {
         ),
         "non-CVE VULNERABILITY finding within SLA must pass"
     );
+}
+
+// =========================================================================
+// 4. Review r2 P2 & edge-case tests (281-5, 281-6, 281-8 seam, 281-16)
+// =========================================================================
+
+#[tokio::test]
+async fn p1_281_5_entries_list_paginates_until_both_classes_seen_without_page_cap() {
+    let mut source = e8_compliant();
+    let params = full_parameters();
+    let recent = (now() - Duration::hours(1)).to_rfc3339();
+    let log_url = format!("{LOGGING}/entries:list");
+    let win_log = format!("projects/{PROJECT}/logs/windows_event_log");
+
+    source.set_post(
+        log_url.as_str(),
+        None,
+        Ok(json!({
+            "entries": [{
+                "logName": win_log,
+                "timestamp": recent,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
+            }],
+            "nextPageToken": "p2"
+        })),
+    );
+    source.set_post(
+        log_url.as_str(),
+        Some("p2"),
+        Ok(json!({
+            "entries": [{
+                "logName": win_log,
+                "timestamp": recent,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3089
+                }
+            }],
+            "nextPageToken": "p3"
+        })),
+    );
+    source.set_post(
+        log_url.as_str(),
+        Some("p3"),
+        Ok(json!({
+            "entries": [{
+                "logName": win_log,
+                "timestamp": recent,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3077
+                }
+            }],
+            "nextPageToken": "p4"
+        })),
+    );
+    source.set_post(log_url.as_str(), Some("p4"), Ok(json!({ "entries": [] })));
+
+    let results = run_with(&source, project(), &params).await;
+    assert!(passed(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS));
+
+    let entry_calls = source
+        .sent()
+        .iter()
+        .filter(|req| req.url().ends_with("/entries:list"))
+        .count();
+    assert_eq!(
+        entry_calls, 3,
+        "entries:list must paginate through page 3 to find blocked event and stop before page 4"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_6_custom_sinks_filter_semantics_and_exclusions() {
+    let params = full_parameters();
+
+    let passing_sinks: [(&str, Value); 3] = [
+        (
+            "Ops Agent windows_event_log + Channel filter",
+            json!({ "sinks": [{
+                "name": "ops-agent-siem",
+                "disabled": false,
+                "filter": "logName:\"logs/windows_event_log\" AND jsonPayload.Channel:(\"Microsoft-Windows-CodeIntegrity\" OR \"Microsoft-Windows-AppLocker\")"
+            }] }),
+        ),
+        (
+            "project-qualified windows_event_log exact match",
+            json!({ "sinks": [{
+                "name": "project-win-siem",
+                "disabled": false,
+                "filter": format!("logName=\"projects/{PROJECT}/logs/windows_event_log\"")
+            }] }),
+        ),
+        (
+            "gce_instance sink excluding only Cloud Audit Data Access",
+            json!({ "sinks": [{
+                "name": "vm-siem",
+                "disabled": false,
+                "filter": "resource.type=\"gce_instance\"",
+                "exclusions": [{
+                    "name": "drop-data-access",
+                    "disabled": false,
+                    "filter": "LOG_ID(\"cloudaudit.googleapis.com/data_access\")"
+                }]
+            }] }),
+        ),
+    ];
+
+    for (label, sinks_payload) in passing_sinks {
+        let mut source = e8_compliant();
+        source.set(format!("{LOGGING}/projects/{PROJECT}/sinks"), Ok(sinks_payload));
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "valid sink case '{label}' must pass"
+        );
+    }
+
+    let failing_sinks: [(&str, Value); 4] = [
+        (
+            "severity >= ERROR drops INFO allowed execution events",
+            json!({ "sinks": [{
+                "name": "errors-only",
+                "disabled": false,
+                "filter": "severity >= ERROR"
+            }] }),
+        ),
+        (
+            "Ops Agent filter restricted to System channel",
+            json!({ "sinks": [{
+                "name": "sys-only",
+                "disabled": false,
+                "filter": "logName:\"logs/windows_event_log\" AND jsonPayload.Channel=\"System\""
+            }] }),
+        ),
+        (
+            "empty inclusion filter with active windows_event_log exclusion",
+            json!({ "sinks": [{
+                "name": "drop-win-events",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "exclude-win",
+                    "disabled": false,
+                    "filter": "logName:\"logs/windows_event_log\""
+                }]
+            }] }),
+        ),
+        (
+            "project-qualified logName for a different project",
+            json!({ "sinks": [{
+                "name": "wrong-project",
+                "disabled": false,
+                "filter": "logName=\"projects/other-proj-999/logs/windows_event_log\""
+            }] }),
+        ),
+    ];
+
+    for (label, sinks_payload) in failing_sinks {
+        let mut source = e8_compliant();
+        source.set(format!("{LOGGING}/projects/{PROJECT}/sinks"), Ok(sinks_payload));
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "invalid sink case '{label}' must fail"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_281_8_opt_in_log_entries_denied_helper_distinguishes_opt_in_from_required_sinks() {
+    let params = full_parameters();
+
+    // Only opt-in entries:list PermissionDenied (sinks readable) -> true
+    let mut opt_in_denied = e8_compliant();
+    opt_in_denied.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Err(SourceError::PermissionDenied),
+    );
+    let snap = collect::snapshot(
+        &opt_in_denied,
+        project(),
+        &mut AncestorPolicies::default(),
+        &params,
+        now(),
+    )
+    .await;
+    assert!(snap.only_opt_in_log_entries_denied());
+
+    // Required sinks.list also denied -> false (must degrade connector health)
+    let mut sinks_denied = opt_in_denied;
+    sinks_denied.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Err(SourceError::PermissionDenied),
+    );
+    let snap = collect::snapshot(
+        &sinks_denied,
+        project(),
+        &mut AncestorPolicies::default(),
+        &params,
+        now(),
+    )
+    .await;
+    assert!(!snap.only_opt_in_log_entries_denied());
+
+    // RateLimited on entries:list -> false (transient error, not missing opt-in permission)
+    let mut rate_limited = e8_compliant();
+    rate_limited.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Err(SourceError::RateLimited),
+    );
+    let snap = collect::snapshot(
+        &rate_limited,
+        project(),
+        &mut AncestorPolicies::default(),
+        &params,
+        now(),
+    )
+    .await;
+    assert!(!snap.only_opt_in_log_entries_denied());
+}
+
+#[tokio::test]
+async fn p2_281_16_disabled_optional_runtime_apis_are_not_queried_and_pass() {
+    let params = full_parameters();
+
+    // Project using only GKE: App Engine and Cloud Functions are disabled in Service Usage.
+    let mut gke_only = e8_compliant();
+    gke_only.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [
+            { "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"), "state": "ENABLED" },
+            { "name": format!("projects/{PROJECT}/services/container.googleapis.com"), "state": "ENABLED" }
+        ] })),
+    );
+    gke_only.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Err(SourceError::ApiDisabled),
+    );
+    gke_only.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Err(SourceError::ApiDisabled),
+    );
+
+    let results = run_with(&gke_only, project(), &params).await;
+    assert!(passed(&results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    let sent = gke_only.sent();
+    assert!(
+        !sent.iter().any(|req| req.url().starts_with(APP_ENGINE)),
+        "disabled appengine.googleapis.com must not be queried"
+    );
+    assert!(
+        !sent.iter().any(|req| req.url().starts_with(CLOUD_FUNCTIONS)),
+        "disabled cloudfunctions.googleapis.com must not be queried"
+    );
+    assert!(
+        sent.iter().any(|req| req.url().starts_with(CONTAINER)),
+        "enabled container.googleapis.com must still be queried"
+    );
+
+    // VM-only project: none of the 3 runtime APIs are enabled -> none queried, passes cleanly.
+    let mut vm_only = e8_compliant();
+    vm_only.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [] })),
+    );
+    vm_only.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Err(SourceError::NotFound),
+    );
+    vm_only.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Err(SourceError::ApiDisabled),
+    );
+    vm_only.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Err(SourceError::ApiDisabled),
+    );
+    let results = run_with(&vm_only, project(), &params).await;
+    assert!(passed(&results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    let sent = vm_only.sent();
+    assert!(
+        !sent.iter().any(|req| {
+            req.url().starts_with(APP_ENGINE)
+                || req.url().starts_with(CLOUD_FUNCTIONS)
+                || req.url().starts_with(CONTAINER)
+        }),
+        "disabled optional runtime APIs must not be queried when enabled_services is readable"
+    );
+
+    // When Service Usage cannot be read, optional runtime APIs are still queried (fail-closed).
+    let mut su_denied = e8_compliant();
+    su_denied.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Err(SourceError::PermissionDenied),
+    );
+    su_denied.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Err(SourceError::ApiDisabled),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&su_denied, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        CoverageReason::SourceUnavailable
+    ));
+}
+
+#[tokio::test]
+async fn p2_281_16_app_engine_404_not_found_treated_as_zero_services_not_gap() {
+    let params = full_parameters();
+
+    // App Engine API enabled in Service Usage, but no App Engine application initialized -> 404.
+    let mut no_app = e8_compliant();
+    no_app.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Err(SourceError::NotFound),
+    );
+    let results = run_with(&no_app, project(), &params).await;
+    assert!(passed(&results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    assert_eq!(
+        outcome_of(&results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).1,
+        CoverageState::Complete
+    );
+
+    // A 404 on versions of an existing service is still a genuine coverage gap.
+    let mut missing_versions = e8_compliant();
+    missing_versions.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services/default/versions"),
+        Err(SourceError::NotFound),
+    );
+    assert!(insufficient_with_reason(
+        &run_with(&missing_versions, project(), &params).await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        CoverageReason::SourceUnavailable
+    ));
 }

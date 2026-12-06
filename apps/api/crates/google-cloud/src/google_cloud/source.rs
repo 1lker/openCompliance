@@ -446,15 +446,22 @@ pub(crate) async fn list_aggregated(
     }
 }
 
-/// Reads a read-only POST listing endpoint (such as Cloud Logging `v2/entries:list`) to its last
-/// page by placing `pageToken` in the JSON request body.
-pub(crate) async fn list_post(
+/// Reads a read-only POST listing endpoint (such as Cloud Logging `v2/entries:list`), placing
+/// `pageToken` in the JSON request body. Calls `on_page` with each page's items and the retained
+/// items vector; returns early without requesting further pages once `on_page` returns `true`.
+/// A repeated page token ends with [`SourceError::PaginationGap`], and a page Google marks as
+/// possibly incomplete adds [`SourceError::PartialListing`].
+pub(crate) async fn list_post_until<F>(
     fetch: &impl Fetch,
     url: &str,
     base_body: &Value,
     items_key: &str,
     scope: TokenScope,
-) -> Listing {
+    mut on_page: F,
+) -> Listing
+where
+    F: FnMut(&[Value], &mut Vec<Value>) -> bool,
+{
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
     let mut token: Option<String> = None;
@@ -482,11 +489,14 @@ pub(crate) async fn list_post(
                 return listing;
             }
         };
-        if let Some(items) = page[items_key].as_array() {
-            listing.items.extend(items.iter().cloned());
-        }
         if marked_incomplete(&page) && !listing.gaps.contains(&SourceError::PartialListing) {
             listing.gaps.push(SourceError::PartialListing);
+        }
+        let done = page[items_key]
+            .as_array()
+            .is_some_and(|items| on_page(items, &mut listing.items));
+        if done {
+            return listing;
         }
         match page["nextPageToken"]
             .as_str()
@@ -500,4 +510,21 @@ pub(crate) async fn list_post(
             Some(next) => token = Some(next.to_owned()),
         }
     }
+}
+
+/// Reads a read-only POST listing endpoint to its last page by placing `pageToken` in the JSON
+/// request body.
+#[cfg(test)]
+pub(crate) async fn list_post(
+    fetch: &impl Fetch,
+    url: &str,
+    base_body: &Value,
+    items_key: &str,
+    scope: TokenScope,
+) -> Listing {
+    list_post_until(fetch, url, base_body, items_key, scope, |items, collected| {
+        collected.extend(items.iter().cloned());
+        false
+    })
+    .await
 }

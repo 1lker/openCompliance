@@ -57,6 +57,11 @@ pub(crate) const fn rule(
 pub const FOLDER_POLICY_PERMISSION: &str = "resourcemanager.folders.getIamPolicy";
 /// Read on the organization above a project: only an organization run reads its policy.
 pub const ORGANIZATION_POLICY_PERMISSION: &str = "resourcemanager.organizations.getIamPolicy";
+/// Opt-in Cloud Logging entry read permission: probed only when
+/// `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` is configured, and missing it makes
+/// only `google-cloud.cloud-logging-app-control-events` insufficient evidence without
+/// degrading connector health.
+pub const LOG_ENTRIES_PERMISSION: &str = "logging.logEntries.list";
 
 pub const BASIC_ROLES: RuleIdentity = rule(
     "google-cloud.iam-basic-roles-not-used",
@@ -168,16 +173,38 @@ pub fn is_inherited(permission: &str) -> bool {
     permission == FOLDER_POLICY_PERMISSION || permission == ORGANIZATION_POLICY_PERMISSION
 }
 
-/// Every permission the shipped rules read with in this scope, for Verify connection. A list
-/// of projects never reads the folders or the organization above them.
+/// Whether a permission is opt-in (excluded from default Verify checks and never degrades
+/// connector health when missing).
+pub fn is_opt_in(permission: &str) -> bool {
+    permission == LOG_ENTRIES_PERMISSION
+}
+
+/// Every required permission the shipped rules read with in this scope, for default Verify
+/// connection (opt-in log-content permissions excluded). A list of projects never reads the
+/// folders or the organization above them.
 pub fn permissions(scope: &Scope) -> Vec<&'static str> {
     let mut all: Vec<&str> = RULES
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
-        .filter(|permission| matches!(scope, Scope::Organization(_)) || !is_inherited(permission))
+        .filter(|permission| {
+            !is_opt_in(permission)
+                && (matches!(scope, Scope::Organization(_)) || !is_inherited(permission))
+        })
         .collect();
     all.sort_unstable();
     all.dedup();
+    all
+}
+
+/// Every permission Verify probes for `scope` and `parameters`. Opt-in
+/// `logging.logEntries.list` is probed only when `app_control_log_window_hours` is set.
+pub fn permissions_for(scope: &Scope, parameters: &Parameters) -> Vec<&'static str> {
+    let mut all = permissions(scope);
+    if parameters.app_control_log_window_hours.is_some() {
+        all.push(LOG_ENTRIES_PERMISSION);
+        all.sort_unstable();
+        all.dedup();
+    }
     all
 }
 

@@ -9,13 +9,16 @@ use serde_json::{Value, json};
 use super::{
     Parameters, Scope,
     collect::{self, AncestorPolicies, Project},
-    routes::verify_with,
+    routes::{verified_health, verify_with, verify_with_parameters},
     rules::{self, RULES},
     source::{Fetch, Request, SourceError, TokenScope, list_all},
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
+        health::{HealthChange, HealthState},
+    },
 };
 
 const PROJECT: &str = "northwind-prod-421";
@@ -346,10 +349,24 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     );
     source.set(
         format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
-        Ok(json!({ "services": [{
-            "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"),
-            "state": "ENABLED"
-        }] })),
+        Ok(json!({ "services": [
+            {
+                "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/cloudfunctions.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/appengine.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/container.googleapis.com"),
+                "state": "ENABLED"
+            }
+        ] })),
     );
     let scan_config = format!("projects/{PROJECT}/scanConfigs/daily-web");
     source.set(
@@ -386,14 +403,20 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         format!("projects/{PROJECT}"),
         Ok(json!({ "entries": [
             {
-                "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
                 "timestamp": recent_2h,
-                "jsonPayload": { "EventID": 3076 }
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
             },
             {
-                "logName": format!("projects/{PROJECT}/logs/Microsoft-Windows-CodeIntegrity%2FOperational"),
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
                 "timestamp": recent_2h,
-                "jsonPayload": { "EventID": 3077 }
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3077
+                }
             }
         ] })),
     );
@@ -520,13 +543,26 @@ fn unreadable(source: &mut Recorded, id: &str) {
 }
 
 async fn read_project(source: &Recorded, project: &Project) -> Vec<CheckResult> {
-    let snapshot =
-        collect::snapshot(source, project.clone(), &mut AncestorPolicies::default()).await;
+    let snapshot = collect::snapshot(
+        source,
+        project.clone(),
+        &mut AncestorPolicies::default(),
+        &Parameters::default(),
+        now(),
+    )
+    .await;
     rules::results(&snapshot, &Parameters::default(), now(), now())
 }
 
 async fn run(source: &Recorded, parameters: &Parameters) -> Vec<CheckResult> {
-    let snapshot = collect::snapshot(source, project(), &mut AncestorPolicies::default()).await;
+    let snapshot = collect::snapshot(
+        source,
+        project(),
+        &mut AncestorPolicies::default(),
+        parameters,
+        now(),
+    )
+    .await;
     rules::results(&snapshot, parameters, now(), now())
 }
 
@@ -1129,7 +1165,7 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     assert_eq!(listed.projects.len(), 2);
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        collect::snapshot(&source, project, &mut ancestors).await;
+        collect::snapshot(&source, project, &mut ancestors, &Parameters::default(), now()).await;
     }
     let reads = |resource: &str| {
         source
@@ -1162,7 +1198,9 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(&source, project, &mut ancestors).await;
+        let snapshot =
+            collect::snapshot(&source, project, &mut ancestors, &Parameters::default(), now())
+                .await;
         let results = rules::results(&snapshot, &Parameters::default(), now(), now());
         assert!(insufficient(
             &results,
@@ -1418,6 +1456,14 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
         json!([]),
         "default setup-read-only.sh roles must satisfy Verify in project scope"
     );
+    assert_eq!(
+        verified_health(&projects, complete),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "default setup-read-only.sh roles must verify as Healthy in project scope"
+    );
     let probed_log_entries = fetch.inner.sent().into_iter().any(|request| {
         matches!(
             request,
@@ -1441,7 +1487,7 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
     organization(&mut org_inner);
     let org_fetch = DefaultRoleIamFetch {
         inner: org_inner,
-        granted,
+        granted: granted.clone(),
     };
     let (org_projects, org_complete) = verify_with(&org_fetch, &org_scope).await;
     assert!(org_complete);
@@ -1451,6 +1497,86 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
         org_value[0]["missingPermissions"],
         json!([]),
         "default setup-read-only.sh roles must satisfy Verify in organization scope"
+    );
+    assert_eq!(
+        verified_health(&org_projects, org_complete),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "default setup-read-only.sh roles must verify as Healthy in organization scope"
+    );
+
+    // When opt-in app_control_log_window_hours IS configured but logging.logEntries.list is not
+    // granted on the default role, Verify probes and reports the opt-in permission as missing,
+    // yet connector health remains Verified (never Degraded).
+    let opt_in_params = Parameters {
+        app_control_log_window_hours: Some(24),
+        ..Parameters::default()
+    };
+    let opt_in_fetch = DefaultRoleIamFetch {
+        inner: compliant(),
+        granted: granted.clone(),
+    };
+    let (opt_in_projects, opt_in_complete) =
+        verify_with_parameters(&opt_in_fetch, &project_scope, &opt_in_params).await;
+    assert!(opt_in_complete);
+    let opt_in_value = serde_json::to_value(&opt_in_projects).unwrap();
+    assert_eq!(opt_in_value[0]["reachable"], true);
+    assert_eq!(
+        opt_in_value[0]["missingPermissions"],
+        json!(["logging.logEntries.list"]),
+        "Verify must probe and report missing opt-in logging.logEntries.list when configured"
+    );
+    assert_eq!(
+        verified_health(&opt_in_projects, opt_in_complete),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "missing opt-in logging.logEntries.list must never degrade Verify health"
+    );
+
+    // During a run with opt-in window configured and logging.logEntries.list denied, ONLY
+    // google-cloud.cloud-logging-app-control-events becomes insufficient_evidence while every
+    // other test still passes.
+    let mut log_entries_denied = compliant();
+    log_entries_denied.set_post_resource(
+        format!("{LOGGING}/entries:list"),
+        format!("projects/{PROJECT}"),
+        Err(SourceError::PermissionDenied),
+    );
+    let denied_results = run(&log_entries_denied, &full_parameters()).await;
+    assert!(insufficient(
+        &denied_results,
+        rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+        CoverageReason::MissingPermission
+    ));
+    for rule in RULES {
+        if rule.id != rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id {
+            assert!(
+                passed(&denied_results, *rule),
+                "{} must still pass when only opt-in logging.logEntries.list is denied",
+                rule.id
+            );
+        }
+    }
+
+    // Removing a required permission degrades Verify health.
+    let mut missing_required = granted;
+    assert!(missing_required.remove("backupdr.backupVaults.list"));
+    let missing_required_fetch = DefaultRoleIamFetch {
+        inner: compliant(),
+        granted: missing_required,
+    };
+    let (degraded_projects, degraded_complete) =
+        verify_with(&missing_required_fetch, &project_scope).await;
+    assert_eq!(
+        verified_health(&degraded_projects, degraded_complete),
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
     );
 }
 

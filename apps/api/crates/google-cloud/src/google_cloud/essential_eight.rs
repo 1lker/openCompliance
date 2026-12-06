@@ -199,7 +199,7 @@ pub const CLOUD_LOGGING_APP_CONTROL_EVENTS: RuleIdentity = rule(
     &["logging.logEntries.list", "logging.sinks.list"],
     "gcp-cloud-logging-app-control-events",
     "Cloud Logging centrally collects allowed and blocked application control events",
-    "At least one enabled Cloud Logging sink routes application control logs without excluding them, and both allowed and blocked application control events were ingested within the operator lookback window.",
+    "At least one enabled non-_Required Cloud Logging sink includes application control logs without excluding them, and both allowed and blocked application control events were ingested within the operator lookback window.",
 );
 
 pub const STORAGE_BUCKET_LOCK_IMMUTABILITY: RuleIdentity = rule(
@@ -271,13 +271,13 @@ pub const CATALOG_VULNERABILITY_SCANNING_CADENCE: CatalogRule = CatalogRule {
 pub const CATALOG_SCC_VULNERABILITY_SLA: CatalogRule = CatalogRule {
     rule: SCC_VULNERABILITY_SLA,
     resource_scope: "Active, unmuted vulnerability findings in Security Command Center v2 for each Google Cloud project.",
-    how_to_fix: "Enable Security Command Center vulnerability detectors and remediate fixable critical or exploited findings within 48 hours, non-critical online-service findings within 14 days, and internal application findings within 30 days.",
+    how_to_fix: "Enable Security Command Center vulnerability detectors and remediate active non-CVE and fixable CVE findings within 48 hours when critical or exploited, 14 days for non-critical online services, and 30 days for internal applications.",
     versions: &[RuleVersion {
         version: SCC_VULNERABILITY_SLA.version,
-        checks: "Lists active, unmuted VULNERABILITY findings in Security Command Center v2 where an upstream fix is available and evaluates finding age against 48 hours for critical/exploited findings (ISM-1876), 14 days for non-critical online services (ISM-1690), and 30 days for internal applications (ISM-1693).",
-        passes_when: "Security Command Center v2 is readable in full and zero active, unmuted, fixable vulnerability findings exceed their Essential Eight SLA.",
-        fails_when: "Any active, unmuted, fixable vulnerability finding exceeds its Essential Eight SLA.",
-        insufficient_when: "Security Command Center v2 is disabled or unreadable, pagination is incomplete, or a finding lacks parseable fix availability, severity, or timestamp fields.",
+        checks: "Lists active, unmuted VULNERABILITY findings in Security Command Center v2 (non-CVE vulnerability findings and CVE findings with an available fix) and evaluates finding age against 48 hours for critical/exploited findings (ISM-1876), 14 days for non-critical online services (ISM-1690), and 30 days for internal applications (ISM-1693).",
+        passes_when: "Security Command Center v2 is readable in full and zero active, unmuted non-CVE or fixable CVE vulnerability findings exceed their Essential Eight SLA.",
+        fails_when: "Any active, unmuted non-CVE or fixable CVE vulnerability finding exceeds its Essential Eight SLA.",
+        insufficient_when: "Security Command Center v2 is disabled or unreadable, pagination is incomplete, or a finding lacks parseable severity or timestamp fields.",
     }],
 };
 
@@ -375,12 +375,12 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
 pub const CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS: CatalogRule = CatalogRule {
     rule: CLOUD_LOGGING_APP_CONTROL_EVENTS,
     resource_scope: "Cloud Logging sinks and ingested application control log entries in each Google Cloud project.",
-    how_to_fix: "Configure Ops Agent or host log forwarding to send both allowed and blocked application control events to Cloud Logging, keep routing sinks enabled without excluding those channels, and configure OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS.",
+    how_to_fix: "Configure Ops Agent or host log forwarding to send both allowed and blocked application control events to Cloud Logging, keep routing sinks enabled with filters that include those channels without excluding them, and configure OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS.",
     versions: &[RuleVersion {
         version: CLOUD_LOGGING_APP_CONTROL_EVENTS.version,
-        checks: "Inspects Cloud Logging sinks for active forwarding without application control exclusions and queries entries:list for both allowed and blocked application control events within the operator lookback window (ISM-1660).",
-        passes_when: "The lookback window parameter is configured, at least one enabled sink does not exclude application control channels, and both allowed and blocked application control events were ingested within the window.",
-        fails_when: "No enabled sink forwards application control logs, or within the configured window zero application control events or only blocked events (missing allowed events) were ingested.",
+        checks: "Inspects Cloud Logging sinks for an enabled non-_Required sink whose filter includes application control logs without excluding them, and when configured queries entries:list newest-first within the lookback window for both allowed and blocked application control events (ISM-1660).",
+        passes_when: "The lookback window parameter is configured, at least one enabled non-_Required sink includes application control logs without excluding them, and both genuine allowed-execution and blocked application control events were ingested within the window.",
+        fails_when: "No enabled non-_Required sink includes application control logs, or within the configured window zero application control events or only blocked/audit-block events (missing genuine allowed-execution events) were ingested.",
         insufficient_when: "The lookback window parameter is unset (with sinks enabled), only allowed events were observed with zero blocked events in the window, an entry timestamp cannot be parsed, or Cloud Logging APIs are disabled or unreadable.",
     }],
 };
@@ -405,9 +405,9 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule
     versions: &[RuleVersion {
         version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
         checks: "Compares active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster master versions against the operator-configured supported and unsupported runtime catalogs (ISM-1905).",
-        passes_when: "A supported runtime catalog is configured, all three service APIs read cleanly, and every active function, serving App Engine version, and GKE cluster uses a supported runtime.",
+        passes_when: "A supported runtime catalog is configured, every enabled online service runtime API reads cleanly, and every active function, serving App Engine version, and GKE cluster uses a supported runtime.",
         fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster uses a runtime or version listed in the unsupported catalog.",
-        insufficient_when: "The supported runtime catalog is unset, any active resource uses an unmapped runtime, or Cloud Functions, App Engine, or Kubernetes Engine APIs are disabled, unreadable, or report incomplete zones/locations.",
+        insufficient_when: "The supported runtime catalog is unset, any active resource uses an unmapped runtime, or an enabled Cloud Functions, App Engine, or Kubernetes Engine API is unreadable or reports incomplete zones/locations.",
     }],
 };
 
@@ -723,6 +723,28 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
     finalize(failed, undecided, observed_any, &gaps, facts)
 }
 
+/// Returns `true` when an OS Config v1 `VulnerabilityReport.Vulnerability` has at least one
+/// available package update, checking both non-deprecated `items[].availableInventoryItemId` and
+/// legacy `availableInventoryItemIds`. Under Protobuf v3 JSON serialization, absent or empty fix
+/// fields indicate no available package update (unfixable).
+fn osconfig_vuln_has_available_fix(vuln: &Value) -> bool {
+    let has_item_fix = vuln["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|item| {
+            item["availableInventoryItemId"]
+                .as_str()
+                .is_some_and(|id| !id.trim().is_empty())
+        });
+    let has_legacy_fix = vuln["availableInventoryItemIds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|id| id.as_str().is_some_and(|id| !id.trim().is_empty()));
+    has_item_fix || has_legacy_fix
+}
+
 fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation {
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_vuln_reports.gaps);
@@ -779,10 +801,7 @@ fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) 
             .flatten()
             .enumerate()
         {
-            if vuln["availableInventoryItemIds"]
-                .as_array()
-                .is_some_and(Vec::is_empty)
-            {
+            if !osconfig_vuln_has_available_fix(vuln) {
                 continue;
             }
             let severity = vuln["details"]["severity"]
@@ -1112,6 +1131,14 @@ fn scc_finding_is_online_service(finding: &Value, resource: &Value) -> bool {
             .is_some_and(|ip| !ip.trim().is_empty())
 }
 
+fn scc_has_fixed_package(vulnerability: &Value) -> bool {
+    let pkg = &vulnerability["fixedPackage"];
+    pkg.is_object()
+        && ["packageVersion", "packageName", "cpeUri"]
+            .iter()
+            .any(|field| pkg[*field].as_str().is_some_and(|v| !v.trim().is_empty()))
+}
+
 fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation {
     let gaps = snapshot.scc_findings.gaps.clone();
     let mut facts = gap_facts(SCC_SOURCE, &gaps);
@@ -1156,22 +1183,33 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
         {
             continue;
         }
-        let cve_obj = &finding["vulnerability"]["cve"];
-        match cve_obj["upstreamFixAvailable"].as_bool() {
-            Some(false) => continue,
-            Some(true) => {}
-            None => {
-                undecided = true;
-                facts.push(Fact {
-                    key: format!("scc-fix-unknown-{index}"),
-                    label: "Upstream fix status unknown",
-                    detail: format!(
-                        "SCC finding {} does not report upstreamFixAvailable.",
-                        finding["name"].as_str().unwrap_or("unnamed")
-                    ),
-                    source: SCC_SOURCE,
-                });
-                continue;
+        let vuln_obj = &finding["vulnerability"];
+        let cve_obj = &vuln_obj["cve"];
+        // Non-CVE `VULNERABILITY` findings (such as Web Security Scanner XSS/SQLi) have no
+        // `vulnerability.cve` object and are evaluated directly against the SLA. For CVE findings,
+        // Protobuf v3 JSON omits `upstreamFixAvailable: false`, so an absent flag is treated as
+        // unfixable unless `fixedPackage` metadata indicates a fix is available.
+        if cve_obj.is_object() {
+            match cve_obj.get("upstreamFixAvailable") {
+                Some(Value::Bool(true)) => {}
+                Some(Value::Bool(false)) | None | Some(Value::Null) => {
+                    if !scc_has_fixed_package(vuln_obj) {
+                        continue;
+                    }
+                }
+                Some(_) => {
+                    undecided = true;
+                    facts.push(Fact {
+                        key: format!("scc-fix-unknown-{index}"),
+                        label: "Upstream fix status unreadable",
+                        detail: format!(
+                            "SCC finding {} reports a non-boolean upstreamFixAvailable value.",
+                            finding["name"].as_str().unwrap_or("unnamed")
+                        ),
+                        source: SCC_SOURCE,
+                    });
+                    continue;
+                }
             }
         }
 
@@ -1230,7 +1268,15 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
 
         if elapsed > sla_seconds {
             failed = true;
-            let cve = cve_obj["id"].as_str().unwrap_or("unknown CVE");
+            let vuln_label = cve_obj["id"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty())
+                .or_else(|| {
+                    finding["category"]
+                        .as_str()
+                        .filter(|cat| !cat.trim().is_empty())
+                })
+                .unwrap_or("unknown vulnerability");
             let target = finding["resourceName"]
                 .as_str()
                 .unwrap_or("unknown resource");
@@ -1238,7 +1284,7 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
                 key: format!("scc-overdue-{index}"),
                 label: "Overdue SCC vulnerability",
                 detail: format!(
-                    "Fixable SCC vulnerability {cve} on {target} has been active for {} hours, exceeding {ism_label}.",
+                    "SCC vulnerability {vuln_label} on {target} has been active for {} hours, exceeding {ism_label}.",
                     elapsed / SECONDS_PER_HOUR
                 ),
                 source: SCC_SOURCE,
@@ -2232,37 +2278,727 @@ fn backupdr_vault_security_and_resilience(
     finalize(failed, undecided, observed_any, &gaps, facts)
 }
 
-fn sink_excludes_app_control(sink: &Value) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tri {
+    True,
+    False,
+    Unknown,
+}
+
+impl Tri {
+    fn from_bool(value: bool) -> Self {
+        if value { Self::True } else { Self::False }
+    }
+
+    fn not(self) -> Self {
+        match self {
+            Self::True => Self::False,
+            Self::False => Self::True,
+            Self::Unknown => Self::Unknown,
+        }
+    }
+
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::False, _) | (_, Self::False) => Self::False,
+            (Self::True, Self::True) => Self::True,
+            _ => Self::Unknown,
+        }
+    }
+
+    fn or(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::True, _) | (_, Self::True) => Self::True,
+            (Self::False, Self::False) => Self::False,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FilterOp {
+    Eq,
+    Ne,
+    Has,
+    Ge,
+    Gt,
+    Le,
+    Lt,
+    Regex,
+    NotRegex,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FilterToken {
+    LParen,
+    RParen,
+    And,
+    Or,
+    Not,
+    Minus,
+    Op(FilterOp),
+    Word(String),
+    Quoted(String),
+}
+
+#[derive(Clone, Debug)]
+enum FilterExpr {
+    And(Vec<FilterExpr>),
+    Or(Vec<FilterExpr>),
+    Not(Box<FilterExpr>),
+    LogId(String),
+    Compare {
+        field: String,
+        op: FilterOp,
+        value: String,
+    },
+    Unknown,
+}
+
+struct LogProbe {
+    log_id: &'static str,
+    log_name_suffix: &'static str,
+    resource_type: &'static str,
+    channel: Option<&'static str>,
+    severity_level: u16,
+}
+
+const APP_CONTROL_PROBES: &[LogProbe] = &[
+    LogProbe {
+        log_id: "windows_event_log",
+        log_name_suffix: "windows_event_log",
+        resource_type: "gce_instance",
+        channel: Some("Microsoft-Windows-CodeIntegrity/Operational"),
+        severity_level: 200,
+    },
+    LogProbe {
+        log_id: "windows_event_log",
+        log_name_suffix: "windows_event_log",
+        resource_type: "gce_instance",
+        channel: Some("Microsoft-Windows-AppLocker/EXE and DLL"),
+        severity_level: 200,
+    },
+    LogProbe {
+        log_id: "Microsoft-Windows-CodeIntegrity/Operational",
+        log_name_suffix: "Microsoft-Windows-CodeIntegrity%2FOperational",
+        resource_type: "gce_instance",
+        channel: None,
+        severity_level: 200,
+    },
+    LogProbe {
+        log_id: "Microsoft-Windows-AppLocker/EXE and DLL",
+        log_name_suffix: "Microsoft-Windows-AppLocker%2FEXE%20and%20DLL",
+        resource_type: "gce_instance",
+        channel: None,
+        severity_level: 200,
+    },
+    LogProbe {
+        log_id: "fapolicyd",
+        log_name_suffix: "fapolicyd",
+        resource_type: "gce_instance",
+        channel: None,
+        severity_level: 200,
+    },
+    LogProbe {
+        log_id: "auditd",
+        log_name_suffix: "auditd",
+        resource_type: "gce_instance",
+        channel: None,
+        severity_level: 200,
+    },
+];
+
+fn tokenize_log_filter(input: &str) -> Option<Vec<FilterToken>> {
+    let chars: Vec<char> = input.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_whitespace() {
+            i += 1;
+            continue;
+        }
+        match chars[i] {
+            '(' => {
+                tokens.push(FilterToken::LParen);
+                i += 1;
+            }
+            ')' => {
+                tokens.push(FilterToken::RParen);
+                i += 1;
+            }
+            '-' => {
+                tokens.push(FilterToken::Minus);
+                i += 1;
+            }
+            ':' => {
+                tokens.push(FilterToken::Op(FilterOp::Has));
+                i += 1;
+            }
+            '=' => {
+                if chars.get(i + 1) == Some(&'~') {
+                    tokens.push(FilterToken::Op(FilterOp::Regex));
+                    i += 2;
+                } else {
+                    tokens.push(FilterToken::Op(FilterOp::Eq));
+                    i += 1;
+                }
+            }
+            '!' => match chars.get(i + 1).copied() {
+                Some('=') => {
+                    tokens.push(FilterToken::Op(FilterOp::Ne));
+                    i += 2;
+                }
+                Some('~') => {
+                    tokens.push(FilterToken::Op(FilterOp::NotRegex));
+                    i += 2;
+                }
+                _ => return None,
+            },
+            '>' => {
+                if chars.get(i + 1) == Some(&'=') {
+                    tokens.push(FilterToken::Op(FilterOp::Ge));
+                    i += 2;
+                } else {
+                    tokens.push(FilterToken::Op(FilterOp::Gt));
+                    i += 1;
+                }
+            }
+            '<' => {
+                if chars.get(i + 1) == Some(&'=') {
+                    tokens.push(FilterToken::Op(FilterOp::Le));
+                    i += 2;
+                } else {
+                    tokens.push(FilterToken::Op(FilterOp::Lt));
+                    i += 1;
+                }
+            }
+            '~' => return None,
+            '"' => {
+                i += 1;
+                let mut value = String::new();
+                let mut closed = false;
+                while i < chars.len() {
+                    match chars[i] {
+                        '\\' => {
+                            i += 1;
+                            if i < chars.len() {
+                                value.push(chars[i]);
+                                i += 1;
+                            } else {
+                                return None;
+                            }
+                        }
+                        '"' => {
+                            i += 1;
+                            closed = true;
+                            break;
+                        }
+                        ch => {
+                            value.push(ch);
+                            i += 1;
+                        }
+                    }
+                }
+                if !closed {
+                    return None;
+                }
+                tokens.push(FilterToken::Quoted(value));
+            }
+            _ => {
+                let start = i;
+                while i < chars.len()
+                    && !chars[i].is_whitespace()
+                    && !matches!(chars[i], '(' | ')' | '"' | '=' | '!' | ':' | '>' | '<' | '~')
+                {
+                    i += 1;
+                }
+                let word: String = chars[start..i].iter().collect();
+                match word.as_str() {
+                    "AND" => tokens.push(FilterToken::And),
+                    "OR" => tokens.push(FilterToken::Or),
+                    "NOT" => tokens.push(FilterToken::Not),
+                    _ => tokens.push(FilterToken::Word(word)),
+                }
+            }
+        }
+    }
+    Some(tokens)
+}
+
+struct FilterParser {
+    tokens: Vec<FilterToken>,
+    pos: usize,
+    depth: usize,
+}
+
+impl FilterParser {
+    fn peek(&self) -> Option<&FilterToken> {
+        self.tokens.get(self.pos)
+    }
+
+    fn peek_next(&self) -> Option<&FilterToken> {
+        self.tokens.get(self.pos + 1)
+    }
+
+    fn enter(&mut self) -> Option<()> {
+        if self.depth >= 64 {
+            return None;
+        }
+        self.depth += 1;
+        Some(())
+    }
+
+    fn leave(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
+    fn take_string(&mut self) -> Option<String> {
+        match self.tokens.get(self.pos)? {
+            FilterToken::Word(s) | FilterToken::Quoted(s) => {
+                let owned = s.clone();
+                self.pos += 1;
+                Some(owned)
+            }
+            _ => None,
+        }
+    }
+
+    fn parse_or(&mut self) -> Option<FilterExpr> {
+        self.enter()?;
+        let mut items = vec![self.parse_and()?];
+        while self.peek() == Some(&FilterToken::Or) {
+            self.pos += 1;
+            items.push(self.parse_and()?);
+        }
+        self.leave();
+        Some(if items.len() == 1 {
+            items.pop()?
+        } else {
+            FilterExpr::Or(items)
+        })
+    }
+
+    fn parse_and(&mut self) -> Option<FilterExpr> {
+        self.enter()?;
+        let mut items = vec![self.parse_unary()?];
+        loop {
+            match self.peek() {
+                Some(FilterToken::And) => {
+                    self.pos += 1;
+                    items.push(self.parse_unary()?);
+                }
+                Some(
+                    FilterToken::Not
+                    | FilterToken::Minus
+                    | FilterToken::LParen
+                    | FilterToken::Word(_)
+                    | FilterToken::Quoted(_),
+                ) => {
+                    items.push(self.parse_unary()?);
+                }
+                _ => break,
+            }
+        }
+        self.leave();
+        Some(if items.len() == 1 {
+            items.pop()?
+        } else {
+            FilterExpr::And(items)
+        })
+    }
+
+    fn parse_unary(&mut self) -> Option<FilterExpr> {
+        self.enter()?;
+        let expr = match self.peek() {
+            Some(FilterToken::Not | FilterToken::Minus) => {
+                self.pos += 1;
+                FilterExpr::Not(Box::new(self.parse_unary()?))
+            }
+            _ => self.parse_primary()?,
+        };
+        self.leave();
+        Some(expr)
+    }
+
+    fn parse_primary(&mut self) -> Option<FilterExpr> {
+        match self.peek()? {
+            FilterToken::LParen => {
+                self.pos += 1;
+                let expr = self.parse_or()?;
+                if self.peek() != Some(&FilterToken::RParen) {
+                    return None;
+                }
+                self.pos += 1;
+                Some(expr)
+            }
+            FilterToken::Word(name) if self.peek_next() == Some(&FilterToken::LParen) => {
+                let func_name = name.clone();
+                self.pos += 2;
+                if func_name.eq_ignore_ascii_case("LOG_ID") {
+                    let arg = self.take_string()?;
+                    if self.peek() != Some(&FilterToken::RParen) {
+                        return None;
+                    }
+                    self.pos += 1;
+                    Some(FilterExpr::LogId(arg))
+                } else {
+                    let mut nesting = 1usize;
+                    while nesting > 0 {
+                        match self.tokens.get(self.pos)? {
+                            FilterToken::LParen => nesting += 1,
+                            FilterToken::RParen => nesting -= 1,
+                            _ => {}
+                        }
+                        self.pos += 1;
+                    }
+                    Some(FilterExpr::Unknown)
+                }
+            }
+            FilterToken::Word(_) | FilterToken::Quoted(_) => {
+                let field = self.take_string()?;
+                let next_op = match self.peek() {
+                    Some(FilterToken::Op(op)) => Some(*op),
+                    _ => None,
+                };
+                if let Some(op) = next_op {
+                    self.pos += 1;
+                    if self.peek() == Some(&FilterToken::LParen) {
+                        self.pos += 1;
+                        let expr = self.parse_value_or(&field, op)?;
+                        if self.peek() != Some(&FilterToken::RParen) {
+                            return None;
+                        }
+                        self.pos += 1;
+                        Some(expr)
+                    } else {
+                        let value = self.take_string()?;
+                        Some(FilterExpr::Compare { field, op, value })
+                    }
+                } else {
+                    Some(FilterExpr::Unknown)
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn parse_value_or(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
+        self.enter()?;
+        let mut items = vec![self.parse_value_and(field, op)?];
+        while self.peek() == Some(&FilterToken::Or) {
+            self.pos += 1;
+            items.push(self.parse_value_and(field, op)?);
+        }
+        self.leave();
+        Some(if items.len() == 1 {
+            items.pop()?
+        } else {
+            FilterExpr::Or(items)
+        })
+    }
+
+    fn parse_value_and(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
+        self.enter()?;
+        let mut items = vec![self.parse_value_unary(field, op)?];
+        loop {
+            match self.peek() {
+                Some(FilterToken::And) => {
+                    self.pos += 1;
+                    items.push(self.parse_value_unary(field, op)?);
+                }
+                Some(
+                    FilterToken::Not
+                    | FilterToken::Minus
+                    | FilterToken::LParen
+                    | FilterToken::Word(_)
+                    | FilterToken::Quoted(_),
+                ) => {
+                    items.push(self.parse_value_unary(field, op)?);
+                }
+                _ => break,
+            }
+        }
+        self.leave();
+        Some(if items.len() == 1 {
+            items.pop()?
+        } else {
+            FilterExpr::And(items)
+        })
+    }
+
+    fn parse_value_unary(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
+        self.enter()?;
+        let expr = match self.peek()? {
+            FilterToken::Not | FilterToken::Minus => {
+                self.pos += 1;
+                FilterExpr::Not(Box::new(self.parse_value_unary(field, op)?))
+            }
+            FilterToken::LParen => {
+                self.pos += 1;
+                let inner = self.parse_value_or(field, op)?;
+                if self.peek() != Some(&FilterToken::RParen) {
+                    return None;
+                }
+                self.pos += 1;
+                inner
+            }
+            FilterToken::Word(_) | FilterToken::Quoted(_) => {
+                let value = self.take_string()?;
+                FilterExpr::Compare {
+                    field: field.to_owned(),
+                    op,
+                    value,
+                }
+            }
+            _ => return None,
+        };
+        self.leave();
+        Some(expr)
+    }
+}
+
+fn parse_log_filter(filter: &str) -> Option<FilterExpr> {
+    let tokens = tokenize_log_filter(filter)?;
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut parser = FilterParser {
+        tokens,
+        pos: 0,
+        depth: 0,
+    };
+    let expr = parser.parse_or()?;
+    (parser.pos == parser.tokens.len()).then_some(expr)
+}
+
+fn normalize_log_id(raw: &str) -> String {
+    raw.trim()
+        .to_ascii_lowercase()
+        .replace("%2f", "/")
+        .replace("%20", " ")
+}
+
+fn parse_cloud_logging_severity(raw: &str) -> Option<u16> {
+    let trimmed = raw.trim();
+    if let Ok(num) = trimmed.parse::<u16>() {
+        return Some(num);
+    }
+    match trimmed.to_ascii_uppercase().as_str() {
+        "DEFAULT" => Some(0),
+        "DEBUG" => Some(100),
+        "INFO" => Some(200),
+        "NOTICE" => Some(300),
+        "WARNING" => Some(400),
+        "ERROR" => Some(500),
+        "CRITICAL" => Some(600),
+        "ALERT" => Some(700),
+        "EMERGENCY" => Some(800),
+        _ => None,
+    }
+}
+
+fn eval_log_filter(expr: &FilterExpr, probe: &LogProbe, project_id: &str) -> Tri {
+    match expr {
+        FilterExpr::And(items) => items.iter().fold(Tri::True, |acc, item| {
+            acc.and(eval_log_filter(item, probe, project_id))
+        }),
+        FilterExpr::Or(items) => items.iter().fold(Tri::False, |acc, item| {
+            acc.or(eval_log_filter(item, probe, project_id))
+        }),
+        FilterExpr::Not(inner) => eval_log_filter(inner, probe, project_id).not(),
+        FilterExpr::Unknown => Tri::Unknown,
+        FilterExpr::LogId(raw) => {
+            Tri::from_bool(normalize_log_id(raw) == normalize_log_id(probe.log_id))
+        }
+        FilterExpr::Compare { field, op, value } => {
+            let field_lower = field.trim().to_ascii_lowercase();
+            match field_lower.as_str() {
+                "logname" => {
+                    let full_log_name = format!(
+                        "projects/{}/logs/{}",
+                        project_id.to_ascii_lowercase(),
+                        probe.log_name_suffix
+                    );
+                    let decoded_full = normalize_log_id(&full_log_name);
+                    let decoded_val = normalize_log_id(value);
+                    let decoded_id = normalize_log_id(probe.log_id);
+                    match op {
+                        FilterOp::Eq => Tri::from_bool(decoded_val == decoded_full),
+                        FilterOp::Ne => Tri::from_bool(decoded_val != decoded_full),
+                        FilterOp::Has => Tri::from_bool(
+                            decoded_full.contains(&decoded_val)
+                                || decoded_id.contains(&decoded_val),
+                        ),
+                        _ => Tri::Unknown,
+                    }
+                }
+                "resource.type" => {
+                    let val_lower = value.trim().to_ascii_lowercase();
+                    match op {
+                        FilterOp::Eq => Tri::from_bool(val_lower == probe.resource_type),
+                        FilterOp::Ne => Tri::from_bool(val_lower != probe.resource_type),
+                        FilterOp::Has => Tri::from_bool(probe.resource_type.contains(&val_lower)),
+                        _ => Tri::Unknown,
+                    }
+                }
+                "jsonpayload.channel" => {
+                    let val_lower = value.trim().to_ascii_lowercase();
+                    match probe.channel {
+                        Some(channel) => {
+                            let ch_lower = channel.to_ascii_lowercase();
+                            match op {
+                                FilterOp::Eq => Tri::from_bool(val_lower == ch_lower),
+                                FilterOp::Ne => Tri::from_bool(val_lower != ch_lower),
+                                FilterOp::Has => Tri::from_bool(ch_lower.contains(&val_lower)),
+                                _ => Tri::Unknown,
+                            }
+                        }
+                        None => match op {
+                            FilterOp::Eq | FilterOp::Has => Tri::False,
+                            FilterOp::Ne => Tri::True,
+                            _ => Tri::Unknown,
+                        },
+                    }
+                }
+                "severity" => {
+                    let Some(rhs) = parse_cloud_logging_severity(value) else {
+                        return Tri::Unknown;
+                    };
+                    match op {
+                        FilterOp::Eq | FilterOp::Has => Tri::from_bool(probe.severity_level == rhs),
+                        FilterOp::Ne => Tri::from_bool(probe.severity_level != rhs),
+                        FilterOp::Ge => Tri::from_bool(probe.severity_level >= rhs),
+                        FilterOp::Gt => Tri::from_bool(probe.severity_level > rhs),
+                        FilterOp::Le => Tri::from_bool(probe.severity_level <= rhs),
+                        FilterOp::Lt => Tri::from_bool(probe.severity_level < rhs),
+                        _ => Tri::Unknown,
+                    }
+                }
+                name if name == "protopayload" || name.starts_with("protopayload.") => match op {
+                    FilterOp::Eq | FilterOp::Has => Tri::False,
+                    FilterOp::Ne => Tri::True,
+                    _ => Tri::Unknown,
+                },
+                _ => Tri::Unknown,
+            }
+        }
+    }
+}
+
+fn is_required_sink(sink: &Value) -> bool {
+    sink["name"]
+        .as_str()
+        .and_then(|name| name.trim().rsplit('/').next())
+        .is_some_and(|leaf| leaf.eq_ignore_ascii_case("_required"))
+}
+
+fn sink_excludes_app_control(sink: &Value, project_id: &str) -> bool {
     sink["exclusions"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|exclusion| exclusion["disabled"] != Value::Bool(true))
-        .filter_map(|exclusion| exclusion["filter"].as_str())
-        .any(|filter| {
-            let lower = filter.to_ascii_lowercase();
-            lower.contains("codeintegrity")
+        .any(|exclusion| {
+            let Some(filter) = exclusion["filter"].as_str() else {
+                return true;
+            };
+            let trimmed = filter.trim();
+            if trimmed.is_empty() {
+                return true;
+            }
+            let lower = trimmed.to_ascii_lowercase();
+            if lower.contains("codeintegrity")
                 || lower.contains("applocker")
                 || lower.contains("fapolicyd")
                 || lower.contains("auditd")
+                || lower.contains("windows_event_log")
+            {
+                return true;
+            }
+            parse_log_filter(trimmed).is_some_and(|expr| {
+                APP_CONTROL_PROBES
+                    .iter()
+                    .all(|probe| eval_log_filter(&expr, probe, project_id) == Tri::True)
+            })
         })
 }
 
-fn classify_app_control_event(entry: &Value) -> (bool, bool) {
-    let event_id = entry["jsonPayload"]["EventID"]
-        .as_i64()
-        .or_else(|| entry["jsonPayload"]["event_id"].as_i64())
-        .or_else(|| {
-            entry["jsonPayload"]["EventID"]
+fn sink_routes_app_control(sink: &Value, project_id: &str) -> bool {
+    if sink["disabled"] == Value::Bool(true) || is_required_sink(sink) {
+        return false;
+    }
+    if sink_excludes_app_control(sink, project_id) {
+        return false;
+    }
+    let filter = match sink.get("filter") {
+        None | Some(Value::Null) => "",
+        Some(Value::String(raw)) => raw.trim(),
+        Some(_) => return false,
+    };
+    if filter.is_empty() {
+        return true;
+    }
+    let Some(expr) = parse_log_filter(filter) else {
+        return false;
+    };
+    APP_CONTROL_PROBES
+        .iter()
+        .any(|probe| eval_log_filter(&expr, probe, project_id) == Tri::True)
+}
+
+fn is_app_control_channel(channel: &str) -> bool {
+    let lower = channel.to_ascii_lowercase();
+    lower.contains("microsoft-windows-codeintegrity")
+        || lower.contains("microsoft-windows-applocker")
+}
+
+fn entry_matches_app_control_source(entry: &Value) -> bool {
+    if let Some(channel) = entry["jsonPayload"]["Channel"]
+        .as_str()
+        .or_else(|| entry["jsonPayload"]["channel"].as_str())
+    {
+        return is_app_control_channel(channel);
+    }
+    let Some(log_name) = entry["logName"].as_str() else {
+        return false;
+    };
+    let lower = log_name.to_ascii_lowercase();
+    lower.contains("microsoft-windows-codeintegrity")
+        || lower.contains("microsoft-windows-applocker")
+        || lower.contains("fapolicyd")
+        || lower.contains("auditd")
+}
+
+fn extract_windows_event_id(payload: &Value) -> Option<i64> {
+    ["EventID", "EventId", "event_id"].iter().find_map(|field| {
+        payload[*field].as_i64().or_else(|| {
+            payload[*field]
                 .as_str()
                 .and_then(|s| s.trim().parse::<i64>().ok())
-        });
-    if let Some(id) = event_id {
-        let allowed = matches!(id, 3076 | 3089 | 3099 | 8002 | 8005 | 8020 | 8023);
-        let blocked = matches!(
-            id,
-            3004 | 3033 | 3077 | 8003 | 8004 | 8006 | 8007 | 8021 | 8022 | 8024 | 8025
-        );
+        })
+    })
+}
+
+/// Microsoft AppLocker allowed-execution event IDs:
+/// 8002 (EXE/DLL allowed), 8005 (MSI/Script allowed),
+/// 8020 (Packaged app execution allowed), 8023 (Packaged app install allowed).
+/// Per Microsoft WDAC documentation, CodeIntegrity/Operational has no allowed-execution event ID:
+/// 3076 is an audit-mode block, 3077 is an enforced block, 3089 is signature metadata paired with
+/// 3076/3077, and 3099 is policy refresh metadata.
+const WINDOWS_APP_CONTROL_ALLOWED_EVENT_IDS: &[i64] = &[8002, 8005, 8020, 8023];
+
+/// Microsoft WDAC and AppLocker blocked (enforced and audit-mode block) event IDs.
+const WINDOWS_APP_CONTROL_BLOCKED_EVENT_IDS: &[i64] = &[
+    3004, 3033, 3076, 3077, 8003, 8004, 8006, 8007, 8021, 8022, 8024, 8025, 8028, 8029, 8036, 8037,
+];
+
+pub(crate) fn classify_app_control_event(entry: &Value) -> (bool, bool) {
+    if !entry_matches_app_control_source(entry) {
+        return (false, false);
+    }
+    if let Some(id) = extract_windows_event_id(&entry["jsonPayload"]) {
+        let allowed = WINDOWS_APP_CONTROL_ALLOWED_EVENT_IDS.contains(&id);
+        let blocked = WINDOWS_APP_CONTROL_BLOCKED_EVENT_IDS.contains(&id);
         return (allowed, blocked);
     }
     let decision = entry["jsonPayload"]["decision"]
@@ -2271,6 +3007,7 @@ fn classify_app_control_event(entry: &Value) -> (bool, bool) {
         .and_then(normalize_token_lower);
     let text_lower = entry["textPayload"]
         .as_str()
+        .or_else(|| entry["jsonPayload"]["message"].as_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
     let allowed = matches!(decision.as_deref(), Some("allow" | "allowed"))
@@ -2300,16 +3037,14 @@ fn cloud_logging_app_control_events(
 
     if snapshot.logging_sinks.gaps.is_empty() {
         let active_sinks = listed(&snapshot.logging_sinks)
-            .filter(|sink| {
-                sink["disabled"] != Value::Bool(true) && !sink_excludes_app_control(sink)
-            })
+            .filter(|sink| sink_routes_app_control(sink, &snapshot.project.id))
             .count();
         if active_sinks == 0 {
             failed = true;
             facts.push(Fact {
                 key: "no-active-app-control-sink".to_owned(),
                 label: "No active log sink for application control",
-                detail: "No enabled Cloud Logging sink forwards application control logs without excluding them (ISM-1660).".to_owned(),
+                detail: "No enabled non-_Required Cloud Logging sink includes application control logs without excluding them (ISM-1660).".to_owned(),
                 source: LOGGING_SOURCE,
             });
         }
