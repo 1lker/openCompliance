@@ -242,7 +242,8 @@ export function checkOutcomesMatchScope(
   const total = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 };
   for (const { currentCheckOutcomes } of controls) {
     if (!currentCheckOutcomes
-      || (currentCheckOutcomes.notApplicable === undefined) !== (expected.notApplicable === undefined)) return false;
+      || (currentCheckOutcomes.notApplicable === undefined) !== (expected.notApplicable === undefined)
+      || (currentCheckOutcomes.notReported === undefined) !== (expected.notReported === undefined)) return false;
     for (const outcome of outcomes) total[outcome] += currentCheckOutcomes[outcome] ?? 0;
   }
   return outcomes.every((outcome) => {
