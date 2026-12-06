@@ -225,12 +225,6 @@ pub struct ResourceCheck {
     missing_permissions: Vec<&'static str>,
 }
 
-impl ResourceCheck {
-    pub fn reachable(&self) -> bool {
-        self.reachable
-    }
-}
-
 fn problem(error: SourceError) -> ResourceProblem {
     match error {
         SourceError::ScopeDenied => ResourceProblem::MissingPermission,
@@ -242,12 +236,40 @@ fn problem(error: SourceError) -> ResourceProblem {
     }
 }
 
-/// A dry read: mints a repository-scoped token and reads each selected repository.
+/// What a dry read found: each selected repository it read, and the health it records.
+pub struct DryRead {
+    pub checks: Vec<ResourceCheck>,
+    pub health: HealthChange,
+}
+
+impl DryRead {
+    /// Whether GitHub answered every read the dry read made.
+    pub fn verified(&self) -> bool {
+        self.health.state == HealthState::Verified
+    }
+}
+
+/// A dry read: mints a repository-scoped token and reads each selected repository. Before any
+/// repository is selected it lists the installation's repositories instead, so the health it
+/// records always rests on an answer from GitHub: a refused key or a removed installation is
+/// recorded as such, never as verified.
 pub async fn validate(
     connection: &Connection,
     credentials: &AppCredentials,
     resources: &[String],
-) -> Vec<ResourceCheck> {
+) -> DryRead {
+    if resources.is_empty() {
+        let listed = tokio::time::timeout(
+            PREPARE_TIMEOUT,
+            connection.transport().list_installation(credentials),
+        )
+        .await
+        .unwrap_or(Err(SourceError::Unavailable));
+        return DryRead {
+            checks: Vec::new(),
+            health: failure_health(listed.err().map(problem).into_iter().collect(), false),
+        };
+    }
     let mut checks = Vec::with_capacity(resources.len());
     for resource in resources {
         let outcome = match parse_repository(resource) {
@@ -273,41 +295,46 @@ pub async fn validate(
             },
         });
     }
-    checks
+    let reached = checks.iter().any(|check| check.reachable);
+    let health = failure_health(
+        checks.iter().filter_map(|check| check.problem).collect(),
+        reached,
+    );
+    DryRead { checks, health }
 }
 
-/// Health from a dry read: all reachable is healthy, a partial or rate-limited read is
-/// degraded, and nothing reachable is failing.
-pub fn validation_health(checks: &[ResourceCheck]) -> HealthChange {
-    let reachable = checks.iter().filter(|check| check.reachable).count();
-    let limited = checks
-        .iter()
-        .any(|check| check.problem == Some(ResourceProblem::RateLimited));
-    let missing = checks
-        .iter()
-        .any(|check| check.problem == Some(ResourceProblem::MissingPermission));
-    if reachable == checks.len() {
-        HealthChange {
+/// Health from the problems of a dry read, given whether any read succeeded: no problem is
+/// verified, a rate limit or a partial read is degraded, and nothing read is failing. The
+/// reason is the category of the problem that matters most, as a run records it: a refused
+/// credential records none.
+fn failure_health(problems: Vec<ResourceProblem>, reached: bool) -> HealthChange {
+    let worst = [
+        ResourceProblem::RateLimited,
+        ResourceProblem::MissingPermission,
+        ResourceProblem::Unreachable,
+        ResourceProblem::CredentialInvalid,
+    ]
+    .into_iter()
+    .find(|kind| problems.contains(kind));
+    let Some(worst) = worst else {
+        return HealthChange {
             state: HealthState::Verified,
             reason: None,
-        }
-    } else if limited {
-        HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::RateLimit),
-        }
-    } else if reachable > 0 {
-        HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::MissingPermission),
-        }
-    } else {
-        HealthChange {
-            state: HealthState::Revoked,
-            reason: missing
-                .then_some(CoverageReason::MissingPermission)
-                .or(Some(CoverageReason::SourceUnavailable)),
-        }
+        };
+    };
+    let reason = match worst {
+        ResourceProblem::RateLimited => Some(CoverageReason::RateLimit),
+        ResourceProblem::MissingPermission => Some(CoverageReason::MissingPermission),
+        ResourceProblem::Unreachable => Some(CoverageReason::SourceUnavailable),
+        ResourceProblem::CredentialInvalid => None,
+    };
+    HealthChange {
+        state: if reached || worst == ResourceProblem::RateLimited {
+            HealthState::Degraded
+        } else {
+            HealthState::Revoked
+        },
+        reason,
     }
 }
 

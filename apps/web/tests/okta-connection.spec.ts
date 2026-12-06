@@ -711,6 +711,7 @@ test("the Connectors screen lists Okta, links to its page and shows its key file
     provider: "okta",
     collection: "connected",
     health: "healthy",
+    healthReason: null,
     resources: ["northwind.okta.com"],
     secretReference: { source: "file", reference: "/run/secrets/okta_service_app_key" },
     previousSecretReference: null,

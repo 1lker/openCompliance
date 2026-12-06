@@ -39,5 +39,10 @@ export default function ControlsScreen() {
   if (route.kind === "evidence-request") {
     return <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />;
   }
-  return <FocusedControl key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />;
+  // The control page stays when only its link's revision changes, as when it follows a revision saved on it.
+  const page = route.focus ? `control:${route.focus.controlId}` : search;
+  return (
+    <FocusedControl key={`${sessionKey}:${page}`} access={access} focus={route.focus} onNavigateSearch={onNavigateSearch}
+      onAccessChange={onAccessChange} />
+  );
 }
