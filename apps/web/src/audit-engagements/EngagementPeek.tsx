@@ -11,7 +11,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
@@ -41,6 +41,7 @@ export function EngagementPeek({
   peekId,
   summary,
   onClose,
+  onOpenFullRecord,
   onMissing,
   onAuthFailure,
 }: {
@@ -48,6 +49,7 @@ export function EngagementPeek({
   peekId: string;
   summary?: AuditEngagement;
   onClose: () => void;
+  onOpenFullRecord: () => void;
   onMissing: (id: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -109,6 +111,13 @@ export function EngagementPeek({
   const detail = load.status === "ready" ? load.detail : undefined;
   const engagement = detail?.engagement ?? summary;
   const fullRecordHref = engagementHref({ engagementId: peekId });
+  function openFullRecord(event: MouseEvent) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!anchor) return;
+    event.preventDefault();
+    onOpenFullRecord();
+  }
   const title = engagement?.title ?? "Audit engagement";
   const subtitle = engagement && isAuditTypeStated(engagement.assuranceType)
     ? `${assuranceLabel(engagement.assuranceType)} · Audit engagement`
@@ -142,7 +151,9 @@ export function EngagementPeek({
         onClose={onClose}
         footer={load.status !== "missing" ? (
           <>
-            <Button label="Open full record" variant="secondary" href={fullRecordHref} />
+            <span onClick={openFullRecord}>
+              <Button label="Open full record" variant="secondary" href={fullRecordHref} />
+            </span>
             <Button label="Export handoff" variant="primary" onClick={() => setExporting(true)} />
           </>
         ) : undefined}
@@ -239,7 +250,7 @@ export function EngagementPeek({
                       {sections.map((section) => (
                         <ListItem
                           key={section.label}
-                          label={<Link href={fullRecordHref}>{section.label}</Link>}
+                          label={<Link href={fullRecordHref} onClick={openFullRecord}>{section.label}</Link>}
                           endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
                         />
                       ))}

@@ -372,6 +372,7 @@ export default function AuditEngagements({
           peekId={requestedPeekId}
           summary={peekSummary}
           onClose={closePeek}
+          onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
           onMissing={removeStaleEngagement}
           onAuthFailure={handleAuthFailure}
         />
