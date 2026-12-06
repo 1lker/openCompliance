@@ -7,6 +7,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { NO_AUTOMATED_TEST } from "./counting";
 import { CONNECTOR_STATES, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { useConnectorCoverage } from "./useConnectorCoverage";
@@ -14,8 +15,8 @@ import { useConnectorCoverage } from "./useConnectorCoverage";
 type Tester = { connector: CoverageConnector; test: CoverageTest };
 
 /**
- * The connectors whose tests would provide evidence for one requirement of a shipped framework, each
- * with its connection, or the plain fact that the requirement stays manual evidence.
+ * The connectors whose tests map directly to one requirement of a shipped framework, each with its
+ * connection, or the plain fact that the requirement has no automated test yet.
  */
 export default function RequirementConnectors({ access, framework, edition, identifier, onAccessChange }: {
   access: WorkspaceAccess;
@@ -39,7 +40,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
     <VStack as="section" gap={2} aria-labelledby="framework-tested-by-heading">
       <Heading id="framework-tested-by-heading" level={4}>Automated tests</Heading>
       {testers.length === 0 ? (
-        <Text type="supporting" color="secondary">No connector in this release tests this requirement, so it stays manual evidence.</Text>
+        <Text type="supporting" color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
       ) : (
         <VStack gap={3} as="ul">
           {testers.map(({ connector, test }) => {

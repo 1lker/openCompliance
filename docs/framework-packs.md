@@ -103,6 +103,14 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - The ISO/IEC 27001 access control and backup rows rest on a reading of the control text only: the standard's paid text has not been checked for them.
 - A row counts as in force only through a policy linked to its control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
 
+## Automated tests
+
+- A requirement has an automated test only when a shipped test maps to it directly. `apps/api/test-catalog/requirements.json` holds those mappings: for each shipped test, the framework requirements its connector research of 4 December 2026 names, with the research file and test they were copied from. A test never supports a requirement through a control. A starter control that names the test, or a control mapped to the requirement, does not make the test count for it.
+- The API reads the file at startup and does not start when it names a test the catalog does not hold, a pack or requirement the shipped packs do not hold, a section, the same pack or requirement twice, or a mapping without its research source. A shipped test the file does not list supports no requirement.
+- Connector coverage keeps two numbers for each active framework. **With an automated test** counts the requirements a shipped test maps to directly. **With a complete test run** counts those whose test belongs to a connected connector and whose latest run read its whole scope, so it is 0 while no connector is connected. A framework that no test maps to shows **No automated test yet**, as does a requirement with none.
+- Under **Supports**, **Tests** lists only a test's direct mappings. A requirement's detail lists its automated tests, then, under **Tests of mapped controls**, the tests of the controls mapped to it that do not map to it directly. Those check a control, not the requirement, and count in neither number.
+- Why the figures changed: a test used to count for every requirement that a starter control naming it maps to, so a starter control with broad mappings made every one of its tests count for each of them. Now only the research decides. With this release's packs, code scanning no longer counts for SOC 2 CC6.8 and CC7.1 or ISO/IEC 27001 A.8.8 (other tests still do), and the research adds requirements that no starter control maps to. Each framework's **With an automated test** count stays or grows: SOC 2 from 14 to 16, ISO/IEC 27001 from 31 to 37 and GDPR from 1 to 2. A starter control that maps to more requirements no longer raises either number.
+
 ## API
 
 All routes are operator-only. Reviewers, testers, participants and other workspaces get `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
@@ -116,5 +124,6 @@ All routes are operator-only. Reviewers, testers, participants and other workspa
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |
 
 Writes carry `workspaceId`, `memberId` and `requestId`. Repeating a request ID with the same payload returns the original result; a different payload gets `409 request_id_reused`.

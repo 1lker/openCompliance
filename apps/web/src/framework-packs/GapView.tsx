@@ -17,6 +17,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import RequirementControlTests from "./RequirementControlTests";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
@@ -285,8 +286,12 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
                 </>
               )}
             {selected.state !== "section" && pack.origin === "shipped" && (
-              <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
-                identifier={selected.identifier} onAccessChange={onAccessChange} />
+              <>
+                <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
+                  identifier={selected.identifier} onAccessChange={onAccessChange} />
+                <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
+                  controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
+              </>
             )}
           </VStack>
         )}

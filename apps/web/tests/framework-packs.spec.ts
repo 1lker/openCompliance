@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { notifications } from "./support/toast";
 
@@ -108,6 +109,23 @@ async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: b
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, controls: [control, inventory], nextBefore: null },
   }));
+  await mockControlTests(page, () => []);
+}
+
+const codeScanning = {
+  ruleId: "github.code-scanning-enabled", title: "Code scanning enabled", provider: "github" as const,
+  controls: [{ controlId: control.id, title: control.title }],
+};
+
+/** Answers each requirement's tests of mapped controls, and records which requirements were read. */
+async function mockControlTests(page: Page, tests: (identifier: string) => (typeof codeScanning)[]) {
+  const reads: string[] = [];
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements/*/control-tests", (route) => {
+    const identifier = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) ?? "");
+    reads.push(identifier);
+    return route.fulfill({ json: { access: operator, tests: tests(identifier) } });
+  });
+  return reads;
 }
 
 test("activates a shipped pack, lists requirements with no control and maps a control from the requirement", { tag: "@matrix" }, async ({ page }) => {
@@ -206,8 +224,33 @@ test("a requirement names the connectors whose tests would provide its evidence,
   await expect(tests.getByText("Not connected", { exact: true })).toBeVisible();
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.6.1");
-  await expect(page.getByRole("region", { name: "Automated tests" }).getByText("No connector in this release tests this requirement, so it stays manual evidence."))
-    .toBeVisible();
+  await expect(page.getByRole("region", { name: "Automated tests" }).getByText(NO_AUTOMATED_TEST, { exact: false })).toBeVisible();
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations).toEqual([]);
+});
+
+test("a requirement lists the tests of its mapped controls apart from its automated tests, read once a control is mapped", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  await mockConnectorCoverage(page);
+  const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" ? [codeScanning] : []);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const automated = page.getByRole("region", { name: "Automated tests" });
+  const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
+  await expect(automated).toBeVisible();
+  await expect(ofControls).toHaveCount(0);
+  expect(reads).toEqual([]);
+
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control" });
+  await drawer.getByRole("button", { name: /^Control/ }).click();
+  await page.getByRole("option", { name: new RegExp(control.title) }).click();
+  await drawer.getByRole("button", { name: "Map control" }).click();
+
+  await expect(ofControls.getByRole("link", { name: codeScanning.title })).toHaveAttribute("href", "/tests?rule=github.code-scanning-enabled");
+  await expect(ofControls.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}`);
+  await expect(automated.getByRole("link", { name: codeScanning.title })).toHaveCount(0);
+  expect([...new Set(reads)]).toEqual(["A.5.15"]);
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations).toEqual([]);
 });

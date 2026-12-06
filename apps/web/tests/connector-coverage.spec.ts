@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
-import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE } from "../src/connector-coverage/counting";
+import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE, NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import {
   coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage, nothingConnected, operator,
 } from "./support/connectorCoverage";
@@ -44,6 +44,25 @@ test("an operator sees the counts of each active framework and each connector's 
   await expect(page.getByText("2 connectors")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("%");
   expect(reads.count).toBe(1);
+  expect((await scanPage(page)).violations).toEqual([]);
+});
+
+test("a framework no test maps to directly says it has no automated test yet in place of that count", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  const view = coverage();
+  await mockConnectorCoverage(page, {
+    ...view,
+    frameworks: view.frameworks.map((framework) => framework.framework === "eu-gdpr"
+      ? { ...framework, withTest: 0, manualOnly: framework.requirementCount, covered: 0 }
+      : framework),
+  });
+  await page.goto("/connector-coverage");
+  const frameworks = page.getByRole("region", { name: "Frameworks" });
+  const row = (name: string) => frameworks.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  await expect(row("GDPR")).toContainText(NO_AUTOMATED_TEST);
+  await expect(row("GDPR")).toContainText("43 of 43");
+  await expect(row("ISO/IEC 27001")).not.toContainText(NO_AUTOMATED_TEST);
+  await expect(row("ISO/IEC 27001")).toContainText("3 of 100");
   expect((await scanPage(page)).violations).toEqual([]);
 });
 

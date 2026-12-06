@@ -9,6 +9,7 @@ export type RequirementState = components["schemas"]["RequirementState"];
 export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type ImportPack = components["schemas"]["ImportPack"];
+export type RequirementControlTest = components["schemas"]["RequirementControlTest"];
 type ImportSource =
   | { format: "json"; content: string }
   | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
@@ -67,6 +68,14 @@ export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: A
   if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
     || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
   return payload as unknown as GapView;
+}
+
+/** The tests of the controls mapped to a requirement that do not count as its automated tests. */
+export async function readControlTests(access: WorkspaceAccess, pack: PackKey, identifier: string, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(
+    packPath(pack, `requirements/${encodeURIComponent(identifier)}/control-tests`), access, { signal });
+  if (status !== 200 || !Array.isArray(payload.tests)) throw new ControlScopeError();
+  return payload.tests as RequirementControlTest[];
 }
 
 export async function mapControl(

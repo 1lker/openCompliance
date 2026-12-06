@@ -9,7 +9,7 @@ import { packKey } from "../framework-packs/transport";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { workspaceHref } from "../routes/paths";
-import { COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE } from "./counting";
+import { COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE, NO_AUTOMATED_TEST } from "./counting";
 import { countOf } from "./display";
 import type { CoverageFramework } from "./transport";
 
@@ -17,6 +17,13 @@ const FRAMEWORKS_HEADING_ID = "connector-coverage-frameworks";
 
 function Count({ framework, count, isSupporting }: { framework: CoverageFramework; count: number; isSupporting?: boolean }) {
   return <Text as="span" type={isSupporting ? "supporting" : undefined} hasTabularNumbers>{countOf(count, framework.requirementCount)}</Text>;
+}
+
+/** The count of requirements with an automated test, or the plain fact that the framework has none. */
+function WithTest({ framework, isSupporting }: { framework: CoverageFramework; isSupporting?: boolean }) {
+  return framework.withTest === 0
+    ? <Text as="span" type="supporting" color="secondary">{NO_AUTOMATED_TEST}</Text>
+    : <Count framework={framework} count={framework.withTest} isSupporting={isSupporting} />;
 }
 
 function frameworkName(framework: CoverageFramework) {
@@ -29,9 +36,9 @@ function frameworkName(framework: CoverageFramework) {
 }
 
 /**
- * For each active framework, how many of its requirements have an automated test, only manual
- * evidence, or a connected connector's test whose latest run read its whole scope. Counts only,
- * each with its total.
+ * For each active framework, how many of its requirements have an automated test (a test that maps
+ * to the requirement directly), only manual evidence, or a connected connector's test whose latest
+ * run read its whole scope. Counts only, each with its total.
  */
 export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: CoverageFramework[]; isNarrow: boolean }) {
   const rows = frameworks.map((framework) => ({ ...framework, key: packKey(framework) }));
@@ -41,7 +48,8 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
       renderCell: (framework) => (
         <VStack gap={1}>
           {frameworkName(framework)}
-          <Text type="supporting">With an automated test: <Count framework={framework} count={framework.withTest} isSupporting /></Text>
+          {framework.withTest === 0 ? <WithTest framework={framework} isSupporting />
+            : <Text type="supporting">With an automated test: <WithTest framework={framework} isSupporting /></Text>}
           <Text type="supporting">Manual evidence only: <Count framework={framework} count={framework.manualOnly} isSupporting /></Text>
           <Text type="supporting">{COMPLETE_RUN_COUNT_LABEL}: <Count framework={framework} count={framework.covered} isSupporting /></Text>
         </VStack>
@@ -49,7 +57,7 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
     }]
     : [
       { key: "framework", header: "Framework", renderCell: frameworkName },
-      { key: "withTest", header: "With an automated test", renderCell: (framework) => <Count framework={framework} count={framework.withTest} /> },
+      { key: "withTest", header: "With an automated test", renderCell: (framework) => <WithTest framework={framework} /> },
       { key: "manualOnly", header: "Manual evidence only", renderCell: (framework) => <Count framework={framework} count={framework.manualOnly} /> },
       { key: "covered", header: COMPLETE_RUN_COUNT_LABEL, renderCell: (framework) => <Count framework={framework} count={framework.covered} /> },
     ];
