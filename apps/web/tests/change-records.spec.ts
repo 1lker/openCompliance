@@ -51,8 +51,7 @@ const marco = person("marco-alvarez", "Marco Alvarez");
 const omar = person("omar-haddad", "Omar Haddad");
 
 const defaultSettings: ChangeSettings = {
-  emergencyApprovalWindowHours: 48,
-  isDefault: true,
+  emergencyApprovalWindowHours: null,
   updatedAt: null,
   updatedBy: null,
 };
@@ -208,11 +207,31 @@ async function mockChangeRoutes(
       nextAfter: string | null;
       status?: number;
     };
-    details?: Record<string, { change: ChangeRecord; evidenceDocuments?: ChangeEvidenceDocument[]; history?: ChangeHistoryEvent[] }>;
+    settings?: ChangeSettings;
+    details?:
+      | Record<
+        string,
+        {
+          change: ChangeRecord;
+          evidenceDocuments?: ChangeEvidenceDocument[];
+          history?: ChangeHistoryEvent[];
+          nextHistoryBefore?: string | null;
+        }
+      >
+      | ((
+        id: string,
+        before: string | null,
+      ) => {
+        change: ChangeRecord;
+        evidenceDocuments?: ChangeEvidenceDocument[];
+        history?: ChangeHistoryEvent[];
+        nextHistoryBefore?: string | null;
+        status?: number;
+      } | undefined);
   } = {},
 ) {
   const listRequests: URLSearchParams[] = [];
-  const detailRequests: string[] = [];
+  const detailRequests: Array<{ id: string; before: string | null }> = [];
 
   await page.route(/\/api\/changes(?:\?|$)/, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -232,20 +251,27 @@ async function mockChangeRoutes(
         changes: result.changes,
         total: result.total,
         nextAfter: result.nextAfter,
-        settings: defaultSettings,
+        settings: options.settings ?? defaultSettings,
       },
     });
   });
 
   await page.route(/\/api\/changes\/([^/?]+)(?:\?|$)/, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const match = /\/api\/changes\/([^/?]+)/.exec(new URL(route.request().url()).pathname);
+    const url = new URL(route.request().url());
+    const match = /\/api\/changes\/([^/?]+)/.exec(url.pathname);
     const id = match?.[1] ?? "";
     if (id === "systems" || id === "settings") return route.fallback();
-    detailRequests.push(id);
-    const detail = options.details?.[id];
+    const before = url.searchParams.get("before");
+    detailRequests.push({ id, before });
+    const detail = typeof options.details === "function"
+      ? options.details(id, before)
+      : options.details?.[id];
     if (!detail) {
       return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    if ("status" in detail && detail.status && detail.status >= 400) {
+      return route.fulfill({ status: detail.status, json: { error: "unavailable" } });
     }
     return route.fulfill({
       json: {
@@ -253,7 +279,7 @@ async function mockChangeRoutes(
         change: detail.change,
         evidenceDocuments: detail.evidenceDocuments ?? [],
         history: detail.history ?? [],
-        nextHistoryBefore: null,
+        nextHistoryBefore: detail.nextHistoryBefore ?? null,
       },
     });
   });
@@ -266,10 +292,12 @@ test("persists period and facet filters in the URL across reload and clears them
   const { listRequests } = await mockChangeRoutes(page, operator, {
     pages: (params) => {
       const state = params.get("state");
+      const source = params.get("source");
       const q = (params.get("q") ?? "").toLowerCase();
       const all = [unapprovedNormalChange, awaitingApprovalOtherRequester];
       const filtered = all.filter((item) =>
         (!state || item.state === state)
+        && (!source || item.source === source)
         && (!q || item.title.toLowerCase().includes(q)),
       );
       return { changes: filtered, total: filtered.length, nextAfter: null };
@@ -293,6 +321,9 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "Cloud console & IAM" }).click();
 
+  await page.getByRole("combobox", { name: "Source" }).click();
+  await page.getByRole("option", { name: "Manual" }).click();
+
   await expect(page).toHaveURL((url) =>
     url.pathname === "/changes"
     && url.searchParams.get("q") === "firewall"
@@ -300,7 +331,8 @@ test("persists period and facet filters in the URL across reload and clears them
     && url.searchParams.get("to") === "2026-12-31"
     && url.searchParams.get("state") === "implemented_without_approval"
     && url.searchParams.get("type") === "normal"
-    && url.searchParams.get("category") === "cloud-console-and-iam",
+    && url.searchParams.get("category") === "cloud-console-and-iam"
+    && url.searchParams.get("source") === "manual",
   );
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
@@ -314,6 +346,7 @@ test("persists period and facet filters in the URL across reload and clears them
   expect(lastQuery.get("state")).toBe("implemented_without_approval");
   expect(lastQuery.get("changeType")).toBe("normal");
   expect(lastQuery.get("category")).toBe("cloud-console-and-iam");
+  expect(lastQuery.get("source")).toBe("manual");
   expect(lastQuery.get("q")).toBe("firewall");
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
@@ -526,4 +559,236 @@ test("enforces role visibility and independent approval boundaries across operat
     await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
     expect(listRequests).toEqual([]);
   }
+});
+
+test("shows separate Planned and Actual columns on wide screens and collapses secondary filters below 640 px", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: (params) => {
+      const source = params.get("source");
+      const all = [unapprovedNormalChange, awaitingApprovalOtherRequester];
+      const filtered = source ? all.filter((item) => item.source === source) : all;
+      return { changes: filtered, total: filtered.length, nextAfter: null };
+    },
+  });
+
+  await page.goto("/changes");
+  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
+  const table = page.getByRole("table", { name: "Change records" });
+  await expect(table).toBeVisible();
+
+  if (isNarrow) {
+    await expect(page.getByLabel("Search changes")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Source" })).toBeHidden();
+    const filterToggle = page.getByRole("button", { name: /^Filters/ });
+    await expect(filterToggle).toBeVisible();
+    await filterToggle.click();
+    await page.getByRole("combobox", { name: "Source" }).click();
+    await page.getByRole("option", { name: "CSV import" }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get("source") === "csv_import");
+    await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+  } else {
+    await expect(table.getByRole("columnheader", { name: "Planned", exact: true })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "Actual", exact: true })).toBeVisible();
+    await expect(table.locator('time[datetime="2026-12-03T10:00:00Z"]')).toBeVisible();
+    await expect(table.locator('time[datetime="2026-12-03T10:15:00Z"]')).toBeVisible();
+  }
+});
+
+test("preserves unapproved-implementation warning on closed changes and labels standard vs imported approvals accurately", async ({ page }) => {
+  const closedUnapproved: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "201",
+    title: "Closed unapproved firewall edit",
+    state: "closed",
+    implementedWithoutApproval: true,
+    closedAt: "2026-12-04T15:00:00Z",
+    closedBy: priya,
+    closureNote: "Reviewed during post-incident audit.",
+  };
+  const approvedStandard: ChangeRecord = {
+    ...secondPageChange,
+    id: "202",
+    title: "Standard DNS CAA update",
+    changeType: "standard",
+    state: "approved",
+    approvedAt: null,
+    approvedBy: null,
+    implementedWithoutApproval: false,
+  };
+  const importedApprovedNormal: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "203",
+    title: "Imported approved IAM role change",
+    changeType: "normal",
+    state: "approved",
+    source: "csv_import",
+    sourceName: "Jira",
+    approvedAt: "2026-12-04T08:00:00Z",
+    approvedBy: null,
+    implementedWithoutApproval: false,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({
+      changes: [closedUnapproved, approvedStandard, importedApprovedNormal],
+      total: 3,
+      nextAfter: null,
+    }),
+    details: {
+      "201": { change: closedUnapproved },
+      "202": { change: approvedStandard },
+      "203": { change: importedApprovedNormal },
+    },
+  });
+
+  // 1. Closed record with implementedWithoutApproval: true keeps warning across Register, Peek, and Record Page.
+  await page.goto("/changes");
+  const closedRow = page.getByRole("row").filter({ hasText: closedUnapproved.title });
+  await expect(closedRow.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(closedRow.getByText("Implemented without approval", { exact: true })).toBeVisible();
+
+  await closedRow.getByRole("link", { name: closedUnapproved.title }).click();
+  const peek = page.getByRole("dialog", { name: closedUnapproved.title });
+  await expect(peek.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Implemented without approval", { exact: true })).toBeVisible();
+
+  await page.goto("/changes/201");
+  await expect(page.getByRole("heading", { level: 1, name: closedUnapproved.title })).toBeVisible();
+  await expect(page.getByText("Closed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Implemented without approval", { exact: true }).first()).toBeVisible();
+
+  // 2. Approved Standard change without approvedAt/approvedBy shows pre-approved standard change (not "Not approved yet").
+  await page.goto("/changes/202");
+  await expect(page.getByRole("heading", { level: 1, name: approvedStandard.title })).toBeVisible();
+  await expect(page.getByText("Pre-approved standard change", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not approved yet", { exact: true })).toHaveCount(0);
+
+  // 3. CSV-imported approved Normal change without approvedBy shows imported approval (never "Pre-approved standard change").
+  await page.goto("/changes/203");
+  await expect(page.getByRole("heading", { level: 1, name: importedApprovedNormal.title })).toBeVisible();
+  await expect(page.getByText("Imported approval", { exact: true })).toBeVisible();
+  await expect(page.locator('time[datetime="2026-12-04T08:00:00Z"]')).toBeVisible();
+  await expect(page.getByText("Pre-approved standard change", { exact: true })).toHaveCount(0);
+});
+
+test("paginates record history via nextHistoryBefore cursor using Pagination", async ({ page }) => {
+  const pageOneHistory: ChangeHistoryEvent[] = [
+    {
+      id: "h-31",
+      action: "closed",
+      actor: priya,
+      occurredAt: "2026-12-05T10:00:00Z",
+      fromState: "implemented",
+      toState: "closed",
+      note: "Final page 1 event.",
+    },
+  ];
+  const pageTwoHistory: ChangeHistoryEvent[] = [
+    {
+      id: "h-1",
+      action: "created",
+      actor: marco,
+      occurredAt: "2026-12-01T08:00:00Z",
+      fromState: null,
+      toState: "draft",
+      note: "Initial page 2 event.",
+    },
+  ];
+
+  await mockSession(page, operator);
+  const { detailRequests } = await mockChangeRoutes(page, operator, {
+    details: (id, before) => {
+      if (id !== "101") return undefined;
+      if (before === "h-30") {
+        return { change: unapprovedNormalChange, history: pageTwoHistory, nextHistoryBefore: null };
+      }
+      return { change: unapprovedNormalChange, history: pageOneHistory, nextHistoryBefore: "h-30" };
+    },
+  });
+
+  await page.goto("/changes/101?tab=history");
+  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
+  const pagination = page.getByRole("navigation", { name: "Change history pages" });
+  await expect(pagination).toBeVisible();
+
+  await pagination.getByRole("button", { name: /next/i }).click();
+  await expect(page.getByText("Initial page 2 event.", { exact: true })).toBeVisible();
+  expect(detailRequests.some((req) => req.id === "101" && req.before === "h-30")).toBe(true);
+
+  await pagination.getByRole("button", { name: /previous/i }).click();
+  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
+});
+
+test("waits on navigation verification without duplicate headers", async ({ page }) => {
+  let releaseSecondSession: (() => void) | null = null;
+  let sessionCount = 0;
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", async (route) => {
+    sessionCount += 1;
+    if (sessionCount === 2) {
+      await new Promise<void>((resolve) => {
+        releaseSecondSession = resolve;
+      });
+    }
+    await route.fulfill({ json: operator });
+  });
+
+  const { detailRequests } = await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
+    details: {
+      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
+    },
+  });
+
+  // Load register first, open peek, then navigate to full record while second session verification is held.
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await page.getByRole("link", { name: unapprovedNormalChange.title }).click();
+  const peek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
+  await expect(peek).toBeVisible();
+  await expect.poll(() => detailRequests.length).toBeGreaterThan(0);
+  const detailCallsBeforeNav = detailRequests.length;
+
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  // While session verification is in flight, WorkspacePending renders with a single PageHeader and no premature detail fetch.
+  await expect(page.getByRole("status").filter({ hasText: "Loading changes" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  expect(detailRequests.length).toBe(detailCallsBeforeNav);
+
+  // Release session verification; full record renders cleanly with one PageHeader.
+  releaseSecondSession?.();
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+});
+
+test("retries transient 503 detail responses once automatically while 404 fails without retry", async ({ page }) => {
+  await mockSession(page, operator);
+  let transientAttempts = 0;
+  let notFoundAttempts = 0;
+  await mockChangeRoutes(page, operator, {
+    details: (id) => {
+      if (id === "101") {
+        transientAttempts += 1;
+        if (transientAttempts === 1) {
+          return { change: unapprovedNormalChange, status: 503 };
+        }
+        return { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory };
+      }
+      if (id === "999") {
+        notFoundAttempts += 1;
+      }
+      return undefined;
+    },
+  });
+
+  await page.goto("/changes/101");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  expect(transientAttempts).toBe(2);
+
+  await page.goto("/changes/999");
+  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  expect(notFoundAttempts).toBe(1);
 });

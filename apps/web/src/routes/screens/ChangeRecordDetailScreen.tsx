@@ -1,14 +1,18 @@
 import ChangeRecordPage from "../../change-records/ChangeRecordPage";
+import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useOwnPageHeader, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 export default function ChangeRecordDetailScreen() {
-  const { access, sessionKey, search, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
+  const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const admitted = (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer")
     && access.workspaceId !== "demo";
-  useOwnPageHeader(admitted);
+  useOwnPageHeader(admitted && !verifyingNavigation);
   if (!admitted) {
     return <OverviewFallback overview={overview} />;
+  }
+  if (verifyingNavigation) {
+    return <WorkspacePending view="changes" />;
   }
   const changeId = new URLSearchParams(search).get("changeId") ?? "";
   return (

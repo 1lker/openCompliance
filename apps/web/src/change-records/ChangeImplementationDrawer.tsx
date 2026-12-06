@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,7 +22,7 @@ import {
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS } from "./constants";
+import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
 import {
   ChangeApiError,
   ChangeScopeError,
@@ -34,7 +35,6 @@ type ImplementationField = "actualDate" | "actualTime" | "outcome" | "notes";
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const NOTES_MAX = 4000;
 
 const OUTCOME_DESCRIPTIONS: Record<ChangeOutcome, string> = {
   successful: "The change was applied and post-change verification succeeded.",
@@ -90,8 +90,8 @@ function validateField(
     case "outcome":
       return CHANGE_OUTCOMES.includes(state.outcome) ? null : { field, message: "Choose an implementation outcome." };
     case "notes":
-      return [...state.notes.trim()].length > NOTES_MAX
-        ? { field, message: `Use ${NOTES_MAX.toLocaleString("en")} characters or fewer.` }
+      return [...state.notes.trim()].length > CHANGE_TEXT_MAX
+        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
         : null;
   }
 }
@@ -132,6 +132,7 @@ export function ChangeImplementationDrawer({
   const [notes, setNotes] = useState("");
   const [selectedDocs, setSelectedDocs] = useState<EvidenceDocument[]>([]);
   const [docSearch, setDocSearch] = useState("");
+  const [docCursors, setDocCursors] = useState<string[]>([]);
   const [documents, setDocuments] = useState<EvidenceDocument[] | null>(null);
   const [olderDocuments, setOlderDocuments] = useState<string | null>(null);
   const [loadingDocs, setLoadingDocs] = useState(false);
@@ -164,6 +165,7 @@ export function ChangeImplementationDrawer({
     setNotes("");
     setSelectedDocs([]);
     setDocSearch("");
+    setDocCursors([]);
     setProblem(null);
     setErrorText("");
     setBusy(false);
@@ -179,6 +181,9 @@ export function ChangeImplementationDrawer({
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
 
+  const currentDocBefore = docCursors.at(-1) ?? null;
+  const docPage = docCursors.length + 1;
+
   function loadDocumentsPage(searchTerm: string, before: string | null) {
     docsControllerRef.current?.abort();
     const controller = new AbortController();
@@ -188,9 +193,7 @@ export function ChangeImplementationDrawer({
     listDocuments({ search: searchTerm, classification: null }, before, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
-        setDocuments((current) => (before && current
-          ? [...current, ...page.documents.filter((doc) => !current.some((existing) => existing.id === doc.id))]
-          : page.documents));
+        setDocuments(page.documents);
         setOlderDocuments(page.nextBefore);
       },
       (failure) => {
@@ -211,9 +214,23 @@ export function ChangeImplementationDrawer({
     if (!isOpen || !record) return;
     setDocuments(null);
     setOlderDocuments(null);
-    const controller = loadDocumentsPage(docSearch, null);
+    const controller = loadDocumentsPage(docSearch, currentDocBefore);
     return () => controller.abort();
-  }, [isOpen, record?.id, docSearch, docsReloadKey]);
+  }, [isOpen, record?.id, docSearch, currentDocBefore, docsReloadKey]);
+
+  function handleDocSearchChange(next: string) {
+    setDocSearch(next);
+    setDocCursors([]);
+  }
+
+  function handleDocumentPageChange(targetPage: number) {
+    if (loadingDocs || busy) return;
+    if (targetPage > docPage && olderDocuments) {
+      setDocCursors((current) => [...current, olderDocuments]);
+    } else if (targetPage < docPage) {
+      setDocCursors((current) => current.slice(0, Math.max(0, targetPage - 1)));
+    }
+  }
 
   const knownDocumentsById = useMemo(() => {
     const map = new Map<string, EvidenceDocument>();
@@ -360,7 +377,7 @@ export function ChangeImplementationDrawer({
 
       {isEmergencyAwaitingPostHoc && (
         <Text type="supporting" color="secondary">
-          This emergency change remains marked emergency permanently and requires independent post-hoc approval within the workspace emergency approval window after implementation.
+          This emergency change remains marked emergency permanently and requires independent post-hoc approval after implementation.
         </Text>
       )}
 
@@ -457,7 +474,7 @@ export function ChangeImplementationDrawer({
           isOptional
           value={docSearch}
           isDisabled={busy}
-          onChange={setDocSearch}
+          onChange={handleDocSearchChange}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.preventDefault();
           }}
@@ -470,7 +487,7 @@ export function ChangeImplementationDrawer({
             </Text>
             <HStack gap={2} wrap="wrap" role="list" aria-label="Selected evidence documents">
               {selectedDocs.map((doc) => (
-                <div key={doc.id} role="listitem">
+                <VStack key={doc.id} role="listitem">
                   <Token
                     label={doc.title}
                     isDisabled={busy}
@@ -479,7 +496,7 @@ export function ChangeImplementationDrawer({
                       requestIdRef.current = newChangeRequestId();
                     }}
                   />
-                </div>
+                </VStack>
               ))}
             </HStack>
           </VStack>
@@ -540,17 +557,15 @@ export function ChangeImplementationDrawer({
           </CheckboxList>
         )}
 
-        {olderDocuments && !docsError && (
-          <HStack>
-            <Button
-              type="button"
-              label="Load more documents"
-              variant="secondary"
-              isLoading={loadingDocs}
-              isDisabled={busy || loadingDocs}
-              onClick={() => loadDocumentsPage(docSearch, olderDocuments)}
-            />
-          </HStack>
+        {(docPage > 1 || olderDocuments !== null) && !docsError && (
+          <Pagination
+            variant="none"
+            label="Evidence document pages"
+            page={docPage}
+            hasMore={olderDocuments !== null}
+            isDisabled={busy || loadingDocs}
+            onChange={handleDocumentPageChange}
+          />
         )}
       </VStack>
     </FormDrawer>

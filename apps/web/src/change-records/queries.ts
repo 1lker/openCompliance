@@ -19,7 +19,9 @@ export const changeKeys = {
   all: (access: WorkspaceAccess) => ["change-records", ...sessionScopeKey(access)] as const,
   lists: (access: WorkspaceAccess) => [...changeKeys.all(access), "list"] as const,
   list: (access: WorkspaceAccess, filterKey: string) => [...changeKeys.lists(access), filterKey] as const,
-  detail: (access: WorkspaceAccess, changeId: string) => [...changeKeys.all(access), "detail", changeId] as const,
+  details: (access: WorkspaceAccess, changeId: string) => [...changeKeys.all(access), "detail", changeId] as const,
+  detail: (access: WorkspaceAccess, changeId: string, beforeHistory: string | null = null) =>
+    [...changeKeys.all(access), "detail", changeId, beforeHistory] as const,
   settings: (access: WorkspaceAccess) => [...changeKeys.all(access), "settings"] as const,
   systems: (access: WorkspaceAccess) => [...changeKeys.all(access), "systems"] as const,
 };
@@ -131,21 +133,23 @@ export function useChangeRecordQuery(
   access: WorkspaceAccess,
   changeId: string | null,
   onAccessChange: (error?: ApiError) => void,
+  beforeHistory: string | null = null,
 ) {
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
   const queryKey = useMemo(
-    () => (changeId ? changeKeys.detail(access, changeId) : [...changeKeys.all(access), "detail", "none"] as const),
-    [access, changeId],
+    () => (
+      changeId
+        ? changeKeys.detail(access, changeId, beforeHistory)
+        : [...changeKeys.all(access), "detail", "none"] as const
+    ),
+    [access, beforeHistory, changeId],
   );
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => getChangeRecord(access, changeId!, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => getChangeRecord(access, changeId!, withRequestTimeout(signal), beforeHistory),
     enabled: Boolean(changeId) && !unavailable,
-    retry: (failureCount, error) => {
-      if (error instanceof ChangeApiError && error.status === 404) return false;
-      return failureCount < 1 && !(error instanceof ChangeApiError) && !(error instanceof ApiError);
-    },
+    placeholderData: (previous) => (previous?.change.id === changeId ? previous : undefined),
   });
 
   const failure = query.error;
@@ -200,7 +204,7 @@ export function useChangeMutationsSync(access: WorkspaceAccess) {
   const invalidateListAndRecord = useCallback((changeId?: string) => {
     void queryClient.invalidateQueries({ queryKey: changeKeys.lists(access) });
     if (changeId) {
-      void queryClient.invalidateQueries({ queryKey: changeKeys.detail(access, changeId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: changeKeys.details(access, changeId) });
     }
   }, [access, queryClient]);
 

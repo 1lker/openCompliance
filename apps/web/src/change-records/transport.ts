@@ -7,7 +7,7 @@ import {
   CHANGE_SOURCES,
   CHANGE_STATES,
   CHANGE_TYPES,
-  EMERGENCY_WINDOW_DEFAULT_HOURS,
+  EMERGENCY_WINDOW_MIN_HOURS,
 } from "./constants";
 import { isValidChangeId } from "./route";
 import type {
@@ -48,8 +48,10 @@ const VALID_EMERGENCY_STATUSES = new Set<string>([
   "not_applicable",
   "pending",
   "overdue",
+  "approved",
   "approved_on_time",
   "approved_late",
+  "rejected",
 ]);
 const VALID_HISTORY_ACTIONS = new Set<string>([
   "created",
@@ -220,25 +222,31 @@ export function decodeChangeRecord(value: unknown): ChangeRecord {
 }
 
 export function decodeChangeSettings(value: unknown): ChangeSettings {
-  if (!isRecord(value)) {
+  if (value === undefined || value === null) {
     return {
-      emergencyApprovalWindowHours: EMERGENCY_WINDOW_DEFAULT_HOURS,
-      isDefault: true,
+      emergencyApprovalWindowHours: null,
       updatedAt: null,
       updatedBy: null,
     };
   }
-  if (
-    typeof value.emergencyApprovalWindowHours !== "number"
-    || !Number.isSafeInteger(value.emergencyApprovalWindowHours)
-    || value.emergencyApprovalWindowHours < 1
-    || typeof value.isDefault !== "boolean"
+  if (!isRecord(value)) {
+    throw new Error("Invalid change settings");
+  }
+  const rawHours = value.emergencyApprovalWindowHours;
+  let emergencyApprovalWindowHours: number | null;
+  if (rawHours === undefined || rawHours === null) {
+    emergencyApprovalWindowHours = null;
+  } else if (
+    typeof rawHours === "number"
+    && Number.isSafeInteger(rawHours)
+    && rawHours >= EMERGENCY_WINDOW_MIN_HOURS
   ) {
+    emergencyApprovalWindowHours = rawHours;
+  } else {
     throw new Error("Invalid change settings");
   }
   return {
-    emergencyApprovalWindowHours: value.emergencyApprovalWindowHours,
-    isDefault: value.isDefault,
+    emergencyApprovalWindowHours,
     updatedAt: optionalTimestamp(value.updatedAt),
     updatedBy: decodePerson(value.updatedBy),
   };
@@ -352,6 +360,12 @@ function requireScope(payload: unknown, access: WorkspaceAccess): asserts payloa
   }
 }
 
+const DOMAIN_FORBIDDEN_CODES = new Set<string>([
+  "self_approval_not_allowed",
+  "self_rejection_not_allowed",
+]);
+const TRANSIENT_STATUSES = new Set<number>([502, 503, 504]);
+
 async function requestChangeJson(
   path: string,
   access: WorkspaceAccess,
@@ -362,8 +376,13 @@ async function requestChangeJson(
   if (!response.ok) {
     const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
     const message = isRecord(payload) && typeof payload.message === "string" ? payload.message : undefined;
-    // Domain-level 403s (such as self_approval_not_allowed) must NOT trigger session role refusal in useQuerySessionScope.
-    if (response.status === 401 || (response.status === 403 && code !== "self_approval_not_allowed")) {
+    // Domain-level 403s (self-approval / self-rejection) must NOT trigger session role refusal in useQuerySessionScope.
+    // Transient gateway errors (502/503/504) surface as ApiError so QueryClient's isTransientFailure retries once.
+    if (
+      response.status === 401
+      || (response.status === 403 && (!code || !DOMAIN_FORBIDDEN_CODES.has(code)))
+      || TRANSIENT_STATUSES.has(response.status)
+    ) {
       throw new ApiError(response.status);
     }
     throw new ChangeApiError(response.status, code, message, payload);
@@ -436,14 +455,16 @@ export async function listChangeSystems(
   signal: AbortSignal,
 ): Promise<ChangeSystemChoice[]> {
   const all: ChangeSystemChoice[] = [];
+  const seenCursors = new Set<string>();
   let after: string | null = null;
-  for (let page = 0; page < 10; page += 1) {
+  while (true) {
     const url = after ? `${CHANGES_PATH}/systems?${new URLSearchParams({ after })}` : `${CHANGES_PATH}/systems`;
     const payload = await requestChangeJson(url, access, { signal });
     if (!Array.isArray(payload.systems)) throw new Error("Invalid change systems payload");
     all.push(...payload.systems.map(decodeSystemChoice));
     const nextAfter = optionalString(payload.nextAfter);
-    if (!nextAfter) break;
+    if (!nextAfter || seenCursors.has(nextAfter)) break;
+    seenCursors.add(nextAfter);
     after = nextAfter;
   }
   return all;

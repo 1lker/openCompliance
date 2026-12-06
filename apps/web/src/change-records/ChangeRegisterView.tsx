@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -7,7 +8,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -19,7 +20,6 @@ import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { DueText } from "../ui/status/DueText";
@@ -35,10 +35,11 @@ import { ChangeCsvImportDrawer } from "./ChangeCsvImportDrawer";
 import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
 import { ChangeRecordPeek } from "./ChangeRecordPeek";
-import { ChangeStateText } from "./ChangeStatusText";
+import { ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_SHORT_LABELS,
+  CHANGE_SOURCES,
   CHANGE_SOURCE_LABELS,
   CHANGE_STATES,
   CHANGE_STATE_LABELS,
@@ -59,6 +60,7 @@ import type {
   ChangeCategory,
   ChangeRecord,
   ChangeSettings,
+  ChangeSource,
   ChangeState,
   ChangeType,
   CsvImportResult,
@@ -70,23 +72,55 @@ function dateValue(value: string): DateInputProps["value"] {
   return ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
 }
 
-function renderTimeCell(record: ChangeRecord) {
-  if (record.changeType === "emergency" && record.emergencyApprovalDueAt && !record.approvedAt) {
+function renderStateCell(record: ChangeRecord) {
+  const needsEmergencyReviewNote =
+    record.changeType === "emergency"
+    && record.state === "implemented"
+    && record.approvedAt === null
+    && record.emergencyApprovalStatus !== "not_applicable";
+  const stateMark = (
+    <ChangeStateText
+      state={record.state}
+      implementedWithoutApproval={record.implementedWithoutApproval}
+    />
+  );
+  if (!needsEmergencyReviewNote) return stateMark;
+  return (
+    <VStack gap={0.5}>
+      {stateMark}
+      {record.emergencyApprovalDueAt ? (
+        <DueText
+          date={record.emergencyApprovalDueAt}
+          state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
+          size="supporting"
+        />
+      ) : (
+        <EmergencyApprovalStatusText
+          status={record.emergencyApprovalStatus}
+          dueAt={null}
+          size="supporting"
+        />
+      )}
+    </VStack>
+  );
+}
+
+function renderNarrowTimeSummary(record: ChangeRecord) {
+  if (record.actualAt) {
     return (
-      <DueText
-        date={record.emergencyApprovalDueAt}
-        state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-        prefix="Approval"
-      />
+      <Text type="supporting" color="secondary">
+        Actual <DateText value={record.actualAt} withTime />
+      </Text>
     );
   }
-  if (record.actualAt) {
-    return <Text><DateText value={record.actualAt} withTime /></Text>;
-  }
   if (record.plannedAt) {
-    return <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>;
+    return (
+      <Text type="supporting" color="secondary">
+        Planned <DateText value={record.plannedAt} withTime />
+      </Text>
+    );
   }
-  return <Text color="secondary">No time recorded</Text>;
+  return <Text type="supporting" color="secondary">No time recorded</Text>;
 }
 
 function RegisterSkeleton() {
@@ -101,7 +135,8 @@ function RegisterSkeleton() {
 
 /**
  * Non-code change register (`/changes`).
- * Follows DESIGN.md pattern 1 (register list + peek) and DESIGN-GATE checks 1–14.
+ * Follows the Astryx `table-filter` template, `DESIGN.md` pattern 1 (register list + peek),
+ * `DESIGN-BAR.md`, and `DESIGN-GATE.md` checks 1–14.
  */
 export default function ChangeRegisterView({
   access,
@@ -111,7 +146,7 @@ export default function ChangeRegisterView({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
@@ -166,7 +201,7 @@ export default function ChangeRegisterView({
         page: 1,
         peekId: null,
       }),
-      { replace: true },
+      { replace: true, settled: true },
     );
   }
 
@@ -184,16 +219,16 @@ export default function ChangeRegisterView({
         page: 1,
         peekId: null,
       }),
-      { replace: true },
+      { replace: true, settled: true },
     );
   }
 
   function openPeek(changeId: string, replace = false) {
-    onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace });
+    onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: null }), { replace: false });
+    onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: null }), { replace: false, settled: true });
   }
 
   function targetPageRoute(targetPage: number): ChangeRegisterRoute {
@@ -212,7 +247,7 @@ export default function ChangeRegisterView({
       const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
       pageCursorsRef.current = { filterSig, cursors: nextStack };
     }
-    onNavigateSearch(buildChangeRegisterSearch(targetPageRoute(targetPage)), { replace: true });
+    onNavigateSearch(buildChangeRegisterSearch(targetPageRoute(targetPage)), { replace: true, settled: true });
   }
 
   function handleRecordSaved(saved: ChangeRecord, message: string) {
@@ -264,8 +299,8 @@ export default function ChangeRegisterView({
                 <Fact>{CHANGE_SOURCE_LABELS[record.source]}</Fact>
               </Text>
               <HStack gap={3} wrap="wrap" vAlign="center">
-                <ChangeStateText state={record.state} />
-                {renderTimeCell(record)}
+                {renderStateCell(record)}
+                {renderNarrowTimeSummary(record)}
               </HStack>
             </VStack>
           );
@@ -276,7 +311,7 @@ export default function ChangeRegisterView({
       {
         key: "change",
         header: "Change",
-        width: proportional(3),
+        width: proportional(2.8),
         renderCell: (record) => {
           const href = changePeekHref(route, record.id);
           const isCurrent = route.peekId === record.id;
@@ -296,8 +331,7 @@ export default function ChangeRegisterView({
               </Link>
               <Text type="supporting" color="secondary" className="oc-facts-line">
                 <Fact>{CHANGE_TYPE_LABELS[record.changeType]}</Fact>
-                <Fact>{CHANGE_CATEGORY_SHORT_LABELS[record.category]}</Fact>
-                {record.systemName && <Fact>{record.systemName}</Fact>}
+                <Fact>{record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}</Fact>
               </Text>
             </VStack>
           );
@@ -306,25 +340,39 @@ export default function ChangeRegisterView({
       {
         key: "requester",
         header: "Requester",
-        width: proportional(2),
+        width: proportional(1.5),
         renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
       },
       {
         key: "state",
         header: "State",
-        width: proportional(2),
-        renderCell: (record) => <ChangeStateText state={record.state} />,
+        width: proportional(2.1),
+        renderCell: (record) => renderStateCell(record),
       },
       {
-        key: "time",
-        header: "Planned / actual",
-        width: proportional(2),
-        renderCell: (record) => renderTimeCell(record),
+        key: "planned",
+        header: "Planned",
+        width: proportional(1.5),
+        renderCell: (record) => (
+          record.plannedAt
+            ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
+            : <Text color="secondary">Not set</Text>
+        ),
+      },
+      {
+        key: "actual",
+        header: "Actual",
+        width: proportional(1.5),
+        renderCell: (record) => (
+          record.actualAt
+            ? <Text><DateText value={record.actualAt} withTime /></Text>
+            : <Text color="secondary">Not set</Text>
+        ),
       },
       {
         key: "source",
         header: "Source",
-        width: pixel(128),
+        width: proportional(1.1),
         renderCell: (record) => <Text color="secondary">{CHANGE_SOURCE_LABELS[record.source]}</Text>,
       },
     ];
@@ -333,12 +381,83 @@ export default function ChangeRegisterView({
     ? `${rows.length} of ${list.total} ${list.total === 1 ? "change" : "changes"} · newest first`
     : undefined;
 
+  const windowDescription = list.settings
+    ? list.settings.emergencyApprovalWindowHours !== null
+      ? `Emergency review window: ${list.settings.emergencyApprovalWindowHours.toLocaleString("en")} ${
+        list.settings.emergencyApprovalWindowHours === 1 ? "hour" : "hours"
+      }.`
+      : "Emergency review window: Not configured."
+    : undefined;
+
   const stateOptions = CHANGE_STATES.map((state) => ({ value: state, label: CHANGE_STATE_LABELS[state] }));
   const typeOptions = CHANGE_TYPES.map((type) => ({ value: type, label: CHANGE_TYPE_LABELS[type] }));
   const categoryOptions = CHANGE_CATEGORIES.map((category) => ({
     value: category,
     label: CHANGE_CATEGORY_SHORT_LABELS[category],
   }));
+  const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
+
+  const activeSecondaryFilterCount = [
+    route.from,
+    route.to,
+    route.state,
+    route.type,
+    route.category,
+    route.source,
+  ].filter(Boolean).length;
+
+  const secondaryFilters = (
+    <>
+      <DateField
+        label="Period from (UTC)"
+        value={dateValue(route.from)}
+        width={narrow ? "100%" : undefined}
+        onChange={(value) => updateFilters({ from: value ?? "" })}
+      />
+      <DateField
+        label="Period to (UTC)"
+        value={dateValue(route.to)}
+        width={narrow ? "100%" : undefined}
+        onChange={(value) => updateFilters({ to: value ?? "" })}
+      />
+      <Selector
+        label="State"
+        placeholder="Any state"
+        hasClear
+        value={route.state ?? null}
+        options={stateOptions}
+        width={narrow ? "100%" : undefined}
+        onChange={(value) => updateFilters({ state: (value as ChangeState | null) ?? null })}
+      />
+      <Selector
+        label="Type"
+        placeholder="Any type"
+        hasClear
+        value={route.type ?? null}
+        options={typeOptions}
+        width={narrow ? "100%" : undefined}
+        onChange={(value) => updateFilters({ type: (value as ChangeType | null) ?? null })}
+      />
+      <Selector
+        label="Category"
+        placeholder="Any category"
+        hasClear
+        value={route.category ?? null}
+        options={categoryOptions}
+        width={narrow ? "100%" : undefined}
+        onChange={(value) => updateFilters({ category: (value as ChangeCategory | null) ?? null })}
+      />
+      <Selector
+        label="Source"
+        placeholder="Any source"
+        hasClear
+        value={route.source ?? null}
+        options={sourceOptions}
+        width={narrow ? "100%" : undefined}
+        onChange={(value) => updateFilters({ source: (value as ChangeSource | null) ?? null })}
+      />
+    </>
+  );
 
   if (list.status === "unavailable") {
     return (
@@ -379,60 +498,47 @@ export default function ChangeRegisterView({
       <Region
         title="Change log"
         meta={countText}
+        description={windowDescription}
         actions={filtered ? (
           <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
         ) : undefined}
       >
         <VStack gap={4}>
-          <HStack gap={2} wrap="wrap" vAlign="end">
-            <TextInput
-              label="Search changes"
-              placeholder="Search title, ticket or system"
-              type="search"
-              value={route.q}
-              width={narrow ? "100%" : "min(100%, 16rem)"}
-              onChange={(value) => updateFilters({ q: value })}
-            />
-            <DateField
-              label="Period from (UTC)"
-              value={dateValue(route.from)}
-              width={narrow ? "100%" : undefined}
-              onChange={(value) => updateFilters({ from: value ?? "" })}
-            />
-            <DateField
-              label="Period to (UTC)"
-              value={dateValue(route.to)}
-              width={narrow ? "100%" : undefined}
-              onChange={(value) => updateFilters({ to: value ?? "" })}
-            />
-            <Selector
-              label="State"
-              placeholder="Any state"
-              hasClear
-              value={route.state ?? null}
-              options={stateOptions}
-              width={narrow ? "100%" : undefined}
-              onChange={(value) => updateFilters({ state: (value as ChangeState | null) ?? null })}
-            />
-            <Selector
-              label="Type"
-              placeholder="Any type"
-              hasClear
-              value={route.type ?? null}
-              options={typeOptions}
-              width={narrow ? "100%" : undefined}
-              onChange={(value) => updateFilters({ type: (value as ChangeType | null) ?? null })}
-            />
-            <Selector
-              label="Category"
-              placeholder="Any category"
-              hasClear
-              value={route.category ?? null}
-              options={categoryOptions}
-              width={narrow ? "100%" : undefined}
-              onChange={(value) => updateFilters({ category: (value as ChangeCategory | null) ?? null })}
-            />
-          </HStack>
+          {narrow ? (
+            <VStack gap={2}>
+              <TextInput
+                label="Search changes"
+                placeholder="Search title, ticket or system"
+                type="search"
+                value={route.q}
+                width="100%"
+                onChange={(value) => updateFilters({ q: value })}
+              />
+              <Collapsible
+                defaultIsOpen={false}
+                trigger={(
+                  <Text as="span" type="label">
+                    {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
+                  </Text>
+                )}
+              >
+                <VStack gap={3}>
+                  {secondaryFilters}
+                </VStack>
+              </Collapsible>
+            </VStack>
+          ) : (
+            <HStack gap={3} wrap="wrap" vAlign="end">
+              <TextInput
+                label="Search changes"
+                placeholder="Search title, ticket or system"
+                type="search"
+                value={route.q}
+                onChange={(value) => updateFilters({ q: value })}
+              />
+              {secondaryFilters}
+            </HStack>
+          )}
 
           {list.status === "error" && list.items && (
             <Banner
@@ -481,29 +587,25 @@ export default function ChangeRegisterView({
               )}
             </VStack>
           ) : filtered ? (
-            <Panel layout="padded">
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No changes match"
-                description="Change or clear the period or facet filters to see more change records."
-                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-              />
-            </Panel>
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No changes match"
+              description="Change or clear the period or facet filters to see more change records."
+              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            />
           ) : (
-            <Panel layout="padded">
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No changes recorded yet"
-                description={canCreate
-                  ? "Record a non-code change such as an infrastructure, firewall, database or SaaS configuration update."
-                  : "Changes sampled for your audit engagements appear here."}
-                actions={canCreate ? (
-                  <Button label="New change" variant="secondary" onClick={() => setCreating(true)} />
-                ) : undefined}
-              />
-            </Panel>
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No changes recorded yet"
+              description={canCreate
+                ? "Record a non-code change such as an infrastructure, firewall, database or SaaS configuration update."
+                : "Changes sampled for your audit engagements appear here."}
+              actions={canCreate ? (
+                <Button label="New change" variant="secondary" onClick={() => setCreating(true)} />
+              ) : undefined}
+            />
           )}
         </VStack>
       </Region>

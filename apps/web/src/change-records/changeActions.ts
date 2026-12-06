@@ -58,7 +58,14 @@ export function canApproveChangeIndependently(access: WorkspaceAccess, record: C
 }
 
 export function canRejectChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
-  return canApproveChanges(access) && record.state === "awaiting_approval";
+  if (!canApproveChanges(access)) return false;
+  if (record.state === "awaiting_approval") return true;
+  return (
+    record.changeType === "emergency"
+    && record.state === "implemented"
+    && record.approvedAt === null
+    && !isOwnRequest(access, record)
+  );
 }
 
 /**

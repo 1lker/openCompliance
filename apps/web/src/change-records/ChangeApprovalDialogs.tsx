@@ -1,4 +1,3 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -16,9 +15,8 @@ import { DateText } from "../ui/DateText";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
+  CHANGE_TEXT_MAX,
   CHANGE_TYPE_LABELS,
-  EMERGENCY_WINDOW_DEFAULT_HOURS,
-  EMERGENCY_WINDOW_MAX_HOURS,
   EMERGENCY_WINDOW_MIN_HOURS,
 } from "./constants";
 import {
@@ -33,8 +31,11 @@ import {
 } from "./transport";
 import type { ChangeActionDialogProps, EmergencyWindowSettingDialogProps } from "./types";
 
-const NOTE_MAX = 2000;
-const WINDOW_RULE = `Enter a whole number of hours from ${EMERGENCY_WINDOW_MIN_HOURS} to ${EMERGENCY_WINDOW_MAX_HOURS}.`;
+const WINDOW_RULE = "Enter a positive whole number of hours (1 or more).";
+
+function formatHours(hours: number): string {
+  return `${hours.toLocaleString("en")} ${hours === 1 ? "hour" : "hours"}`;
+}
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
   const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -47,8 +48,8 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 function noteValidationError(value: string): string | null {
-  return [...value.trim()].length > NOTE_MAX
-    ? `Use ${NOTE_MAX.toLocaleString("en")} characters or fewer.`
+  return [...value.trim()].length > CHANGE_TEXT_MAX
+    ? `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.`
     : null;
 }
 
@@ -153,19 +154,52 @@ export function SubmitForApprovalDialog({
     }
   }
 
+  const close = () => {
+    if (!busy) onClose();
+  };
+
   return (
-    <AlertDialog
-      isOpen
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      title={isStandard ? "Mark standard change pre-approved?" : "Submit change for approval?"}
-      description={[error, detailText].filter(Boolean).join(" ")}
-      actionLabel={isStandard ? "Mark pre-approved" : "Submit for approval"}
-      cancelLabel="Cancel"
-      isActionLoading={busy}
-      onAction={() => void confirm()}
-    />
+    <Dialog isOpen purpose="form" onOpenChange={(open) => { if (!open) close(); }}>
+      <Layout
+        header={(
+          <DialogHeader
+            title={isStandard ? "Mark standard change pre-approved?" : "Submit change for approval?"}
+            subtitle={record.title}
+            onOpenChange={(open) => { if (!open) close(); }}
+          />
+        )}
+        content={(
+          <LayoutContent>
+            <VStack gap={4}>
+              {error && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title="Could not submit change"
+                  description={error}
+                />
+              )}
+              <Text>{detailText}</Text>
+            </VStack>
+          </LayoutContent>
+        )}
+        footer={(
+          <LayoutFooter hasDivider>
+            <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
+              <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
+              <Button
+                type="button"
+                label={isStandard ? "Mark pre-approved" : "Submit for approval"}
+                variant="primary"
+                isLoading={busy}
+                isDisabled={busy}
+                onClick={() => void confirm()}
+              />
+            </HStack>
+          </LayoutFooter>
+        )}
+      />
+    </Dialog>
   );
 }
 
@@ -311,15 +345,22 @@ export function ApproveChangeDialog({
                       <DateText value={record.implementedAt} withTime />
                     </MetadataListItem>
                   )}
-                  {isEmergencyPostHoc && record.emergencyApprovalDueAt && (
+                  {isEmergencyPostHoc && (
                     <MetadataListItem label="Post-hoc approval due">
-                      <DateText value={record.emergencyApprovalDueAt} withTime />
+                      {record.emergencyApprovalDueAt ? (
+                        <DateText value={record.emergencyApprovalDueAt} withTime />
+                      ) : (
+                        <Text color="secondary">No due time set</Text>
+                      )}
                     </MetadataListItem>
                   )}
                 </MetadataList>
                 {isEmergencyPostHoc && (
                   <VStack gap={2}>
-                    <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} />
+                    <EmergencyApprovalStatusText
+                      status={record.emergencyApprovalStatus}
+                      dueAt={record.emergencyApprovalDueAt}
+                    />
                     <Text type="supporting" color="secondary">
                       Recording retrospective approval keeps this change permanently marked emergency with both implementation and approval times preserved.
                     </Text>
@@ -415,6 +456,7 @@ export function RejectChangeDialog({
 
   if (!isOpen || !record) return null;
 
+  const isEmergencyPostHoc = record.changeType === "emergency" && record.state === "implemented";
   const close = () => {
     if (!busy) onClose();
   };
@@ -422,8 +464,8 @@ export function RejectChangeDialog({
   function validateReason(value: string): string | null {
     const trimmed = value.trim();
     if (!trimmed) return "Enter a rejection reason.";
-    if ([...trimmed].length > NOTE_MAX) {
-      return `Use ${NOTE_MAX.toLocaleString("en")} characters or fewer.`;
+    if ([...trimmed].length > CHANGE_TEXT_MAX) {
+      return `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.`;
     }
     return null;
   }
@@ -461,6 +503,9 @@ export function RejectChangeDialog({
         onAccessChange,
         "Could not reject the change. Try again.",
         (domain) => {
+          if (domain.code === "self_rejection_not_allowed") {
+            return "The requester cannot reject their own emergency change. Ask another operator with approval rights to review it.";
+          }
           if (domain.code === "reason_required") {
             setReasonError("Enter a rejection reason.");
             return "";
@@ -499,8 +544,10 @@ export function RejectChangeDialog({
             <LayoutContent>
               <VStack gap={4}>
                 {error && <Banner status="error" role="alert" title={error} />}
-                <Text as="p">
-                  Rejecting this change stops approval and records your reason in the change history.
+                <Text>
+                  {isEmergencyPostHoc
+                    ? "Rejecting this implemented emergency change records that post-hoc review did not approve it and stores your reason in the change history."
+                    : "Rejecting this change stops approval and records your reason in the change history."}
                 </Text>
                 <FormLayout defaultOptionality="required">
                   <TextArea
@@ -669,7 +716,7 @@ export function CloseChangeDialog({
                     description="Record independent approval for this emergency change first so both implementation and approval times are preserved."
                   />
                 )}
-                <Text as="p">
+                <Text>
                   Closing this change completes its lifecycle for the period register. Recorded approvals, implementation details, linked evidence, and history stay readable.
                 </Text>
                 <FormLayout defaultOptionality="required">
@@ -731,8 +778,8 @@ export function EmergencyWindowSettingDialog({
   onSaved,
   onAccessChange,
 }: EmergencyWindowSettingDialogProps) {
-  const initialHours = settings?.emergencyApprovalWindowHours ?? EMERGENCY_WINDOW_DEFAULT_HOURS;
-  const [hoursInput, setHoursInput] = useState(String(initialHours));
+  const configuredHours = settings?.emergencyApprovalWindowHours ?? null;
+  const [hoursInput, setHoursInput] = useState(configuredHours !== null ? String(configuredHours) : "");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -745,12 +792,12 @@ export function EmergencyWindowSettingDialog({
       controllerRef.current?.abort();
       return;
     }
-    setHoursInput(String(settings?.emergencyApprovalWindowHours ?? EMERGENCY_WINDOW_DEFAULT_HOURS));
+    setHoursInput(configuredHours !== null ? String(configuredHours) : "");
     setFieldError(null);
     setBusy(false);
     setError("");
     setFocusTick(0);
-  }, [isOpen, settings?.emergencyApprovalWindowHours]);
+  }, [isOpen, configuredHours]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -769,7 +816,7 @@ export function EmergencyWindowSettingDialog({
     if (!/^[0-9]+$/.test(trimmed)) return null;
     const value = Number(trimmed);
     if (!Number.isSafeInteger(value)) return null;
-    if (value < EMERGENCY_WINDOW_MIN_HOURS || value > EMERGENCY_WINDOW_MAX_HOURS) return null;
+    if (value < EMERGENCY_WINDOW_MIN_HOURS) return null;
     return value;
   }
 
@@ -793,11 +840,10 @@ export function EmergencyWindowSettingDialog({
     try {
       const updated = await updateChangeSettings(access, parsedHours, controller.signal);
       if (controller.signal.aborted) return;
+      const savedHours = updated.emergencyApprovalWindowHours ?? parsedHours;
       onSaved(
         updated,
-        `Emergency approval window set to ${updated.emergencyApprovalWindowHours} ${
-          updated.emergencyApprovalWindowHours === 1 ? "hour" : "hours"
-        }.`,
+        `Emergency approval window set to ${formatHours(savedHours)}.`,
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -823,7 +869,7 @@ export function EmergencyWindowSettingDialog({
           header={(
             <DialogHeader
               title="Emergency approval window"
-              subtitle="Maximum hours after implementing an emergency change to record independent post-hoc approval."
+              subtitle="Hours after implementing an emergency change to record independent post-hoc approval."
               onOpenChange={(open) => { if (!open) close(); }}
             />
           )}
@@ -831,11 +877,31 @@ export function EmergencyWindowSettingDialog({
             <LayoutContent>
               <VStack gap={4}>
                 {error && <Banner status="error" role="alert" title={error} />}
+                <MetadataList label={{ position: "top" }}>
+                  <MetadataListItem label="Current window">
+                    {configuredHours !== null ? (
+                      <Text>{formatHours(configuredHours)}</Text>
+                    ) : (
+                      <Text color="secondary">Not configured</Text>
+                    )}
+                  </MetadataListItem>
+                  {configuredHours !== null && (settings?.updatedBy || settings?.updatedAt) && (
+                    <MetadataListItem label="Last updated">
+                      <Person
+                        person={settings?.updatedBy ?? null}
+                        emptyLabel={UNKNOWN_MEMBER_LABEL}
+                        inline
+                        secondary={settings?.updatedAt ? <DateText value={settings.updatedAt} withTime /> : undefined}
+                      />
+                    </MetadataListItem>
+                  )}
+                </MetadataList>
                 <FormLayout defaultOptionality="required">
                   <TextInput
                     label="Approval window (hours)"
                     type="text"
                     inputMode="numeric"
+                    placeholder="e.g. 24"
                     description={WINDOW_RULE}
                     value={hoursInput}
                     hasAutoFocus
@@ -846,26 +912,18 @@ export function EmergencyWindowSettingDialog({
                       setFieldError(null);
                     }}
                     onBlur={() => {
-                      if (parseHours(hoursInput) === null) setFieldError(WINDOW_RULE);
+                      if (hoursInput.trim() !== "" && parseHours(hoursInput) === null) {
+                        setFieldError(WINDOW_RULE);
+                      }
                     }}
                     status={fieldError ? { type: "error", message: fieldError } : undefined}
                   />
                 </FormLayout>
-                {settings?.isDefault !== false ? (
-                  <Text type="supporting" color="secondary">
-                    Default is {EMERGENCY_WINDOW_DEFAULT_HOURS} hours (NIST SP 800-128 / SOC 2 CC8.1 emergency change review benchmark). New emergency implementations use the active window.
-                  </Text>
-                ) : (
-                  <HStack gap={1} vAlign="center" wrap="wrap">
-                    <Text type="supporting" color="secondary">Last updated by</Text>
-                    <Person
-                      person={settings.updatedBy}
-                      emptyLabel={UNKNOWN_MEMBER_LABEL}
-                      inline
-                      secondary={settings.updatedAt ? <DateText value={settings.updatedAt} withTime /> : undefined}
-                    />
-                  </HStack>
-                )}
+                <Text type="supporting" color="secondary">
+                  {configuredHours === null
+                    ? "No emergency approval window is configured yet. Implemented emergency changes wait for post-hoc review with no due time until you set a positive whole number of hours."
+                    : "New emergency implementations use this configured window to compute when post-hoc approval is due."}
+                </Text>
               </VStack>
             </LayoutContent>
           )}

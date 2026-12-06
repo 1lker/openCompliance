@@ -28,8 +28,10 @@ export type EmergencyApprovalStatus =
   | "not_applicable"
   | "pending"
   | "overdue"
+  | "approved"
   | "approved_on_time"
-  | "approved_late";
+  | "approved_late"
+  | "rejected";
 
 export type ChangeHistoryAction =
   | "created"
@@ -93,8 +95,7 @@ export type ChangeRecord = {
 }
 
 export type ChangeSettings = {
-  emergencyApprovalWindowHours: number;
-  isDefault: boolean;
+  emergencyApprovalWindowHours: number | null;
   updatedAt: string | null;
   updatedBy: PersonRecord | null;
 }

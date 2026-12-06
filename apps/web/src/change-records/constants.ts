@@ -13,9 +13,13 @@ import type {
 export const CHANGES_VIEW_DESCRIPTION =
   "Changes made outside a code host, with their approvals, rollback plans and outcomes.";
 
-export const EMERGENCY_WINDOW_DEFAULT_HOURS = 48;
 export const EMERGENCY_WINDOW_MIN_HOURS = 1;
-export const EMERGENCY_WINDOW_MAX_HOURS = 720;
+
+/** Field length limits mirroring main's `control_register::TITLE_MAX` and `TEXT_MAX`. */
+export const CHANGE_TITLE_MAX = 160;
+export const CHANGE_TEXT_MAX = 2000;
+export const CHANGE_TICKET_MAX = CHANGE_TITLE_MAX;
+export const CHANGE_SOURCE_NAME_MAX = CHANGE_TITLE_MAX;
 
 export const CHANGE_TYPES: readonly ChangeType[] = ["standard", "normal", "emergency"];
 
@@ -98,10 +102,12 @@ export const CHANGE_SOURCE_LABELS: Record<ChangeSource, string> = {
 
 export const EMERGENCY_APPROVAL_STATUS_LABELS: Record<EmergencyApprovalStatus, string> = {
   not_applicable: "Not applicable",
-  pending: "Awaiting post-hoc approval",
+  pending: "Waiting for review",
   overdue: "Post-hoc approval overdue",
+  approved: "Approved",
   approved_on_time: "Approved within window",
   approved_late: "Approved after window",
+  rejected: "Post-hoc review rejected",
 };
 
 export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> = {
@@ -130,7 +136,7 @@ export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
   "3. Document pre-change test/validation results (or why non-prod testing is infeasible) and an explicit step-by-step rollback plan.",
   "4. Capture pre-change state (screenshot, config export, or audit trail baseline) and obtain independent approval from someone other than the requester/executor (before execution for Normal; within operator SLA post-hoc for Emergency).",
   "5. Execute within approved maintenance window, run post-change verification (including relevant Open Compliance connector checks), capture after-state proof, and backfill IaC if console drift occurred.",
-  "6. Close the change record cleanly so the full period population is ready for auditor sampling (IAN-112).",
+  "6. Close the change record cleanly so the full period population is ready for auditor sampling.",
 ];
 
 export function emptyChecklist(): boolean[] {

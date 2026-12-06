@@ -5,7 +5,7 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -19,6 +19,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   CHANGE_CATEGORY_SHORT_LABELS,
+  CHANGE_SOURCE_NAME_MAX,
   CHANGE_TYPE_LABELS,
 } from "./constants";
 import {
@@ -38,7 +39,6 @@ type CsvField = "sourceName" | "csv";
 type InputMode = "upload" | "paste";
 type PreviewTableRow = { [K in keyof CsvImportPreviewRow]: CsvImportPreviewRow[K] } & { id: string };
 
-const SOURCE_NAME_MAX = 120;
 const MAX_CSV_BYTES = 2 * 1024 * 1024;
 
 const TEMPLATE_CSV = [
@@ -57,11 +57,12 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 function errorMessageForCode(error: ChangeApiError, stage: "preview" | "commit"): string {
+  if (error.status === 413 || error.code === "import_too_large") {
+    return "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.";
+  }
   switch (error.code) {
     case "empty_csv":
       return "The CSV contains no data rows to import.";
-    case "too_many_rows":
-      return "The CSV exceeds the limit of 500 rows per import. Split it into smaller files.";
     case "csv_has_invalid_rows":
       return "Fix the invalid rows shown in the preview before importing.";
     case "request_id_reused":
@@ -182,7 +183,7 @@ export function ChangeCsvImportDrawer({
             ].filter((part): part is string => Boolean(part));
             return (
               <VStack gap={1}>
-                <Text type="body" dir="auto">Row {row.rowNumber} · {row.title || "Untitled row"}</Text>
+                <Text dir="auto">Row {row.rowNumber} · {row.title || "Untitled row"}</Text>
                 {meta.length > 0 && (
                   <Text type="supporting" color="secondary" className="oc-facts-line" dir="auto">
                     {meta.map((item, idx) => <Fact key={idx}>{item}</Fact>)}
@@ -203,7 +204,7 @@ export function ChangeCsvImportDrawer({
       {
         key: "rowNumber",
         header: "Row",
-        width: pixel(56),
+        width: proportional(0.6),
         renderCell: (row) => <Text type="supporting" hasTabularNumbers>{row.rowNumber}</Text>,
       },
       {
@@ -219,7 +220,7 @@ export function ChangeCsvImportDrawer({
           ].filter(Boolean).join(" · ");
           return (
             <VStack gap={0.5}>
-              <Text type="body" dir="auto">{row.title || "Untitled row"}</Text>
+              <Text dir="auto">{row.title || "Untitled row"}</Text>
               {meta && <Text type="supporting" color="secondary" dir="auto">{meta}</Text>}
             </VStack>
           );
@@ -228,7 +229,7 @@ export function ChangeCsvImportDrawer({
       {
         key: "status",
         header: "Status",
-        width: pixel(116),
+        width: proportional(1.1),
         renderCell: (row) => <PreviewRowStatus status={row.status} />,
       },
       {
@@ -245,8 +246,8 @@ export function ChangeCsvImportDrawer({
   function validateSourceName(value: string): FieldProblem<CsvField> | null {
     const trimmed = value.trim();
     if (!trimmed) return { field: "sourceName", message: "Enter the import source name." };
-    if ([...trimmed].length > SOURCE_NAME_MAX) {
-      return { field: "sourceName", message: `Use ${SOURCE_NAME_MAX} characters or fewer.` };
+    if ([...trimmed].length > CHANGE_SOURCE_NAME_MAX) {
+      return { field: "sourceName", message: `Use ${CHANGE_SOURCE_NAME_MAX} characters or fewer.` };
     }
     return null;
   }
@@ -484,7 +485,7 @@ export function ChangeCsvImportDrawer({
             <FileInput
               label="CSV file"
               accept=".csv,text/csv"
-              description="UTF-8 CSV with a header row, up to 2 MiB and 500 rows."
+              description="UTF-8 CSV with a header row, up to 2 MiB."
               value={file}
               isDisabled={busy}
               onChange={handleFileChange}
@@ -493,7 +494,7 @@ export function ChangeCsvImportDrawer({
           ) : (
             <TextArea
               label="CSV content"
-              description="Include a header row followed by up to 500 change rows."
+              description="Include a header row followed by change rows, up to 2 MiB."
               rows={8}
               value={csvText}
               isDisabled={busy}

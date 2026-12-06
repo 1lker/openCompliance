@@ -287,7 +287,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
     [/\/api\/changes(?:\?|$)/, {
       changes: [], total: 0, nextAfter: null,
-      settings: { emergencyApprovalWindowHours: 48, isDefault: true, updatedAt: null, updatedBy: null },
+      settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
     }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
     [/\/api\/migrations(?:\?|$)/, {

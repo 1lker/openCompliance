@@ -6,6 +6,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -152,6 +153,10 @@ export function ChangeRecordPeek({
   const checklistDone = record ? record.checklist.filter(Boolean).length : 0;
   const evidenceCount = detail?.evidenceDocuments.length ?? record?.evidenceDocumentCount ?? 0;
   const historyCount = detail?.history.length ?? null;
+  const historyHasMore = Boolean(detail?.nextHistoryBefore);
+  const historySummary = historyCount !== null
+    ? ` · ${historyHasMore ? `${historyCount}+` : historyCount} ${historyCount === 1 && !historyHasMore ? "event" : "events"}`
+    : "";
   const blockedSelfApproval = record ? isBlockedSelfApproval(access, record) : false;
 
   return (
@@ -163,8 +168,13 @@ export function ChangeRecordPeek({
       footer={footer}
     >
       <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          {record ? <ChangeStateText state={record.state} /> : <span />}
+        <HStack gap={2} justify={record ? "between" : "end"} vAlign="center" wrap="wrap">
+          {record && (
+            <ChangeStateText
+              state={record.state}
+              implementedWithoutApproval={record.implementedWithoutApproval}
+            />
+          )}
           <HStack gap={1} vAlign="center">
             <Tooltip content="Previous change (K)" placement="below">
               <IconButton
@@ -255,25 +265,29 @@ export function ChangeRecordPeek({
               </MetadataListItem>
               <MetadataListItem label="Time">
                 <VStack gap={1}>
-                  {record.actualAt ? (
+                  {record.plannedAt && (
+                    <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>
+                  )}
+                  {record.actualAt && (
                     <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
-                  ) : record.plannedAt ? (
-                    <Text>Planned: <DateText value={record.plannedAt} withTime /></Text>
-                  ) : (
+                  )}
+                  {!record.plannedAt && !record.actualAt && (
                     <Text color="secondary">No time recorded</Text>
                   )}
                   {record.changeType === "emergency" && record.approvedAt && (
                     <Text>Approved: <DateText value={record.approvedAt} withTime /></Text>
                   )}
                   {record.changeType === "emergency" && record.emergencyApprovalStatus !== "not_applicable" && (
-                    record.emergencyApprovalDueAt && !record.approvedAt ? (
+                    record.emergencyApprovalDueAt && !record.approvedAt && record.emergencyApprovalStatus !== "rejected" ? (
                       <DueText
                         date={record.emergencyApprovalDueAt}
                         state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-                        prefix="Approval"
                       />
                     ) : (
-                      <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} />
+                      <EmergencyApprovalStatusText
+                        status={record.emergencyApprovalStatus}
+                        dueAt={record.emergencyApprovalDueAt}
+                      />
                     )
                   )}
                 </VStack>
@@ -290,29 +304,39 @@ export function ChangeRecordPeek({
 
             <VStack gap={1}>
               <Text type="label" color="secondary">Description</Text>
-              <Text className="oc-written-text">{record.description}</Text>
+              {record.description.trim() ? (
+                <Text className="oc-written-text">{record.description}</Text>
+              ) : (
+                <Text color="secondary">No description recorded.</Text>
+              )}
             </VStack>
 
             <Divider />
 
-            <VStack gap={2} as="ul" aria-label="Record sections">
-              <li>
-                <Link href={changeRecordHref(record.id, "overview", registerFilters)} hasUnderline>
-                  Overview · {checklistDone} of {CHANGE_CHECKLIST_STEPS.length} checklist steps
-                </Link>
-              </li>
-              <li>
-                <Link href={changeRecordHref(record.id, "implementation", registerFilters)} hasUnderline>
-                  Implementation · {record.outcome ? CHANGE_OUTCOME_LABELS[record.outcome] : "Not recorded"} · {evidenceCount}{" "}
-                  {evidenceCount === 1 ? "evidence document" : "evidence documents"}
-                </Link>
-              </li>
-              <li>
-                <Link href={changeRecordHref(record.id, "history", registerFilters)} hasUnderline>
-                  History{historyCount !== null ? ` · ${historyCount} ${historyCount === 1 ? "event" : "events"}` : ""}
-                </Link>
-              </li>
-            </VStack>
+            <List hasDividers edge="flush" aria-label="Record sections">
+              <ListItem
+                label={(
+                  <Link href={changeRecordHref(record.id, "overview", registerFilters)} hasUnderline>
+                    Overview · {checklistDone} of {CHANGE_CHECKLIST_STEPS.length} checklist steps
+                  </Link>
+                )}
+              />
+              <ListItem
+                label={(
+                  <Link href={changeRecordHref(record.id, "implementation", registerFilters)} hasUnderline>
+                    Implementation · {record.outcome ? CHANGE_OUTCOME_LABELS[record.outcome] : "Not recorded"} · {evidenceCount}{" "}
+                    {evidenceCount === 1 ? "evidence document" : "evidence documents"}
+                  </Link>
+                )}
+              />
+              <ListItem
+                label={(
+                  <Link href={changeRecordHref(record.id, "history", registerFilters)} hasUnderline>
+                    History{historySummary}
+                  </Link>
+                )}
+              />
+            </List>
           </>
         )}
       </VStack>

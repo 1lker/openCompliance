@@ -154,6 +154,7 @@ interface WorkflowApiOptions {
   initialChanges?: ChangeRecord[];
   initialSettings?: ChangeSettings;
   failFirstApproveAsSelfApproval?: boolean;
+  documentPages?: Record<string, { documents: EvidenceDocument[]; nextBefore: string | null }>;
 }
 
 /** Stateful mock backend covering all change-record lifecycle, CSV import, system, and document routes. */
@@ -165,8 +166,7 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
   const importedDedupKeys = new Map<string, string>();
   let nextId = 200;
   let settings: ChangeSettings = options.initialSettings ?? {
-    emergencyApprovalWindowHours: 48,
-    isDefault: true,
+    emergencyApprovalWindowHours: null,
     updatedAt: null,
     updatedBy: null,
   };
@@ -287,7 +287,22 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
 
   await page.route(/\/api\/documents(?:\?|$)/, (route) => {
-    const search = new URL(route.request().url()).searchParams.get("search")?.trim().toLowerCase() ?? "";
+    const url = new URL(route.request().url());
+    const search = url.searchParams.get("search")?.trim().toLowerCase() ?? "";
+    const before = url.searchParams.get("before") ?? "";
+    if (options.documentPages && !search) {
+      const paged = options.documentPages[before] ?? { documents: [], nextBefore: null };
+      const allCount = Object.values(options.documentPages).reduce((sum, entry) => sum + entry.documents.length, 0);
+      return route.fulfill({
+        json: {
+          access: currentAccess,
+          limits: { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "text/csv"] },
+          documents: paged.documents,
+          total: allCount,
+          nextBefore: paged.nextBefore,
+        },
+      });
+    }
     const matching = evidenceDocsFixture.filter((doc) => doc.title.toLowerCase().includes(search));
     return route.fulfill({
       json: {
@@ -310,7 +325,6 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       writes.push({ method: "PUT", path: "/api/changes/settings", body });
       settings = {
         emergencyApprovalWindowHours: Number(body.emergencyApprovalWindowHours),
-        isDefault: false,
         updatedAt: "2026-12-06T12:00:00Z",
         updatedBy: person(currentAccess.memberId, displayNameFor(currentAccess.memberId)),
       };
@@ -431,7 +445,9 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
         approvedAt: "2026-12-06T11:30:00Z",
         approvedBy: actor,
         approvalNote: typeof body.note === "string" ? body.note : null,
-        emergencyApprovalStatus: isEmergencyPostHoc ? "approved_on_time" : existing.emergencyApprovalStatus,
+        emergencyApprovalStatus: isEmergencyPostHoc
+          ? (existing.emergencyApprovalDueAt ? "approved_on_time" : "approved")
+          : existing.emergencyApprovalStatus,
         updatedAt: "2026-12-06T11:30:00Z",
       };
       changes.set(id, updated);
@@ -440,6 +456,13 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     }
 
     if (action === "reject") {
+      if (
+        existing.changeType === "emergency"
+        && existing.state === "implemented"
+        && existing.requesterMemberId === currentAccess.memberId
+      ) {
+        return route.fulfill({ status: 403, json: { error: "self_rejection_not_allowed" } });
+      }
       const reason = String(body.reason ?? "").trim();
       if (!reason) return route.fulfill({ status: 400, json: { error: "reason_required" } });
       const updated: ChangeRecord = {
@@ -448,6 +471,7 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
         rejectedAt: "2026-12-06T11:45:00Z",
         rejectedBy: actor,
         rejectionReason: reason,
+        emergencyApprovalStatus: existing.changeType === "emergency" ? "rejected" : existing.emergencyApprovalStatus,
         updatedAt: "2026-12-06T11:45:00Z",
       };
       changes.set(id, updated);
@@ -460,8 +484,11 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       const outcome = String(body.outcome ?? "successful") as ChangeRecord["outcome"];
       const notes = typeof body.notes === "string" ? body.notes : null;
       const docIds = Array.isArray(body.evidenceDocumentIds) ? body.evidenceDocumentIds.map(String) : [];
+      const allKnownDocs = options.documentPages
+        ? Object.values(options.documentPages).flatMap((entry) => entry.documents)
+        : evidenceDocsFixture;
       const linked: ChangeEvidenceDocument[] = docIds
-        .map((docId) => evidenceDocsFixture.find((doc) => doc.id === docId))
+        .map((docId) => allKnownDocs.find((doc) => doc.id === docId))
         .filter((doc): doc is EvidenceDocument => doc !== undefined)
         .map((doc) => ({
           documentId: doc.id,
@@ -478,7 +505,9 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       const nextState = unapprovedNormal ? "implemented_without_approval" : "implemented";
       const isUnapprovedEmergency = existing.changeType === "emergency" && existing.approvedAt === null;
       const dueAt = isUnapprovedEmergency
-        ? new Date(Date.parse(actualAt) + settings.emergencyApprovalWindowHours * 3_600_000).toISOString()
+        ? (settings.emergencyApprovalWindowHours !== null
+          ? new Date(Date.parse(actualAt) + settings.emergencyApprovalWindowHours * 3_600_000).toISOString()
+          : null)
         : existing.emergencyApprovalDueAt;
       const updated: ChangeRecord = {
         ...existing,
@@ -490,7 +519,9 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
         outcome,
         implementationNotes: notes,
         evidenceDocumentCount: linked.length,
-        emergencyApprovalWindowHours: isUnapprovedEmergency ? settings.emergencyApprovalWindowHours : existing.emergencyApprovalWindowHours,
+        emergencyApprovalWindowHours: isUnapprovedEmergency
+          ? settings.emergencyApprovalWindowHours
+          : existing.emergencyApprovalWindowHours,
         emergencyApprovalDueAt: dueAt,
         emergencyApprovalStatus: isUnapprovedEmergency ? "pending" : existing.emergencyApprovalStatus,
         updatedAt: "2026-12-06T12:20:00Z",
@@ -677,11 +708,11 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
     submit: false,
   });
 
-  // Submit draft for approval from peek -> AlertDialog confirm.
+  // Submit draft for approval from peek -> confirmation Dialog.
   const peek = page.getByRole("dialog", { name: "Rotate production TLS certificate" });
   await expect(peek).toBeVisible();
   await peek.getByRole("button", { name: "Submit for approval", exact: true }).click();
-  const submitDialog = page.getByRole("alertdialog", { name: "Submit change for approval?" });
+  const submitDialog = page.getByRole("dialog", { name: "Submit change for approval?" });
   await expect(submitDialog).toBeVisible();
   await submitDialog.getByRole("button", { name: "Submit for approval", exact: true }).click();
   await expect(submitDialog).toBeHidden();
@@ -779,7 +810,7 @@ test("normal change implemented before approval warns and lands in Implemented w
   await expect(page.getByText("Implemented without approval", { exact: true }).first()).toBeVisible();
 });
 
-test("emergency change stays permanently marked emergency across implementation and post-hoc approval, and emergency window setting updates cleanly", async ({ page }) => {
+test("emergency change handles unset review window without due time, accepts >720h window configuration, and stays permanently emergency across post-hoc approval", async ({ page }) => {
   const emergencyChange = makeChange({
     id: "103",
     title: "Block compromised egress IP",
@@ -792,24 +823,10 @@ test("emergency change stays permanently marked emergency across implementation 
   const api = await installWorkflowApi(page, {
     initialAccess: operatorPriya,
     initialChanges: [emergencyChange],
+    initialSettings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
   });
 
-  // 1. Update workspace emergency post-hoc approval window from register MoreMenu.
-  await page.goto("/changes");
-  await page.getByRole("button", { name: "More change register actions" }).click();
-  await page.getByRole("menuitem", { name: "Emergency approval window" }).click();
-  const settingDialog = page.getByRole("dialog", { name: "Emergency approval window" });
-  await expect(settingDialog).toBeVisible();
-
-  const hoursInput = settingDialog.getByRole("textbox", { name: /^Approval window \(hours\)/ });
-  await hoursInput.fill("0");
-  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeDisabled();
-  await hoursInput.fill("24");
-  await settingDialog.getByRole("button", { name: "Save window", exact: true }).click();
-  await expect(settingDialog).toBeHidden();
-  expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 24)).toBe(true);
-
-  // 2. Edit drawer locks Change type as Emergency so it can never be changed off emergency.
+  // 1. Implement emergency change while no emergency window is configured -> waits for review with no due time.
   await page.goto("/changes/103");
   await page.getByRole("button", { name: "Edit details", exact: true }).click();
   const editDrawer = page.getByRole("dialog", { name: "Edit change record" });
@@ -819,7 +836,6 @@ test("emergency change stays permanently marked emergency across implementation 
   await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editDrawer).toBeHidden();
 
-  // 3. Record implementation FIRST for emergency change.
   await page.getByRole("button", { name: "Record implementation", exact: true }).click();
   const implDrawer = page.getByRole("dialog", { name: "Record implementation" });
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
@@ -827,20 +843,45 @@ test("emergency change stays permanently marked emergency across implementation 
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(implDrawer).toBeHidden();
 
-  // 4. Independent operator Alex Kim approves post-hoc.
+  await expect(page.getByText(/Waiting for review/).first()).toBeVisible();
+  await expect(page.getByText(/no due time/i).first()).toBeVisible();
+
+  // 2. Configure workspace emergency window above 720 hours (840h) from unset state.
+  await page.goto("/changes");
+  await expect(page.getByText(/Not configured/)).toBeVisible();
+  await page.getByRole("button", { name: "More change register actions" }).click();
+  await page.getByRole("menuitem", { name: "Emergency approval window" }).click();
+  const settingDialog = page.getByRole("dialog", { name: "Emergency approval window" });
+  await expect(settingDialog).toBeVisible();
+  await expect(settingDialog.getByText("Not configured", { exact: true })).toBeVisible();
+
+  const hoursInput = settingDialog.getByRole("textbox", { name: /^Approval window \(hours\)/ });
+  await expect(hoursInput).toHaveValue("");
+  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeDisabled();
+  await hoursInput.fill("0");
+  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeDisabled();
+  await hoursInput.fill("840");
+  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeEnabled();
+  await settingDialog.getByRole("button", { name: "Save window", exact: true }).click();
+  await expect(settingDialog).toBeHidden();
+  expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 840)).toBe(true);
+
+  // 3. Independent operator Alex Kim approves post-hoc (implemented without a deadline -> displays "Approved", not "Approved within window").
   api.setAccess(operatorAlex);
   await page.goto("/changes/103?tab=implementation");
   await page.getByRole("button", { name: "Approve emergency change", exact: true }).click();
   const approveDialog = page.getByRole("dialog", { name: "Approve emergency change" });
   await expect(approveDialog).toBeVisible();
+  await expect(approveDialog.getByText("No due time set", { exact: true })).toBeVisible();
   await approveDialog.getByRole("textbox", { name: /^Approval note/ }).fill("Verified containment action and IaC follow-up.");
   await approveDialog.getByRole("button", { name: "Approve emergency change", exact: true }).click();
   await expect(approveDialog).toBeHidden();
 
-  // Acceptance 3: permanently marked Emergency with both implementation and approval times present.
+  // Acceptance 3: permanently marked Emergency with both implementation and approval times present, without claiming "within window".
   await expect(page.getByText(/Emergency/).first()).toBeVisible();
   await expect(page.locator('time[datetime="2026-12-06T12:20:00Z"]')).toBeVisible();
   await expect(page.locator('time[datetime="2026-12-06T11:30:00Z"]')).toBeVisible();
+  await expect(page.getByText("Approved within window", { exact: true })).toHaveCount(0);
 });
 
 test("CSV import previews invalid/new/duplicate rows, imports records, and re-importing the same CSV creates zero duplicates", async ({ page }) => {
@@ -1005,4 +1046,102 @@ test("reject reason dialog stays accessible across viewports", { tag: "@matrix" 
   await expect(rejectDialog).toBeVisible();
   const scan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("independent approver can reject an implemented unapproved emergency change from Peek and Record Page while requester cannot", async ({ page }) => {
+  const implementedEmergency = makeChange({
+    id: "106",
+    title: "Emergency WAF rule bypass",
+    category: "cloud-console-and-iam",
+    changeType: "emergency",
+    state: "implemented",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+    actualAt: "2026-12-06T09:00:00Z",
+    implementedAt: "2026-12-06T09:05:00Z",
+    implementedBy: person("priya-shah", "Priya Shah"),
+    outcome: "successful",
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "pending",
+  });
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [implementedEmergency],
+  });
+
+  // 1. Requester Priya cannot reject her own implemented emergency change.
+  await page.goto("/changes/106");
+  await expect(page.getByRole("heading", { level: 1, name: implementedEmergency.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: `More actions for ${implementedEmergency.title}` })).toHaveCount(0);
+
+  // 2. Independent approver Alex Kim sees Reject change in Peek MoreMenu and can reject on Record Page.
+  api.setAccess(operatorAlex);
+  await page.goto("/changes");
+  await page.getByRole("link", { name: implementedEmergency.title }).click();
+  const peek = page.getByRole("dialog", { name: implementedEmergency.title });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: `More actions for ${implementedEmergency.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Reject change" })).toBeVisible();
+
+  await page.goto("/changes/106");
+  await page.getByRole("button", { name: `More actions for ${implementedEmergency.title}` }).click();
+  await page.getByRole("menuitem", { name: "Reject change" }).click();
+
+  const rejectDialog = page.getByRole("dialog", { name: "Reject change" });
+  await expect(rejectDialog).toBeVisible();
+  await rejectDialog.getByRole("textbox", { name: /^Rejection reason/ }).fill("Rule scope was overly broad; revert required.");
+  await rejectDialog.getByRole("button", { name: "Reject change", exact: true }).click();
+  await expect(rejectDialog).toBeHidden();
+
+  await expect(page.getByText("Rejected", { exact: true }).first()).toBeVisible();
+  await page.getByRole("tab", { name: /Implementation/ }).click();
+  await expect(page.getByText("Post-hoc review rejected", { exact: true })).toBeVisible();
+});
+
+test("implementation drawer paginates evidence documents with Pagination and retains selections across pages", async ({ page }) => {
+  const approvedChange = makeChange({
+    id: "107",
+    title: "Apply production database index",
+    category: "production-database-manual",
+    changeType: "normal",
+    state: "approved",
+    approvedAt: "2026-12-05T12:00:00Z",
+    approvedBy: person("alex-kim", "Alex Kim"),
+  });
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [approvedChange],
+    documentPages: {
+      "": { documents: [evidenceDocsFixture[0]!], nextBefore: "doc-cursor-2" },
+      "doc-cursor-2": { documents: [evidenceDocsFixture[1]!], nextBefore: null },
+    },
+  });
+
+  await page.goto("/changes/107");
+  await page.getByRole("button", { name: "Record implementation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record implementation" });
+  await expect(drawer).toBeVisible();
+
+  await expect(drawer.getByRole("button", { name: /Load more documents/i })).toHaveCount(0);
+  await drawer.getByRole("checkbox", { name: /Firewall before-and-after export/ }).check();
+
+  const docPagination = drawer.getByRole("navigation", { name: "Evidence document pages" });
+  await expect(docPagination).toBeVisible();
+  await docPagination.getByRole("button", { name: /next/i }).click();
+
+  await drawer.getByRole("checkbox", { name: /DNS zone verification screenshot/ }).check();
+  const selectedTray = drawer.getByRole("list", { name: "Selected evidence documents" });
+  await expect(selectedTray.getByText("Firewall before-and-after export")).toBeVisible();
+  await expect(selectedTray.getByText("DNS zone verification screenshot")).toBeVisible();
+
+  await drawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
+  await drawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("13:00");
+  await drawer.getByRole("button", { name: "Record implementation", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  const implWrite = api.writes.find((entry) => entry.path === "/api/changes/107/implement");
+  expect(implWrite?.body.evidenceDocumentIds).toEqual(["501", "502"]);
 });

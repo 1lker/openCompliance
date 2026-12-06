@@ -1,5 +1,6 @@
+import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
+import { StatusMark, type StatusForm, type StatusTextSize } from "../ui/status/StatusMark";
 import {
   CHANGE_OUTCOME_LABELS,
   CHANGE_STATE_LABELS,
@@ -26,20 +27,40 @@ const OUTCOME_FORMS: Record<ChangeOutcome, Exclude<StatusForm, "badge">> = {
 const EMERGENCY_FORMS: Record<Exclude<EmergencyApprovalStatus, "not_applicable">, Exclude<StatusForm, "badge">> = {
   pending: "progress",
   overdue: "attention",
+  approved: "done",
   approved_on_time: "done",
   approved_late: "attention",
+  rejected: "plain",
 };
 
 /**
  * Renders a change record's lifecycle state using the shared StatusMark vocabulary (DESIGN.md 2.1).
- * `implemented_without_approval` uses the warning attention form so unauthorized changes stand out clearly.
+ * `implemented_without_approval` uses the warning attention form, and closed records that were
+ * implemented without approval preserve a warning indicator so the audit flag never disappears.
  */
-export function ChangeStateText({ state, detail }: { state: ChangeState; detail?: ReactNode }) {
+export function ChangeStateText({
+  state,
+  implementedWithoutApproval = false,
+  detail,
+}: {
+  state: ChangeState;
+  implementedWithoutApproval?: boolean;
+  detail?: ReactNode;
+}) {
   const form = STATE_FORMS[state];
   const label = CHANGE_STATE_LABELS[state];
-  return form === "plain"
+  const stateMark = form === "plain"
     ? <StatusMark form="plain" label={label} detail={detail} />
     : <StatusMark form={form} label={label} detail={detail} />;
+  if (!implementedWithoutApproval || state === "implemented_without_approval") {
+    return stateMark;
+  }
+  return (
+    <VStack gap={0.5}>
+      {stateMark}
+      <StatusMark form="attention" size="supporting" label={CHANGE_STATE_LABELS.implemented_without_approval} />
+    </VStack>
+  );
 }
 
 /** Renders a change implementation outcome without badges (DESIGN.md 2.3). */
@@ -50,17 +71,27 @@ export function ChangeOutcomeText({ outcome, detail }: { outcome: ChangeOutcome;
 /** Renders the server-computed retrospective approval state for an emergency change. */
 export function EmergencyApprovalStatusText({
   status,
+  dueAt,
   detail,
+  size,
 }: {
   status: EmergencyApprovalStatus;
+  dueAt?: string | null;
   detail?: ReactNode;
+  size?: StatusTextSize;
 }) {
   if (status === "not_applicable") return null;
+  const resolvedDetail = detail !== undefined
+    ? detail
+    : status === "pending" && dueAt === null
+      ? "no due time"
+      : undefined;
   return (
     <StatusMark
       form={EMERGENCY_FORMS[status]}
       label={EMERGENCY_APPROVAL_STATUS_LABELS[status]}
-      detail={detail}
+      detail={resolvedDetail}
+      size={size}
     />
   );
 }

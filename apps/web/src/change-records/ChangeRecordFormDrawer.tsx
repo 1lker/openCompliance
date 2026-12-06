@@ -17,6 +17,9 @@ import {
   CHANGE_CATEGORY_LABELS,
   CHANGE_CHECKLIST_STEPS,
   CHANGE_SYSTEM_KIND_LABELS,
+  CHANGE_TEXT_MAX,
+  CHANGE_TICKET_MAX,
+  CHANGE_TITLE_MAX,
   CHANGE_TYPES,
   CHANGE_TYPE_DESCRIPTIONS,
   CHANGE_TYPE_LABELS,
@@ -66,10 +69,6 @@ interface FormValues {
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const TITLE_MAX = 200;
-const DESCRIPTION_MAX = 4000;
-const NOTE_MAX = 4000;
-const TICKET_MAX = 200;
 
 const CATEGORY_OPTIONS = CHANGE_CATEGORIES.map((value) => ({
   value,
@@ -162,16 +161,16 @@ function validateField(
     case "title": {
       const trimmed = values.title.trim();
       if (!trimmed) return { field, message: "Enter a change title." };
-      if ([...trimmed].length > TITLE_MAX) {
-        return { field, message: `Use ${TITLE_MAX} characters or fewer.` };
+      if ([...trimmed].length > CHANGE_TITLE_MAX) {
+        return { field, message: `Use ${CHANGE_TITLE_MAX} characters or fewer.` };
       }
       return null;
     }
     case "description": {
       const trimmed = values.description.trim();
       if (!trimmed) return { field, message: "Enter a description of the change." };
-      if ([...trimmed].length > DESCRIPTION_MAX) {
-        return { field, message: `Use ${DESCRIPTION_MAX.toLocaleString("en")} characters or fewer.` };
+      if ([...trimmed].length > CHANGE_TEXT_MAX) {
+        return { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` };
       }
       return null;
     }
@@ -197,20 +196,20 @@ function validateField(
       return null;
     }
     case "riskImpactNote":
-      return [...values.riskImpactNote.trim()].length > NOTE_MAX
-        ? { field, message: `Use ${NOTE_MAX.toLocaleString("en")} characters or fewer.` }
+      return [...values.riskImpactNote.trim()].length > CHANGE_TEXT_MAX
+        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
         : null;
     case "testingNote":
-      return [...values.testingNote.trim()].length > NOTE_MAX
-        ? { field, message: `Use ${NOTE_MAX.toLocaleString("en")} characters or fewer.` }
+      return [...values.testingNote.trim()].length > CHANGE_TEXT_MAX
+        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
         : null;
     case "rollbackPlan":
-      return [...values.rollbackPlan.trim()].length > NOTE_MAX
-        ? { field, message: `Use ${NOTE_MAX.toLocaleString("en")} characters or fewer.` }
+      return [...values.rollbackPlan.trim()].length > CHANGE_TEXT_MAX
+        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
         : null;
     case "linkedTicketRef":
-      return [...values.linkedTicketRef.trim()].length > TICKET_MAX
-        ? { field, message: `Use ${TICKET_MAX} characters or fewer.` }
+      return [...values.linkedTicketRef.trim()].length > CHANGE_TICKET_MAX
+        ? { field, message: `Use ${CHANGE_TICKET_MAX} characters or fewer.` }
         : null;
   }
 }
