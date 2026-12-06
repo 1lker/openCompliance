@@ -60,7 +60,7 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   });
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type I");
   await choose(page, /^Audit type/, /^SOC 2 Type 1/);
@@ -77,6 +77,7 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
   await expect(drawer).toHaveCount(0);
+  await page.getByRole("dialog", { name: "FY2026 SOC 2 Type I" }).getByRole("link", { name: "Open full record" }).click();
   const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
   expect(created).toMatchObject({
     assuranceType: "soc2_type1", asOfOn: "2026-10-31", auditorFirm: "Halden & Partners LLP",
@@ -86,7 +87,7 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   expect(created).not.toHaveProperty("periodFrom");
   expect(created).not.toHaveProperty("periodUntil");
 
-  const detail = page.locator(".engagements-detail-sheet");
+  const detail = page.locator("#engagement-detail");
   await expect(detail.getByText("SOC 2 Type 1", { exact: true })).toBeVisible();
   await expect(detail.getByText("As of (UTC)")).toBeVisible();
   await expect(detail.getByText("As of 31 Oct 2026")).toBeVisible();
@@ -104,7 +105,7 @@ test("a GDPR review is judged over an operating period, not at an as-of date", a
   await mockOperatorWorld(page, northwindWorld());
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await choose(page, /^Audit type/, /^GDPR review/);
   await expect(drawer.getByLabel("Audit period start")).toBeVisible();
@@ -131,7 +132,7 @@ test("each register the drawer offers loads on its own: one that fails leaves th
   });
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await expect(drawer.getByRole("combobox", { name: /^Policies/ })).toBeDisabled();
   await choose(page, /^Framework pack/, /^SOC 2 Trust Services Criteria/);
@@ -208,7 +209,7 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   });
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type I");
   await choose(page, /^Audit type/, /^SOC 2 Type 1/);
@@ -309,7 +310,7 @@ test("a past period offers a retired entry that was in scope then, not one that 
   });
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
@@ -376,7 +377,7 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   });
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
@@ -417,7 +418,7 @@ test("the picker describes a re-entered entry by its latest period without calli
   });
   await page.goto("/?view=engagements");
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
@@ -494,10 +495,8 @@ test("an engagement without an audit type offers the operator to set one, from t
     return route.fulfill({ json: engagement });
   });
   await page.goto("/?view=engagements&engagement=eng-1");
-  const detail = page.locator(".engagements-detail-sheet");
-  const row = page.getByRole("button", { name: new RegExp(`^${engagement.title as string},`) });
-  await expect(row).toHaveAttribute("aria-current", "true");
-  await expect(row).not.toContainText("SOC 2 Type 2");
+  const detail = page.locator("#engagement-detail");
+  await expect(detail).not.toContainText("SOC 2 Type 2");
   await detail.getByRole("button", { name: "More engagement actions" }).click();
   await page.getByRole("menuitem", { name: "Set audit type" }).click();
   const dialog = page.getByRole("dialog", { name: "Set audit type" });
@@ -517,10 +516,11 @@ test("an engagement without an audit type offers the operator to set one, from t
     scopeEntryIds: ["12"], auditorFirm: "Halden & Partners LLP", reason: "The engagement letter names a Type 2.",
   });
   await expect(detail.getByText("SOC 2 Type 2", { exact: true })).toBeVisible();
-  // The engagement's row in the list reads the type too.
-  await expect(row).toContainText("SOC 2 Type 2");
   await detail.getByRole("button", { name: "More engagement actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Set audit type" })).toHaveCount(0);
+  // Returning to the engagements register shows the updated type on the engagement's row.
+  await page.getByRole("navigation", { name: "Audit engagement navigation" }).getByRole("link", { name: "Audit engagements" }).click();
+  await expect(page.getByRole("table", { name: "Engagements" }).getByRole("row").filter({ hasText: engagement.title as string })).toContainText("SOC 2 Type 2");
 });
 
 test("an engagement whose access has no end offers no Extend access, and one with a last day does", async ({ page }) => {
@@ -531,7 +531,7 @@ test("an engagement whose access has no end offers no Extend access, and one wit
   });
   await mockOperatorWorld(page, world);
   await page.goto("/?view=engagements&engagement=eng-1");
-  const menu = page.locator(".engagements-detail-sheet").getByRole("button", { name: "More engagement actions" });
+  const menu = page.locator("#engagement-detail").getByRole("button", { name: "More engagement actions" });
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Complete engagement" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Extend access" })).toHaveCount(0);
@@ -550,7 +550,7 @@ test("an audit team whose access has no end shows no year 9999 in the list or on
   await mockOperatorWorld(page, world);
   await page.goto("/?view=engagements&engagement=eng-1");
   await expect(page.getByRole("heading", { name: "Audit team", exact: true })).toBeVisible();
-  await expect(page.locator(".engagements-detail-sheet").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
+  await expect(page.locator("#engagement-detail").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText("9999");
 });
 
@@ -581,9 +581,11 @@ test("the review summary counts change when the reviewer accepts an item", { tag
   const review = page.getByLabel("Review of checks and reports");
   await expect(review).toContainText(/Accepted\s*0/);
   await expect(review).toContainText(/Waiting for review\s*1/);
-  await page.getByRole("radio", { name: "Accepted" }).check();
-  await page.getByLabel("Disposition rationale").fill("Reviewed the pinned evidence.");
-  await page.getByRole("button", { name: "Record disposition" }).click();
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  await dispDrawer.getByRole("radio", { name: "Accepted" }).check();
+  await dispDrawer.getByLabel("Disposition rationale").fill("Reviewed the pinned evidence.");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(review).toContainText(/Accepted\s*1/);
   await expect(review).toContainText(/Waiting for review\s*0/);
 });

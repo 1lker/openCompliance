@@ -200,7 +200,7 @@ test("the engagement picker names the token that uploaded a pinned version, and 
   await page.route("**/api/audit-engagements", (route) => route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -318,7 +318,7 @@ test("the create form selects a pinned version inside the period and sends it as
   }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -337,7 +337,7 @@ test("the create form selects a pinned version inside the period and sends it as
   await inside.getByRole("button", { name: "Select" }).click();
   await expect(picker.getByRole("group", { name: "Selected documents" }).or(picker.getByLabel("Selected documents"))).toContainText(pin.documentTitle);
   await form.getByRole("button", { name: "Create engagement", exact: true }).click();
-  await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: engagement.title, exact: true })).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ documentVersionSelections: [{ controlId: control.id, pinId: pin.id }] });
 });
@@ -434,7 +434,7 @@ test("the create form reaches controls and pinned documents beyond the first pag
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);

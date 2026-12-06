@@ -169,7 +169,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage).toHaveURL("/audit-engagements");
     await expect(opPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
-    await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();
+    await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
     await opPage.getByLabel("Engagement title").fill(engagementTitle);
     await chooseAuditType(opPage);
     await opPage.getByLabel("Audit period start").fill("2026-01-10");
@@ -185,10 +185,11 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage.getByText(`e2e-retest-${suffix}.pdf · Resolved`, { exact: true })).toBeVisible();
     await opPage.getByRole("checkbox", { name: /Revision 2 · 18 Jan 2026/ }).check();
 
-    await expect(opPage.getByRole("heading", { name: /Pin evidence selections \(2 \/ 50\)/ })).toBeVisible();
-    await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();
+    await expect(opPage.getByRole("heading", { name: "Pin evidence selections" })).toBeVisible();
+    await opPage.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement", exact: true }).click();
 
-    await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 2 })).toBeVisible();
+    await opPage.getByRole("dialog", { name: engagementTitle }).getByRole("link", { name: "Open full record" }).click();
+    await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await expect(opPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
     const engagementId = new URL(opPage.url()).searchParams.get("engagement") ?? "";
     expect(engagementId).toBeTruthy();
@@ -203,13 +204,14 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     });
 
     await signInUi(audPage, `/?view=engagements&engagement=${encodeURIComponent(engagementId)}`, "alpha", "alpha-auditor", "reviewer");
-    await expect(audPage.getByRole("heading", { name: engagementTitle, exact: true, level: 2 })).toBeVisible();
+    await expect(audPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await expect(audPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
 
-    await audPage.getByRole("button", { name: /check-in-window-1/ }).click();
+    const audSelected = audPage.getByRole("region", { name: "Selected evidence (2)", exact: true });
+    await audSelected.getByRole("link", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(audPage.getByText("Pull request #42 approved on head commit.", { exact: true })).toBeVisible();
 
-    await audPage.getByRole("button", { name: new RegExp(findingId) }).click();
+    await audSelected.getByRole("link", { name: new RegExp(findingTitle) }).click();
     await expect(audPage.getByText("Retest verified legacy cipher disabled across all edges.", { exact: true })).toBeVisible();
 
     const engagementPath = `/api/audit-engagements/${encodeURIComponent(engagementId)}`;
@@ -222,13 +224,17 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     expect(deniedResponse.status()).toBe(404);
     expect(await deniedResponse.json()).toEqual({ error: "not_found" });
 
-    await audPage.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
-    await audPage.getByLabel("Disposition rationale").fill("Need confirmation of fallback endpoint config.");
     await audPage.getByRole("button", { name: "Record disposition", exact: true }).click();
+    const dispDialog = audPage.getByRole("dialog", { name: "Record disposition" });
+    await dispDialog.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
+    await dispDialog.getByLabel("Disposition rationale").fill("Need confirmation of fallback endpoint config.");
+    await dispDialog.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(notifications(audPage).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
-    await audPage.getByLabel("Follow-up prompt").fill("Please confirm fallback ingress port 8443 cipher policy.");
     await audPage.getByRole("button", { name: "Open follow-up", exact: true }).click();
+    const followUpDialog = audPage.getByRole("dialog", { name: "Open follow-up question" });
+    await followUpDialog.getByLabel("Follow-up prompt").fill("Please confirm fallback ingress port 8443 cipher policy.");
+    await followUpDialog.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(notifications(audPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();
 
     expect(forbiddenAuditorRequests).toEqual([]);
@@ -237,8 +243,9 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 5. Operator responds to the follow-up thread
     await opPage.reload();
-    await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 2 })).toBeVisible();
-    await opPage.getByRole("button", { name: /^Open thread / }).first().click();
+    await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
+    await opPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up/ }).first().click();
+    await opPage.getByRole("menuitem", { name: /^Open thread / }).click();
     await expect(opPage.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
     await opPage.getByLabel("Operator response").fill("Fallback port 8443 enforces TLS 1.3 only.");
     await opPage.getByRole("button", { name: "Send response", exact: true }).click();
@@ -246,7 +253,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 6. Engagement Auditor resolves the follow-up thread
     await audPage.reload();
-    await audPage.getByRole("button", { name: /^Open thread / }).first().click();
+    await audPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up/ }).first().click();
+    await audPage.getByRole("menuitem", { name: /^Open thread / }).click();
     await expect(audPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
     await audPage.getByLabel("Resolution note").fill("Verified TLS 1.3 restriction in config.");
     await audPage.getByRole("button", { name: "Resolve follow-up", exact: true }).click();
@@ -269,8 +277,9 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.keyboard.press("Escape");
     await expect(exportPanel).toHaveCount(0);
 
-    await opPage.getByRole("button", { name: "Revoke engagement", exact: true }).click();
-    const confirmDialog = opPage.getByRole("alertdialog", { name: "Revoke engagement access?", exact: true });
+    await opPage.getByRole("button", { name: "More engagement actions" }).click();
+    await opPage.getByRole("menuitem", { name: "Revoke engagement", exact: true }).click();
+    const confirmDialog = opPage.getByRole("alertdialog", { name: `Revoke ${engagementTitle}?`, exact: true });
     await expect(confirmDialog).toBeVisible();
     await confirmDialog.getByRole("button", { name: "Revoke engagement", exact: true }).click();
     await expect(opPage.getByText("Engagement revoked", { exact: true })).toBeVisible();

@@ -58,7 +58,7 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[
 
 async function formFor(page: Page) {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -148,6 +148,7 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   await create.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await create.click();
+  await page.getByRole("dialog", { name: engagement.title }).getByRole("link", { name: "Open full record" }).click();
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
   await expect(pinned).toContainText("Source coverage");
   await expect(pinned).toContainText("Complete");
@@ -181,6 +182,7 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   await expect(preview.getByRole("list", { name: "Window sample candidates" })).toHaveCount(0);
   await preview.getByRole("button", { name: "Pin window sample" }).click();
   await form.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("dialog", { name: engagement.title }).getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
   expect(writes?.selections).toEqual([]);
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
@@ -207,7 +209,7 @@ test("a Type 1 pins a window that starts before its as-of day and its detail rea
   await page.route(windowPath, (route) => route.fulfill({ json: { access: operator, window: early, candidates: [] } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(asOf.title);
   await chooseAuditType(page, "SOC 2 Type 1");
@@ -219,6 +221,7 @@ test("a Type 1 pins a window that starts before its as-of day and its detail rea
   const preview = await reviewWindow(picker, "17");
   await preview.getByRole("button", { name: "Pin window sample" }).click();
   await form.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("dialog", { name: asOf.title }).getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
   expect(writes?.asOfOn).toBe("2026-10-12");
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });

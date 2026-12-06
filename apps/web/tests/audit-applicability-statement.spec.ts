@@ -71,7 +71,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   });
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -96,6 +96,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();
+  await page.getByRole("dialog", { name: engagement.title }).getByRole("link", { name: "Open full record" }).click();
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
   await expect(pinned).toContainText(statement.title);
   expect(writes).toHaveLength(2);
