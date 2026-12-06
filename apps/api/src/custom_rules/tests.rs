@@ -1267,3 +1267,46 @@ async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_serve
         assert_eq!(read.text, missing.text, "{rule}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_push_with_more_than_one_idempotency_key_is_refused() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(results_path(RULE_A))
+                .header(header::AUTHORIZATION, format!("Bearer {value}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("Idempotency-Key", "run-1")
+                .header("Idempotency-Key", "run-2")
+                .body(Body::from(
+                    result("orders-db", "passed", complete(), 1).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap())
+            .unwrap();
+    assert_eq!(body["error"], "idempotency_key_required");
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
+}

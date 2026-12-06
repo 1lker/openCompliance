@@ -497,7 +497,7 @@ const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id
     responses(
         (status = 201, description = "Result stored as a self-reported check and recorded in Activity under the token's name. A result whose coverage is incomplete or not stated is stored as insufficient evidence, or as failed when it reports a failure with incomplete coverage", body = PushedResult),
         (status = 200, description = "The idempotency key was sent before with the same request: the result it created", body = PushedResult),
-        (status = 400, description = "Missing or invalid idempotency key, or an invalid result", body = ApiError),
+        (status = 400, description = "Missing, repeated or invalid idempotency key, or an invalid result", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different request", body = ApiError),
         (status = 500, description = "The result could not be stored", body = ApiError)
@@ -534,8 +534,11 @@ pub async fn push(
     let Some((title, description, passes_when)) = rule else {
         return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
     };
-    let key = headers
-        .get(IDEMPOTENCY_KEY_HEADER)
+    // Exactly one key: a request that carries several names no single result.
+    let mut keys = headers.get_all(IDEMPOTENCY_KEY_HEADER).iter();
+    let key = keys
+        .next()
+        .filter(|_| keys.next().is_none())
         .and_then(|value| value.to_str().ok())
         .filter(|key| valid_id(key))
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "idempotency_key_required"))?
