@@ -24,3 +24,10 @@
   padding-inline: var(--spacing-2);
   text-align: start;
 }
+
+@media (pointer: coarse), (width < 64rem) {
+  .oc-account-trigger,
+  .oc-account-trigger-topbar {
+    min-block-size: var(--spacing-11);
+  }
+}

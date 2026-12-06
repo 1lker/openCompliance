@@ -177,6 +177,7 @@
 
 @media (pointer: coarse), (width < 64rem) {
   .workspace-sidebar-link,
+  .workspace-public-dock-action,
   .workspace-top-actions button {
     min-block-size: var(--spacing-11);
   }
