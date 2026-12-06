@@ -1883,16 +1883,18 @@ async fn risk_owner_accepts_residual_risk_and_non_owners_are_refused() {
         (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 
+    let second_owner_path = format!("{RISKS}/{second_id}/owner-acceptance");
+    let third_owner_path = format!("{RISKS}/{third_id}/owner-acceptance");
     let (left, right) = tokio::join!(
         call(
             &app,
-            &format!("{RISKS}/{second_id}/owner-acceptance"),
+            &second_owner_path,
             Some(&owner),
             Some(body(&workspace, "owner", "race-owner-accept", 1))
         ),
         call(
             &app,
-            &format!("{RISKS}/{third_id}/owner-acceptance"),
+            &third_owner_path,
             Some(&owner),
             Some(body(&workspace, "owner", "race-owner-accept", 1))
         ),
