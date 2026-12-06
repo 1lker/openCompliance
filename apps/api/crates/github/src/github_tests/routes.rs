@@ -125,15 +125,18 @@ pub async fn run_now(
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     let installation = connection.installation_id();
-    let selected = {
+    let (selected, settings) = {
         let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
         require_collecting(&mut tx, connection).await?;
         let selected = github_repositories::selected(&mut tx, &member.workspace_id, installation)
             .await
             .map_err(access::unavailable)?;
+        let settings = run::RunSettings::resolve(&mut tx, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?;
         tx.commit().await.map_err(access::unavailable)?;
-        selected
+        (selected, settings)
     };
     if selected.is_empty() {
         return Err(api_error(
@@ -141,7 +144,7 @@ pub async fn run_now(
             "connector_repository_not_selected",
         ));
     }
-    let results = run::collect(connection, &selected).await;
+    let results = run::collect(connection, &selected, &settings).await;
 
     // Recheck the operator and the connection, then record in the same transaction, so a sign-in
     // mode change or a disconnect waits for the write, and one made while GitHub was read refuses

@@ -2,23 +2,26 @@
 //! permissions the installation has accepted. A read whose permission is not accepted is
 //! not attempted and becomes a gap that names the permission.
 
-use std::{num::NonZeroU64, time::Duration};
+use std::{collections::BTreeSet, num::NonZeroU64, time::Duration};
 
 use serde_json::Value;
 
 use super::{
+    alerts::{self, Alert, Family, OpenAlerts},
     evaluate::{
         Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
         OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
     },
     rules::{
         ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
-        REPOSITORY_PERMISSIONS, SECURITY_EVENTS,
+        REPOSITORY_PERMISSIONS, SECRET_SCANNING_ALERTS, SECURITY_EVENTS, VULNERABILITY_ALERTS,
     },
 };
 use crate::{
     connector_contract::{CoverageReason, github::reason},
-    github_transport::{Answer, AppCredentials, GitHubTransport, Installation, SourceError},
+    github_transport::{
+        Answer, AppCredentials, GitHubTransport, Installation, Paging, SourceError, Unlisted,
+    },
 };
 
 /// Where GitHub looks for a CODEOWNERS file, in its own order:
@@ -95,13 +98,33 @@ fn with_configuration(
     )
 }
 
-/// Reads one selected repository. `Err` when the repository itself could not be read.
+/// Reads one selected repository. `Err` when the repository itself could not be read. Its
+/// settings and each kind of alert have `limit` of their own to answer, so a slow alert listing
+/// leaves the settings and the other listings read.
 pub async fn repository(
     transport: &GitHubTransport,
     credentials: &AppCredentials,
     installation: &Installation,
     repository_id: NonZeroU64,
+    limit: Duration,
 ) -> Result<RepositoryFacts, Gap> {
+    let (mut facts, token) = tokio::time::timeout(
+        limit,
+        repository_settings(transport, credentials, installation, repository_id),
+    )
+    .await
+    .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)))?;
+    facts.alerts = open_alerts(transport, &token, installation, &facts, limit).await;
+    Ok(facts)
+}
+
+/// Reads one selected repository's settings, and returns them with the token that read them.
+async fn repository_settings(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    repository_id: NonZeroU64,
+) -> Result<(RepositoryFacts, String), Gap> {
     require(installation, METADATA)?;
     let permissions: Vec<&str> = REPOSITORY_PERMISSIONS
         .into_iter()
@@ -216,15 +239,159 @@ pub async fn repository(
 
     let code_scanning = code_scanning(transport, &token, installation, &base, &branch).await;
 
-    Ok(RepositoryFacts {
-        default_branch: branch,
+    let facts = RepositoryFacts {
         protection,
         rules,
         code_owners_file,
         dependabot_alerts,
         secret_scanning,
         code_scanning,
-    })
+        alerts: OpenAlerts {
+            dependabot: None,
+            code_scanning: None,
+            secret_scanning: None,
+        },
+        visibility: super::visibility::shown(&described),
+        full_name: format!("{owner}/{name}"),
+        default_branch: branch,
+    };
+    Ok((facts, token))
+}
+
+/// How one kind of alert is listed: the permission, the path below the repository, the query,
+/// how GitHub names its next page, and what GitHub documents a 403 or a 404 of the listing to
+/// mean, where it documents one.
+struct Listing<'a> {
+    family: Family,
+    permission: &'static str,
+    path: [&'static str; 2],
+    query: &'a [(&'a str, &'a str)],
+    paging: Paging,
+    forbidden: Option<&'static str>,
+    not_found: Option<&'static str>,
+    alert: fn(&Value) -> Option<Alert>,
+}
+
+/// The open alerts of each kind, each listed through every page, unless GitHub shows the feature
+/// off; each listing has `limit` of its own to answer. GitHub documents cursor paging for
+/// Dependabot alerts and both cursor and page number paging for the others. Code scanning alerts
+/// are listed for the default branch, and secret scanning alerts with the secrets hidden; no part
+/// of a secret is kept.
+/// https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository
+/// https://docs.github.com/en/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository
+/// https://docs.github.com/en/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository
+async fn open_alerts(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    facts: &RepositoryFacts,
+    limit: Duration,
+) -> OpenAlerts {
+    let reference = format!("refs/heads/{}", facts.default_branch);
+    let listings = [
+        Listing {
+            family: Family::Dependabot,
+            permission: VULNERABILITY_ALERTS,
+            path: ["dependabot", "alerts"],
+            query: &[("state", "open")],
+            paging: Paging::Cursor,
+            forbidden: None,
+            not_found: None,
+            alert: alerts::dependabot_alert,
+        },
+        Listing {
+            family: Family::CodeScanning,
+            permission: SECURITY_EVENTS,
+            path: ["code-scanning", "alerts"],
+            query: &[("state", "open"), ("ref", reference.as_str())],
+            paging: Paging::CursorOrPage,
+            forbidden: Some(
+                "GitHub answered that GitHub Advanced Security is not enabled for the repository",
+            ),
+            not_found: Some("GitHub answered that the code scanning alerts were not found"),
+            alert: alerts::code_scanning_alert,
+        },
+        Listing {
+            family: Family::SecretScanning,
+            permission: SECRET_SCANNING_ALERTS,
+            path: ["secret-scanning", "alerts"],
+            query: &[("state", "open"), ("hide_secret", "true")],
+            paging: Paging::CursorOrPage,
+            forbidden: None,
+            not_found: Some(
+                "GitHub answered that the repository is public or secret scanning is disabled for it",
+            ),
+            alert: alerts::secret_scanning_alert,
+        },
+    ];
+    let [dependabot, code_scanning, secret_scanning] = &listings;
+    let listed = |listing| {
+        tokio::time::timeout(
+            limit,
+            open_alerts_of(transport, token, installation, facts, listing),
+        )
+    };
+    let unanswered = || Some(Err(gap(SourceError::Unavailable)));
+    OpenAlerts {
+        dependabot: listed(dependabot).await.unwrap_or_else(|_| unanswered()),
+        code_scanning: listed(code_scanning).await.unwrap_or_else(|_| unanswered()),
+        secret_scanning: listed(secret_scanning)
+            .await
+            .unwrap_or_else(|_| unanswered()),
+    }
+}
+
+async fn open_alerts_of(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    facts: &RepositoryFacts,
+    listing: &Listing<'_>,
+) -> Option<Source<Vec<Alert>>> {
+    if listing.family.on(facts) == Ok(false) {
+        return None;
+    }
+    if let Err(gap) = require(installation, listing.permission) {
+        return Some(Err(gap));
+    }
+    let Some((owner, name)) = facts.full_name.split_once('/') else {
+        return Some(Err(Gap::because(CoverageReason::SourceUnavailable)));
+    };
+    let path = [&["repos", owner, name][..], &listing.path[..]].concat();
+    let records = match transport
+        .read_alert_pages(token, &path, listing.query, listing.paging)
+        .await
+    {
+        Ok(records) => records,
+        Err(unlisted) => {
+            let documented = match unlisted {
+                Unlisted::Forbidden => listing.forbidden,
+                Unlisted::NotFound => listing.not_found,
+                Unlisted::Failed(_) => None,
+            };
+            return Some(Err(match (documented, unlisted) {
+                (Some(answer), _) => Gap::answered(CoverageReason::SourceUnavailable, answer),
+                (None, Unlisted::Failed(error)) => gap(error),
+                (None, _) => gap(SourceError::ScopeDenied),
+            }));
+        }
+    };
+    let mut seen = BTreeSet::new();
+    Some(
+        records
+            .iter()
+            .map(|record| {
+                (listing.alert)(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            // An alert that moved from one page to the next while the pages were read is listed
+            // twice; the first answer stands.
+            .filter(|alert| match alert {
+                Ok(alert) => seen.insert(alert.number),
+                Err(_) => true,
+            })
+            .collect(),
+    )
 }
 
 /// Whether code scanning runs on the default branch: default setup, read with Administration
