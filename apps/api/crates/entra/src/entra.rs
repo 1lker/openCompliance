@@ -5,6 +5,8 @@
 
 pub mod auth;
 pub mod collect;
+pub mod constants;
+pub mod essential_eight;
 pub mod routes;
 pub mod rules;
 pub mod run;
