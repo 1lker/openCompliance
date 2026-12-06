@@ -374,9 +374,9 @@ async fn verify_answers_another_workspace_as_missing_and_refuses_tasks_no_fix_cl
     ] {
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO remediation_tasks
-                 (workspace_id, source_kind, source_id, failure_check_id, owner_member_id, opened_by,
-                  assigned_by, severity, default_due_on, due_on)
-             VALUES ($1, $2, $3, $4, 'cara', 'priya', 'priya', 'high', '2030-01-02', '2030-01-02')
+                 (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                  owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, $2, $3, $4, $4, 'cara', 'priya', 'priya', 'high', '2030-01-02', '2030-01-02')
              RETURNING id",
         )
         .bind(&workspace)
@@ -422,6 +422,7 @@ async fn a_fix_recorded_by_its_due_date_is_not_overdue_and_a_late_one_is_until_v
         sqlx::query(
             "UPDATE remediation_tasks
              SET due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 3,
+                 default_due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 3,
                  fixed_at = statement_timestamp() - make_interval(days => $3)
              WHERE workspace_id = $1 AND id = $2::bigint",
         )

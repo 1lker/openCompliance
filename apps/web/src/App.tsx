@@ -152,7 +152,8 @@ function WorkspaceApp({
   if (isProtectedView(view) && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
-  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo"
+    && reachesSection(access, "evidenceDocuments");
   let content: ReactNode;
   let screenHeader = false;
   if (needsStartRedirect && startView) {

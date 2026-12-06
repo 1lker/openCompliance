@@ -89,7 +89,8 @@ test("program management verifies a recorded fix from My work, and the task leav
   await row.getByRole("button", { name: "Verify fix", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: task("open").title });
   await expect(drawer.getByText(cara.displayName, { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Super admin enforcement settings", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Super admin enforcement settings", exact: true }))
+    .toHaveAttribute("href", /document=81/);
   await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
 
@@ -123,6 +124,8 @@ test("a verification that finds no recorded fix reads the task again instead of 
   await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
 
   await expect.poll(() => reads).toBe(2);
+  // The task as read again, not the drawer still loading it.
+  await expect(drawer.getByRole("link", { name: "Open check", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   // Not the assignee: the open task takes no fix from them either.
   await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toHaveCount(0);
@@ -146,7 +149,7 @@ test("an assignee opens the full check from their task, and the check view reads
     return route.fulfill({ json: response });
   });
   await page.route(new RegExp(`/api/checks/${check.id}/exceptions(?:\\?|$)`), (route) => route.fulfill({ json: {
-    access: contributor, checkId: check.id, evidenceRevisionDigest: digest, eligible: false, exception: null,
+    access: contributor, checkId: check.id, evidenceRevisionDigest: digest, eligible: true, exception: null,
   } }));
   await page.route(/\/api\/remediations(?:\?|$)/, (route) => route.fulfill({ json: {
     workspaceId: contributor.workspaceId, memberId: contributor.memberId, tasks: [task("open")], nextBefore: null,
@@ -170,7 +173,10 @@ test("an assignee opens the full check from their task, and the check view reads
 
   await page.goto("/my-work");
   await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const review = page.waitForResponse((response) => response.url().endsWith(`/api/checks/${check.id}/review`));
+  const exceptions = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/checks/${check.id}/exceptions`);
   await page.getByRole("dialog", { name: task("open").title }).getByRole("link", { name: "Open check", exact: true }).click();
+  await Promise.all([review, exceptions]);
 
   await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
   await expect(page.getByRole("heading", { name: check.title, level: 2 })).toBeVisible();
@@ -183,9 +189,131 @@ test("an assignee opens the full check from their task, and the check view reads
   await expect(page.getByRole("tab", { name: "Documents", exact: true })).toHaveCount(0);
   expect(reads).toEqual(expect.arrayContaining([`GET /api/checks/${check.id}`, "GET /api/check-summaries"]));
 
-  // Documents are not theirs to read: the documents address shows them no upload and reads nothing.
+  // Documents are not theirs to read: the documents address is refused to their role and reads nothing.
   await page.goto("/evidence?section=documents");
-  await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document", exact: true })).toHaveCount(0);
   expect(refused).toEqual([]);
+});
+
+test("a link out of the assignee's drawer asks before it discards a chosen fix document", async ({ page }) => {
+  await signedInAs(page, contributor);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(contributor, [queueItem("open_check")]) }));
+  await page.route(/\/api\/remediations\/61(?:\?|$)/, (route) => route.fulfill({ json: task("open") }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: contributor, checks: [check] } }));
+
+  await page.goto("/my-work");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: task("open").title });
+  await drawer.getByLabel("Document title").fill("Super admin settings");
+  await drawer.getByRole("link", { name: "Open check", exact: true }).click();
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await expect(page).toHaveURL(/\/my-work$/);
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(drawer.getByLabel("Document title")).toHaveValue("Super admin settings");
+
+  await drawer.getByRole("link", { name: "Open check", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
+  await expect(drawer).toHaveCount(0);
+});
+
+test("a verification that fails, is gone or is refused in the drawer recovers", async ({ page }) => {
+  let sessions = 0;
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => { sessions += 1; return route.fulfill({ json: complianceManager }); });
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(complianceManager, [queueItem("verify_fix")]) }));
+  await page.route(/\/api\/remediations\/61(?:\?|$)/, (route) => route.fulfill({ json: task("fixed") }));
+  const answers = [500, 200];
+  await page.route("**/api/remediations/61/verify", (route) => {
+    const status = answers.shift() ?? 200;
+    return status === 200 ? route.fulfill({ json: task("verified") }) : route.fulfill({ status, json: { error: "failed" } });
+  });
+
+  await page.goto("/my-work");
+  const row = page.getByRole("row").filter({ hasText: task("open").title });
+  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: task("open").title });
+  const verify = drawer.getByRole("button", { name: "Verify fix", exact: true });
+  await verify.click();
+  // A failure stays in the drawer and the fix can be verified again.
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(verify).toBeEnabled();
+  await verify.click();
+  await expect(drawer).toHaveCount(0);
+  await expect(notifications(page)).toContainText("Fix verified");
+
+  // A task that is gone reads as unavailable; a refusal reads the session again.
+  for (const status of [404, 403]) {
+    await page.unroute("**/api/remediations/61/verify");
+    await page.route("**/api/remediations/61/verify", (route) => route.fulfill({ status, json: { error: "refused" } }));
+    await page.goto("/my-work");
+    const seen = sessions;
+    await page.getByRole("row").filter({ hasText: task("open").title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+    await page.getByRole("dialog", { name: task("open").title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+    if (status === 404) {
+      await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+    } else {
+      await expect.poll(() => sessions).toBeGreaterThan(seen);
+    }
+  }
+});
+
+test("a fixer verifies their own fix only when no other member manages the program, and it reads self-verified", async ({ page }) => {
+  const own = (status: "fixed" | "verified", fixerMayVerify: boolean) => ({
+    ...task(status), fixedBy: mia, fixerMayVerify, verifiedBy: status === "verified" ? mia : null, selfVerified: status === "verified",
+  });
+  let current = own("fixed", false);
+  await signedInAs(page, complianceManager);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(complianceManager, [queueItem("verify_fix")]) }));
+  await page.route(/\/api\/remediations\/61(?:\?|$)/, (route) => route.fulfill({ json: current }));
+  await page.route("**/api/remediations/61/verify", (route) => {
+    current = own("verified", true);
+    return route.fulfill({ json: current });
+  });
+
+  await page.goto("/my-work");
+  const row = page.getByRole("row").filter({ hasText: task("open").title });
+  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: task("open").title });
+  await expect(drawer.getByRole("link", { name: "Open check", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
+
+  current = own("fixed", true);
+  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(drawer.getByText("Self-verified", { exact: false })).toBeVisible();
+});
+
+test("only the member's own task on a check opens in place; a task needing an owner or an external finding's opens its view", async ({ page }) => {
+  const external = { ...queueItem("verify_fix"), id: "62", checkId: null, title: "Rotate the leaked deploy key" };
+  const unowned = { ...queueItem("open_check"), primaryAction: "assign_owner", id: "63", title: "Restore audit logging" };
+  const own = { ...queueItem("open_check"), id: "64", title: "Enable branch protection" };
+  await signedInAs(page, complianceManager);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(complianceManager, [own, unowned, external]) }));
+  await page.route(/\/api\/remediations\/64(?:\?|$)/, (route) => route.fulfill({ json: { ...task("open"), id: "64", owner: mia,
+    title: own.title } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: complianceManager, checks: [check] } }));
+  await page.route(/\/api\/remediations\/6[23](?:\?|$)/, (route) => route.fulfill(refusal));
+
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: own.title }).getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: own.title });
+  await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(drawer).toHaveCount(0);
+
+  await page.getByRole("row").filter({ hasText: unowned.title }).getByRole("link", { name: "Assign owner", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: external.title }).getByRole("link", { name: "Verify fix", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

@@ -78,6 +78,10 @@ export type RemediationTask = {
   fixDocument: { id: string; version: number; title: string } | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
+  /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
+  selfVerified: boolean;
+  /** The member who recorded the fix may verify it: no other member holds program management. */
+  fixerMayVerify: boolean;
   closureNote: string | null;
   vendor: VendorSource | null;
   verifiedAt: string | null;
@@ -156,6 +160,8 @@ function decodeTask(value: unknown): RemediationTask {
       ? value.fixDocument as RemediationTask["fixDocument"] : null,
     fixedAt: text(value.fixedAt),
     fixedBy: value.fixedBy ?? null,
+    selfVerified: value.selfVerified === true,
+    fixerMayVerify: value.fixerMayVerify === true,
     closureNote: text(value.closureNote),
     vendor: isVendorSource(value.vendor) ? value.vendor : null,
     verifiedAt: text(value.verifiedAt),

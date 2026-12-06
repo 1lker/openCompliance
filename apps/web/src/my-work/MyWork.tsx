@@ -164,21 +164,23 @@ function hasReason(item: WorkItem) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
-/** The view a control review's or a vendor finding's task opens in: its control's (it names a revision) or its vendor's. */
-function taskRecordView(item: WorkItem): "controls" | "vendors" {
+/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId) return "findings";
   return item.revision !== null ? "controls" : "vendors";
 }
 
 /**
- * A remediation task is done in a drawer over the queue when it may close by a fix document, that is when it names no
- * control or vendor: a check's task (a review disposition's is one, and the row does not say which source a check's task
- * has) or an external finding's. The drawer shows the check and links to it, takes the assignee's fix, and takes program
- * management's verification of it. A control review's or a vendor finding's task opens its record, unless the member cannot
- * open it.
+ * The member's own task on a check, or a recorded fix on a check's task that waits for their verification, is done in a
+ * drawer over the queue: it shows the check and links to it, takes the assignee's fix and program management's
+ * verification. A task without an owner opens its check, where it is reassigned. Any other task opens its record, unless
+ * the member cannot open it; a task with no check and no parent is an external finding's.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  return item.parentId === null || lacksViewCapability(access, taskRecordView(item));
+  if (item.checkId && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
+  return lacksViewCapability(access, taskRecordView(item));
 }
 
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {

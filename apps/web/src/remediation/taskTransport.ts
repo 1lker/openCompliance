@@ -15,6 +15,7 @@ export type AssignedTask = {
   title: string;
   sourceKind: string;
   status: "open" | "fixed" | "verified";
+  closedBy: "run" | "evidence" | "decision" | null;
   checkId: string | null;
   /** The assignee, who records the fix. */
   owner: PersonRecord | null;
@@ -22,6 +23,10 @@ export type AssignedTask = {
   fixDocument: { id: string; version: number; title: string } | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
+  /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
+  selfVerified: boolean;
+  /** The member who recorded the fix may verify it: no other member holds program management. */
+  fixerMayVerify: boolean;
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
   checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
@@ -79,6 +84,8 @@ function decodeFixDocument(value: unknown): AssignedTask["fixDocument"] {
   return { id: text(document.id), version: document.version, title: text(document.title) };
 }
 
+const closures = ["run", "evidence", "decision"] as const;
+
 export function decodeTask(value: unknown, id: string): AssignedTask {
   const task = record(value);
   if (task.id !== id || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified")) {
@@ -89,12 +96,15 @@ export function decodeTask(value: unknown, id: string): AssignedTask {
     title: text(task.title),
     sourceKind: text(task.sourceKind),
     status: task.status,
+    closedBy: closures.find((closure) => closure === task.closedBy) ?? null,
     checkId: optionalText(task.checkId),
     owner: decodePerson(task.owner),
     dueOn: typeof task.dueOn === "string" ? task.dueOn : null,
     fixDocument: decodeFixDocument(task.fixDocument),
     fixedAt: optionalText(task.fixedAt),
     fixedBy: decodePerson(task.fixedBy),
+    selfVerified: task.selfVerified === true,
+    fixerMayVerify: task.fixerMayVerify === true,
     verifiedAt: optionalText(task.verifiedAt),
     verifiedBy: decodePerson(task.verifiedBy),
     checkDetail: decodeCheck(task.checkDetail),

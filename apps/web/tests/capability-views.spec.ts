@@ -324,8 +324,10 @@ test("a contributor does their assigned task in place: reads its check, uploads 
 
   await page.goto("/my-work");
   // The row opens the task in place; the drawer is where the full check is linked.
+  const openTask = page.getByRole("button", { name: "Open task", exact: true });
+  await expect(openTask).toBeVisible();
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await openTask.click();
   const drawer = page.getByRole("dialog", { name: task.title });
   await expect(drawer.getByRole("link", { name: "Open check", exact: true })).toHaveAttribute("href", "/evidence?check=chk-failed-101");
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);

@@ -299,9 +299,15 @@ pub async fn list(
     );
     let remediation_owner = member_admitted(REMEDIATION_OWNERS);
     let open_remediations = open_remediations();
+    // A fix recorded by the due date waits for verification and is not overdue.
+    let overdue = format!(
+        "{} AND NOT {}",
+        date_overdue("due_on"),
+        remediation_tasks::store::fixed_on_time("fixed_at", "due_on")
+    );
     let overdue_remediations = group(
         &format!(
-            "(SELECT {}, due_on, id FROM ({open_remediations}) remediations WHERE {}) source",
+            "(SELECT {}, due_on, id FROM ({open_remediations}) remediations WHERE {overdue}) source",
             row(
                 "remediation",
                 &format!(
@@ -309,12 +315,6 @@ pub async fn list(
                      'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
                      'vendorId',vendor_id,'controlId',control_id,'revision',control_revision"
                 )
-            ),
-            // A fix recorded by the due date waits for verification and is not overdue.
-            format!(
-                "{} AND NOT {}",
-                date_overdue("due_on"),
-                remediation_tasks::store::fixed_on_time("fixed_at", "due_on")
             ),
         ),
         "due_on, id",
