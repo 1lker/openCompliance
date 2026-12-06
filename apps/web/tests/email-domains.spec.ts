@@ -91,8 +91,10 @@ test("shows each test's result per domain, with the record as read", { tag: "@ma
   await open(page, listed);
   const region = page.getByRole("region", { name: "northwind.example" });
   await expect(region).toContainText("Sends mail");
-  await expect(region).toContainText("DKIM selectors: google, selector1");
-  await expect(region).toContainText("DNSSEC not signed");
+  await expect(region).toContainText("DKIM selectors");
+  await expect(region).toContainText("google, selector1");
+  await expect(region).toContainText("DNSSEC");
+  await expect(region).toContainText("Not signed");
   const rows = page.getByRole("list", { name: "Results for northwind.example" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Passed");
