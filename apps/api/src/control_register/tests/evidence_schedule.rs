@@ -646,13 +646,26 @@ async fn fresh_manual_evidence_does_not_count_while_a_pinned_check_fails() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_pinned_check_that_was_not_applicable_is_counted_but_never_evidences_or_fails_a_control() {
+async fn a_pinned_check_that_was_not_applicable_is_counted_but_never_evidences_or_fails_a_control()
+{
     let fixture = fixture().await;
     let alone = fixture
-        .control("not-applicable-alone", "periodic_manual", Some("monthly"), None, None)
+        .control(
+            "not-applicable-alone",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
         .await;
     let beside = fixture
-        .control("not-applicable-beside", "periodic_manual", Some("monthly"), None, None)
+        .control(
+            "not-applicable-beside",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
         .await;
     for (control, result, letter) in [
         (alone, "not_applicable", "e"),
