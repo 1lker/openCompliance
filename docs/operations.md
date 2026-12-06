@@ -26,9 +26,9 @@ See [Backup, restore, and upgrade](workspace-recovery.md) for backups and recove
 | `GET /api/health/ready` | Service readiness — checks PostgreSQL (`SELECT 1`), embedded migration state against the binary, and evidence directory accessibility and writability | `200` `{"status":"ok","checks":{"database":"ok","migrations":"ok","evidenceDirectory":"ok"\|"not_configured"}}` | `503` `{"status":"not_ready","checks":{...}}` |
 | `GET /api/health` | Backwards-compatible readiness alias (same checks and status codes as `/api/health/ready`) | `200` | `503` |
 
-Each readiness dependency check uses a 3-second timeout matching the database pool acquire timeout. Response fields use closed status labels (`ok`, `unavailable`, `pending`, `dirty`, `incompatible`, `not_configured`) and never expose host filesystem paths or secrets.
+Readiness relies on the database pool acquire timeout and `open-compliance-api healthcheck`'s request timeout rather than a separate readiness timeout. Response fields use closed status labels (`ok`, `unavailable`, `pending`, `dirty`, `incompatible`, `not_configured`) and never expose host filesystem paths or secrets.
 
-Both the container image (`Dockerfile`) and `compose.yaml` run `open-compliance-api healthcheck`, which probes `GET /api/health/ready` on the port configured in `APP_BIND`. In `compose.yaml`, the `app` service runs the check every `10s` (`timeout: 5s`, `retries: 3`, `start_period: 15s`). Stopping PostgreSQL or removing write access to the evidence directory flips `/api/health/ready` to `503` and marks the container unhealthy within the healthcheck window.
+Both the container image (`Dockerfile`) and `compose.yaml` run `open-compliance-api healthcheck`, which probes `GET /api/health/ready` on the port configured in `APP_BIND`. In `compose.yaml`, the `app` service's `healthcheck` sets only `test` and uses Docker's documented defaults (`30s` interval, `30s` timeout, `3` retries, no start period). Stopping PostgreSQL or removing write access to the evidence directory flips `/api/health/ready` to `503` and marks the container unhealthy within the healthcheck window.
 
 Point container restart probes at `/api/health/live` (if your orchestrator separates liveness from readiness) and load balancers or readiness gates at `/api/health/ready`.
 

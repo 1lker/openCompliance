@@ -6,8 +6,6 @@
 //! migration state, and evidence directory accessibility and writability using closed status enums
 //! so no secrets or host filesystem paths can appear in the response body.
 
-use std::time::Duration;
-
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
@@ -17,11 +15,6 @@ use crate::{AppState, evidence_store::EvidenceStore};
 
 #[cfg(test)]
 mod tests;
-
-/// Upper bound on each readiness dependency check, aligned with `database_pool()`'s acquire
-/// timeout so a stalled database or storage mount fails closed inside the container healthcheck
-/// timeout.
-const READINESS_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -149,40 +142,29 @@ async fn evaluate_readiness(state: &AppState) -> (StatusCode, Json<ReadinessResp
 }
 
 async fn check_database_and_migrations(pool: &PgPool) -> (DatabaseCheck, MigrationCheck) {
-    let checked = tokio::time::timeout(READINESS_TIMEOUT, async {
-        let mut connection = match pool.acquire().await {
-            Ok(connection) => connection,
-            Err(_) => {
-                tracing::warn!("Database readiness check failed");
-                return (DatabaseCheck::Unavailable, MigrationCheck::Unavailable);
-            }
-        };
-        if sqlx::query("SELECT 1")
-            .execute(&mut *connection)
-            .await
-            .is_err()
-        {
+    let mut connection = match pool.acquire().await {
+        Ok(connection) => connection,
+        Err(_) => {
             tracing::warn!("Database readiness check failed");
             return (DatabaseCheck::Unavailable, MigrationCheck::Unavailable);
         }
-        let migrations = match inspect_migrations(&mut connection).await {
-            Ok(state) => state,
-            Err(error) => classify_ledger_error(error),
-        };
-        if migrations != MigrationCheck::Ok {
-            tracing::warn!(status = ?migrations, "Migration readiness check failed");
-        }
-        (DatabaseCheck::Ok, migrations)
-    })
-    .await;
-
-    match checked {
-        Ok(result) => result,
-        Err(_) => {
-            tracing::warn!("Database readiness check timed out");
-            (DatabaseCheck::Unavailable, MigrationCheck::Unavailable)
-        }
+    };
+    if sqlx::query("SELECT 1")
+        .execute(&mut *connection)
+        .await
+        .is_err()
+    {
+        tracing::warn!("Database readiness check failed");
+        return (DatabaseCheck::Unavailable, MigrationCheck::Unavailable);
     }
+    let migrations = match inspect_migrations(&mut connection).await {
+        Ok(state) => state,
+        Err(error) => classify_ledger_error(error),
+    };
+    if migrations != MigrationCheck::Ok {
+        tracing::warn!(status = ?migrations, "Migration readiness check failed");
+    }
+    (DatabaseCheck::Ok, migrations)
 }
 
 async fn inspect_migrations(connection: &mut PgConnection) -> Result<MigrationCheck, sqlx::Error> {
@@ -272,14 +254,10 @@ async fn check_evidence_directory(store: Option<&EvidenceStore>) -> EvidenceDire
     let Some(store) = store else {
         return EvidenceDirectoryCheck::NotConfigured;
     };
-    match tokio::time::timeout(READINESS_TIMEOUT, store.check_ready()).await {
-        Ok(Ok(())) => EvidenceDirectoryCheck::Ok,
-        Ok(Err(_)) => {
-            tracing::warn!("Evidence directory readiness check failed");
-            EvidenceDirectoryCheck::Unavailable
-        }
+    match store.check_ready().await {
+        Ok(()) => EvidenceDirectoryCheck::Ok,
         Err(_) => {
-            tracing::warn!("Evidence directory readiness check timed out");
+            tracing::warn!("Evidence directory readiness check failed");
             EvidenceDirectoryCheck::Unavailable
         }
     }

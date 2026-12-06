@@ -159,8 +159,8 @@ fn compose_and_dockerfile_configure_app_healthcheck() {
     );
     for setting in ["interval:", "timeout:", "retries:", "start_period:"] {
         assert!(
-            app_section.contains(setting),
-            "compose.yaml app healthcheck is missing {setting}"
+            !app_section.contains(setting),
+            "compose.yaml app healthcheck must use Docker defaults instead of setting {setting}"
         );
     }
 }
