@@ -35,6 +35,23 @@
       ]
     },
     {
+      "rule": "aws-backup-plan-coverage-and-jobs",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-plan-coverage-and-jobs"
+      },
+      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-backup-recovery-points-encrypted",
       "source": {
         "file": "tests-aws.json",
@@ -68,6 +85,79 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-backup-restore-testing",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-restore-testing"
+      },
+      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1515"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-backup-vault-access-controls",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-vault-access-controls"
+      },
+      "review": "Evidences from AWS Backup vault access policies, Vault Lock state, and IAM authorization details that no unprivileged or non-backup privileged principal outside the approved backup administrators can read, restore, modify, or delete backups.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1705",
+            "ISM-1706",
+            "ISM-1707",
+            "ISM-1812",
+            "ISM-1813",
+            "ISM-1814"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-backup-vault-lock-immutability",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-vault-lock-immutability"
+      },
+      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1708"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-backup-vault-security-and-resilience",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-vault-security-and-resilience"
+      },
+      "review": "Evidences that AWS Backup vaults and recovery points are encrypted and that active backup plans satisfy the operator's cross-Region, cross-account, or air-gapped resilience policy.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1811"
           ]
         }
       ]
@@ -107,6 +197,23 @@
           "requirements": [
             "3.1.8.1",
             "4.3.1.13"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudwatch-app-control-event-logging",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudwatch-app-control-event-logging"
+      },
+      "review": "Evidences from CloudWatch Agent configuration and CloudWatch Logs that allowed and blocked application control events are forwarded to retained log groups with recent ingested events when opt-in permissions and parameters are configured.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1660"
           ]
         }
       ]
@@ -817,6 +924,50 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.1.12.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-inspector-scanning-coverage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-inspector-scanning-coverage"
+      },
+      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1698",
+            "ISM-1700",
+            "ISM-1701",
+            "ISM-1702"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-inspector-vulnerability-sla",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-inspector-vulnerability-sla"
+      },
+      "review": "Evidences that active fixable Amazon Inspector v2 package and code vulnerability findings stay within 48 hours for critical or exploited flaws, 14 days for non-critical flaws on online services and internet-facing EC2 servers, and 30 days for non-critical flaws on internal EC2 servers.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1690",
+            "ISM-1693",
+            "ISM-1876",
+            "ISM-1694",
+            "ISM-1695",
+            "ISM-1696",
+            "ISM-1877",
+            "ISM-1902"
           ]
         }
       ]
@@ -1550,6 +1701,23 @@
       ]
     },
     {
+      "rule": "aws-s3-object-lock-compliance",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-s3-object-lock-compliance"
+      },
+      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1708"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-securityhub-enabled",
       "source": {
         "file": "tests-aws.json",
@@ -1659,6 +1827,24 @@
       ]
     },
     {
+      "rule": "aws-ssm-app-control-compliance",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ssm-app-control-compliance"
+      },
+      "review": "Evidences from AWS Systems Manager compliance items and State Manager associations that running internet-facing and internal EC2 servers report COMPLIANT for the operator's designated application control policy.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1490",
+            "ISM-1656"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-ssm-documents-not-public",
       "source": {
         "file": "tests-aws.json",
@@ -1693,6 +1879,60 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ssm-os-version-and-eol",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ssm-os-version-and-eol"
+      },
+      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run vendor-supported latest or previous (N / N-1) operating system releases listed in the operator's lifecycle catalog.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407",
+            "ISM-1501"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ssm-windows-feature-inventory",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ssm-windows-feature-inventory"
+      },
+      "review": "Evidences from AWS Systems Manager Windows role and application inventory that Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5 (including 2.0 and 3.0) are disabled or removed on managed Windows servers.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1621",
+            "ISM-1654",
+            "ISM-1655"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-unsupported-online-service-runtimes",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-unsupported-online-service-runtimes"
+      },
+      "review": "Evidences from AWS Security Hub CSPM controls Lambda.2, EKS.2, and EKS.9 that active AWS Lambda functions and Amazon EKS clusters and node groups run vendor-supported runtimes and Kubernetes versions.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1905"
           ]
         }
       ]
@@ -2901,6 +3141,96 @@
       ]
     },
     {
+      "rule": "google-cloud.backupdr-plan-coverage-and-jobs",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-backupdr-plan-coverage-and-jobs"
+      },
+      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.backupdr-restore-operations",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-backupdr-restore-operations"
+      },
+      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1515"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.backupdr-vault-iam-controls",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-backupdr-vault-iam-controls"
+      },
+      "review": "Evidences that Backup and DR vaults restrict access and that no unprivileged or non-backup privileged principal outside the approved backup administrators holds backup read, restore, modify, delete, or broad project roles on the vault host project.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1705",
+            "ISM-1706",
+            "ISM-1707",
+            "ISM-1812",
+            "ISM-1813",
+            "ISM-1814"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.backupdr-vault-immutability-lock",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-backupdr-vault-immutability-lock"
+      },
+      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1708"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.backupdr-vault-security-and-resilience",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-backupdr-vault-security-and-resilience"
+      },
+      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1811"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.bucket-not-public",
       "source": {
         "file": "tests-google-cloud.json",
@@ -2966,6 +3296,23 @@
           "edition": "2022",
           "requirements": [
             "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.cloud-logging-app-control-events",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-cloud-logging-app-control-events"
+      },
+      "review": "Evidences that Cloud Logging routes application control channels through enabled sinks without exclusions and ingests allowed and blocked application control events within the operator's lookback window.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1660"
           ]
         }
       ]
@@ -3091,6 +3438,61 @@
       "mappings": []
     },
     {
+      "rule": "google-cloud.osconfig-app-control-policies",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-osconfig-app-control-policies"
+      },
+      "review": "Evidences that running internet-facing and internal Compute Engine VMs report COMPLIANT for the operator's designated application control VM Manager OS Policy Assignments.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1490",
+            "ISM-1656"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.osconfig-windows-inventory",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-osconfig-windows-inventory"
+      },
+      "review": "Evidences from full VM Manager OS Config inventories that running Windows Compute Engine VMs do not have standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) installed; OS Config inventory does not report Windows Optional Features such as PowerShell 2.0 (ISM-1621).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1654",
+            "ISM-1655"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.scc-vulnerability-sla",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-scc-vulnerability-sla"
+      },
+      "review": "Evidences that active, unmuted, fixable Security Command Center v2 application vulnerability findings stay within 48 hours for critical or exploited online-service flaws, 14 days for non-critical online-service flaws, and 30 days for internal application flaws.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1690",
+            "ISM-1693",
+            "ISM-1876"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.sql-not-open-to-internet",
       "source": {
         "file": "tests-google-cloud.json",
@@ -3165,6 +3567,99 @@
           "requirements": [
             "4.3.1.3",
             "5.2.1.21"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.storage-bucket-lock-immutability",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-storage-bucket-lock-immutability"
+      },
+      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1708"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.unsupported-online-service-runtimes",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-unsupported-online-service-runtimes"
+      },
+      "review": "Evidences that active Cloud Functions v2, serving App Engine versions, and GKE clusters run only vendor-supported runtimes and Kubernetes versions listed in the operator's lifecycle catalog.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1905"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.vm-os-version-and-eol",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-vm-os-version-and-eol"
+      },
+      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run vendor-supported latest or previous (N / N-1) operating system releases listed in the operator's lifecycle catalog.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407",
+            "ISM-1501"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.vm-os-vulnerability-remediation-sla",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-vm-os-vulnerability-remediation-sla"
+      },
+      "review": "Evidences from VM Manager OS Config vulnerability reports that upgradable operating system CVEs on running Compute Engine VMs stay within 48 hours for critical flaws, 14 days for non-critical flaws on internet-facing VMs, and 30 days for non-critical flaws on internal VMs.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1694",
+            "ISM-1695",
+            "ISM-1696",
+            "ISM-1877",
+            "ISM-1902"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.vulnerability-scanning-cadence",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-vulnerability-scanning-cadence"
+      },
+      "review": "Evidences that vulnerability scanners run at least daily (within 24 hours) on internet-facing VMs and Web Security Scanner targets, at least fortnightly (within 14 days) on internal VMs, and continuously via Container Scanning for GKE workloads.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1698",
+            "ISM-1700",
+            "ISM-1701",
+            "ISM-1702"
           ]
         }
       ]

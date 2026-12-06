@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 19,
+  "version": 21,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -504,7 +504,9 @@
         "aws-lambda-not-public@1",
         "aws-lambda-function-url-auth@1",
         "aws-ecr-no-public-repository-policy@1",
-        "aws-ssm-documents-not-public@1"
+        "aws-ssm-documents-not-public@1",
+        "google-cloud.backupdr-vault-iam-controls@1",
+        "aws-backup-vault-access-controls@1"
       ],
       "mappings": [
         {
@@ -1454,7 +1456,16 @@
         "github.dependabot-high-within-sla@1",
         "github.dependabot-medium-low-within-sla@1",
         "github.code-scanning-critical-high-within-sla@1",
-        "github.secret-alerts-resolved@1"
+        "github.secret-alerts-resolved@1",
+        "google-cloud.vm-os-vulnerability-remediation-sla@1",
+        "google-cloud.vulnerability-scanning-cadence@1",
+        "google-cloud.scc-vulnerability-sla@1",
+        "google-cloud.vm-os-version-and-eol@1",
+        "google-cloud.unsupported-online-service-runtimes@1",
+        "aws-inspector-vulnerability-sla@1",
+        "aws-inspector-scanning-coverage@1",
+        "aws-ssm-os-version-and-eol@1",
+        "aws-unsupported-online-service-runtimes@1"
       ],
       "mappings": [
         {
@@ -1569,7 +1580,13 @@
         "email-domain-dmarc-report-destination-authorised@1",
         "email-domain-parked-domains-reject-mail@1",
         "aws-config-recorder-enabled@1",
-        "aws-securityhub-enabled@1"
+        "aws-securityhub-enabled@1",
+        "google-cloud.osconfig-app-control-policies@1",
+        "google-cloud.osconfig-windows-inventory@1",
+        "google-cloud.vm-os-version-and-eol@1",
+        "aws-ssm-windows-feature-inventory@1",
+        "aws-ssm-app-control-compliance@1",
+        "aws-ssm-os-version-and-eol@1"
       ],
       "mappings": [
         {
@@ -1998,7 +2015,19 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "azure-keyvault-recoverable@1",
-        "aws-backup-recovery-points-encrypted@1"
+        "aws-backup-recovery-points-encrypted@1",
+        "google-cloud.backupdr-vault-iam-controls@1",
+        "google-cloud.backupdr-plan-coverage-and-jobs@1",
+        "google-cloud.backupdr-restore-operations@1",
+        "google-cloud.backupdr-vault-immutability-lock@1",
+        "google-cloud.backupdr-vault-security-and-resilience@1",
+        "google-cloud.storage-bucket-lock-immutability@1",
+        "aws-backup-vault-access-controls@1",
+        "aws-backup-plan-coverage-and-jobs@1",
+        "aws-backup-restore-testing@1",
+        "aws-backup-vault-lock-immutability@1",
+        "aws-backup-vault-security-and-resilience@1",
+        "aws-s3-object-lock-compliance@1"
       ],
       "mappings": [
         {
@@ -2118,7 +2147,9 @@
         "aws-cloudtrail-all-regions@1",
         "aws-guardduty-enabled@1",
         "aws-config-recorder-enabled@1",
-        "aws-securityhub-enabled@1"
+        "aws-securityhub-enabled@1",
+        "google-cloud.cloud-logging-app-control-events@1",
+        "aws-cloudwatch-app-control-event-logging@1"
       ],
       "mappings": [
         {
