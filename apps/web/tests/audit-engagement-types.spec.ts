@@ -494,3 +494,15 @@ test("an engagement without an audit type offers the operator to set one, from t
   await expect(detail.getByText("SOC 2 Type 2", { exact: true })).toBeVisible();
   await expect(detail.getByRole("button", { name: "Set audit type" })).toHaveCount(0);
 });
+
+test("an audit team whose access has no end shows no year 9999 in the list or on the engagement", { tag: "@matrix" }, async ({ page }) => {
+  const world = northwindWorld();
+  Object.assign(world.engagements[0]!, {
+    state: "released", releasedAt: "2026-12-02T09:00:00Z", accessStartsOn: "2026-01-01", accessEndsOn: "9999-12-31",
+  });
+  await mockOperatorWorld(page, world);
+  await page.goto("/?view=engagements&engagement=eng-1");
+  await expect(page.getByRole("heading", { name: "Audit team", exact: true })).toBeVisible();
+  await expect(page.locator(".engagements-detail-sheet").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("9999");
+});
