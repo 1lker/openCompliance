@@ -13,11 +13,49 @@ pub const DEFAULT_PAGE_SIZE: u16 = 25;
 /// Largest `limit` a caller may ask for.
 pub const MAX_PAGE_SIZE: u16 = 100;
 
-const CHECK_SCOPE: &str = "checks.workspace_id = $1
-    AND ($2::text IS NULL OR EXISTS (
-        SELECT 1 FROM review_grants
-        WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
-    ))";
+/// SQL: whether the remediation task `task` is still open; connector tasks close at their proving
+/// run. A task whose fix is recorded stays open until it is verified.
+pub const TASK_OPEN: &str = "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
+    OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
+
+/// SQL: whether the task `task` follows the check `check`: it was opened from that check or from
+/// the auditor's disposition on it, or, for a connector check, from any run of the same rule and
+/// target. `$1` is the workspace.
+pub fn follows_check(check: &str) -> String {
+    format!(
+        "(task.failure_check_id = {check}
+          OR (task.source_kind = 'review_disposition' AND task.source_id = {check})
+          OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, {check})))"
+    )
+}
+
+/// SQL: whether the member `member`, a current internal member of the workspace `$1`, owns an open
+/// remediation task that names the check `check`: the only checks a member whose contribution
+/// reaches their assigned work reads.
+pub fn open_task_names(member: &str, check: &str) -> String {
+    format!(
+        "(EXISTS (SELECT 1 FROM workspace_members assignee
+                  WHERE (assignee.workspace_id, assignee.member_id, assignee.role) = ($1, {member}, 'operator'))
+          AND EXISTS (SELECT 1 FROM remediation_tasks task
+                      WHERE task.workspace_id = $1 AND task.owner_member_id = {member}
+                        AND {TASK_OPEN} AND {follows}))",
+        follows = follows_check(check),
+    )
+}
+
+/// The checks a member reads: every check of the workspace for an operator, those shared with a
+/// reviewer through a grant, and those an assignee's open tasks name. `$2` is the reviewer or the
+/// assignee, null for an operator.
+fn check_scope() -> String {
+    format!(
+        "checks.workspace_id = $1
+         AND ($2::text IS NULL OR EXISTS (
+             SELECT 1 FROM review_grants
+             WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
+         ) OR {named})",
+        named = open_task_names("$2", "checks.id"),
+    )
+}
 
 #[derive(Serialize, ToSchema)]
 pub struct CheckDetail {
@@ -207,7 +245,8 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
         Some(member) if member.is_operator() => Some((&member.workspace_id, None)),
         Some(member) => member
             .reviewer_scope()
-            .map(|reviewer| (member.workspace_id.as_str(), Some(reviewer))),
+            .or(member.task_scope())
+            .map(|reader| (member.workspace_id.as_str(), Some(reader))),
         None => Some((DEMO_WORKSPACE, None)),
     }
 }
@@ -289,9 +328,10 @@ async fn read_scoped(
             FROM observations
             WHERE workspace_id = checks.workspace_id AND check_id = checks.id
         ) AS evidence
-        WHERE {CHECK_SCOPE} AND checks.id = ANY($3)
+        WHERE {check_scope} AND checks.id = ANY($3)
         "#,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        check_scope = check_scope(),
     ))
     .bind(workspace)
     .bind(reviewer)
@@ -328,7 +368,7 @@ pub async fn summaries(
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
-         WHERE {CHECK_SCOPE}
+         WHERE {check_scope}
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
                 OR strpos(lower(checks.repository), lower($4)) > 0
@@ -337,6 +377,7 @@ pub async fn summaries(
            {after}
          ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        check_scope = check_scope(),
     );
     let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
         .bind(workspace)
@@ -429,7 +470,7 @@ async fn overview_in(
             LEFT JOIN custom_rule_results custom_result
               ON (custom_result.workspace_id, custom_result.check_id)
                = (checks.workspace_id, checks.id)
-            WHERE {CHECK_SCOPE}
+            WHERE {check_scope}
         ), recent AS (
             SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
         )
@@ -451,6 +492,7 @@ async fn overview_in(
         FROM authorized
         "#,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        check_scope = check_scope(),
     ))
     .bind(workspace)
     .bind(reviewer)

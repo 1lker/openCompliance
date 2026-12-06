@@ -157,7 +157,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 6);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 12);
     assert!(
         list["packs"]
             .as_array()
@@ -1284,4 +1284,241 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
     if let Err(payload) = outcome {
         std::panic::resume_unwind(payload);
     }
+}
+
+const NIS2: &str = "/api/framework-packs/shipped/eu-nis2/2022-2555-2024-2690";
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let packs = list["packs"].as_array().unwrap();
+    let mut frameworks: Vec<&str> = packs
+        .iter()
+        .map(|pack| pack["framework"].as_str().unwrap())
+        .collect();
+    frameworks.sort_unstable();
+    assert_eq!(
+        frameworks,
+        [
+            "aicpa-soc2-security",
+            "au-essential-eight",
+            "eu-ai-act",
+            "eu-cra",
+            "eu-dora",
+            "eu-gdpr",
+            "eu-nis2",
+            "iso-iec-27001",
+            "tr-big-rehberi",
+            "tr-kvkk",
+            "uk-cyber-essentials",
+            "uk-gdpr"
+        ]
+    );
+    // Last pack first, so a pack that lists a policy under its own name would name the shared row.
+    for pack in packs.iter().rev() {
+        let framework = pack["framework"].as_str().unwrap();
+        let path = format!(
+            "{PACKS}/shipped/{framework}/{}",
+            pack["edition"].as_str().unwrap()
+        );
+        // Only the pack whose source does not number its requirements says its codes are ours.
+        assert_eq!(
+            pack["assignedIdentifiers"] == true,
+            framework == "uk-cyber-essentials",
+            "{framework}"
+        );
+        assert!(
+            pack["sourceNote"]
+                .as_str()
+                .is_some_and(|note| !note.is_empty())
+                && pack["licenceNote"]
+                    .as_str()
+                    .is_some_and(|note| !note.is_empty()),
+            "{framework}"
+        );
+        let (status, activated) = call(
+            &app,
+            &format!("{path}/activation"),
+            Some(&operator),
+            Some(activation(
+                &workspace,
+                &format!("activate-{framework}"),
+                true,
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{framework}: {activated}");
+        let (status, view) =
+            call(&app, &format!("{path}/requirements"), Some(&operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{framework}: {view}");
+        // The label the register and the gap view read comes from the stored pack as well.
+        assert_eq!(
+            activated["pack"]["assignedIdentifiers"] == true,
+            framework == "uk-cyber-essentials",
+            "{framework}: activation"
+        );
+        assert_eq!(
+            view["pack"]["assignedIdentifiers"] == true,
+            framework == "uk-cyber-essentials",
+            "{framework}: requirement view"
+        );
+        let listed = view["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["state"] != "section")
+            .count();
+        assert!(listed > 0, "{framework}");
+        assert_eq!(
+            view["counts"],
+            json!({"noControl": listed, "mapped": 0}),
+            "{framework}"
+        );
+        assert_eq!(view["pack"]["requirementCount"], listed, "{framework}");
+        // Activation stores every requirement the shipped pack has, parents marked as requirements included.
+        assert_eq!(pack["requirementCount"], listed, "{framework}");
+    }
+
+    // Every policy the active packs list reads by one title, whichever pack was activated first.
+    let (status, required) = call(
+        &app,
+        "/api/program/policies/required",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{required}");
+    let mut titles: Vec<&str> = required["notAdopted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|policy| policy["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(
+        titles,
+        [
+            "Acceptable use policy",
+            "Access control policy",
+            "Backup policy",
+            "Business continuity policy",
+            "Change management policy",
+            "Cryptography and key management policy",
+            "Data classification policy",
+            "Data protection policy",
+            "Incident response policy",
+            "Information security policy",
+            "Logging and monitoring policy",
+            "Remote working policy",
+            "Risk management policy",
+            "Supplier security policy",
+            "System room and data centre security policy"
+        ]
+    );
+
+    // The pack gives each requirement's dates and scope, and the view returns them as given.
+    let (_, view) = call(&app, &format!("{NIS2}/requirements"), Some(&operator), None).await;
+    assert_eq!(
+        requirement(&view, "ART-21(2)(e)")["details"],
+        json!({"appliesFrom":"2024-10-18","entityScope":"essential_and_important"})
+    );
+
+    // A parent the pack marks as a requirement takes a control; the section above it does not.
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"control",
+            "title":"Security policy","objective":"Keep a security policy.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let map = |request: &str, requirement: &str| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+            "requirementIdentifier":requirement,"controlId":control})
+    };
+    for (request, requirement) in [("map-art-23", "ART-23"), ("map-cir-1-1", "CIR-1.1")] {
+        let (status, mapped) = call(
+            &app,
+            &format!("{NIS2}/mappings"),
+            Some(&operator),
+            Some(map(request, requirement)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{requirement}: {mapped}");
+    }
+    assert_eq!(
+        call(
+            &app,
+            &format!("{NIS2}/mappings"),
+            Some(&operator),
+            Some(map("map-cir-1", "CIR-1"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"requirement_is_section"})
+        )
+    );
+
+    // A custom pack that borrows a shipped framework's id is not a pack whose codes we assigned.
+    let custom = json!({
+        "formatVersion": 2, "framework": "uk-cyber-essentials", "name": "Own checklist",
+        "edition": "custom-1", "sourceNote": "Our own list.", "licenceNote": "Internal use.",
+        "requirements": [{"identifier": "OWN-1", "title": "Keep the list current"}]
+    });
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"import-own",
+            "format":"json","content":custom.to_string()}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["pack"]["origin"], "custom");
+    assert!(
+        imported["pack"].get("assignedIdentifiers").is_none(),
+        "{imported}"
+    );
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let assigned: Vec<&str> = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|pack| pack["assignedIdentifiers"] == true)
+        .map(|pack| pack["origin"].as_str().unwrap())
+        .collect();
+    assert_eq!(assigned, ["shipped"], "{list}");
 }
