@@ -53,11 +53,13 @@ enum Listed {
 }
 
 /// The scopes of each connector that lists them. GitHub reads repositories for its repository
-/// rules and an organization for its organization rule, and email domains split by whether the
-/// domain sends mail, so those two answer per rule.
+/// rules and an organization for its organization rule, email domains split by whether the
+/// domain sends mail, and Rippling's end-date rule needs none of its device parameters, so those
+/// three answer per rule.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
+    rippling_workers: BTreeSet<String>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     listed: Vec<(Provider, Listed)>,
@@ -121,12 +123,17 @@ impl Configured {
         // parameter that decides which devices are in scope is unset, or while the latest run was
         // made with one unset, no result counts: that run decided no device, and setting the
         // parameter afterwards does not decide it.
+        // The end-date rule reads the workers, which no device parameter decides: it counts
+        // whenever Rippling reads this workspace's company.
         let mut rippling_scopes = BTreeSet::new();
-        if let Some(config) = rippling::routes::configured_for(rippling, workspace)
-            && config.parameters().missing().is_empty()
-            && rippling::latest_run_decided(connection, workspace).await?
-        {
-            rippling_scopes.insert(rippling::rules::TARGET.to_owned());
+        let mut rippling_workers = BTreeSet::new();
+        if let Some(config) = rippling::routes::configured_for(rippling, workspace) {
+            rippling_workers.insert(rippling::rules::TARGET.to_owned());
+            if config.parameters().missing().is_empty()
+                && rippling::latest_run_decided(connection, workspace).await?
+            {
+                rippling_scopes.insert(rippling::rules::TARGET.to_owned());
+            }
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
@@ -146,6 +153,7 @@ impl Configured {
         Ok(Self {
             github_repositories: repositories(connection, workspace, github).await?,
             github_organization: organization(connection, workspace, github).await?,
+            rippling_workers,
             sending_domains,
             parked_domains,
             listed,
@@ -159,6 +167,9 @@ impl Configured {
                 Scopes::Only(&self.github_organization)
             }
             Provider::Github => Scopes::Only(&self.github_repositories),
+            Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => {
+                Scopes::Only(&self.rippling_workers)
+            }
             Provider::EmailDomain if reads_email_domain(rule_id, true) => {
                 Scopes::Only(&self.sending_domains)
             }

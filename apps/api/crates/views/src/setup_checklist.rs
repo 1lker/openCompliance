@@ -525,6 +525,7 @@ async fn count_records(
             &pack.framework,
             &pack.edition,
             window,
+            None,
         )
         .await?;
         judged_rows.push((

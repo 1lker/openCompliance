@@ -276,17 +276,64 @@ pub(crate) struct Freshness {
     pub(crate) date: Option<chrono::NaiveDate>,
 }
 
+/// The UTC day the evidence rules are applied on, and the time before which a record must have
+/// been made to count, both as SQL expressions. Today with every record is [`OnDay::TODAY`]; a
+/// framework's readiness as of a closed audit period's last day passes that day and the start of
+/// the next one, so evidence recorded after the day does not change the answer.
+#[derive(Clone, Copy)]
+pub(crate) struct OnDay<'a> {
+    /// A date expression.
+    pub(crate) day: &'a str,
+    /// A `timestamptz` expression; a record made at or after it is left out. A `NULL` value, or
+    /// `None`, keeps every record.
+    pub(crate) recorded_before: Option<&'a str>,
+}
+
+impl OnDay<'_> {
+    pub(crate) const TODAY: OnDay<'static> = OnDay {
+        day: TODAY_UTC,
+        recorded_before: None,
+    };
+
+    /// SQL: ` AND <column> was recorded before the cut-off`, or nothing without one.
+    fn recorded(&self, column: &str) -> String {
+        self.recorded_before.map_or_else(String::new, |before| {
+            format!(" AND ({before} IS NULL OR {column}<{before})")
+        })
+    }
+
+    /// SQL: a control's evidence schedule periods that start by `through` (a date expression),
+    /// from the control definitions recorded before the cut-off: a schedule set after it adds
+    /// no period.
+    pub(crate) fn schedule_periods(&self, workspace: &str, control: &str, through: &str) -> String {
+        match self.recorded_before {
+            None => format!("control_evidence_schedule_periods({workspace},{control},{through})"),
+            Some(before) => format!(
+                "control_evidence_schedule_periods_on({workspace},{control},{through},
+                                                      COALESCE({before},'infinity'::timestamptz))"
+            ),
+        }
+    }
+}
+
 /// SQL: a control's evidence records (manual records and linked check results; a linked check that
 /// was not applicable is not evidence) with the control revision they were recorded on, the dates they cover, the date the activity happened and
 /// whether the record is still valid on `day`. `revision` limits them to one control revision;
-/// `None` reads every revision.
-fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &str) -> String {
+/// `None` reads every revision. Only records made before `on`'s cut-off count.
+fn dated_evidence(
+    workspace: &str,
+    control: &str,
+    revision: Option<&str>,
+    day: &str,
+    on: OnDay<'_>,
+) -> String {
     let on_revision = |table: &str| {
         revision.map_or_else(String::new, |revision| {
             format!(" AND {table}.control_revision={revision}")
         })
     };
-    let (manual_revision, link_revision) = (on_revision("manual"), on_revision("link"));
+    let manual_revision = on_revision("manual") + &on.recorded("manual.recorded_at");
+    let link_revision = on_revision("link") + &on.recorded("link.linked_at");
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),
@@ -312,6 +359,12 @@ fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &
 /// the period under way follows the current revision and a period that ended before a revision
 /// was recorded keeps the revision in force then.
 fn period_revision(workspace: &str, control: &str, range: &str) -> String {
+    period_revision_on(workspace, control, range, OnDay::TODAY)
+}
+
+/// [`period_revision`] from the revisions recorded before `on`'s cut-off.
+fn period_revision_on(workspace: &str, control: &str, range: &str, on: OnDay<'_>) -> String {
+    let recorded = on.recorded("later.revised_at");
     format!(
         "SELECT COALESCE(judged.revision,1) AS revision,
                 COALESCE(CASE WHEN judged.revision IS NULL THEN original.evidence_cadence
@@ -320,7 +373,7 @@ fn period_revision(workspace: &str, control: &str, range: &str) -> String {
          LEFT JOIN LATERAL (
              SELECT later.revision,later.definition FROM program_control_revisions later
              WHERE (later.workspace_id,later.control_id)=(original.workspace_id,original.id)
-               AND (later.revised_at AT TIME ZONE 'UTC')::date<upper({range})
+               AND (later.revised_at AT TIME ZONE 'UTC')::date<upper({range}){recorded}
              ORDER BY later.revision DESC LIMIT 1
          ) judged ON TRUE
          WHERE (original.workspace_id,original.id)=({workspace},{control})"
@@ -334,13 +387,19 @@ fn period_revision(workspace: &str, control: &str, range: &str) -> String {
 /// the period's revision or a later one: evidence recorded under newer requirements still covers
 /// a period that ended before them. A record on an earlier revision never counts.
 fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
+    period_evidence_on(workspace, control, range, OnDay::TODAY)
+}
+
+/// [`period_evidence`] on `on`'s day, from the records made before its cut-off.
+fn period_evidence_on(workspace: &str, control: &str, range: &str, on: OnDay<'_>) -> String {
     let dated = dated_evidence(
         workspace,
         control,
         None,
-        &format!("LEAST(upper({range})-1,{TODAY_UTC})"),
+        &format!("LEAST(upper({range})-1,{})", on.day),
+        on,
     );
-    let judged = period_revision(workspace, control, range);
+    let judged = period_revision_on(workspace, control, range, on);
     format!(
         "SELECT dated.revision,dated.revision=period_revision.revision AS own,
                 dated.revision>=period_revision.revision AS counts
@@ -356,14 +415,24 @@ fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
 /// job all read it: a period with no requirement is never a gap, never requested, and never
 /// counts as covered.
 fn period_answer(workspace: &str, control: &str, range: &str) -> String {
+    period_answer_on(workspace, control, range, OnDay::TODAY)
+}
+
+/// [`period_answer`] on `on`'s day, from the records made before its cut-off.
+pub(crate) fn period_answer_on(
+    workspace: &str,
+    control: &str,
+    range: &str,
+    on: OnDay<'_>,
+) -> String {
     format!(
         "(SELECT CASE WHEN NOT judged.recurring THEN 'not_required'
                       WHEN EXISTS (SELECT 1 FROM ({evidence}) counted WHERE counted.counts) THEN 'covered'
                       ELSE 'uncovered'
                  END
           FROM ({judged}) judged)",
-        evidence = period_evidence(workspace, control, range),
-        judged = period_revision(workspace, control, range),
+        evidence = period_evidence_on(workspace, control, range, on),
+        judged = period_revision_on(workspace, control, range, on),
     )
 }
 
@@ -375,23 +444,39 @@ fn period_answer(workspace: &str, control: &str, range: &str) -> String {
 /// current-revision record is only read when neither period gives one. This is the one rule for whether a
 /// control counts as evidenced: readiness, its counts and Needs attention all read it.
 pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition: &str) -> String {
-    let dated = dated_evidence(workspace, control, Some(revision), "schedule.day");
-    let covers_current = period_answer(workspace, control, "period.current_period");
-    let covers_previous = period_answer(workspace, control, "period.previous_period");
+    freshness_join_on(workspace, control, revision, definition, OnDay::TODAY)
+}
+
+/// [`freshness_join`] on `on`'s day, from the records made before its cut-off: the freshness a
+/// control had on that day. `revision` and `definition` name the revision in force then. A
+/// control whose schedule lists no period by that day (a starter control's schedule filled in
+/// later, from `evidence_schedule_since`) is judged as one without recurring evidence, so it is
+/// never stale for a schedule it did not have yet.
+pub(crate) fn freshness_join_on(
+    workspace: &str,
+    control: &str,
+    revision: &str,
+    definition: &str,
+    on: OnDay<'_>,
+) -> String {
+    let dated = dated_evidence(workspace, control, Some(revision), "schedule.day", on);
+    let covers_current = period_answer_on(workspace, control, "period.current_period", on);
+    let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
+    let periods = on.schedule_periods(workspace, control, "schedule.day");
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
-                       WHEN schedule.periodic AND evidence.covers_current THEN 'current'
-                       WHEN schedule.periodic
+                       WHEN period.scheduled AND evidence.covers_current THEN 'current'
+                       WHEN period.scheduled
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN 'due_soon'
                        WHEN evidence.latest IS NULL THEN 'never_provided'
-                       WHEN NOT schedule.periodic THEN
+                       WHEN NOT period.scheduled THEN
                            CASE WHEN evidence.any_valid THEN 'current' ELSE 'stale' END
                        ELSE 'stale'
                    END AS freshness,
                    CASE
-                       WHEN schedule.periodic AND NOT evidence.covers_current
+                       WHEN period.scheduled AND NOT evidence.covers_current
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN lower(period.current_period)+schedule.grace_days
                        ELSE evidence.latest
@@ -399,12 +484,13 @@ pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition
             FROM (
                 SELECT COALESCE({definition}->>'evidenceCadence'='periodic_manual',FALSE) AS periodic,
                        COALESCE(({definition}->>'evidenceGraceDays')::integer,0) AS grace_days,
-                       {TODAY_UTC} AS day
+                       {day} AS day
             ) schedule
             CROSS JOIN LATERAL (
                 SELECT (array_agg(listed ORDER BY lower(listed) DESC))[1] AS current_period,
-                       (array_agg(listed ORDER BY lower(listed) DESC))[2] AS previous_period
-                FROM control_evidence_schedule_periods({workspace},{control},schedule.day) listed
+                       (array_agg(listed ORDER BY lower(listed) DESC))[2] AS previous_period,
+                       count(listed)>0 AS scheduled
+                FROM {periods} listed
                 WHERE schedule.periodic
             ) period
             CROSS JOIN LATERAL (
@@ -414,7 +500,8 @@ pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition
                        {covers_previous}='covered' AS covers_previous
                 FROM ({dated}) dated
             ) evidence
-        ) freshness ON TRUE"
+        ) freshness ON TRUE",
+        day = on.day,
     )
 }
 

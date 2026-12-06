@@ -345,6 +345,86 @@ test("a scoped control whose only pinned check was not applicable is listed with
   await expect(section.getByRole("alert")).toHaveCount(0);
 });
 
+test("a scoped control whose passed check's custom rule is not reported is counted as not reported and not evidenced", async ({ page }) => {
+  await mockOverviewShell(page);
+  const outcomes = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 1 };
+  const notReported: ScopeEvidenceControl = {
+    ...controlCurrent,
+    owner: person(actor.memberId, "Priya Shah"),
+    hasCurrentManualEvidence: true,
+    hasCurrentCheckEvidence: true,
+    currentCheckOutcomes: outcomes,
+    freshness: { state: "current", date: "2026-11-30" },
+    evidenced: false,
+  };
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
+  );
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        {
+          currentEvidence: 1, staleEvidence: 0, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0,
+          currentCheckOutcomes: outcomes,
+          freshness: { current: 1, dueSoon: 0, stale: 0, neverProvided: 0, evidenced: 0, checkNotPassing: 1 },
+        },
+        [notReported],
+      ),
+    }),
+  );
+
+  await page.goto("/");
+  const section = panel(page);
+  const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("1 not reported");
+  await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
+  await expect(section.getByText("Held back by checks 1", { exact: false })).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+});
+
+test("rejects a scoped control readiness payload whose notReported presence differs between the scope and a control row", async ({ page }) => {
+  await mockOverviewShell(page);
+  let scopeHasNotReported = true;
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
+  );
+  await page.route(readinessPath, (route) => {
+    const withNotReported = { passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 };
+    const withoutNotReported = { passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0 };
+    return route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        {
+          currentEvidence: 1, staleEvidence: 0, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0,
+          currentCheckOutcomes: scopeHasNotReported ? withNotReported : withoutNotReported,
+          freshness: { current: 1, dueSoon: 0, stale: 0, neverProvided: 0, evidenced: 1, checkNotPassing: 0 },
+        },
+        [{
+          ...controlCurrent,
+          owner: person(actor.memberId, "Priya Shah"),
+          hasCurrentManualEvidence: true,
+          hasCurrentCheckEvidence: true,
+          currentCheckOutcomes: scopeHasNotReported ? withoutNotReported : withNotReported,
+          freshness: { state: "current", date: "2026-11-30" },
+          evidenced: true,
+        }],
+      ),
+    });
+  });
+
+  await page.goto("/");
+  const section = panel(page);
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
+
+  scopeHasNotReported = false;
+  await page.reload();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
+});
+
 test("opens authorized control detail by keyboard, flags a changed revision, and preserves the evidence-request route", async ({ page }) => {
   await mockOverviewShell(page);
   let genericCatalogueReads = 0;
