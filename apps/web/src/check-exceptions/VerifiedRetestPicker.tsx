@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
@@ -36,6 +38,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
   const pending = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
+  const narrow = useIsNarrow();
   const { workspaceId, memberId, role } = access;
 
   const load = useCallback(async (before?: string) => {
@@ -86,8 +89,9 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
   }, [load]);
 
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={3} className="auditor-form-surface">
-      <Heading id={headingId} level={5} ref={heading} tabIndex={-1}>Choose verified retest</Heading>
+    <VStack as="section" aria-labelledby={headingId} gap={3}>
+      <Divider />
+      <Heading id={headingId} level={3} accessibilityLevel={4} ref={heading} tabIndex={-1}>Choose verified retest</Heading>
       {state.kind === "loading" && <Spinner label="Finding verified retest" />}
       {state.kind === "unavailable" && <Text as="p" type="supporting">Verified retest lookup is unavailable.</Text>}
       {state.kind === "absent" && <Text as="p" type="supporting">No verified scheduled retest was found for this check.</Text>}
@@ -102,22 +106,35 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "ready" && (
-        <MetadataList label={{ position: "top" }}>
+        <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Remediation"><Code>{state.candidate.id}</Code></MetadataListItem>
           <MetadataListItem label="Proof check"><Code>{state.candidate.proof.checkId}</Code></MetadataListItem>
           <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>
           <MetadataListItem label="Observed"><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
-          <MetadataListItem label="Verified by"><MemberPerson person={state.candidate.proof.verifiedByPerson} /></MetadataListItem>
-          <MetadataListItem label="Verified"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></MetadataListItem>
+          <MetadataListItem label="Verified by">
+            <VStack gap={0.5}>
+              <MemberPerson person={state.candidate.proof.verifiedByPerson} inline />
+              <Text type="supporting" color="secondary"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></Text>
+            </VStack>
+          </MetadataListItem>
         </MetadataList>
       )}
       {error && <Banner status="error" role="alert" title={error} />}
-      <HStack gap={2} wrap="wrap">
-        <Button label="Link verified retest" className="exception-action"
-          isLoading={busy} isDisabled={busy || state.kind !== "ready"}
-          onClick={() => { if (!busy && state.kind === "ready") onLink(state.candidate); }} />
-        <Button label="Cancel" className="exception-action" variant="ghost" isDisabled={busy} onClick={onCancel} />
-      </HStack>
+      {narrow ? (
+        <VStack gap={2}>
+          <Button label="Link verified retest" variant="primary" width="100%" className="exception-action"
+            isLoading={busy} isDisabled={busy || state.kind !== "ready"}
+            onClick={() => { if (!busy && state.kind === "ready") onLink(state.candidate); }} />
+          <Button label="Cancel" width="100%" className="exception-action" variant="ghost" isDisabled={busy} onClick={onCancel} />
+        </VStack>
+      ) : (
+        <HStack gap={2} wrap="wrap">
+          <Button label="Link verified retest" variant="primary" className="exception-action"
+            isLoading={busy} isDisabled={busy || state.kind !== "ready"}
+            onClick={() => { if (!busy && state.kind === "ready") onLink(state.candidate); }} />
+          <Button label="Cancel" className="exception-action" variant="ghost" isDisabled={busy} onClick={onCancel} />
+        </HStack>
+      )}
     </VStack>
   );
 }

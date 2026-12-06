@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
-import type { CheckException, CoveredRun, CoveringException } from "../src/check-exceptions/transport";
+import { exceptionReasons, type CheckException, type CoveredRun, type CoveringException } from "../src/check-exceptions/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
@@ -22,13 +22,15 @@ const digest = `sha256:${"c".repeat(64)}`;
 const owner = { id: "operator-owner", displayName: "Priya Shah", active: true };
 const exception: CheckException = {
   id: "12", checkId: excepted.id, ownerMemberId: owner.id, proposedByMemberId: operator.memberId, proposedAt: "2026-11-20T10:00:00Z",
+  reasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION",
   reason: "Hardware keys for the last two admins ship next month.", expiresAt: "2027-01-15T00:00:00Z",
   state: "approved", riskId: null, riskTitle: null, renewsExceptionId: null,
   decision: { decision: "approved", reason: "Compensating review is in place.", decidedByMemberId: "external-auditor",
     decidedAt: "2026-11-20T12:00:00Z" },
 };
 const covering: CoveringException = {
-  exceptionId: exception.id, checkId: excepted.id, owner, reason: exception.reason, expiresAt: exception.expiresAt,
+  exceptionId: exception.id, checkId: excepted.id, owner, reasonCode: exception.reasonCode, reason: exception.reason,
+  expiresAt: exception.expiresAt,
   state: "approved", recordedAt: later.checkedAt, decidedAs: "reviewer", singleOperator: false,
 };
 const coveredRuns: CoveredRun[] = [
@@ -100,6 +102,7 @@ test("a later failed run covered by an exception names it, its owner, expiry and
   await expect(covered.locator(`time[datetime='${exception.expiresAt}']`).first()).toBeVisible();
   await expect(covered.getByText(owner.displayName, { exact: true })).toBeVisible();
   await expect(covered.getByText(owner.id)).toHaveCount(0);
+  await expect(covered.getByText(exceptionReasons[covering.reasonCode!].label)).toBeVisible();
   await expect(covered.getByText(exception.reason)).toBeVisible();
   await expect(covered.getByRole("link", { name: "Open the exception" }))
     .toHaveAttribute("href", `/evidence?check=${excepted.id}`);
@@ -245,10 +248,12 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
+  await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The evidence moved; the gap is the same.");
   await form.getByLabel("Expires at (UTC)").fill("2027-01-05T09:00");
   await form.getByRole("button", { name: "Submit exception proposal", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({ reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" });
   expect(writes[0]).not.toHaveProperty("renewsExceptionId");
 });
 
@@ -373,6 +378,7 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
     await form.getByRole("combobox", { name: /^Exception owner/ }).click();
     await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
+    await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.label }).check();
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
     await expiry.fill("2027-09-05T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
@@ -381,7 +387,9 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await expiry.fill("2027-09-04T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
     await expect.poll(() => writes.length).toBe(1);
-    expect(writes[0]).toMatchObject({ renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z" });
+    expect(writes[0]).toMatchObject({
+      reasonCode: "PROPORTIONALITY_COST_VS_IMPACT", renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z",
+    });
     await expect(form.getByRole("alert")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
     await accessible(page);
     await contained(page);

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
-import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
+import { exceptionReasons, type CheckException, type VerifiedRetest } from "../src/check-exceptions/transport";
 import type { RemediationTask } from "../src/remediation/types";
 import type { PersonRecord } from "../src/ui/Person";
 import { truncateMiddle } from "../src/ui/truncate";
@@ -26,6 +26,7 @@ const decider = person(reviewer.memberId, "Marco Alvarez");
 const verifier = person("verification-operator", "Daniel Okafor");
 const fixture: CheckException = {
   id: "13", ownerMemberId: owner.id, owner, proposedByMemberId: operator.memberId, proposedBy: proposer,
+  reasonCode: "INSURED_OR_CONTRACTUALLY_CAPPED",
   reason: "Documented temporary mitigation.",
   proposedAt: "2026-11-25T11:00:00Z", expiresAt: "2026-11-26T11:00:00Z", state: "expired",
   decision: {
@@ -148,6 +149,7 @@ test("links the same verified scheduled retest to the expired historical excepti
   for (const memberId of [fixture.ownerMemberId, fixture.proposedByMemberId, fixture.decision!.decidedByMemberId]) {
     await expect(governance).not.toContainText(memberId);
   }
+  await expect(governance).toContainText(exceptionReasons.INSURED_OR_CONTRACTUALLY_CAPPED.label);
   await expect(governance).toContainText(fixture.decision!.reason);
   await expect(governance).toContainText(fixture.compensatingControl!.controlTitle);
   await expect(page.getByRole("region", { name: "Historical evidence snapshot" }).getByText("Failed", { exact: true })).toBeVisible();

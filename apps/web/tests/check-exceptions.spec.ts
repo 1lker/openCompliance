@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
-import type { CheckException } from "../src/check-exceptions/transport";
+import { exceptionReasons, type CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { check as pinnedCheck, digest as pinnedDigest, mockReviewerWorld, priya, reviewerEngagements } from "./support/auditTeamMocks";
@@ -23,6 +23,7 @@ const nextDigest = `sha256:${"b".repeat(64)}`;
 const ownerName = "Mara Quinn";
 const proposal: CheckException = {
   id: "12", ownerMemberId: "exception-owner", owner: { id: "exception-owner", displayName: ownerName, active: true },
+  reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
   reason: "Keep the tested mitigation in place.",
   proposedByMemberId: operator.memberId, proposedBy: { id: operator.memberId, displayName: "Priya Shah", active: true },
   proposedAt: "2026-12-03T13:12:13Z",
@@ -103,6 +104,7 @@ async function enterProposal(page: Page) {
   await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
+  await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].label }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;
@@ -150,6 +152,7 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
   await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
   await expect(section).toContainText(ownerName);
   await expect(section).toContainText("Priya Shah");
+  await expect(section).toContainText(exceptionReasons[proposal.reasonCode!].label);
   await expect(section).not.toContainText(proposal.ownerMemberId);
   await expect(section).not.toContainText(proposal.proposedByMemberId);
   await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
@@ -159,7 +162,7 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
   expect(writes[0]).toEqual({
     workspaceId: operator.workspaceId, memberId: operator.memberId, evidenceRevisionDigest: digest,
     requestId: expect.stringMatching(/^[a-z0-9_-]+$/), ownerMemberId: proposal.ownerMemberId,
-    reason: proposal.reason, expiresAt: "2037-12-04T13:15:00.000Z",
+    reasonCode: proposal.reasonCode, reason: proposal.reason, expiresAt: "2037-12-04T13:15:00.000Z",
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
@@ -518,12 +521,14 @@ test("the external reviewer reads a pending and a decided exception and cannot d
   await page.goto(route);
   const section = governance(page);
   await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
+  await expect(section).toContainText(exceptionReasons[proposal.reasonCode!].label);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
   current = { ...proposal, state: "approved", decision: { ...approval, decidedAs: "operator", singleOperator: true } };
   await page.reload();
   await expect(section).toContainText("Daniel Okafor");
   await expect(section).toContainText("Priya Shah");
+  await expect(section).toContainText(exceptionReasons[proposal.reasonCode!].label);
   await expect(section).toContainText(approval.reason);
   await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
   await expect(section.getByText(/^No independent approver: a control owner /)).toBeVisible();
@@ -605,10 +610,10 @@ test("pins the exact older compensating control explicitly, removes it and retri
   for (const step of [1, 2]) {
     await choose.press("Enter");
     await expect(pin).toBeDisabled();
-    await picker.getByRole("combobox", { name: /^Control Required/ }).click();
+    await picker.getByRole("combobox", { name: /^Control/ }).click();
     await select(sameName.id).click();
     await expect(preview).toContainText(sameName.scope);
-    await picker.getByRole("combobox", { name: /^Control Required/ }).click();
+    await picker.getByRole("combobox", { name: /^Control/ }).click();
     await select(compensating.id).click();
     await expect(preview).toContainText(compensating.scope);
     await picker.getByRole("button", { name: "View older control revisions" }).click();
@@ -656,7 +661,7 @@ test("refuses a proposal receipt echoing a different compensating revision", asy
   const form = await enterProposal(page);
   const picker = form.getByRole("region", { name: "Compensating control" });
   await picker.getByRole("button", { name: "Choose compensating control" }).click();
-  await picker.getByRole("combobox", { name: /^Control Required/ }).click();
+  await picker.getByRole("combobox", { name: /^Control/ }).click();
   await page.getByRole("option", { name: /^Review production releases/ }).click();
   await picker.getByRole("button", { name: "Pin compensating control" }).click();
   await form.getByRole("button", { name: "Submit exception proposal" }).click();
@@ -1029,7 +1034,10 @@ test("shows check exception activity alongside the original recorded review even
 test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const expired: CheckException = { ...proposal, state: "expired", decision: approval, expiresAt: "2026-12-03T13:14:00Z" };
-  const renewal: CheckException = { ...proposal, id: "13", proposedAt: "2026-12-03T13:20:00Z", riskTitle: acceptedRisk.title };
+  const renewal: CheckException = {
+    ...proposal, id: "13", proposedAt: "2026-12-03T13:20:00Z", reasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION",
+    riskTitle: acceptedRisk.title,
+  };
   const writes: Record<string, unknown>[] = [];
   await page.route(readPath, (request) => {
     if (request.request().method() === "GET") return request.fulfill({ json: envelope(operator, expired) });
@@ -1043,6 +1051,7 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await expect(form.getByRole("heading", { name: "Renew exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
+  await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();
@@ -1052,11 +1061,15 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await form.getByRole("button", { name: "Submit renewal proposal" }).click();
 
   await expect(form).toHaveCount(0);
-  expect(writes).toEqual([expect.objectContaining({ ownerMemberId: proposal.ownerMemberId, renewsExceptionId: expired.id,
-    riskId: acceptedRisk.id, expiresAt: "2037-12-04T13:15:00.000Z" })]);
+  expect(writes).toEqual([expect.objectContaining({
+    ownerMemberId: proposal.ownerMemberId, reasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION",
+    renewsExceptionId: expired.id, riskId: acceptedRisk.id, expiresAt: "2037-12-04T13:15:00.000Z",
+  })]);
   await expect(section).toContainText(acceptedRisk.title);
+  await expect(section).toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
   const chain = section.getByRole("region", { name: "Earlier exceptions" });
   await expect(chain.getByRole("listitem")).toHaveCount(1);
+  await expect(chain).toContainText(exceptionReasons[expired.reasonCode!].label);
   await expect(chain.locator(`time[datetime="${expired.expiresAt}"]`)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -1073,4 +1086,78 @@ test("a decided exception offers renewal; a pending one does not", async ({ page
   await page.reload();
   await expect(section.getByRole("button", { name: "Renew exception" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
+});
+
+test("requires a structured reason code alongside the rationale, submits both and renders the reason label", { tag: "@matrix" }, async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const writes: Record<string, unknown>[] = [];
+  const chosen = "PROPORTIONALITY_COST_VS_IMPACT" as const;
+  const note = "Manual change ticket review covers this low-impact repository.";
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "GET") return request.fulfill({ json: envelope(operator, null) });
+    const body = request.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    return request.fulfill({ status: 201, json: envelope(operator, {
+      ...proposal, reasonCode: body.reasonCode as CheckException["reasonCode"], reason: String(body.reason),
+    }) });
+  });
+
+  await page.goto(route);
+  await governance(page).getByRole("button", { name: "Propose exception", exact: true }).click();
+  const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
+  await form.getByRole("combobox", { name: /^Exception owner/ }).click();
+  await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
+  await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(note);
+  await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
+  const reasonGroup = form.getByRole("radiogroup", { name: /^Reason/ });
+  const submit = form.getByRole("button", { name: "Submit exception proposal", exact: true });
+
+  await submit.click();
+  await expect(reasonGroup).toHaveAttribute("aria-invalid", "true");
+  await expect(reasonGroup.getByRole("radio").first()).toBeFocused();
+  expect(writes).toHaveLength(0);
+
+  await form.getByRole("radio", { name: exceptionReasons[chosen].label }).check();
+  await expect(reasonGroup).not.toHaveAttribute("aria-invalid", "true");
+  await submit.click();
+
+  const section = governance(page);
+  await expect(form).toHaveCount(0);
+  expect(writes).toEqual([expect.objectContaining({ reasonCode: chosen, reason: note })]);
+  await expect(section).toContainText(exceptionReasons[chosen].label);
+  await expect(section).toContainText(note);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("refuses an exception read or proposal receipt with an unknown or mismatched reason code", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  await page.route(readPath, (request) =>
+    request.fulfill({ json: envelope(operator, { ...proposal, reasonCode: "NOT_A_REASON" as unknown as CheckException["reasonCode"] }) }));
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByText(proposal.reason)).toHaveCount(0);
+
+  await page.unroute(readPath);
+  await page.route(readPath, (request) => request.request().method() === "GET"
+    ? request.fulfill({ json: envelope(operator, null) })
+    : request.fulfill({ status: 201, json: envelope(operator, { ...proposal, reasonCode: "INSURED_OR_CONTRACTUALLY_CAPPED" }) }));
+  await page.reload();
+  const form = await enterProposal(page);
+  await form.getByRole("button", { name: "Submit exception proposal", exact: true }).click();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByText(proposal.reason)).toHaveCount(0);
+});
+
+test("renders a pre-migration exception with null reasonCode cleanly", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  await page.route(readPath, (request) =>
+    request.fulfill({ json: envelope(operator, { ...proposal, reasonCode: null }) }));
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section).toContainText(ownerName);
+  await expect(section).toContainText(proposal.reason);
+  await expect(section.getByRole("alert")).toHaveCount(0);
 });

@@ -15,7 +15,7 @@ import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
 import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
-import { loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
+import { exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
 
 /**
  * A failed run that an approved exception of an earlier run covered when it arrived. `linked` offers
@@ -38,8 +38,14 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
         <MetadataListItem label="Owner"><Person person={covering.owner} /></MetadataListItem>
         <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
       </MetadataList>
-      {covering.singleOperator && <Text as="p" type="supporting" weight="semibold">{NO_INDEPENDENT_APPROVER}</Text>}
-      <VStack gap={1}>
+      {covering.singleOperator && <Text as="p" type="supporting">{NO_INDEPENDENT_APPROVER}</Text>}
+      {covering.reasonCode && (
+        <VStack gap={0.5}>
+          <Text type="label">Reason</Text>
+          <Text as="p">{exceptionReasons[covering.reasonCode].label}</Text>
+        </VStack>
+      )}
+      <VStack gap={0.5}>
         <Text type="label">Proposal rationale</Text>
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
       </VStack>
@@ -89,11 +95,11 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
   if (runs.length === 0) return null;
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={5} id={headingId}>Later runs it covered</Heading>
+      <Heading level={3} accessibilityLevel={4} id={headingId}>Later runs it covered</Heading>
       <Text as="p" type="supporting" color="secondary">
         Each later failed run of the same rule and target, recorded when it arrived.
       </Text>
-      <List aria-labelledby={headingId} density="compact">
+      <List aria-labelledby={headingId} hasDividers edge="flush">
         {runs.map((run) => (
           <ListItem key={run.checkId}
             label={<Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>}

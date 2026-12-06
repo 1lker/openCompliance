@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,6 +11,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
@@ -17,12 +19,13 @@ import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
+import { WrittenText } from "../ui/WrittenText";
 import { decidedAsLabel, NO_INDEPENDENT_APPROVER, singleOperatorText } from "./approvalMark";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
 import ExceptionDecisionForm from "./ExceptionDecisionForm";
 import ExceptionForm from "./ExceptionForm";
 import { renewalTarget } from "./route";
-import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transport";
+import { exceptionReasons, type CheckException, type ExceptionResponse, type VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
 import { useEarlierExceptions } from "./useEarlierExceptions";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
@@ -31,44 +34,63 @@ import "./check-exceptions.css";
 
 const decisionLabels: Record<"approved" | "rejected", string> = { approved: "Approved", rejected: "Rejected" };
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
-const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception below to make a new proposal.";
+const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception to make a new proposal.";
 
 function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const { decision } = proposal;
   const expiry = expiryLabel(proposal.state);
   return (
     <VStack gap={3}>
-      <MetadataList label={{ position: "top" }}>
+      <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
-        <MetadataListItem label="Proposed by"><MemberPerson person={proposal.proposedBy} /></MetadataListItem>
-        <MetadataListItem label="Proposed"><DateText value={proposal.proposedAt} withTime /></MetadataListItem>
+        <MetadataListItem label="Proposed by">
+          <VStack gap={0.5}>
+            <MemberPerson person={proposal.proposedBy} inline />
+            <Text type="supporting" color="secondary"><DateText value={proposal.proposedAt} withTime /></Text>
+          </VStack>
+        </MetadataListItem>
         {expiry && <MetadataListItem label={expiry}><DateText value={proposal.expiresAt} withTime /></MetadataListItem>}
         {proposal.riskTitle && (
-          <MetadataListItem label="Accepted risk"><Text weight="semibold">{proposal.riskTitle}</Text></MetadataListItem>
+          <MetadataListItem label="Accepted risk"><Text>{proposal.riskTitle}</Text></MetadataListItem>
         )}
-        <MetadataListItem label="Proposal rationale"><Text className="auditor-prose">{proposal.reason}</Text></MetadataListItem>
         {proposal.compensatingControl && (
           <MetadataListItem label="Compensating control">
-            <VStack gap={1}>
-              <Text weight="semibold">{proposal.compensatingControl.controlTitle}</Text>
-              <Text type="supporting">Control revision {proposal.compensatingControl.controlRevision}</Text>
+            <VStack gap={0.5}>
+              <Text>{proposal.compensatingControl.controlTitle}</Text>
+              <Text type="supporting" color="secondary">Control revision {proposal.compensatingControl.controlRevision}</Text>
             </VStack>
           </MetadataListItem>
         )}
-        {decision && (
-          <>
+      </MetadataList>
+      {proposal.reasonCode && (
+        <VStack gap={0.5}>
+          <Text type="label">Reason</Text>
+          <Text as="p">{exceptionReasons[proposal.reasonCode].label}</Text>
+        </VStack>
+      )}
+      <VStack gap={0.5}>
+        <Text type="label">Proposal rationale</Text>
+        <WrittenText as="p">{proposal.reason}</WrittenText>
+      </VStack>
+      {decision && (
+        <>
+          <Divider />
+          <MetadataList label={{ position: "top" }} orientation="horizontal">
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
             <MetadataListItem label="Decided by">
-              <VStack gap={1}>
+              <VStack gap={0.5}>
                 <MemberPerson person={decision.decidedBy} secondary={decidedAsLabel(decision.decidedAs)} inline />
-                {decision.singleOperator && <Text as="p" type="supporting" weight="semibold">{singleOperatorText(proposal)}</Text>}
+                <Text type="supporting" color="secondary"><DateText value={decision.decidedAt} withTime /></Text>
               </VStack>
             </MetadataListItem>
-            <MetadataListItem label="Decided"><DateText value={decision.decidedAt} withTime /></MetadataListItem>
-            <MetadataListItem label="Decision rationale"><Text className="auditor-prose">{decision.reason}</Text></MetadataListItem>
-          </>
-        )}
-      </MetadataList>
+          </MetadataList>
+          {decision.singleOperator && <Text as="p" type="supporting">{singleOperatorText(proposal)}</Text>}
+          <VStack gap={0.5}>
+            <Text type="label">Decision rationale</Text>
+            <WrittenText as="p">{decision.reason}</WrittenText>
+          </VStack>
+        </>
+      )}
     </VStack>
   );
 }
@@ -93,8 +115,8 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
   if (items.length === 0) return null;
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={5} id={headingId}>Earlier exceptions</Heading>
-      <List aria-labelledby={headingId} density="compact" className="exception-renewal-chain">
+      <Heading level={3} accessibilityLevel={4} id={headingId}>Earlier exceptions</Heading>
+      <List aria-labelledby={headingId} hasDividers edge="flush" className="exception-renewal-chain">
         {items.map((item) => {
           const expiry = item.state === "expired" ? null : expiryLabel(item.state);
           return (
@@ -106,6 +128,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                     {expiry && <Fact>{expiry} <DateText value={item.expiresAt} /></Fact>}
                     {item.riskTitle && <Fact>Risk {item.riskTitle}</Fact>}
                   </Text>
+                  {item.reasonCode && <Text type="supporting" color="secondary">{exceptionReasons[item.reasonCode].label}</Text>}
                   {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
                   {item.state === "undecidable" && (
                     <Text type="supporting" color="secondary">
@@ -133,7 +156,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
   const headingId = useId();
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={5} id={headingId}>Exception waiting for a decision</Heading>
+      <Heading level={3} accessibilityLevel={4} id={headingId}>Exception waiting for a decision</Heading>
       <Text as="p">
         An exception for this rule and target, proposed on another run, is waiting for an approver&apos;s decision.
         {canProposeLater && " You can propose or renew one after it is decided."}
@@ -142,6 +165,12 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
         <ExceptionStateText state={pending.state} proposedAt={pending.proposedAt} expiresAt={pending.expiresAt} />
         <DueText date={pending.expiresAt} state="none" prefix={expiryLabel(pending.state) ?? undefined} />
       </HStack>
+      {pending.reasonCode && (
+        <VStack gap={0.5}>
+          <Text type="label">Reason</Text>
+          <Text as="p">{exceptionReasons[pending.reasonCode].label}</Text>
+        </VStack>
+      )}
       {pending.checkId && <Link href={evidenceHref(pending.checkId)} hasUnderline>Open the exception</Link>}
     </VStack>
   );
@@ -151,19 +180,29 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
   const headingId = useId();
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={5} id={headingId}>Verified retest</Heading>
-      <MetadataList label={{ position: "top" }}>
+      <Heading level={3} accessibilityLevel={4} id={headingId}>Verified retest</Heading>
+      <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
         <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
         <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
         <MetadataListItem label="Proof revision fingerprint">
           <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
+      </MetadataList>
+      <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Verified by"><MemberPerson person={retest.verifiedBy} /></MetadataListItem>
-        <MetadataListItem label="Verified"><DateText value={retest.verifiedAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Linked by"><MemberPerson person={retest.linkedBy} /></MetadataListItem>
-        <MetadataListItem label="Linked"><DateText value={retest.linkedAt} withTime /></MetadataListItem>
+        <MetadataListItem label="Verified by">
+          <VStack gap={0.5}>
+            <MemberPerson person={retest.verifiedBy} inline />
+            <Text type="supporting" color="secondary"><DateText value={retest.verifiedAt} withTime /></Text>
+          </VStack>
+        </MetadataListItem>
+        <MetadataListItem label="Linked by">
+          <VStack gap={0.5}>
+            <MemberPerson person={retest.linkedBy} inline />
+            <Text type="supporting" color="secondary"><DateText value={retest.linkedAt} withTime /></Text>
+          </VStack>
+        </MetadataListItem>
       </MetadataList>
     </VStack>
   );
@@ -195,6 +234,7 @@ export default function ExceptionGovernance({
   const renewing = vm.canPropose && vm.renewsExceptionId !== undefined;
   const deepLinked = useRef(false);
   const headingId = useId();
+  const narrow = useIsNarrow();
   const opened = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -204,6 +244,23 @@ export default function ExceptionGovernance({
     ...(vm.canPropose ? [{ mode: "proposal" as const, label: renewing ? "Renew exception" : "Propose exception" }] : []),
     ...(vm.canLinkRetest ? [{ mode: "retest" as const, label: "Choose verified retest" }] : []),
   ];
+  const actionButtons = canEdit && !showingForm && (narrow ? (
+    <VStack gap={2}>
+      {actions.map((action, index) => (
+        <Button key={action.mode} ref={index === 0 ? opener : undefined} label={action.label}
+          variant="secondary" width="100%" className="exception-action"
+          onClick={() => open(action.mode)} />
+      ))}
+    </VStack>
+  ) : (
+    <HStack gap={2} wrap="wrap">
+      {actions.map((action, index) => (
+        <Button key={action.mode} ref={index === 0 ? opener : undefined} label={action.label}
+          variant="secondary" className="exception-action"
+          onClick={() => open(action.mode)} />
+      ))}
+    </HStack>
+  ));
   function open(next: typeof mode) {
     setMode(next);
     vm.openForm();
@@ -224,12 +281,16 @@ export default function ExceptionGovernance({
 
   return (
     <VStack as="section" aria-labelledby={headingId} gap={3}>
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        <Heading id={headingId} level={historical ? 5 : 4} ref={heading} tabIndex={-1}>
-          {historical ? "Historical exception governance" : "Exception governance"}
-        </Heading>
-        {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
+      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          <Heading id={headingId} level={3} accessibilityLevel={historical ? 4 : 3} ref={heading} tabIndex={-1}>
+            {historical ? "Historical exception governance" : "Exception governance"}
+          </Heading>
+          {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
+        </HStack>
+        {!narrow && actionButtons}
       </HStack>
+      {narrow && actionButtons}
       {vm.status === "loading" && <Spinner label="Loading exception governance" />}
       {vm.status === "error" && (
         <Banner status="error" role="alert" title="Could not load exception governance"
@@ -263,15 +324,6 @@ export default function ExceptionGovernance({
           earlier={vm.data.earlier.filter((item) =>
             item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
           proposeTarget={vm.canPropose ? vm.replacedByProposal : undefined} onAccessError={vm.ownerAccessError} />
-      )}
-      {canEdit && !showingForm && (
-        <HStack gap={2} wrap="wrap">
-          {actions.map((action, index) => (
-            <Button key={action.mode} ref={index === 0 ? opener : undefined} label={action.label}
-              variant={index === 0 && proposal?.state === "expired" ? "primary" : "secondary"} className="exception-action"
-              onClick={() => open(action.mode)} />
-          ))}
-        </HStack>
       )}
       {showingForm && mode === "retest" && proposal && (
         <VerifiedRetestPicker access={access} checkId={checkId} busy={vm.saving} error={vm.error}
