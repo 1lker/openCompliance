@@ -1,7 +1,7 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../my-work/useIsNarrow";
-import { Region } from "../ui/Region";
+import { Region } from "./Region";
 
 /**
  * A `Region` whose actions follow DESIGN.md 4.8. From 640 px the buttons sit at the end of the heading row; below it
