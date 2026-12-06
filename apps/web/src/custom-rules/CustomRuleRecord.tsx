@@ -14,7 +14,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
-import { evidenceHref } from "../overview-workflow/workflowState";
+import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -46,13 +46,13 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
 
 /**
  * When the result was observed and the token that pushed it, on one line. An operator follows the time to the check
- * on Evidence; a reviewer reads checks only through their engagement, so for them it is plain text.
+ * on Evidence; a reviewer follows it to the pinned item inside their engagement, or sees plain text when unpinned.
  */
-function SourceLine({ result, links }: { result: CustomRuleResult; links: boolean }) {
+function SourceLine({ result, href }: { result: CustomRuleResult; href?: string }) {
   const time = <DateText value={result.checkedAt} withTime />;
   return (
     <Text type="supporting" color="secondary" className="oc-facts-line">
-      <Fact>{links ? <Link href={evidenceHref(result.checkId)} hasUnderline>{time}</Link> : time}</Fact>
+      <Fact>{href ? <Link href={href} hasUnderline>{time}</Link> : time}</Fact>
       <Fact>Self-reported</Fact>
       <Fact><bdi>{result.tokenName}</bdi></Fact>
     </Text>
@@ -70,6 +70,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const stacked = useNarrowViewport();
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail.data;
+  const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
   useRecordTitle(loaded?.entry.rule.title);
 
   useLayoutEffect(() => {
@@ -107,7 +108,6 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
 
   const { entry, results } = loaded;
   const { rule } = entry;
-  const links = access.role === "operator";
   const { page } = detail;
   const columns = narrow
     ? [{
@@ -116,14 +116,14 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         <VStack gap={1}>
           <Text type="body" className="test-catalog-mono">{result.subject}</Text>
           <ResultCell result={result} />
-          <SourceLine result={result} links={links} />
+          <SourceLine result={result} href={runHref(result.checkId)} />
         </VStack>
       ),
     }]
     : [
       { key: "subject", header: "Subject", renderCell: (result: CustomRuleResult) => <Text type="body" className="test-catalog-mono">{result.subject}</Text> },
       { key: "result", header: "Result", renderCell: (result: CustomRuleResult) => <ResultCell result={result} /> },
-      { key: "observed", header: "Observed", renderCell: (result: CustomRuleResult) => <SourceLine result={result} links={links} /> },
+      { key: "observed", header: "Observed", renderCell: (result: CustomRuleResult) => <SourceLine result={result} href={runHref(result.checkId)} /> },
     ];
 
   return (

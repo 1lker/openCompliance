@@ -15,7 +15,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
 import { useFrameworkResource, useIsNarrow } from "../framework-packs/useFrameworkPacks";
-import { evidenceHref } from "../overview-workflow/workflowState";
+import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -72,13 +72,15 @@ function runVersion(run: TestRun) {
 }
 
 /** The run's receipt link: a GitHub run names its pull request, as GitHub does, then its title. */
-function RunLink({ run }: { run: TestRun }) {
+function RunLink({ run, href }: { run: TestRun; href?: string }) {
   if (run.pullRequest == null) {
-    return <Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>;
+    const time = <DateText value={run.checkedAt} withTime />;
+    return href ? <Link href={href} hasUnderline>{time}</Link> : <Text type="body">{time}</Text>;
   }
+  const pullRequest = `Pull request #${run.pullRequest}`;
   return (
     <VStack gap={1}>
-      <Link href={evidenceHref(run.checkId)} hasUnderline>Pull request #{run.pullRequest}</Link>
+      {href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text type="body">{pullRequest}</Text>}
       <Text type="supporting" color="secondary">{run.title} · <DateText value={run.checkedAt} withTime /></Text>
     </VStack>
   );
@@ -105,9 +107,10 @@ function NoRuns({ entry, connects }: { entry: TestCatalogEntry; connects: boolea
   return <EmptyState title="No runs yet" description="Runs appear here after the source collects its first result." isCompact />;
 }
 
-function Runs({ entry, runs, narrow, connects, more, loadingMore, onMore }: {
+function Runs({ entry, runs, runHref, narrow, connects, more, loadingMore, onMore }: {
   entry: TestCatalogEntry;
   runs: TestRun[];
+  runHref: RunHrefResolver;
   narrow: boolean;
   connects: boolean;
   more: boolean;
@@ -116,7 +119,7 @@ function Runs({ entry, runs, narrow, connects, more, loadingMore, onMore }: {
 }) {
   const checked = (run: TestRun) => (
     <VStack gap={1}>
-      <RunLink run={run} />
+      <RunLink run={run} href={runHref(run.checkId)} />
       {narrow && <Text type="supporting" color="secondary">{run.targetName} · {runVersion(run)}</Text>}
       {narrow && <RunResult run={run} />}
     </VStack>
@@ -263,6 +266,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
   /** The settings a change returned, until the test is read again. */
   const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
   const loaded = detail.data?.value;
+  const runHref = useRunHref(access, onAccessChange, Boolean(loaded && (loaded.runs.length > 0 || older.runs.length > 0)));
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -356,7 +360,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
         </TabList>
         {section === "runs" && (
           <VStack as="section" aria-label="Runs" gap={3}>
-            <Runs entry={entry} runs={runs} narrow={narrow} connects={opensSetup(access, entry)} more={Boolean(nextAfter)}
+            <Runs entry={entry} runs={runs} runHref={runHref} narrow={narrow} connects={opensSetup(access, entry)} more={Boolean(nextAfter)}
               loadingMore={loadingMore} onMore={() => void loadOlder()} />
           </VStack>
         )}
