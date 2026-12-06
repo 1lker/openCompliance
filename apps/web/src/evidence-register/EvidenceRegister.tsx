@@ -31,7 +31,7 @@ import { bounded } from "../program-scope/useScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Person } from "../ui/Person";
+import { NO_OWNER_LABEL, Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { DueText } from "../ui/status/DueText";
 import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText } from "../ui/status/EvidenceRequestStateText";
@@ -81,12 +81,14 @@ function RegisterSkeleton() {
 const NOT_SELECTABLE = "No longer waits for evidence";
 
 /**
- * The request's prompt, then one supporting line: its control and framework requirements, why it cannot be selected when it
- * no longer waits for evidence, and below 640 px when something was last submitted (the column the narrow row has not).
+ * The request's prompt, then one supporting line: its control and framework requirements, below 640 px its owner, why it
+ * cannot be selected when it no longer waits for evidence, and below 640 px when something was last submitted (the columns
+ * the narrow row has not).
  */
 function RequestTitle({ request, narrow = false }: { request: RegisterRequest; narrow?: boolean }) {
   const requirements = request.requirements.map((requirement) => `${requirement.framework} ${requirement.identifier}`);
-  const facts = [request.controlTitle, ...requirements, ...(request.awaitingSubmission ? [] : [NOT_SELECTABLE])].join(" · ");
+  const owner = narrow ? [request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL] : [];
+  const facts = [request.controlTitle, ...requirements, ...owner, ...(request.awaitingSubmission ? [] : [NOT_SELECTABLE])].join(" · ");
   return (
     <VStack gap={0.5}>
       <Link href={evidenceRequestHref(request.controlId, request.id)}>{request.prompt}</Link>
@@ -104,13 +106,12 @@ function LastSubmitted({ request }: { request: RegisterRequest }) {
     : <Text color="secondary">Nothing submitted</Text>;
 }
 
-/** Below 640 px a row has three layers (DESIGN.md 4.3): the title, its supporting line, then owner, state and due date. */
+/** Below 640 px a row has three layers (DESIGN.md 4.3): the title, its supporting line with the owner, then state and due date. */
 function NarrowRow({ request }: { request: RegisterRequest }) {
   return (
     <VStack gap={1}>
       <RequestTitle request={request} narrow />
       <HStack gap={3} vAlign="center" wrap="wrap">
-        <Person person={request.assigneeActive ? request.assignee : null} inline />
         <EvidenceRequestStateText state={request.state} />
         <DueText date={request.dueOn} state="none" prefix="Due" />
       </HStack>
@@ -163,7 +164,7 @@ function Filters({ page, filters, onFilter }: {
           options={REGISTER_STATES.map((state) => ({ value: state, label: EVIDENCE_REQUEST_STATE_LABELS[state] }))}
           onChange={(values) => onFilter("state", values)} />
         <MultiSelector label="Owner" isLabelHidden placeholder="Any owner" hasClear value={filters.owner}
-          options={[{ value: NO_OWNER, label: "No owner" },
+          options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
             ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
               .sort((left, right) => left.label.localeCompare(right.label))]}
           onChange={(values) => onFilter("owner", values)} />

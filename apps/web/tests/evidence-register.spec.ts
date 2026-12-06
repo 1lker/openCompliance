@@ -313,6 +313,11 @@ test("every request's columns fit the width, and a narrow row keeps when it was 
   } else {
     await expect(list.getByRole("row", { name: new RegExp(rows[4]!.prompt) }).locator(`time[datetime="${rows[4]!.lastSubmittedAt}"]`))
       .toBeVisible();
+    // The third layer holds the state and the due date on one line.
+    const overdue = list.getByRole("row", { name: new RegExp(rows[1]!.prompt) });
+    const state = (await overdue.getByText("Overdue", { exact: true }).boundingBox())!;
+    const due = (await overdue.locator(`time[datetime="${rows[1]!.dueOn}"]`).boundingBox())!;
+    expect(Math.abs(state.y + state.height / 2 - (due.y + due.height / 2))).toBeLessThan(state.height / 2);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
