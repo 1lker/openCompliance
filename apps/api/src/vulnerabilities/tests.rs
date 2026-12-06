@@ -182,7 +182,15 @@ async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
     let pool = pool().await;
     let app = build_app(pool.clone(), Some(7));
     let workspace = access::random_token().unwrap();
-    let op = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+    let op = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-a",
+        "Priya Shah",
+        Role::Operator,
+    )
+    .await;
 
     // Default policy uses FedRAMP POA&M timelines (30/30/90/180) and CVSS v3.1.
     let (status, body) = call(&app, Method::GET, "/api/vulnerabilities/policy", &op, None).await;
@@ -251,7 +259,10 @@ async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
     );
     assert_eq!(created["vulnerability"]["policyDaysAtRecording"], 14);
     assert_eq!(created["vulnerability"]["severityScale"], "cvss_v4");
-    assert_eq!(created["vulnerability"]["owner"]["displayName"], "Priya Shah");
+    assert_eq!(
+        created["vulnerability"]["owner"]["displayName"],
+        "Priya Shah"
+    );
     assert_eq!(created["vulnerability"]["timeliness"], "within_deadline");
 
     // Exact retry returns 200; mismatched requestId returns 409.
@@ -354,7 +365,15 @@ async fn fixing_on_time_vs_late_keeps_late_permanent_and_separates_open_past_due
     let pool = pool().await;
     let app = build_app(pool.clone(), Some(7));
     let workspace = access::random_token().unwrap();
-    let op = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+    let op = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-a",
+        "Priya Shah",
+        Role::Operator,
+    )
+    .await;
 
     let today = today_utc();
     let old_found = today.checked_sub_days(Days::new(50)).unwrap();
@@ -378,7 +397,10 @@ async fn fixing_on_time_vs_late_keeps_late_permanent_and_separates_open_past_due
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let f1 = on_time_body["vulnerability"]["id"].as_str().unwrap().to_owned();
+    let f1 = on_time_body["vulnerability"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Finding 2: found 50 days ago (due 20 days ago) -> open_past_due, then fixed late permanently.
     let (status, late_body) = call(
@@ -399,7 +421,10 @@ async fn fixing_on_time_vs_late_keeps_late_permanent_and_separates_open_past_due
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let f2 = late_body["vulnerability"]["id"].as_str().unwrap().to_owned();
+    let f2 = late_body["vulnerability"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(late_body["vulnerability"]["timeliness"], "open_past_due");
 
     // Finding 3: found 50 days ago, stays open past due.
@@ -421,7 +446,10 @@ async fn fixing_on_time_vs_late_keeps_late_permanent_and_separates_open_past_due
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let f3 = past_due_body["vulnerability"]["id"].as_str().unwrap().to_owned();
+    let f3 = past_due_body["vulnerability"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Fixing without closure evidence is refused.
     let (status, err) = call(
@@ -580,8 +608,24 @@ async fn false_positive_requires_reason_and_second_person() {
     let pool = pool().await;
     let app = build_app(pool.clone(), None);
     let workspace = access::random_token().unwrap();
-    let op_a = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
-    let op_b = sign_in(&app, &pool, &workspace, "op-b", "Hannah Kim", Role::Operator).await;
+    let op_a = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-a",
+        "Priya Shah",
+        Role::Operator,
+    )
+    .await;
+    let op_b = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-b",
+        "Hannah Kim",
+        Role::Operator,
+    )
+    .await;
     let today = today_utc().format("%Y-%m-%d").to_string();
 
     let (status, created) = call(
@@ -712,8 +756,24 @@ async fn acceptance_requires_independent_approver_and_expired_acceptance_returns
     let pool = pool().await;
     let app = build_app(pool.clone(), None);
     let workspace = access::random_token().unwrap();
-    let op_a = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
-    let op_b = sign_in(&app, &pool, &workspace, "op-b", "Hannah Kim", Role::Operator).await;
+    let op_a = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-a",
+        "Priya Shah",
+        Role::Operator,
+    )
+    .await;
+    let op_b = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-b",
+        "Hannah Kim",
+        Role::Operator,
+    )
+    .await;
 
     let today = today_utc();
     let old_found = today.checked_sub_days(Days::new(45)).unwrap();
@@ -818,9 +878,23 @@ async fn acceptance_requires_independent_approver_and_expired_acceptance_returns
     assert_eq!(approved["vulnerability"]["acceptanceExpired"], false);
 
     // Filter status=accepted includes it, status=open excludes it.
-    let (_, list_acc) = call(&app, Method::GET, "/api/vulnerabilities?status=accepted", &op_a, None).await;
+    let (_, list_acc) = call(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities?status=accepted",
+        &op_a,
+        None,
+    )
+    .await;
     assert_eq!(list_acc["vulnerabilities"].as_array().unwrap().len(), 1);
-    let (_, list_open) = call(&app, Method::GET, "/api/vulnerabilities?status=open", &op_a, None).await;
+    let (_, list_open) = call(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities?status=open",
+        &op_a,
+        None,
+    )
+    .await;
     assert_eq!(list_open["vulnerabilities"].as_array().unwrap().len(), 0);
 
     // Expire the acceptance in DB (yesterday UTC) -> finding immediately returns to open & open_past_due!
@@ -860,14 +934,32 @@ async fn acceptance_requires_independent_approver_and_expired_acceptance_returns
     assert_eq!(detail["vulnerability"]["acceptanceExpired"], true);
     assert_eq!(detail["vulnerability"]["acceptance"]["state"], "expired");
 
-    let (_, list_open_after) =
-        call(&app, Method::GET, "/api/vulnerabilities?status=open", &op_a, None).await;
-    assert_eq!(list_open_after["vulnerabilities"].as_array().unwrap().len(), 1);
+    let (_, list_open_after) = call(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities?status=open",
+        &op_a,
+        None,
+    )
+    .await;
+    assert_eq!(
+        list_open_after["vulnerabilities"].as_array().unwrap().len(),
+        1
+    );
     assert_eq!(list_open_after["summary"]["open"], 1);
     assert_eq!(list_open_after["summary"]["accepted"], 0);
-    let (_, list_acc_after) =
-        call(&app, Method::GET, "/api/vulnerabilities?status=accepted", &op_a, None).await;
-    assert_eq!(list_acc_after["vulnerabilities"].as_array().unwrap().len(), 0);
+    let (_, list_acc_after) = call(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities?status=accepted",
+        &op_a,
+        None,
+    )
+    .await;
+    assert_eq!(
+        list_acc_after["vulnerabilities"].as_array().unwrap().len(),
+        0
+    );
 }
 
 #[tokio::test]
@@ -876,7 +968,15 @@ async fn csv_import_preview_idempotent_reimport_and_complete_scan_closure_rule()
     let pool = pool().await;
     let app = build_app(pool.clone(), None);
     let workspace = access::random_token().unwrap();
-    let op = sign_in(&app, &pool, &workspace, "op-a", "Priya Shah", Role::Operator).await;
+    let op = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "op-a",
+        "Priya Shah",
+        Role::Operator,
+    )
+    .await;
 
     // Create a Program scope entry so CSV can resolve it by name.
     let (status, scope_resp) = call(
@@ -898,8 +998,16 @@ async fn csv_import_preview_idempotent_reimport_and_complete_scan_closure_rule()
     let scope_id = scope_resp["entry"]["id"].as_str().unwrap().to_owned();
 
     let today = today_utc();
-    let d1 = today.checked_sub_days(Days::new(5)).unwrap().format("%Y-%m-%d").to_string();
-    let d2 = today.checked_sub_days(Days::new(2)).unwrap().format("%Y-%m-%d").to_string();
+    let d1 = today
+        .checked_sub_days(Days::new(5))
+        .unwrap()
+        .format("%Y-%m-%d")
+        .to_string();
+    let d2 = today
+        .checked_sub_days(Days::new(2))
+        .unwrap()
+        .format("%Y-%m-%d")
+        .to_string();
 
     // Invalid CSV row prevents apply.
     let bad_csv = format!(
@@ -1101,7 +1209,10 @@ async fn csv_import_preview_idempotent_reimport_and_complete_scan_closure_rule()
     assert_eq!(preview_close["closeMissingPolicyEnabled"], true);
     assert_eq!(preview_close["summary"]["missingFromScanCount"], 1);
     assert_eq!(preview_close["summary"]["willCloseCount"], 1);
-    assert_eq!(preview_close["missingFromScan"][0]["willCloseAsFixed"], true);
+    assert_eq!(
+        preview_close["missingFromScan"][0]["willCloseAsFixed"],
+        true
+    );
 
     // Apply complete scan -> ext-2 closes as fixed with scan batch evidence.
     let (status, apply_close) = call(
@@ -1153,7 +1264,15 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     let op1 = sign_in(&app, &pool, &ws1, "op-1", "Priya Shah", Role::Operator).await;
     let reviewer = sign_in(&app, &pool, &ws1, "rev-1", "Daniel Okafor", Role::Reviewer).await;
     let tester = sign_in(&app, &pool, &ws1, "test-1", "Lena Fischer", Role::Tester).await;
-    let participant = sign_in(&app, &pool, &ws1, "part-1", "Marco Alvarez", Role::Participant).await;
+    let participant = sign_in(
+        &app,
+        &pool,
+        &ws1,
+        "part-1",
+        "Marco Alvarez",
+        Role::Participant,
+    )
+    .await;
     let op2 = sign_in(&app, &pool, &ws2, "op-2", "Alex Mercer", Role::Operator).await;
 
     let today = today_utc().format("%Y-%m-%d").to_string();
@@ -1303,7 +1422,8 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
 
     // Participant and Tester get 403 role_not_allowed on vulnerability routes.
     for role_cookie in [&participant, &tester] {
-        let (status, body) = call(&app, Method::GET, "/api/vulnerabilities", role_cookie, None).await;
+        let (status, body) =
+            call(&app, Method::GET, "/api/vulnerabilities", role_cookie, None).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(body["error"], "role_not_allowed");
 
@@ -1320,7 +1440,14 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     }
 
     // Reviewer cannot read or edit policy or create findings.
-    let (status, body) = call(&app, Method::GET, "/api/vulnerabilities/policy", &reviewer, None).await;
+    let (status, body) = call(
+        &app,
+        Method::GET,
+        "/api/vulnerabilities/policy",
+        &reviewer,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["error"], "role_not_allowed");
 
@@ -1334,7 +1461,8 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, rev_after) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    let (status, rev_after) =
+        call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(rev_after["vulnerabilities"].as_array().unwrap().len(), 0);
 
@@ -1495,7 +1623,14 @@ async fn due_soon_window_and_cursor_pagination_work_consistently() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
-    let (status, page1) = call(&app_with_window, Method::GET, "/api/vulnerabilities", &op, None).await;
+    let (status, page1) = call(
+        &app_with_window,
+        Method::GET,
+        "/api/vulnerabilities",
+        &op,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page1["vulnerabilities"].as_array().unwrap().len(), 30);
     let cursor = page1["nextBefore"].as_str().unwrap();

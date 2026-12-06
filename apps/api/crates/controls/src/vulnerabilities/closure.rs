@@ -401,7 +401,10 @@ pub async fn propose_acceptance(
             return Err(conflict("request_id_reused"));
         }
 
-        let summary = format!("Proposed acceptance through {}.", format_human_date(expires_on));
+        let summary = format!(
+            "Proposed acceptance through {}.",
+            format_human_date(expires_on)
+        );
         record_history(
             &mut tx,
             &member,
@@ -987,7 +990,8 @@ pub async fn select_for_reviewer(
     .rows_affected();
 
     let status = if inserted == 1 {
-        let summary = format!("Selected for reviewer access under engagement '{engagement_title}'.");
+        let summary =
+            format!("Selected for reviewer access under engagement '{engagement_title}'.");
         let summary_truncated: String = summary.chars().take(2000).collect();
         record_history(
             &mut tx,
@@ -999,7 +1003,13 @@ pub async fn select_for_reviewer(
             Some(&digest),
         )
         .await?;
-        record_event(&mut tx, &member, "vulnerability_reviewer_selected", Some(id)).await?;
+        record_event(
+            &mut tx,
+            &member,
+            "vulnerability_reviewer_selected",
+            Some(id),
+        )
+        .await?;
         StatusCode::CREATED
     } else {
         StatusCode::OK

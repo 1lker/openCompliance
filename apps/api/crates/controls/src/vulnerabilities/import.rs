@@ -52,10 +52,7 @@ enum Column {
 }
 
 fn map_header(raw: &str) -> Option<Column> {
-    let normalized = raw
-        .trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_");
+    let normalized = raw.trim().to_ascii_lowercase().replace(['-', ' '], "_");
     match normalized.as_str() {
         "external_key" | "external_id" | "finding_id" | "id" => Some(Column::ExternalKey),
         "title" | "name" | "summary" => Some(Column::Title),
@@ -392,7 +389,8 @@ async fn build_import_plan(
     }
 
     let max_day = max_found_day(connection).await?;
-    let (scope_by_id, scope_by_name) = load_active_scope_map(connection, &member.workspace_id).await?;
+    let (scope_by_id, scope_by_name) =
+        load_active_scope_map(connection, &member.workspace_id).await?;
     let operators = load_operator_ids(connection, &member.workspace_id).await?;
     let existing_list =
         load_existing_scanner_findings(connection, &member.workspace_id, &scanner_name).await?;
@@ -444,14 +442,15 @@ async fn build_import_plan(
             }
         };
 
-        let severity = match VulnerabilitySeverity::parse_normalized(cell_of(&columns, row, Column::Severity))
-        {
-            Some(value) => Some(value),
-            None => {
-                errors.push("Severity must be critical, high, medium, or low.".to_owned());
-                None
-            }
-        };
+        let severity =
+            match VulnerabilitySeverity::parse_normalized(cell_of(&columns, row, Column::Severity))
+            {
+                Some(value) => Some(value),
+                None => {
+                    errors.push("Severity must be critical, high, medium, or low.".to_owned());
+                    None
+                }
+            };
 
         let raw_scale = cell_of(&columns, row, Column::SeverityScale).trim();
         let severity_scale = if raw_scale.is_empty() {
@@ -486,13 +485,14 @@ async fn build_import_plan(
             }
         };
 
-        let cvss_vector = match normalize_cvss_vector(Some(cell_of(&columns, row, Column::CvssVector))) {
-            Ok(value) => value,
-            Err(_) => {
-                errors.push("CVSS vector must be at most 160 characters.".to_owned());
-                None
-            }
-        };
+        let cvss_vector =
+            match normalize_cvss_vector(Some(cell_of(&columns, row, Column::CvssVector))) {
+                Ok(value) => value,
+                Err(_) => {
+                    errors.push("CVSS vector must be at most 160 characters.".to_owned());
+                    None
+                }
+            };
 
         let raw_found = cell_of(&columns, row, Column::FoundAt).trim();
         let found_at = match NaiveDate::parse_from_str(raw_found, "%Y-%m-%d")
@@ -1179,15 +1179,13 @@ mod tests {
         let input = "\u{feff}title,severity,found_at,description\r\n\"SQL, injection\",High,2026-01-10,\"Line 1\n\"\"quoted\"\"\"\r\n\r\n";
         let rows = parse_csv(input).unwrap();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0], vec!["title", "severity", "found_at", "description"]);
+        assert_eq!(
+            rows[0],
+            vec!["title", "severity", "found_at", "description"]
+        );
         assert_eq!(
             rows[1],
-            vec![
-                "SQL, injection",
-                "High",
-                "2026-01-10",
-                "Line 1\n\"quoted\""
-            ]
+            vec!["SQL, injection", "High", "2026-01-10", "Line 1\n\"quoted\""]
         );
     }
 

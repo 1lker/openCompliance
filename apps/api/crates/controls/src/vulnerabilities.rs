@@ -225,7 +225,9 @@ pub async fn create(
     let external_key = normalize_external_key(input.external_key.as_deref())?;
 
     let policy = effective_policy(&mut tx, &member.workspace_id).await?;
-    let severity_scale = input.severity_scale.unwrap_or(policy.default_severity_scale);
+    let severity_scale = input
+        .severity_scale
+        .unwrap_or(policy.default_severity_scale);
 
     let canonical = serde_json::json!({
         "source": input.source,
@@ -363,7 +365,10 @@ pub async fn create(
         policy_days,
         format_human_date(found_at)
     );
-    record_history(&mut tx, &member, created_id, "created", &summary, None, None).await?;
+    record_history(
+        &mut tx, &member, created_id, "created", &summary, None, None,
+    )
+    .await?;
     record_event(&mut tx, &member, "vulnerability_created", Some(created_id)).await?;
 
     let vulnerability = load_vulnerability(

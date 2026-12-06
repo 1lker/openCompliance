@@ -534,41 +534,37 @@ pub async fn load_detail(
 ) -> Result<VulnerabilityDetail, ApiFailure> {
     let vulnerability = load_vulnerability(connection, member, reader, id, due_soon).await?;
 
-    let mut acceptances: Vec<VulnerabilityAcceptance> = sqlx::query_scalar::<
-        _,
-        sqlx::types::Json<VulnerabilityAcceptance>,
-    >(&format!(
-        "SELECT {ACCEPTANCE_OBJECT_SQL}
+    let mut acceptances: Vec<VulnerabilityAcceptance> =
+        sqlx::query_scalar::<_, sqlx::types::Json<VulnerabilityAcceptance>>(&format!(
+            "SELECT {ACCEPTANCE_OBJECT_SQL}
          FROM vulnerability_acceptances a
          WHERE a.workspace_id = $1 AND a.vulnerability_id = $2
          ORDER BY a.id DESC"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(access::unavailable)?
-    .into_iter()
-    .map(|item| item.0)
-    .collect();
+        ))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(access::unavailable)?
+        .into_iter()
+        .map(|item| item.0)
+        .collect();
 
-    let mut false_positive_proposals: Vec<FalsePositiveProposal> = sqlx::query_scalar::<
-        _,
-        sqlx::types::Json<FalsePositiveProposal>,
-    >(&format!(
-        "SELECT {FALSE_POSITIVE_OBJECT_SQL}
+    let mut false_positive_proposals: Vec<FalsePositiveProposal> =
+        sqlx::query_scalar::<_, sqlx::types::Json<FalsePositiveProposal>>(&format!(
+            "SELECT {FALSE_POSITIVE_OBJECT_SQL}
          FROM vulnerability_false_positive_proposals fp
          WHERE fp.workspace_id = $1 AND fp.vulnerability_id = $2
          ORDER BY fp.id DESC"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(access::unavailable)?
-    .into_iter()
-    .map(|item| item.0)
-    .collect();
+        ))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(access::unavailable)?
+        .into_iter()
+        .map(|item| item.0)
+        .collect();
 
     let mut history = sqlx::query_as::<_, VulnerabilityHistoryEntry>(concat!(
         "SELECT h.id::text AS id, h.kind, h.summary, h.actor_member_id, ",
