@@ -265,7 +265,8 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
               </Heading>
               {parent && (
                 <Text type="supporting">
-                  {parent.state === "section" ? "Section" : "Parent requirement"} <Code>{parent.identifier}</Code> {parent.title}
+                  {parent.state === "section" ? "Section" : "Parent requirement"}{" "}
+                  <Text type="supporting" className="framework-mono">{parent.identifier}</Text> {parent.title}
                 </Text>
               )}
               {selected.description && <Text as="p">{selected.description}</Text>}
