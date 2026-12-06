@@ -608,7 +608,7 @@ pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
         (WITHOUT_TWO_FACTOR, &accounts.disabled),
         (INSECURE_TWO_FACTOR, &accounts.insecure),
     ];
-    let unread: Vec<(&str, Gap)> = listings
+    let failed: Vec<(&str, Gap)> = listings
         .iter()
         .filter_map(|(filter, source)| source.as_ref().err().map(|gap| (*filter, *gap)))
         .collect();
@@ -616,19 +616,19 @@ pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
         (&accounts.all, &accounts.disabled, &accounts.insecure)
     else {
         let mut gaps: Vec<Gap> = Vec::new();
-        for (_, gap) in &unread {
+        for (_, gap) in &failed {
             if !gaps.contains(gap) {
                 gaps.push(*gap);
             }
         }
         // One fact when nothing was read for one reason; otherwise one per listing not read.
-        let facts = match (unread.len() == listings.len(), gaps.as_slice()) {
+        let facts = match (failed.len() == listings.len(), gaps.as_slice()) {
             (true, [gap]) => vec![fact(
                 &format!("{}-listing", kind.key()),
                 &label,
                 unread(gap),
             )],
-            _ => unread
+            _ => failed
                 .iter()
                 .map(|(filter, gap)| {
                     fact(
