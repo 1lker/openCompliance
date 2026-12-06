@@ -34,7 +34,8 @@ function failureMessage(error: unknown): string {
 
 /**
  * Published policies the drawer offers, read through the query the create form uses. The selector offers every
- * policy, so each older page is read as soon as the newer one arrives.
+ * policy, so each older page is read as soon as the newer one has arrived and no other read is in flight: a cached first
+ * page is read again when the drawer opens, and the older pages follow that read, not the drawer opening.
  */
 function usePublishedPolicies(access: WorkspaceAccess, onAuthFailure: (error?: ApiError) => void) {
   const onAuthFailureRef = useRef(onAuthFailure);
@@ -45,16 +46,18 @@ function usePublishedPolicies(access: WorkspaceAccess, onAuthFailure: (error?: A
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
   const records = usePagedRecordsQuery(assuranceChoiceKeys.policies(access), read, onAccessError);
   const cursor = records.page?.nextBefore ?? null;
-  const status = records.status;
+  const { status, busy } = records;
   const load = useRef(records.load);
   load.current = records.load;
   useEffect(() => {
-    if (cursor !== null && status === "ready") load.current(cursor);
-  }, [cursor, status]);
+    if (cursor !== null && status === "ready" && !busy) load.current(cursor);
+  }, [cursor, status, busy]);
   const failed = status === "error" || status === "unavailable";
   return {
     status: failed ? "error" as const : records.page && cursor === null && status === "ready" ? "ready" as const : "loading" as const,
     items: (records.page?.items ?? []).filter((policy) => policy.latestPublishedRevision !== null),
+    /** A scope failure withdraws the list for good, so only a failed read can be tried again. */
+    canRetry: status !== "unavailable",
     /** Reads the page that failed again: the first, or the next older one. */
     retry: () => load.current(cursor),
   };
@@ -131,8 +134,11 @@ export default function AddEvidenceDrawer({
         <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
         <Text as="p" color="secondary">Published policies with a revision in force on this engagement's dates.</Text>
         {policies.status === "error" && (
-          <Banner status="error" role="alert" title="Policies could not be loaded"
-            endContent={<Button label="Retry" onClick={policies.retry} />} />
+          policies.canRetry
+            ? <Banner status="error" role="alert" title="Policies could not be loaded"
+              endContent={<Button label="Retry" onClick={policies.retry} />} />
+            : <Banner status="error" role="alert" title="Policies are not available"
+              description="Reload the page to read them again." />
         )}
         <MultiSelector
           label="Policies"

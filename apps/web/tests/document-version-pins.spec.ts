@@ -495,6 +495,92 @@ test("the drawer reads only policies, every page of them, shows the read in prog
   expect(otherReads).toEqual([]);
 });
 
+test("a drawer reopened over a cached first page of policies still reads every older page", async ({ page }) => {
+  await mockEngagementForEvidence(page, engagement);
+  const reads: string[] = [];
+  let reopened = false;
+  let releaseRefresh = () => {};
+  const refresh = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route(/\/api\/program\/policies(?:\?|$)/, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before ?? "");
+    if (before === null) {
+      // Once the first page is cached, opening the drawer reads it again, and that read is slow.
+      if (reopened) await refresh;
+      return route.fulfill({ json: { access: operator, policies: [changePolicy], nextBefore: changePolicy.id } });
+    }
+    // The drawer is closed while the first read of the older page is still waiting.
+    if (!reopened) return;
+    return route.fulfill({ json: { access: operator, policies: [olderPolicy], nextBefore: null } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const addEvidence = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
+  await addEvidence.click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  await expect.poll(() => reads).toEqual(["", changePolicy.id]);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  reopened = true;
+  await addEvidence.click();
+  await expect.poll(() => reads).toEqual(["", changePolicy.id, ""]);
+  releaseRefresh();
+  const policies = drawer.getByRole("combobox", { name: /^Policies/ });
+  await expect(policies).not.toHaveAttribute("aria-busy", "true");
+  await policies.click();
+  await expect(page.getByRole("option", { name: olderPolicy.title })).toBeVisible();
+  await expect(page.getByRole("option", { name: changePolicy.title })).toBeVisible();
+  expect(reads).toEqual(["", changePolicy.id, "", changePolicy.id]);
+});
+
+test("an older page of policies that fails to load is read again by Retry", async ({ page }) => {
+  await mockEngagementForEvidence(page, engagement);
+  const reads: string[] = [];
+  let healthy = false;
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before ?? "");
+    if (before === null) {
+      return route.fulfill({ json: { access: operator, policies: [changePolicy], nextBefore: changePolicy.id } });
+    }
+    return healthy
+      ? route.fulfill({ json: { access: operator, policies: [olderPolicy], nextBefore: null } })
+      : route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  const retry = drawer.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  healthy = true;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  const policies = drawer.getByRole("combobox", { name: /^Policies/ });
+  await expect(policies).not.toHaveAttribute("aria-busy", "true");
+  await policies.click();
+  await expect(page.getByRole("option", { name: olderPolicy.title })).toBeVisible();
+  await expect(page.getByRole("option", { name: changePolicy.title })).toBeVisible();
+  expect(reads).toEqual(["", changePolicy.id, changePolicy.id]);
+});
+
+test("policies the workspace no longer answers for are not offered a Retry that cannot work", async ({ page }) => {
+  await mockEngagementForEvidence(page, engagement);
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return before === null
+      ? route.fulfill({ json: { access: operator, policies: [changePolicy], nextBefore: changePolicy.id } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
 test("a version the engagement holds cannot be chosen again, and adding what it already held is not reported as added", { tag: "@matrix" }, async ({ page }) => {
   await mockPeriodPreview(page, {
     [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" }, [otherPin.id]: { date: otherPin.evidenceOn, kind: "evidence_dated" },
