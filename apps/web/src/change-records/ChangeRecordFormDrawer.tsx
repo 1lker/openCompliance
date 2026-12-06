@@ -454,7 +454,7 @@ export function ChangeRecordFormDrawer({
       secondaryActions={!isEditing ? (
         <Button
           type="button"
-          label="Save and submit for approval"
+          label="Save & submit"
           variant="secondary"
           isLoading={busyMode === "submit"}
           isDisabled={busy}

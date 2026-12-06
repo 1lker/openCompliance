@@ -922,7 +922,7 @@ test("participant can request and submit a change without approval rights, and a
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Update TXT record for marketing subdomain.");
   await drawer.getByRole("combobox", { name: /^Category/ }).click();
   await page.getByRole("option", { name: new RegExp(CHANGE_CATEGORY_LABELS["dns-tls-and-email-auth"]) }).click();
-  await drawer.getByRole("button", { name: "Save and submit for approval", exact: true }).click();
+  await drawer.getByRole("button", { name: "Save & submit", exact: true }).click();
   await expect(drawer).toBeHidden();
 
   const created = api.writes.find((entry) => entry.method === "POST" && entry.path === "/api/changes");
@@ -956,19 +956,9 @@ test("participant can request and submit a change without approval rights, and a
   await expect(page.getByText("Rejected", { exact: true }).first()).toBeVisible();
 });
 
-test("change form drawer dirty-close confirmation and action dialogs stay accessible", { tag: "@matrix" }, async ({ page }) => {
-  const awaiting = makeChange({
-    id: "105",
-    title: "Adjust EDR exclusion policy",
-    category: "endpoint-mdm-and-edr-policies",
-    changeType: "normal",
-    state: "awaiting_approval",
-    requesterMemberId: "priya-shah",
-    requester: person("priya-shah", "Priya Shah"),
-  });
+test("change form drawer dirty-close confirmation guards unsaved input", { tag: "@matrix" }, async ({ page }) => {
   await installWorkflowApi(page, {
     initialAccess: operatorAlex,
-    initialChanges: [awaiting],
   });
 
   await page.goto("/changes");
@@ -991,8 +981,23 @@ test("change form drawer dirty-close confirmation and action dialogs stay access
     },
     "New change record",
   );
+});
 
-  // Check accessibility on the open Reject reason dialog at every matrix viewport.
+test("reject reason dialog stays accessible across viewports", { tag: "@matrix" }, async ({ page }) => {
+  const awaiting = makeChange({
+    id: "105",
+    title: "Adjust EDR exclusion policy",
+    category: "endpoint-mdm-and-edr-policies",
+    changeType: "normal",
+    state: "awaiting_approval",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+  });
+  await installWorkflowApi(page, {
+    initialAccess: operatorAlex,
+    initialChanges: [awaiting],
+  });
+
   await page.goto("/changes/105");
   await page.getByRole("button", { name: "More actions for Adjust EDR exclusion policy" }).click();
   await page.getByRole("menuitem", { name: "Reject change" }).click();
