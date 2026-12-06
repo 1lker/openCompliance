@@ -17530,7 +17530,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The reference cannot be read or its credential does not reach every selected resource */
+            /** @description The reference cannot be read or its credential could not be verified, against the installation when no repository is selected and otherwise against every selected repository */
             422: {
                 headers: {
                     [name: string]: unknown;

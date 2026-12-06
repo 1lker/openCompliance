@@ -568,7 +568,7 @@ pub async fn change_scope(
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError),
         (status = 409, description = "The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here", body = ApiError),
-        (status = 422, description = "The reference cannot be read or its credential does not reach every selected resource", body = ApiError)
+        (status = 422, description = "The reference cannot be read or its credential could not be verified, against the installation when no repository is selected and otherwise against every selected repository", body = ApiError)
     )
 )]
 #[allow(clippy::too_many_arguments)]
