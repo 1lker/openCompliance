@@ -962,7 +962,8 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 45] = [
     (Preset::ControlOwner, "GET", VENDOR_CATALOG, Pinned::Refused),
     (Preset::Contributor, "GET", VENDOR_CATALOG, Pinned::Refused),
     // The values every test judges with are set by the administrator and the compliance manager
-    // only: a control owner or a contributor reads them on the test's page.
+    // only: a control owner reads them on the test's page, and a contributor, who does not open
+    // the test catalogue, does not.
     (Preset::Administrator, "PUT", TEST_SETTING, Pinned::Admitted),
     (
         Preset::ComplianceManager,

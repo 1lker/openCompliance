@@ -334,6 +334,50 @@ struct AccountInputs {
     not_enforced: Vec<String>,
 }
 
+/// Whether `ids` name accounts as a complete user list does: each a Directory user ID, and each
+/// once.
+fn each_once(ids: &[String]) -> bool {
+    ids.iter().all(|id| directory_user_id(id))
+        && ids.iter().collect::<BTreeSet<_>>().len() == ids.len()
+}
+
+impl EnrollmentInputs {
+    /// Whether one complete user list could give these inputs: the enrolled and the accounts
+    /// not enrolled are different listed users.
+    fn consistent(&self) -> bool {
+        each_once(&self.not_enrolled)
+            && self
+                .enrolled
+                .checked_add(self.not_enrolled.len())
+                .is_some_and(|judged| judged <= self.listed)
+    }
+}
+
+impl SuperAdminInputs {
+    /// Whether one complete user list could give these inputs: each super admin a listed user.
+    fn consistent(&self) -> bool {
+        each_once(&self.super_admins) && self.super_admins.len() <= self.listed
+    }
+}
+
+impl EnforcementInputs {
+    /// Whether one policy list and one user list could give these inputs: a unit's policy is a
+    /// target, a target is either off, unreadable or neither, and each account without
+    /// enforcement is a different user.
+    fn consistent(&self) -> bool {
+        self.policies.as_ref().is_none_or(|policies| {
+            (policies.targets > 0 || !policies.unit_policy)
+                && policies
+                    .not_in_force
+                    .checked_add(policies.unreadable)
+                    .is_some_and(|counted| counted <= policies.targets)
+        }) && self
+            .accounts
+            .as_ref()
+            .is_none_or(|accounts| each_once(&accounts.not_enforced))
+    }
+}
+
 /// The names of a recorded list setting: `None` while it is unset.
 fn listed(settings: &Settings, key: &str) -> Option<Vec<String>> {
     match settings.get(key).map(|setting| &setting.state) {
@@ -454,7 +498,9 @@ fn judge_enrollment(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(PARAMETERS[0].parameters) {
         return None;
     }
-    let inputs: EnrollmentInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    let inputs = serde_json::from_value::<EnrollmentInputs>(judged.judged.clone())
+        .ok()
+        .filter(EnrollmentInputs::consistent)?;
     Some(enrollment_outcome(&inputs, &judged.settings))
 }
 
@@ -462,7 +508,9 @@ fn judge_super_admins(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(PARAMETERS[1].parameters) {
         return None;
     }
-    let inputs: SuperAdminInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    let inputs = serde_json::from_value::<SuperAdminInputs>(judged.judged.clone())
+        .ok()
+        .filter(SuperAdminInputs::consistent)?;
     super_admin_outcome(&inputs, &judged.settings)
 }
 
@@ -470,7 +518,9 @@ fn judge_enforcement(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(PARAMETERS[2].parameters) {
         return None;
     }
-    let inputs: EnforcementInputs = serde_json::from_value(judged.judged.clone()).ok()?;
+    let inputs = serde_json::from_value::<EnforcementInputs>(judged.judged.clone())
+        .ok()
+        .filter(EnforcementInputs::consistent)?;
     Some(enforcement_outcome(&inputs, &judged.settings))
 }
 

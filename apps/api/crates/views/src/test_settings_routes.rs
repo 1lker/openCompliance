@@ -1,7 +1,8 @@
 //! The settings section of a test's page: each parameter the test judges with, where its value
-//! comes from, and the change an operator holding `test_settings` makes. Every member who reads
-//! the test reads its settings; every change is recorded in Activity with the state before and
-//! after it.
+//! comes from, and the change an operator holding `test_settings` makes. Every internal member
+//! who reads the test reads its settings; an external reviewer reads none here, only the values
+//! recorded on each result shared with them. Every change is recorded in Activity with the state
+//! before and after it.
 
 use axum::{
     Json,

@@ -1153,6 +1153,120 @@ fn replay_refuses_recorded_settings_that_leave_out_a_parameter_or_do_not_fit_it(
     }
 }
 
+#[test]
+fn replay_refuses_judged_inputs_no_complete_listing_gives() {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![
+            user("1", "/Sales", true, false, false),
+            admin("1001", "/", false, None),
+            admin("1002", "/", false, None),
+        ]),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [enrollment, count, enforcement] =
+        user_list_results(&run(&granted), &reading, &settings_of(&excluding(&[])));
+    let in_force = json!({"targets": 1, "unitPolicy": true, "notInForce": 0, "unreadable": 0});
+    let all_enforced = json!({"enforced": 3, "notEnforced": []});
+    // Each record claims the outcome its inputs give, with no account excluded and the range 2
+    // to 8; only inputs one complete listing could give replay.
+    let cases = [
+        (
+            &enrollment,
+            json!({"listed": 4, "enrolled": 3, "notEnrolled": ["2"]}),
+            "failed",
+            true,
+        ),
+        (
+            &enrollment,
+            json!({"listed": 4, "enrolled": 2, "notEnrolled": ["2", "2"]}),
+            "failed",
+            false,
+        ),
+        (
+            &enrollment,
+            json!({"listed": 4, "enrolled": 3, "notEnrolled": ["user one"]}),
+            "failed",
+            false,
+        ),
+        (
+            &enrollment,
+            json!({"listed": 3, "enrolled": 4, "notEnrolled": []}),
+            "passed",
+            false,
+        ),
+        (
+            &count,
+            json!({"listed": 4, "superAdmins": ["1001", "1002", "1003"]}),
+            "passed",
+            true,
+        ),
+        (
+            &count,
+            json!({"listed": 3, "superAdmins": ["1001", "1001"]}),
+            "passed",
+            false,
+        ),
+        (
+            &count,
+            json!({"listed": 3, "superAdmins": ["1001", "user one"]}),
+            "passed",
+            false,
+        ),
+        (
+            &count,
+            json!({"listed": 1, "superAdmins": ["1001", "1002"]}),
+            "passed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force, "accounts": {"enforced": 2, "notEnforced": ["2"]}}),
+            "failed",
+            true,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force, "accounts": {"enforced": 1, "notEnforced": ["2", "2"]}}),
+            "failed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force, "accounts": {"enforced": 2, "notEnforced": ["user one"]}}),
+            "failed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": {"targets": 0, "unitPolicy": true, "notInForce": 1, "unreadable": 0},
+                   "accounts": all_enforced}),
+            "failed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": {"targets": 1, "unitPolicy": true, "notInForce": 1, "unreadable": 1},
+                   "accounts": all_enforced}),
+            "failed",
+            false,
+        ),
+    ];
+    for (result, judged, outcome, replays) in cases {
+        let rule = result.collection().rule.id;
+        let shown = judged.to_string();
+        let forged = edited(result, |document| {
+            document["judged"] = judged;
+            document["outcome"] = json!(outcome);
+        });
+        assert_eq!(
+            forged.replay_judged(RULES, &JUDGES).is_ok(),
+            replays,
+            "{rule} {shown}"
+        );
+    }
+}
+
 /// The three results of `reading` judged with nothing set.
 fn unset(reading: &Reading) -> [CheckResult; 3] {
     let granted = granted();
