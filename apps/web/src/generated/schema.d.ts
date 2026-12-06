@@ -10359,6 +10359,28 @@ export interface components {
          * @enum {string}
          */
         TestParameterKind: "days" | "names" | "range" | "label";
+        /** @description A parameter's value. Its kind matches the parameter's. */
+        TestParameterValue: {
+            /** Format: int32 */
+            days: number;
+            /** @enum {string} */
+            kind: "days";
+        } | {
+            /** @enum {string} */
+            kind: "names";
+            names: string[];
+        } | {
+            /** @enum {string} */
+            kind: "range";
+            /** Format: int32 */
+            max: number;
+            /** Format: int32 */
+            min: number;
+        } | {
+            /** @enum {string} */
+            kind: "label";
+            label: string;
+        };
         TestPinnedControl: {
             checkId: string;
             controlId: string;
@@ -10391,7 +10413,7 @@ export interface components {
             runs: components["schemas"]["TestRun"][];
             /**
              * @description The settings the rule judges with, each with where its value comes from. Empty for a rule
-             *     without settings.
+             *     without settings, and for a reviewer, who reads the values recorded on each result.
              */
             settings: components["schemas"]["TestSettingView"][];
             /**
@@ -10464,7 +10486,7 @@ export interface components {
         TestSettingChange: {
             /** @enum {string} */
             state: "operator";
-            value: unknown;
+            value: components["schemas"]["TestParameterValue"];
         } | {
             /** @enum {string} */
             state: "none";
@@ -10475,7 +10497,7 @@ export interface components {
         /** @description A default and the published source that states it. */
         TestSettingDefault: {
             source: string;
-            value: unknown;
+            value: components["schemas"]["TestParameterValue"];
             version: string;
         };
         /** @description Where a parameter's value comes from, as a result records it and the test's page shows it. */
@@ -10488,12 +10510,12 @@ export interface components {
         } | {
             /** @enum {string} */
             state: "operator";
-            value: unknown;
+            value: components["schemas"]["TestParameterValue"];
         } | {
             source: string;
             /** @enum {string} */
             state: "default";
-            value: unknown;
+            value: components["schemas"]["TestParameterValue"];
             version: string;
         };
         /** @description One parameter of a test, with its current state. */
@@ -29343,7 +29365,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings */
+            /** @description The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings; a reviewer gets no settings and reads the values recorded on each result */
             200: {
                 headers: {
                     [name: string]: unknown;

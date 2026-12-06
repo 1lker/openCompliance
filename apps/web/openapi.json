@@ -22617,7 +22617,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
     "/api/test-catalog/{ruleId}": {
@@ -22648,7 +22648,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings",
+            "description": "The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings; a reviewer gets no settings and reads the values recorded on each result",
             "content": {
               "application/json": {
                 "schema": {
@@ -22708,7 +22708,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
     "/api/test-catalog/{ruleId}/settings/{parameter}": {
@@ -47561,6 +47561,96 @@
           "label"
         ]
       },
+      "TestParameterValue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "days",
+              "kind"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "names",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "names"
+                ]
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "min",
+              "max",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "range"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "min": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "label"
+                ]
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A parameter's value. Its kind matches the parameter's."
+      },
       "TestPinnedControl": {
         "type": "object",
         "required": [
@@ -47677,7 +47767,7 @@
             "items": {
               "$ref": "#/components/schemas/TestSettingView"
             },
-            "description": "The settings the rule judges with, each with where its value comes from. Empty for a rule\nwithout settings."
+            "description": "The settings the rule judges with, each with where its value comes from. Empty for a rule\nwithout settings, and for a reviewer, who reads the values recorded on each result."
           },
           "starterControls": {
             "type": "array",
@@ -47868,7 +47958,9 @@
                   "operator"
                 ]
               },
-              "value": {}
+              "value": {
+                "$ref": "#/components/schemas/TestParameterValue"
+              }
             }
           },
           {
@@ -47914,7 +48006,9 @@
           "source": {
             "type": "string"
           },
-          "value": {},
+          "value": {
+            "$ref": "#/components/schemas/TestParameterValue"
+          },
           "version": {
             "type": "string"
           }
@@ -47966,7 +48060,9 @@
                   "operator"
                 ]
               },
-              "value": {}
+              "value": {
+                "$ref": "#/components/schemas/TestParameterValue"
+              }
             }
           },
           {
@@ -47988,7 +48084,9 @@
                   "default"
                 ]
               },
-              "value": {},
+              "value": {
+                "$ref": "#/components/schemas/TestParameterValue"
+              },
               "version": {
                 "type": "string"
               }
