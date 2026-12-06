@@ -154,9 +154,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
-    <Text type="supporting">
-      {pack.origin === "custom" ? "Custom pack" : "Official identifiers"} · {pack.edition} edition · {pack.requirementCount} requirements
-    </Text>
+    <Text type="supporting"><OriginLabel pack={pack} /> · {pack.edition} edition · {pack.requirementCount} requirements</Text>
   );
   /**
    * Below 768 px a row is three layers (DESIGN.md 4.3): the name, one supporting line, then the status with the
