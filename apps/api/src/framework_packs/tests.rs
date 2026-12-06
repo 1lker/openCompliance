@@ -942,11 +942,18 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "uk-gdpr"
         ]
     );
-    for pack in packs {
+    // Last pack first, so a pack that lists a policy under its own name would name the shared row.
+    for pack in packs.iter().rev() {
         let framework = pack["framework"].as_str().unwrap();
         let path = format!(
             "{PACKS}/shipped/{framework}/{}",
             pack["edition"].as_str().unwrap()
+        );
+        // Only the pack whose source does not number its requirements says its codes are ours.
+        assert_eq!(
+            pack["assignedIdentifiers"] == true,
+            framework == "uk-cyber-essentials",
+            "{framework}"
         );
         assert!(
             pack["sourceNote"]
@@ -985,7 +992,43 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "{framework}"
         );
         assert_eq!(view["pack"]["requirementCount"], listed, "{framework}");
+        // Activation stores every requirement the shipped pack has, parents marked as requirements included.
+        assert_eq!(pack["requirementCount"], listed, "{framework}");
     }
+
+    // Every policy the active packs list reads by one title, whichever pack was activated first.
+    let (status, required) = call(
+        &app,
+        "/api/program/policies/required",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{required}");
+    let mut titles: Vec<&str> = required["notAdopted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|policy| policy["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(
+        titles,
+        [
+            "Acceptable use policy",
+            "Access control policy",
+            "Backup policy",
+            "Business continuity policy",
+            "Change management policy",
+            "Cryptography and key management policy",
+            "Data protection policy",
+            "Incident response policy",
+            "Information security policy",
+            "Logging and monitoring policy",
+            "Risk management policy",
+            "Supplier security policy"
+        ]
+    );
 
     // The pack gives each requirement's dates and scope, and the view returns them as given.
     let (_, view) = call(&app, &format!("{NIS2}/requirements"), Some(&operator), None).await;

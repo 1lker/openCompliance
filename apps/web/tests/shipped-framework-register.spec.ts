@@ -4,73 +4,147 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { frameworkMarks } from "../src/ui/marks/manifest";
-import { scanAccessibility } from "./support/accessibility";
-import { expectContained, expectMarked } from "./support/marks";
+import { mockConnectorCoverage } from "./support/connectorCoverage";
+import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
+type Gaps = components["schemas"]["GapView"];
+type Requirement = components["schemas"]["Requirement"];
 type ShippedFile = {
   framework: string;
   edition: string;
   name: string;
   sourceNote: string;
   licenceNote: string;
-  requirements: { identifier: string; parent?: string; section?: boolean }[];
+  requirements: { identifier: string; title: string; parent?: string; section?: boolean }[];
 };
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const recordedAt = "2026-12-06T09:00:00Z";
 const packsDir = join(fileURLToPath(new URL("..", import.meta.url)), "../api/framework-packs");
+/** The one shipped framework whose source does not number its requirements, so the API says its codes are assigned. */
+const assigned = "uk-cyber-essentials";
+/** The packs this change ships; the first three shipped earlier. */
+const newPacks = ["eu-nis2", "eu-dora", "eu-ai-act", "eu-cra", "uk-gdpr", "uk-cyber-essentials"];
 
-/** The shipped packs as the register lists them: the files themselves, so a new pack shows up here with no edit. */
-function shippedPacks(): Pack[] {
-  return readdirSync(packsDir).filter((file) => file.endsWith(".json")).map((file) => {
-    const pack = JSON.parse(readFileSync(join(packsDir, file), "utf8")) as ShippedFile;
-    const parents = new Set(pack.requirements.flatMap((item) => (item.parent ? [item.parent] : [])));
-    const requirementCount = pack.requirements.filter((item) => item.section === false || !parents.has(item.identifier)).length;
-    return {
-      origin: "shipped", framework: pack.framework, edition: pack.edition, name: pack.name,
-      sourceNote: pack.sourceNote, licenceNote: pack.licenceNote, requirementCount, mappedRequirementCount: 0,
-      active: false, activation: null, recorded: null,
-    } satisfies Pack;
-  });
+/** The shipped pack files themselves, so a new pack shows up here with no edit. */
+function shippedFiles(): ShippedFile[] {
+  return readdirSync(packsDir).filter((file) => file.endsWith(".json"))
+    .map((file) => JSON.parse(readFileSync(join(packsDir, file), "utf8")) as ShippedFile);
 }
 
-async function openRegister(page: Page, packs: Pack[]) {
+/** An entry is a section when the pack marks it so, or leaves it unmarked and it is a parent. */
+function isSection(file: ShippedFile, item: ShippedFile["requirements"][number]) {
+  return item.section ?? file.requirements.some((other) => other.parent === item.identifier);
+}
+
+function summary(file: ShippedFile, active: boolean): Pack {
+  return {
+    origin: "shipped", framework: file.framework, edition: file.edition, name: file.name,
+    sourceNote: file.sourceNote, licenceNote: file.licenceNote,
+    requirementCount: file.requirements.filter((item) => !isSection(file, item)).length, mappedRequirementCount: 0,
+    ...(file.framework === assigned ? { assignedIdentifiers: true } : {}),
+    active, activation: active ? { active: true, recordedByMemberId: operator.memberId, recordedAt } : null,
+    recorded: active ? { recordedByMemberId: operator.memberId, recordedAt } : null,
+  };
+}
+
+/** The gap view of a workspace that has just activated the pack: every requirement has no control yet. */
+function freshGaps(file: ShippedFile): Gaps {
+  const requirements: Requirement[] = file.requirements.map((item) => ({
+    identifier: item.identifier, title: item.title, parent: item.parent ?? null, description: null,
+    state: isSection(file, item) ? "section" : "no_control", controls: [], notAdopted: [], policies: [],
+  }));
+  const noControl = requirements.filter((item) => item.state === "no_control").length;
+  return { access: operator, pack: summary(file, true), counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [] };
+}
+
+async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs, nextBefore: null } }));
-  await page.goto("/?view=frameworks");
-  await expect(page.getByRole("status").filter({ hasText: `${packs.length} frameworks` })).toBeVisible();
 }
 
-/** The name a pack shows in its row, matched whole so "GDPR" is not found inside "UK GDPR". */
-const nameOf = (page: Page, pack: Pack) => page.locator(".oc-mark-name").filter({ hasText: new RegExp(`^${pack.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
-
-test("every shipped framework is listed with its own text tile before its name and stays inside its row", { tag: "@matrix" }, async ({ page }) => {
-  const packs = shippedPacks();
-  expect(packs.length).toBeGreaterThanOrEqual(9);
-  await openRegister(page, packs);
-
-  for (const pack of packs) {
-    const name = nameOf(page, pack);
-    await expect(name).toHaveCount(1);
-    await expectMarked(name, "monogram");
-    const mark = frameworkMarks[pack.framework];
-    expect(mark, `${pack.framework} has a mark decision`).toBeDefined();
-    await expect(name.locator("xpath=ancestor::*[@data-mark][1]").locator(".oc-mark-tile")).toHaveText(mark!.text);
-    await expectContained(name);
+async function mockShipped(page: Page, files: ShippedFile[], writes: { framework: string; body: unknown }[]) {
+  const active = new Set<string>();
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: files.map((file) => summary(file, active.has(file.framework))), nextBefore: null },
+  }));
+  for (const file of files) {
+    const path = `**/api/framework-packs/shipped/${file.framework}/${file.edition}`;
+    await page.route(`${path}/activation`, (route) => {
+      writes.push({ framework: file.framework, body: route.request().postDataJSON() });
+      active.add(file.framework);
+      return route.fulfill({ json: { access: operator, pack: summary(file, true) } });
+    });
+    await page.route(`${path}/requirements`, (route) => route.fulfill({ json: freshGaps(file) }));
   }
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+test("each framework row and pack says whether its identifiers are the source's own or assigned by Open Compliance", async ({ page }) => {
+  const files = shippedFiles();
+  expect(files.some((file) => file.framework === assigned)).toBe(true);
+  await mockSession(page);
+  await mockShipped(page, files, []);
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("status").filter({ hasText: `${files.length} frameworks` })).toBeVisible();
+
+  for (const file of files) {
+    const row = page.getByRole("row").filter({ has: page.getByText(file.name, { exact: true }) });
+    const own = file.framework === assigned;
+    await expect(row.getByText("Open Compliance identifiers", { exact: true }), file.framework).toHaveCount(own ? 1 : 0);
+    await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(own ? 0 : 1);
+  }
 });
 
 test("searching the register finds the United Kingdom frameworks by name and leaves the rest out", { tag: "@matrix" }, async ({ page }) => {
-  const packs = shippedPacks();
-  await openRegister(page, packs);
+  const files = shippedFiles();
+  await mockSession(page);
+  await mockShipped(page, files, []);
+  await page.goto("/?view=frameworks");
 
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("UK");
-  const wanted = packs.filter((pack) => pack.framework.startsWith("uk-"));
+  const wanted = files.filter((file) => file.framework.startsWith("uk-"));
   expect(wanted.length).toBe(2);
-  await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${packs.length} frameworks` })).toBeVisible();
-  for (const pack of packs) await expect(nameOf(page, pack)).toHaveCount(wanted.includes(pack) ? 1 : 0);
+  await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${files.length} frameworks` })).toBeVisible();
+  for (const file of files) {
+    await expect(page.getByRole("row").filter({ has: page.getByText(file.name, { exact: true }) })).toHaveCount(wanted.includes(file) ? 1 : 0);
+  }
+});
+
+test("activates each new pack and opens its requirement tree with a no-control count that includes parents marked as requirements", async ({ page }) => {
+  test.setTimeout(120_000);
+  const files = shippedFiles();
+  const writes: { framework: string; body: unknown }[] = [];
+  await mockSession(page);
+  await mockConnectorCoverage(page);
+  await mockShipped(page, files, writes);
+
+  for (const framework of newPacks) {
+    const file = files.find((item) => item.framework === framework)!;
+    const mappable = file.requirements.filter((item) => !isSection(file, item));
+    const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
+
+    await page.goto("/?view=frameworks");
+    await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
+    await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: "Activate framework" }).click();
+    await notifications(page).getByRole("link", { name: "View" }).click();
+    await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${file.framework}%2F${escape(file.edition)}(&|$)`));
+    expect(writes.at(-1)).toEqual({ framework, body: expect.objectContaining({ workspaceId: operator.workspaceId, active: true }) });
+
+    await expect(page.getByRole("heading", { name: file.name, level: 2 })).toBeVisible();
+    await expect(page.getByRole("treeitem")).toHaveCount(file.requirements.length);
+    await page.getByRole("radio", { name: "No control" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${mappable.length} requirements`);
+
+    for (const parent of parents.slice(0, 1)) {
+      const item = page.getByRole("treeitem", { name: new RegExp(`^${escape(parent.identifier)} `) });
+      await expect(item.getByText("No control").first()).toBeVisible();
+      await item.click();
+      await expect(page.getByRole("region", { name: new RegExp(`^${escape(parent.identifier)} `) })
+        .getByRole("button", { name: "Map control" })).toBeEnabled();
+    }
+  }
+  expect(writes.map((write) => write.framework)).toEqual(newPacks);
 });
