@@ -4,10 +4,10 @@
 //! days. The product calls FedRAMP's "Moderate" "Medium", after the CVSS qualitative scale.
 
 /// Critical: FedRAMP POA&M, "Critical and High risks ... within 30 days of discovery".
-pub(crate) const REMEDIATION_DUE_DAYS_CRITICAL: u64 = 30;
+pub const REMEDIATION_DUE_DAYS_CRITICAL: u64 = 30;
 /// High: FedRAMP POA&M, "Critical and High risks ... within 30 days of discovery".
 pub const REMEDIATION_DUE_DAYS_HIGH: u64 = 30;
 /// Medium: FedRAMP POA&M, "Moderate risks within 90 days of discovery".
-pub(crate) const REMEDIATION_DUE_DAYS_MEDIUM: u64 = 90;
+pub const REMEDIATION_DUE_DAYS_MEDIUM: u64 = 90;
 /// Low: FedRAMP POA&M, "Low risks within 180 days of discovery".
-pub(crate) const REMEDIATION_DUE_DAYS_LOW: u64 = 180;
+pub const REMEDIATION_DUE_DAYS_LOW: u64 = 180;
