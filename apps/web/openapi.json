@@ -50126,6 +50126,7 @@
           "applicability_recorded",
           "requirements_mapped",
           "owners_assigned",
+          "reviews_scheduled",
           "policies_in_force",
           "evidence_collected",
           "policies_acknowledged",
@@ -50134,7 +50135,8 @@
           "vendors_tiered",
           "risks_assessed",
           "risks_approved",
-          "auditor_invited"
+          "auditor_invited",
+          "auditor_request_list_ready"
         ]
       },
       "SetupChecklistStepState": {

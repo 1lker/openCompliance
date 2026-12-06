@@ -7,7 +7,7 @@
 //!   organizational entity and an environment in scope today; the newest Statement of
 //!   Applicability names every control.
 //! - **Controls and owners:** every requirement of each active framework has a mapped control;
-//!   every control's owner may still own it.
+//!   every control's owner may still own it; every applicable control has its next review date.
 //! - **Policies:** the policies each active framework's readiness counts are in force.
 //! - **Evidence:** the required evidence documents each active framework's readiness counts are
 //!   collected.
@@ -18,11 +18,17 @@
 //! - **Vendors:** every vendor in the register that has not ended has a tier.
 //! - **Risks:** every risk has a likelihood, an impact and a treatment. Approving a risk has no
 //!   source yet.
-//! - **Audit:** an engagement that was not revoked has an auditor on its team.
+//! - **Audit:** an engagement that was not revoked has an auditor on its team. The auditor's
+//!   request list has no source yet.
 //!
 //! The policies and evidence counts are the readiness parts of the framework page, read through
-//! [`readiness::of_pack`], so the two never disagree. A step whose source has not shipped is
-//! `not_available`: it is never counted as done and never holds the checklist open.
+//! [`readiness::of_pack`], so the two never disagree. A step is done only when it counts at least
+//! one record and every record it counts is done: nothing to count is never done. A step whose
+//! source has not shipped is `not_available`: it is never counted as done and never holds the
+//! checklist open.
+//!
+//! Each done count is read in the same statement as the total it is out of, so a write that lands
+//! during the read never makes a count read more done than total.
 
 use axum::{Extension, Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, Utc};
@@ -36,9 +42,9 @@ use crate::{
     config::DueSoonWindow,
     connector_coverage::{
         ConnectorState, GoogleWorkspaceConfig,
-        routes::{Configs, coverage},
+        routes::{Configs, connector_states},
     },
-    control_register::{CONTROL_OWNERS, current_control_definitions},
+    control_register::{CONTROL_OWNERS, current_control_definitions, reviews::review_due_on},
     framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
@@ -79,6 +85,8 @@ pub enum StepKey {
     RequirementsMapped,
     /// Controls whose owner may still own them, out of every control.
     OwnersAssigned,
+    /// Applicable controls with a next review date, out of every applicable control.
+    ReviewsScheduled,
     /// Per active framework: the readiness policies part, in force out of counted.
     PoliciesInForce,
     /// Per active framework: the readiness evidence documents part, collected out of required.
@@ -99,6 +107,8 @@ pub enum StepKey {
     /// Engagements not revoked with an auditor on the team, out of engagements not revoked;
     /// done with one.
     AuditorInvited,
+    /// The auditor's request list for an engagement; no source yet.
+    AuditorRequestListReady,
 }
 
 /// Where a step stands. It comes from the records, never from a tick.
@@ -177,6 +187,24 @@ struct ActivePack {
     mapped: i64,
 }
 
+/// A row of the active packs' read: the pack, and the custom packs the workspace has.
+#[derive(FromRow)]
+struct ActivePackRow {
+    #[sqlx(flatten)]
+    pack: ActivePack,
+    custom_packs: i64,
+}
+
+/// The controls' counts, from one statement so each done count is out of its own total.
+#[derive(FromRow)]
+struct ControlCounts {
+    owned: i64,
+    controls: i64,
+    in_statement: i64,
+    scheduled: i64,
+    applicable: i64,
+}
+
 /// An active framework with its readiness parts for policies and evidence documents, each as
 /// (done, total).
 struct JudgedPack {
@@ -189,11 +217,14 @@ struct JudgedPack {
 #[derive(Default)]
 struct Counted {
     available_packs: i64,
+    active_packs: i64,
     packs: Vec<JudgedPack>,
     scope_kinds: i64,
     controls: i64,
     in_statement: i64,
     owned: i64,
+    applicable: i64,
+    scheduled: i64,
     assigned: i64,
     acknowledged: i64,
     connectors: i64,
@@ -204,6 +235,17 @@ struct Counted {
     assessed: i64,
     engagements: i64,
     with_auditor: i64,
+}
+
+/// An active pack with its readiness parts for policies and evidence documents. A pack whose
+/// readiness no longer reads, because it was deactivated after the active packs were listed, is
+/// left out rather than counted as nothing to do.
+fn judged(pack: ActivePack, parts: Option<((i64, i64), (i64, i64))>) -> Option<JudgedPack> {
+    parts.map(|(policies, documents)| JudgedPack {
+        pack,
+        policies,
+        documents,
+    })
 }
 
 fn count(done: i64, total: i64) -> Count {
@@ -240,9 +282,13 @@ fn one(key: StepKey, done: i64, total: i64) -> Step {
     }
 }
 
-/// A step each active framework judges: done when it is done for every one, and one is active.
+/// A step each active framework judges: done when one is active and, for every one, it counts at
+/// least one record and every record it counts is done.
 fn per_framework(key: StepKey, counts: Vec<Count>) -> Step {
-    let done = !counts.is_empty() && counts.iter().all(|count| count.done == count.total);
+    let done = !counts.is_empty()
+        && counts
+            .iter()
+            .all(|count| count.total > 0 && count.done == count.total);
     Step {
         key,
         state: if done {
@@ -288,18 +334,10 @@ fn stages(counted: &Counted) -> Vec<Stage> {
             steps: vec![
                 one(
                     StepKey::FrameworksActive,
-                    counted.packs.len() as i64,
+                    counted.active_packs,
                     counted.available_packs,
                 ),
-                Step {
-                    key: StepKey::ScopeRecorded,
-                    state: if counted.scope_kinds == SCOPE_KINDS {
-                        StepState::Done
-                    } else {
-                        StepState::ToDo
-                    },
-                    counts: vec![count(counted.scope_kinds, SCOPE_KINDS)],
-                },
+                every(StepKey::ScopeRecorded, counted.scope_kinds, SCOPE_KINDS),
                 every(
                     StepKey::ApplicabilityRecorded,
                     counted.in_statement,
@@ -315,6 +353,11 @@ fn stages(counted: &Counted) -> Vec<Stage> {
                     framework_counts(|entry| (entry.pack.mapped, entry.pack.requirements)),
                 ),
                 every(StepKey::OwnersAssigned, counted.owned, counted.controls),
+                every(
+                    StepKey::ReviewsScheduled,
+                    counted.scheduled,
+                    counted.applicable,
+                ),
             ],
         },
         Stage {
@@ -367,13 +410,29 @@ fn stages(counted: &Counted) -> Vec<Stage> {
         },
         Stage {
             key: StageKey::Audit,
-            steps: vec![one(
-                StepKey::AuditorInvited,
-                counted.with_auditor,
-                counted.engagements,
-            )],
+            steps: vec![
+                one(
+                    StepKey::AuditorInvited,
+                    counted.with_auditor,
+                    counted.engagements,
+                ),
+                not_available(StepKey::AuditorRequestListReady),
+            ],
         },
     ]
+}
+
+/// Connectors that completed a run and are neither failing nor degraded, out of the connectors
+/// set up.
+fn working(states: impl Iterator<Item = ConnectorState>) -> (i64, i64) {
+    states
+        .filter(|state| *state != ConnectorState::NotSetUp)
+        .fold((0, 0), |(working, set_up), state| {
+            (
+                working + i64::from(state == ConnectorState::Healthy),
+                set_up + 1,
+            )
+        })
 }
 
 /// Whether every step that is available is done.
@@ -404,14 +463,9 @@ async fn count_records(
     window: Option<DueSoonWindow>,
 ) -> Result<Counted, ApiFailure> {
     let workspace = member.workspace_id.as_str();
-    let custom: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM framework_packs WHERE workspace_id = $1 AND origin = 'custom'",
-    )
-    .bind(workspace)
-    .fetch_one(&mut *connection)
-    .await
-    .map_err(access::unavailable)?;
-    let active = sqlx::query_as::<_, ActivePack>(&format!(
+    // The custom packs are counted in the statement that lists the active ones, so the active
+    // packs never outnumber the packs the workspace can activate.
+    let active = sqlx::query_as::<_, ActivePackRow>(&format!(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
@@ -422,7 +476,9 @@ async fn count_records(
                    AND EXISTS (
                        SELECT 1 FROM framework_requirement_mappings m
                        WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
-                   )) AS mapped
+                   )) AS mapped,
+                (SELECT count(*) FROM framework_packs custom
+                 WHERE custom.workspace_id = $1 AND custom.origin = 'custom') AS custom_packs
          FROM framework_packs p
          JOIN LATERAL (
              SELECT a.active FROM framework_pack_activations a
@@ -436,9 +492,22 @@ async fn count_records(
     .fetch_all(&mut *connection)
     .await
     .map_err(access::unavailable)?;
+    let custom = match active.first() {
+        Some(row) => row.custom_packs,
+        // With no pack active, none is counted done, so the total may come from a later read.
+        None => sqlx::query_scalar(
+            "SELECT count(*) FROM framework_packs WHERE workspace_id = $1 AND origin = 'custom'",
+        )
+        .bind(workspace)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(access::unavailable)?,
+    };
+    let active_packs = active.len() as i64;
     let mut packs = Vec::with_capacity(active.len());
-    for pack in active {
-        let judged = readiness::of_pack(
+    for row in active {
+        let pack = row.pack;
+        let report = readiness::of_pack(
             connection,
             member,
             pack.origin,
@@ -447,14 +516,10 @@ async fn count_records(
             window,
         )
         .await?;
-        let (policies, documents) = judged
-            .map(|report| (report.policies_in_force(), report.documents_collected()))
-            .unwrap_or_default();
-        packs.push(JudgedPack {
+        packs.extend(judged(
             pack,
-            policies,
-            documents,
-        });
+            report.map(|report| (report.policies_in_force(), report.documents_collected())),
+        ));
     }
     let scope_kinds: i64 = sqlx::query_scalar(
         "SELECT count(DISTINCT entry.kind) FROM program_scope_entries entry
@@ -464,31 +529,37 @@ async fn count_records(
     .fetch_one(&mut *connection)
     .await
     .map_err(access::unavailable)?;
-    let (owned, controls) = pair(
-        connection,
-        &format!(
-            "SELECT count(*) FILTER (WHERE EXISTS (
-                        SELECT 1 FROM workspace_members owner
-                        WHERE owner.workspace_id = $1
-                          AND owner.member_id = control.definition->>'ownerMemberId'
-                          AND {owners}
-                    )),
-                    count(*)
-             FROM ({controls}) control",
-            owners = CONTROL_OWNERS.member_sql("owner"),
-            controls = current_control_definitions(),
-        ),
-        workspace,
-    )
-    .await?;
-    let in_statement: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM applicability_statement_entries entry
-         WHERE entry.workspace_id = $1
-           AND entry.statement_id = (
-               SELECT max(statement.id) FROM program_applicability_statements statement
-               WHERE statement.workspace_id = $1
-           )",
-    )
+    let ControlCounts {
+        owned,
+        controls,
+        in_statement,
+        scheduled,
+        applicable,
+    } = sqlx::query_as::<_, ControlCounts>(&format!(
+        "SELECT count(*) FILTER (WHERE EXISTS (
+                    SELECT 1 FROM workspace_members owner
+                    WHERE owner.workspace_id = $1
+                      AND owner.member_id = control.definition->>'ownerMemberId'
+                      AND {owners}
+                )) AS owned,
+                count(*) AS controls,
+                count(*) FILTER (WHERE EXISTS (
+                    SELECT 1 FROM applicability_statement_entries entry
+                    WHERE (entry.workspace_id, entry.control_id) = ($1, control.id)
+                      AND entry.statement_id = (
+                          SELECT max(statement.id) FROM program_applicability_statements statement
+                          WHERE statement.workspace_id = $1
+                      )
+                )) AS in_statement,
+                count(*) FILTER (WHERE control.definition->>'applicability' = 'applicable'
+                                   AND {due_on} IS NOT NULL) AS scheduled,
+                count(*) FILTER (WHERE control.definition->>'applicability' = 'applicable')
+                    AS applicable
+         FROM ({controls}) control",
+        owners = CONTROL_OWNERS.member_sql("owner"),
+        due_on = review_due_on("$1", "control.id", "control.definition"),
+        controls = current_control_definitions(),
+    ))
     .bind(workspace)
     .fetch_one(&mut *connection)
     .await
@@ -546,11 +617,14 @@ async fn count_records(
     .await?;
     Ok(Counted {
         available_packs: catalogue::all().len() as i64 + custom,
+        active_packs,
         packs,
         scope_kinds,
         controls,
         in_statement,
         owned,
+        applicable,
+        scheduled,
         assigned,
         acknowledged,
         vendors,
@@ -595,10 +669,10 @@ pub async fn read(
         .map_err(access::unavailable)?;
     let mut counted =
         count_records(&mut tx, &member, window.map(|Extension(window)| window)).await?;
-    let connectors = coverage(
+    let connectors = connector_states(
         &state,
         &mut tx,
-        member.clone(),
+        &member,
         Configs {
             google_cloud,
             azure,
@@ -610,14 +684,8 @@ pub async fn read(
         },
     )
     .await?;
-    for (_, connector) in connectors.connector_states() {
-        if connector != ConnectorState::NotSetUp {
-            counted.connectors += 1;
-            if connector == ConnectorState::Healthy {
-                counted.connectors_working += 1;
-            }
-        }
-    }
+    (counted.connectors_working, counted.connectors) =
+        working(connectors.into_iter().map(|(_, state)| state));
     tx.commit().await.map_err(access::unavailable)?;
     let stages = stages(&counted);
     Ok(Json(SetupChecklist {
@@ -650,7 +718,9 @@ mod tests {
         assert!(!complete(&all));
         for (key, state) in states(&counted) {
             let expected = match key {
-                StepKey::TrainingCompleted | StepKey::RisksApproved => StepState::NotAvailable,
+                StepKey::TrainingCompleted
+                | StepKey::RisksApproved
+                | StepKey::AuditorRequestListReady => StepState::NotAvailable,
                 _ => StepState::ToDo,
             };
             assert_eq!(state, expected, "{key:?}");
@@ -681,11 +751,14 @@ mod tests {
         };
         let counted = Counted {
             available_packs: 12,
+            active_packs: 1,
             packs: vec![judged()],
             scope_kinds: SCOPE_KINDS,
             controls: 62,
             in_statement: 62,
             owned: 62,
+            applicable: 60,
+            scheduled: 60,
             assigned: 4,
             acknowledged: 4,
             connectors: 1,
@@ -705,5 +778,178 @@ mod tests {
             ..counted
         };
         assert!(!complete(&stages(&open)));
+    }
+
+    fn soc2() -> ActivePack {
+        ActivePack {
+            origin: Origin::Shipped,
+            framework: "aicpa-soc2-security".to_owned(),
+            edition: "2017".to_owned(),
+            name: "SOC 2".to_owned(),
+            requirements: 33,
+            mapped: 33,
+        }
+    }
+
+    fn custom() -> ActivePack {
+        ActivePack {
+            origin: Origin::Custom,
+            framework: "internal-ops".to_owned(),
+            edition: "2026".to_owned(),
+            name: "Internal operations".to_owned(),
+            requirements: 4,
+            mapped: 4,
+        }
+    }
+
+    fn state_of(counted: &Counted, key: StepKey) -> StepState {
+        states(counted)
+            .into_iter()
+            .find(|(step, _)| *step == key)
+            .map(|(_, state)| state)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_framework_step_with_nothing_to_count_is_to_do() {
+        // SOC 2 activated before its starter controls are adopted: nothing is mapped, so no
+        // evidence document is required yet, and that is not done.
+        let before_adoption = Counted {
+            available_packs: 12,
+            active_packs: 1,
+            packs: vec![JudgedPack {
+                pack: ActivePack {
+                    mapped: 0,
+                    ..soc2()
+                },
+                policies: (0, 8),
+                documents: (0, 0),
+            }],
+            ..Counted::default()
+        };
+        assert_eq!(
+            state_of(&before_adoption, StepKey::FrameworksActive),
+            StepState::Done
+        );
+        for key in [
+            StepKey::RequirementsMapped,
+            StepKey::PoliciesInForce,
+            StepKey::EvidenceCollected,
+        ] {
+            assert_eq!(state_of(&before_adoption, key), StepState::ToDo, "{key:?}");
+        }
+        // Mapped controls that define no evidence item, and a custom pack with no required
+        // policy and no policy linked to its controls, stay to do as well.
+        let custom_pack = Counted {
+            packs: vec![JudgedPack {
+                pack: custom(),
+                policies: (0, 0),
+                documents: (0, 0),
+            }],
+            ..before_adoption
+        };
+        assert_eq!(
+            state_of(&custom_pack, StepKey::RequirementsMapped),
+            StepState::Done
+        );
+        assert_eq!(
+            state_of(&custom_pack, StepKey::PoliciesInForce),
+            StepState::ToDo
+        );
+        assert_eq!(
+            state_of(&custom_pack, StepKey::EvidenceCollected),
+            StepState::ToDo
+        );
+        // A pack whose requirements are all sections has nothing to map, and that is not done.
+        let sections_only = Counted {
+            packs: vec![JudgedPack {
+                pack: ActivePack {
+                    requirements: 0,
+                    mapped: 0,
+                    ..custom()
+                },
+                policies: (1, 1),
+                documents: (1, 1),
+            }],
+            ..Counted::default()
+        };
+        assert_eq!(
+            state_of(&sections_only, StepKey::RequirementsMapped),
+            StepState::ToDo
+        );
+    }
+
+    #[test]
+    fn a_framework_step_is_done_only_when_every_active_framework_has_it_done() {
+        let two = |custom_documents: (i64, i64)| Counted {
+            active_packs: 2,
+            packs: vec![
+                JudgedPack {
+                    pack: soc2(),
+                    policies: (8, 8),
+                    documents: (34, 34),
+                },
+                JudgedPack {
+                    pack: custom(),
+                    policies: (1, 1),
+                    documents: custom_documents,
+                },
+            ],
+            ..Counted::default()
+        };
+        let partly = two((1, 3));
+        assert_eq!(
+            state_of(&partly, StepKey::EvidenceCollected),
+            StepState::ToDo
+        );
+        assert_eq!(state_of(&partly, StepKey::PoliciesInForce), StepState::Done);
+        let evidence = stages(&partly)
+            .into_iter()
+            .flat_map(|stage| stage.steps)
+            .find(|step| step.key == StepKey::EvidenceCollected)
+            .unwrap();
+        assert_eq!(evidence.counts.len(), 2);
+        assert_eq!(
+            state_of(&two((3, 3)), StepKey::EvidenceCollected),
+            StepState::Done
+        );
+    }
+
+    #[test]
+    fn a_pack_whose_readiness_no_longer_reads_is_left_out() {
+        assert!(judged(soc2(), None).is_none());
+        let kept = judged(soc2(), Some(((0, 8), (0, 34)))).unwrap();
+        assert_eq!((kept.policies, kept.documents), ((0, 8), (0, 34)));
+    }
+
+    #[test]
+    fn connectors_count_set_up_ones_and_only_healthy_ones_work() {
+        use ConnectorState::*;
+        assert_eq!(working([NotSetUp, NotSetUp].into_iter()), (0, 0));
+        assert_eq!(
+            working([Healthy, Degraded, Failing, NeverRun, NotSetUp].into_iter()),
+            (1, 4)
+        );
+    }
+
+    #[test]
+    fn reviews_are_scheduled_only_when_every_applicable_control_has_a_date() {
+        let counted = |scheduled, applicable| Counted {
+            scheduled,
+            applicable,
+            ..Counted::default()
+        };
+        assert_eq!(
+            state_of(&counted(0, 0), StepKey::ReviewsScheduled),
+            StepState::ToDo
+        );
+        assert_eq!(
+            state_of(&counted(4, 5), StepKey::ReviewsScheduled),
+            StepState::ToDo
+        );
+        assert_eq!(
+            state_of(&counted(5, 5), StepKey::ReviewsScheduled),
+            StepState::Done
+        );
     }
 }

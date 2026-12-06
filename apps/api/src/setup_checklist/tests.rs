@@ -109,6 +109,45 @@ impl Fixture {
         assert_eq!(status, StatusCode::CREATED, "{adopted}");
     }
 
+    /// Writes a control owned by the operator, due for review on a set day.
+    async fn create_control(&self, request: &str, applicability: &str) -> String {
+        let mut body = self.actor("operator", request);
+        body["title"] = json!(format!("Control {request}"));
+        body["objective"] = json!("Changes to production are approved.");
+        body["scope"] = json!("Production");
+        body["ownerMemberId"] = json!("operator");
+        body["applicability"] = json!(applicability);
+        if applicability == "excluded" {
+            body["applicabilityRationale"] = json!("No production system in scope.");
+        }
+        body["nextReviewOn"] = json!("2027-03-01");
+        let (status, created) =
+            call(&self.app, "/api/controls", Some(&self.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["control"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Imports a one-requirement custom pack, which is active once imported.
+    async fn import_custom_pack(&self) {
+        let mut body = self.actor("operator", "import-custom");
+        body["format"] = json!("csv");
+        body["content"] = json!("identifier,title,parent\nOPS-1,Operational requirement 1,\n");
+        body["framework"] = json!("internal-ops");
+        body["name"] = json!("Internal operations");
+        body["edition"] = json!("2026");
+        body["sourceNote"] = json!("Written by the operator");
+        body["licenceNote"] = json!("Internal use");
+        let (status, imported) = call(
+            &self.app,
+            "/api/framework-packs/imports",
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+        assert_eq!(imported["pack"]["active"], true, "{imported}");
+    }
+
     /// The control adopted from the starter entry that carries SOC 2's first required policy.
     async fn carrier_of_first_required_policy(&self) -> i64 {
         let required = catalogue::required_policies(SOC2.0, SOC2.1);
@@ -207,7 +246,11 @@ fn soc2_count(checklist: &Value, key: &str) -> (i64, i64) {
     )
 }
 
-const NOT_AVAILABLE: [&str; 2] = ["training_completed", "risks_approved"];
+const NOT_AVAILABLE: [&str; 3] = [
+    "training_completed",
+    "risks_approved",
+    "auditor_request_list_ready",
+];
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
@@ -348,4 +391,105 @@ async fn only_program_management_reads_the_checklist() {
     }
     let (status, _) = call(&f.app, CHECKLIST, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// The counts of a step a framework judges, as (framework, done, total).
+fn framework_counts(checklist: &Value, key: &str) -> Vec<(String, i64, i64)> {
+    step(checklist, key)["counts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|count| {
+            (
+                count["framework"]["framework"].as_str().unwrap().to_owned(),
+                count["done"].as_i64().unwrap(),
+                count["total"].as_i64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_framework_with_nothing_to_count_yet_keeps_its_steps_to_do() {
+    let f = fixture().await;
+    // SOC 2 activated before its starter controls: no control is mapped, so no evidence document
+    // is required yet. That is not done.
+    f.activate_soc2().await;
+    let activated = f.checklist().await;
+    assert_eq!(step(&activated, "frameworks_active")["state"], "done");
+    assert_eq!(soc2_count(&activated, "evidence_collected"), (0, 0));
+    for key in [
+        "requirements_mapped",
+        "policies_in_force",
+        "evidence_collected",
+    ] {
+        assert_eq!(step(&activated, key)["state"], "to_do", "{key}");
+    }
+    assert_eq!(activated["complete"], false);
+
+    // An active custom pack has no required policy and nothing mapped yet: each of its steps
+    // reads 0 of what it holds and stays to do, and it counts among the packs to activate.
+    f.import_custom_pack().await;
+    let with_custom = f.checklist().await;
+    let available = catalogue::all().len() as i64;
+    assert_eq!(
+        workspace_count(&with_custom, "frameworks_active"),
+        (2, available + 1)
+    );
+    for (key, custom) in [
+        ("requirements_mapped", (0, 1)),
+        ("policies_in_force", (0, 0)),
+        ("evidence_collected", (0, 0)),
+    ] {
+        let counts = framework_counts(&with_custom, key);
+        assert_eq!(counts.len(), 2, "{key}: {counts:?}");
+        assert_eq!(
+            counts[1],
+            ("internal-ops".to_owned(), custom.0, custom.1),
+            "{key}"
+        );
+        assert_eq!(step(&with_custom, key)["state"], "to_do", "{key}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviews_are_scheduled_while_every_applicable_control_has_a_next_review_date() {
+    let f = fixture().await;
+    assert_eq!(
+        workspace_count(&f.checklist().await, "reviews_scheduled"),
+        (0, 0)
+    );
+    assert_eq!(
+        step(&f.checklist().await, "reviews_scheduled")["state"],
+        "to_do"
+    );
+    f.create_control("scheduled", "applicable").await;
+    let cleared = f.create_control("cleared", "applicable").await;
+    // An excluded control is not reviewed for applicability, so it stays out of the count.
+    f.create_control("excluded", "excluded").await;
+    let created = f.checklist().await;
+    assert_eq!(workspace_count(&created, "reviews_scheduled"), (2, 2));
+    assert_eq!(step(&created, "reviews_scheduled")["state"], "done");
+    assert_eq!(workspace_count(&created, "owners_assigned"), (3, 3));
+    assert_eq!(workspace_count(&created, "applicability_recorded"), (0, 3));
+
+    // A review that leaves the next review date empty takes that control off the schedule.
+    let mut body = f.actor("operator", "clear-review");
+    body["expectedRevision"] = json!(1);
+    body["outcome"] = json!("confirmed_unchanged");
+    body["note"] = json!("Still describes what is done.");
+    body["nextReviewOn"] = Value::Null;
+    let (status, reviewed) = call(
+        &f.app,
+        &format!("/api/controls/{cleared}/reviews"),
+        Some(&f.operator),
+        Some(body),
+    )
+    .await;
+    assert!(status.is_success(), "{status}: {reviewed}");
+    let after = f.checklist().await;
+    assert_eq!(workspace_count(&after, "reviews_scheduled"), (1, 2));
+    assert_eq!(step(&after, "reviews_scheduled")["state"], "to_do");
 }
