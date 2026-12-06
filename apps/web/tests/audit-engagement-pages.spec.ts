@@ -681,3 +681,73 @@ test("EngagementPeek preserves the Package exported toast when closing the expor
   await expect(exportDrawer).toBeVisible();
   await expect(toast).toHaveCount(0);
 });
+
+test("EngagementPeek Open full record opens in-app on plain click and leaves modified clicks to the browser", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, engagements: [activeEngagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: activeEngagement,
+      reviewers: [],
+      selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => route.fulfill({
+    json: { access: operator, evidenceRevisionDigest: digestA, captureDigest: null, evidence: sampleCheck, exception: null, coveredBy: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
+    json: { access: operator, entries: [], nextBefore: null },
+  }));
+
+  await page.goto("/audit-engagements?peek=eng-1");
+  const peek = page.getByRole("dialog", { name: activeEngagement.title });
+  const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(openFull).toBeVisible();
+  await expect(openFull).toHaveAttribute("href", "/audit-engagements?engagement=eng-1");
+
+  // Modified and non-primary clicks are left to the browser (default not prevented, peek stays open).
+  await page.evaluate(() => {
+    const state = window as Window & { __peekOpenPrevented?: boolean | null; __spaMarker?: string };
+    state.__peekOpenPrevented = null;
+    state.__spaMarker = "kept";
+    window.addEventListener("click", (event) => {
+      state.__peekOpenPrevented = event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+  });
+  await openFull.click({ modifiers: ["ControlOrMeta"] });
+  expect(await page.evaluate(() => (window as Window & { __peekOpenPrevented?: boolean | null }).__peekOpenPrevented)).toBe(false);
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/\/audit-engagements\?peek=eng-1$/);
+
+  for (const init of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ] as const) {
+    const prevented = await openFull.evaluate((anchor, options) => {
+      let preventedByApp = false;
+      window.addEventListener("click", (event) => {
+        preventedByApp = event.defaultPrevented;
+        event.preventDefault();
+      }, { once: true });
+      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...options }));
+      return preventedByApp;
+    }, init);
+    expect(prevented, JSON.stringify(init)).toBe(false);
+    await expect(peek).toBeVisible();
+    await expect(page).toHaveURL(/\/audit-engagements\?peek=eng-1$/);
+  }
+
+  // Plain click opens the full record inside the app without a full document reload.
+  await openFull.click();
+  await expect(page).toHaveURL(/\/audit-engagements\?engagement=eng-1$/);
+  await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
+  await expect(peek).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & { __spaMarker?: string }).__spaMarker)).toBe("kept");
+});

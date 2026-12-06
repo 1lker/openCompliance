@@ -19,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
 import { AccessWindowText, teamSummary } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
@@ -112,9 +113,7 @@ export function EngagementPeek({
   const engagement = detail?.engagement ?? summary;
   const fullRecordHref = engagementHref({ engagementId: peekId });
   function openFullRecord(event: MouseEvent) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!anchor) return;
+    if (!isPlainLinkClick(event)) return;
     event.preventDefault();
     onOpenFullRecord();
   }
@@ -151,9 +150,12 @@ export function EngagementPeek({
         onClose={onClose}
         footer={load.status !== "missing" ? (
           <>
-            <span onClick={openFullRecord}>
-              <Button label="Open full record" variant="secondary" href={fullRecordHref} />
-            </span>
+            <Button
+              label="Open full record"
+              variant="secondary"
+              href={fullRecordHref}
+              onClick={openFullRecord}
+            />
             <Button label="Export handoff" variant="primary" onClick={() => setExporting(true)} />
           </>
         ) : undefined}
