@@ -16,6 +16,7 @@ import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
+import { isEvidenceRequestsRoute, REQUESTS_DESCRIPTION } from "./evidence-register/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
@@ -49,6 +50,7 @@ function headerDescription(view: View, search: string): string | undefined {
   if (view === "my-work") return MY_WORK_DESCRIPTION;
   if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
   if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
+  if (view === "evidence" && isEvidenceRequestsRoute(search)) return REQUESTS_DESCRIPTION;
   if (view === "evidence" && (isEvidenceDocumentsRoute(search) || isFocusedExceptionRoute(search))) return undefined;
   return viewDescription(view);
 }
@@ -258,7 +260,7 @@ function WorkspaceApp({
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : evidenceDocuments && access?.role === "operator" && !roleRestricted && !hideProtectedContent ? (
           <UploadDocumentAction />
-        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
+        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}

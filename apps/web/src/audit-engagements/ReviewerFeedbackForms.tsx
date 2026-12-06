@@ -7,7 +7,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, isValidFeedbackText } from "./helpers";
+import { isAuthError, isNotFoundError, isValidFeedbackText, selectionKey } from "./helpers";
 import { recordAuditEngagementFeedback } from "./transport";
 import { EngagementApiError, type AuditSelection, type RecordedDisposition } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
@@ -43,6 +43,8 @@ export function ReviewerFeedbackForms({
   const controllerRef = useRef<AbortController | null>(null);
   const dispositionPending = useRef(false);
   const followUpPending = useRef(false);
+  // The forms start over for another item, not when the engagement is read again after a commit.
+  const item = selectionKey(selection);
 
   useEffect(() => {
     setDispositionRetired(false);
@@ -52,7 +54,7 @@ export function ReviewerFeedbackForms({
     const controller = new AbortController();
     controllerRef.current = controller;
     return () => controller.abort();
-  }, [engagementId, selection]);
+  }, [engagementId, item]);
 
   const dispositionKey = useMemo(
     () =>

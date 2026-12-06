@@ -10,6 +10,9 @@ use crate::{evidence_documents::settings::DocumentLimits, evidence_store::Eviden
 
 const FIRST: &[u8] = b"%PDF-1.7 synthetic access review, version one";
 const SECOND: &[u8] = b"%PDF-1.7 synthetic access review, version two";
+const HANDBOOK: &[u8] = b"%PDF-1.7 synthetic access handbook";
+const FOREIGN: &[u8] = b"%PDF-1.7 synthetic review of another workspace";
+const LATE: &[u8] = b"%PDF-1.7 synthetic review dated after the period";
 
 fn digest(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
@@ -41,6 +44,19 @@ async fn request(
     (status, bytes.to_vec())
 }
 
+/// Posts `body` as JSON to `path` and returns the status and the body as sent.
+async fn post_bytes(app: &Router, path: &str, cookie: &str, body: &Value) -> (StatusCode, Vec<u8>) {
+    request(
+        app,
+        Method::POST,
+        path,
+        cookie,
+        Some("application/json"),
+        body.to_string().into_bytes(),
+    )
+    .await
+}
+
 async fn json_request(
     app: &Router,
     method: Method,
@@ -68,6 +84,7 @@ struct Fixture {
     app: Router,
     pool: PgPool,
     workspace: String,
+    other_workspace: String,
     operator: String,
     auditor: String,
     outsider: String,
@@ -106,6 +123,16 @@ impl Fixture {
 
     /// Uploads a new document, pins version 1 to the control and returns its document and pin IDs.
     async fn pinned_document(&self, name: &str, bytes: &[u8]) -> (String, String) {
+        self.pinned_document_on(name, bytes, "2026-01-12").await
+    }
+
+    /// [`Self::pinned_document`] with the evidence dated `evidence_on`.
+    async fn pinned_document_on(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        evidence_on: &str,
+    ) -> (String, String) {
         let (status, uploaded) = request(
             &self.app,
             Method::POST,
@@ -129,12 +156,46 @@ impl Fixture {
             &self.operator,
             Some(json!({
                 "workspaceId":self.workspace, "memberId":"operator", "requestId":format!("pin-{name}"),
-                "expectedRevision":1, "documentId":document, "version":1, "evidenceOn":"2026-01-12",
+                "expectedRevision":1, "documentId":document, "version":1, "evidenceOn":evidence_on,
             })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "{pinned}");
         (document, pinned["pin"]["id"].as_str().unwrap().to_owned())
+    }
+
+    /// Uploads a document in the other workspace and pins it to that workspace's control, dated
+    /// inside the engagement's period. Returns the pin ID.
+    async fn foreign_pin(&self) -> String {
+        let (status, uploaded) = request(
+            &self.app,
+            Method::POST,
+            &format!(
+                "/api/documents?workspaceId={}&memberId=operator&requestId=upload-foreign&title=Foreign\
+                 &classification=confidential&ownerMemberId=operator&fileName=foreign.pdf&sha256={}",
+                self.other_workspace,
+                digest(FOREIGN)
+            ),
+            &self.foreign,
+            Some("application/pdf"),
+            FOREIGN.to_vec(),
+        )
+        .await;
+        let uploaded: Value = serde_json::from_slice(&uploaded).unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        let (status, pinned) = call(
+            &self.app,
+            &self.pins(&self.foreign_control),
+            &self.foreign,
+            Some(json!({
+                "workspaceId":self.other_workspace, "memberId":"operator", "requestId":"pin-foreign",
+                "expectedRevision":1, "documentId":uploaded["document"]["id"], "version":1,
+                "evidenceOn":"2026-01-12",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{pinned}");
+        pinned["pin"]["id"].as_str().unwrap().to_owned()
     }
 
     async fn engagement_selecting(&self, name: &str, pins: &[&str]) -> String {
@@ -360,6 +421,7 @@ async fn fixture() -> Fixture {
         app,
         pool,
         workspace,
+        other_workspace,
         operator,
         auditor,
         outsider,
@@ -808,5 +870,339 @@ async fn reviewer_cannot_read_a_version_that_was_not_selected() {
         )
         .await;
         assert_eq!(status, refused);
+    }
+}
+
+/// A policy with one published revision in force from `effective_from`.
+async fn policy_in_force(f: &Fixture, request: &str, effective_from: &str) -> String {
+    policy_in(&f.pool, &f.workspace, request, effective_from).await
+}
+
+/// A policy of `workspace` with one published revision in force from `effective_from`.
+async fn policy_in(pool: &PgPool, workspace: &str, request: &str, effective_from: &str) -> String {
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_policies (workspace_id, created_by_member_id, request_id, owner_member_id)
+         VALUES ($1, 'operator', $2, 'operator') RETURNING id",
+    )
+    .bind(workspace)
+    .bind(request)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    for statement in [
+        "INSERT INTO program_policy_revisions (workspace_id, policy_id, revision, title, content, created_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'Access control', 'Revision 1', 'operator', NULL)",
+        "INSERT INTO program_policy_reviews (workspace_id, policy_id, revision, decision, reason, reviewed_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'approved', 'Approved', 'operator', 'review-1')",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
+         VALUES ($1, $2, 1, 'operator', 'publish-1', $3::date)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(effective_from)
+    .execute(pool)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer_reads_both_pinned()
+{
+    let f = fixture().await;
+    let (handbook, handbook_pin) = f.pinned_document("handbook", HANDBOOK).await;
+    let policy = policy_in_force(&f, "access-policy", "2026-01-01").await;
+    let path = format!("{ENGAGEMENTS}/{}/evidence", f.engagement);
+    let handbook_download = format!(
+        "{ENGAGEMENTS}/{}/documents/{handbook}/versions/1/download",
+        f.engagement
+    );
+    let add = |member: &str| {
+        json!({
+            "workspaceId":f.workspace, "memberId":member, "policyIds":[policy],
+            "documentVersionSelections":[{"controlId":f.control,"pinId":handbook_pin}],
+        })
+    };
+    // Before it is added, the reviewer cannot read the handbook.
+    let (status, _) = request(
+        &f.app,
+        Method::GET,
+        &handbook_download,
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, added) = call(&f.app, &path, &f.operator, Some(add("operator"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(added["id"], f.engagement);
+    let (status, detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["policies"][0]["policyId"], policy);
+    assert_eq!(detail["policies"][0]["revision"], 1);
+    let documents = detail["documentVersions"].as_array().unwrap();
+    assert_eq!(documents.len(), 2, "{detail}");
+    let pinned = documents
+        .iter()
+        .find(|item| item["documentId"] == handbook)
+        .unwrap();
+    assert_eq!(pinned["version"], 1);
+    assert_eq!(pinned["digest"], digest(HANDBOOK));
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &handbook_download,
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, HANDBOOK);
+
+    // The signed handoff carries both, and the shipped document verifies offline.
+    let (status, handoff) = f.export(&f.engagement).await;
+    assert_eq!(status, StatusCode::OK, "{handoff}");
+    assert_eq!(handoff["policies"][0]["policyId"], policy);
+    assert!(
+        verify_offline(&handoff).iter().any(
+            |(document, content)| *document == handbook && content.as_deref() == Some(HANDBOOK)
+        )
+    );
+
+    // Adding what it already holds changes nothing and logs nothing more.
+    let (status, again) = call(&f.app, &path, &f.operator, Some(add("operator"))).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND audit_engagement_id = $2 AND kind = 'audit_engagement_evidence_added'",
+    )
+    .bind(&f.workspace)
+    .bind(&f.engagement)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 1);
+
+    // A policy first in force after the period is refused with the record named.
+    let later = policy_in_force(&f, "later-policy", "2026-03-01").await;
+    let (status, refused) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({"workspaceId":f.workspace, "memberId":"operator", "policyIds":[later]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["refused"][0]["record"]["policyId"], later);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&f.app, &path, &f.auditor, Some(add("auditor"))).await,
+        wrong_role
+    );
+    let (status, _) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({"workspaceId":f.workspace, "memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Another workspace's operator, signed in to their own workspace, reads exactly as if the
+    // engagement did not exist.
+    let foreign_add =
+        json!({"workspaceId":f.other_workspace, "memberId":"operator", "policyIds":[policy]});
+    let refused = post_bytes(&f.app, &path, &f.foreign, &foreign_add).await;
+    let missing = post_bytes(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}/evidence", access::random_token().unwrap()),
+        &f.foreign,
+        &foreign_add,
+    )
+    .await;
+    assert_eq!(refused.0, StatusCode::NOT_FOUND);
+    assert_eq!(refused, missing);
+    // Another workspace's policy or document pin answers exactly as one that does not exist.
+    let foreign_policy =
+        policy_in(&f.pool, &f.other_workspace, "foreign-policy", "2026-01-01").await;
+    let foreign_pin = f.foreign_pin().await;
+    let absent = i64::MAX.to_string();
+    for (foreign, id, absent_body) in [
+        (
+            json!({"policyIds":[foreign_policy]}),
+            &foreign_policy,
+            json!({"policyIds":[absent]}),
+        ),
+        (
+            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":foreign_pin}]}),
+            &foreign_pin,
+            json!({"documentVersionSelections":[{"controlId":f.foreign_control,"pinId":absent}]}),
+        ),
+    ] {
+        let mut named = f.actor("operator");
+        named
+            .as_object_mut()
+            .unwrap()
+            .extend(foreign.as_object().unwrap().clone());
+        let mut unknown = f.actor("operator");
+        unknown
+            .as_object_mut()
+            .unwrap()
+            .extend(absent_body.as_object().unwrap().clone());
+        let (status, body) = post_bytes(&f.app, &path, &f.operator, &named).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+        let parsed: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed["error"], "selection_unavailable", "{parsed}");
+        let (status, missing) = post_bytes(&f.app, &path, &f.operator, &unknown).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{foreign}");
+        assert_eq!(
+            String::from_utf8(body).unwrap(),
+            String::from_utf8(missing)
+                .unwrap()
+                .replace(&format!("\"{absent}\""), &format!("\"{id}\"")),
+            "{foreign}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adding_evidence_is_refused_whole_when_the_engagement_is_closed_full_or_an_item_is_out_of_period()
+ {
+    let f = fixture().await;
+    let path = format!("{ENGAGEMENTS}/{}/evidence", f.engagement);
+    let add = |extra: Value| {
+        let mut body = f.actor("operator");
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        body
+    };
+    let held = |detail: &Value| {
+        (
+            detail["policies"].as_array().map_or(0, Vec::len),
+            detail["documentVersions"].as_array().map_or(0, Vec::len),
+        )
+    };
+    let detail_path = format!("{ENGAGEMENTS}/{}", f.engagement);
+    let detail = || call(&f.app, &detail_path, &f.operator, None);
+    let added_events = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND audit_engagement_id = $2 AND kind = 'audit_engagement_evidence_added'",
+        )
+        .bind(&f.workspace)
+        .bind(&f.engagement)
+        .fetch_one(&f.pool)
+    };
+
+    // A document dated after the period is refused, and with it the valid policy sent alongside.
+    let (_, late_pin) = f.pinned_document_on("late", LATE, "2026-02-15").await;
+    let policy = policy_in_force(&f, "in-force", "2026-01-01").await;
+    let (status, refused) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(add(json!({"policyIds":[policy],
+            "documentVersionSelections":[{"controlId":f.control,"pinId":late_pin}]}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "selection_unavailable");
+    let refused = refused["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0]["record"]["pinId"], late_pin.as_str());
+    assert_eq!(refused[0]["status"], "outside_period");
+    let (status, before) = detail().await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    assert_eq!(held(&before), (0, 1), "{before}");
+    assert_eq!(added_events().await.unwrap(), 0);
+
+    // The engagement holds one document; it may hold up to the limit and no more.
+    let mut policies = Vec::new();
+    for index in 0..crate::audit_engagement::MAX_SELECTIONS {
+        policies.push(policy_in_force(&f, &format!("limit-{index}"), "2026-01-01").await);
+    }
+    let last = policies.pop().unwrap();
+    let (status, filled) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(add(json!({"policyIds":policies}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{filled}");
+    assert_eq!(
+        call(
+            &f.app,
+            &path,
+            &f.operator,
+            Some(add(json!({"policyIds":[last]})))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"audit_selection_limit"})
+        )
+    );
+    let (_, full) = detail().await;
+    assert_eq!(
+        held(&full),
+        (crate::audit_engagement::MAX_SELECTIONS - 1, 1),
+        "{full}"
+    );
+
+    // A completed or revoked engagement takes nothing more.
+    for (name, command, refusal) in [
+        ("closing", "complete", "engagement_completed"),
+        ("revoking", "revoke", "engagement_revoked"),
+    ] {
+        let engagement = f.engagement_selecting(name, &[&f.pin]).await;
+        let (status, closed) = call(
+            &f.app,
+            &format!("{ENGAGEMENTS}/{engagement}/{command}"),
+            &f.operator,
+            Some(f.actor("operator")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{closed}");
+        assert_eq!(
+            call(
+                &f.app,
+                &format!("{ENGAGEMENTS}/{engagement}/evidence"),
+                &f.operator,
+                Some(add(json!({"policyIds":[policy]}))),
+            )
+            .await,
+            (StatusCode::CONFLICT, json!({"error":refusal})),
+            "{command}"
+        );
+        let held_policies: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(&engagement)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(held_policies, 0, "{command}");
     }
 }

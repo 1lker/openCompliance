@@ -128,7 +128,7 @@ pub(super) async fn attach(
 }
 
 /// The policies selected for the engagement.
-async fn selected_ids(
+pub(super) async fn selected_ids(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<Vec<i64>, ApiFailure> {
