@@ -1,9 +1,11 @@
 use std::{
     collections::HashSet,
     fs, io,
+    net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::Path,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::{
@@ -190,8 +192,12 @@ fn is_valid_uuid_v4(value: &str) -> bool {
 }
 
 fn lazy_state() -> AppState {
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
     let pool = PgPoolOptions::new()
-        .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+        .acquire_timeout(Duration::from_millis(250))
+        .connect_lazy(&format!("postgres://unused@127.0.0.1:{port}/unused"))
         .unwrap();
     AppState {
         pool,
@@ -318,6 +324,15 @@ async fn request_id_header_and_json_logs_correlate_across_success_and_error_resp
 
     let mut observed: Vec<(String, u16, &'static str)> = Vec::new();
     async {
+        // Register request_id::middleware callsites and refresh cached interest before recording
+        // assertions so parallel tests without a subscriber cannot leave them at Interest::never().
+        let _ = app
+            .clone()
+            .oneshot(Request::get("/api/health/live").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        tracing::callsite::rebuild_interest_cache();
+
         for (method, uri, expected_status) in cases {
             let response = app
                 .clone()
@@ -676,6 +691,15 @@ async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_b
 
     let mut request_ids: Vec<(String, u16)> = Vec::new();
     let (metrics_text, session_token_value, reviewer_session_value, created_api_token) = async {
+        // Register request_id::middleware callsites and refresh cached interest before recording
+        // assertions so parallel tests without a subscriber cannot leave them at Interest::never().
+        let _ = app
+            .clone()
+            .oneshot(Request::get("/api/health/live").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        tracing::callsite::rebuild_interest_cache();
+
         // Log Debug of secret wrapper types to verify neither leaks raw secret bytes.
         tracing::info!(?encryption_secret, ?metrics_token, "Loaded secret wrappers");
 
