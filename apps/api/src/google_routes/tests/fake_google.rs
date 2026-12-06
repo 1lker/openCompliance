@@ -29,6 +29,8 @@ pub(super) struct User {
     pub(super) enrolled: bool,
     pub(super) enforced: bool,
     pub(super) suspended: bool,
+    pub(super) archived: bool,
+    pub(super) org_unit: &'static str,
 }
 
 impl Default for User {
@@ -37,6 +39,8 @@ impl Default for User {
             enrolled: true,
             enforced: true,
             suspended: false,
+            archived: false,
+            org_unit: "/",
         }
     }
 }
@@ -57,6 +61,13 @@ pub(super) struct Directory {
     pub(super) revoked: Vec<String>,
     pub(super) requests: Vec<String>,
     pub(super) consents: usize,
+    /// The status the user list answers with instead of its users.
+    pub(super) list_refusal: Option<StatusCode>,
+    /// The enforcement policies the Policy API lists.
+    pub(super) policies: Vec<Value>,
+    /// The status the Policy API answers with instead of its policies, such as 403 for an
+    /// administrator who is not a super administrator.
+    pub(super) policy_refusal: Option<StatusCode>,
 }
 
 pub(super) type Shared = Arc<Mutex<Directory>>;
@@ -83,6 +94,8 @@ pub(super) async fn serve(directory: Shared) -> String {
             get(assignments),
         )
         .route("/admin/directory/v1/groups/{group}/members", get(members))
+        .route("/v1/policies", get(list_policies))
+        .route("/admin/directory/v1/users", get(list_users))
         .route("/admin/directory/v1/users/{id}", get(user))
         .with_state(directory);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -216,6 +229,138 @@ async fn members(State(directory): State<Shared>, Path(group): Path<String>) -> 
     .into_response()
 }
 
+/// One enforcement policy of the unit `org_unit`, with the start time `enforced_from` when it has
+/// one, shaped as Google returns it: a unit's policy names no group.
+pub(super) fn policy(org_unit: &str, enforced_from: Option<&str>) -> Value {
+    let mut value = json!({});
+    if let Some(from) = enforced_from {
+        value["enforcedFrom"] = json!(from);
+    }
+    json!({
+        "name": format!("policies/{org_unit}"),
+        "customer": format!("customers/{CUSTOMER}"),
+        "type": "ADMIN",
+        "setting": {"type": "settings/security.two_step_verification_enforcement", "value": value},
+        "policyQuery": {
+            "query": format!("entity.org_units.exists(org_unit, org_unit.org_unit_id == orgUnitId('{org_unit}'))"),
+            "orgUnit": format!("orgUnits/{org_unit}"),
+            "group": "",
+            "sortOrder": 1.0
+        }
+    })
+}
+
+/// The policies over pages of two, with an empty page that still carries a token before the last.
+async fn list_policies(
+    State(directory): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, None) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let page = query.get("pageToken").cloned();
+    directory
+        .requests
+        .push(format!("policies:{}", page.as_deref().unwrap_or("first")));
+    if let Some(refusal) = directory.policy_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    let filter = query.get("filter").map(String::as_str).unwrap_or_default();
+    assert!(
+        filter.contains(&format!("customers/{CUSTOMER}"))
+            && filter.contains(r"security\\.two_step_verification_enforcement"),
+        "{filter}"
+    );
+    let start: usize = match page.as_deref() {
+        None => 0,
+        Some("empty") => return Json(json!({"nextPageToken": "from-2"})).into_response(),
+        Some(token) => match token.strip_prefix("from-").and_then(|n| n.parse().ok()) {
+            Some(start) => start,
+            None => return StatusCode::BAD_REQUEST.into_response(),
+        },
+    };
+    let all = &directory.policies;
+    let end = (start + 2).min(all.len());
+    let slice = &all[start.min(end)..end];
+    if end < all.len() {
+        let next = if start == 0 {
+            "empty".to_owned()
+        } else {
+            format!("from-{end}")
+        };
+        Json(json!({"policies": slice, "nextPageToken": next})).into_response()
+    } else {
+        Json(json!({"policies": slice})).into_response()
+    }
+}
+
+fn user_resource(directory: &Directory, id: &str, user: &User) -> Value {
+    let super_admin = directory.direct.iter().any(|admin| admin == id)
+        || directory.group.iter().any(|admin| admin == id);
+    json!({
+        "id": id,
+        "customerId": CUSTOMER,
+        "isAdmin": super_admin,
+        "suspended": user.suspended,
+        "archived": user.archived,
+        "isEnrolledIn2Sv": user.enrolled,
+        "isEnforcedIn2Sv": user.enforced,
+        "primaryEmail": format!("admin-{id}@northwind.example"),
+        "name": { "fullName": format!("Administrator {id}") },
+        "orgUnitPath": user.org_unit,
+        "lastLoginTime": "2026-12-01T09:30:00.000Z",
+    })
+}
+
+/// Every user over pages of ten, with an empty page that still carries a token before the last.
+async fn list_users(
+    State(directory): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, None) || query.get("customer").map(String::as_str) != Some(CUSTOMER)
+    {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let page = query.get("pageToken").cloned();
+    directory
+        .requests
+        .push(format!("users:{}", page.as_deref().unwrap_or("first")));
+    if let Some(refusal) = directory.list_refusal {
+        return refusal.into_response();
+    }
+    let all: Vec<Value> = directory
+        .users
+        .iter()
+        .map(|(id, user)| user_resource(&directory, id, user))
+        .collect();
+    let start: usize = match page.as_deref() {
+        None => 0,
+        Some("empty") => return Json(json!({"nextPageToken": "from-10"})).into_response(),
+        Some(token) => match token.strip_prefix("from-").and_then(|n| n.parse().ok()) {
+            Some(start) => start,
+            None => return StatusCode::BAD_REQUEST.into_response(),
+        },
+    };
+    let end = (start + 10).min(all.len());
+    let slice = &all[start.min(end)..end];
+    if end < all.len() {
+        let next = if start == 0 {
+            "empty".to_owned()
+        } else {
+            format!("from-{end}")
+        };
+        Json(json!({"users": slice, "nextPageToken": next})).into_response()
+    } else {
+        Json(json!({"users": slice})).into_response()
+    }
+}
+
 async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Response {
     let directory = directory.lock().unwrap();
     if !authorized(&directory, None) {
@@ -224,17 +369,9 @@ async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Respon
     let Some(user) = directory.users.get(&id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let super_admin = directory.direct.contains(&id) || directory.group.contains(&id);
-    Json(json!({
-        "id": id,
-        "customerId": CUSTOMER,
-        "isAdmin": super_admin,
-        "suspended": user.suspended,
-        "archived": false,
-        "isEnrolledIn2Sv": user.enrolled,
-        "isEnforcedIn2Sv": user.enforced,
-        "primaryEmail": format!("admin-{id}@northwind.example"),
-        "name": { "fullName": format!("Administrator {id}") },
-    }))
-    .into_response()
+    let mut resource = user_resource(&directory, &id, user);
+    // A single account read asks for no organizational unit or sign-in time.
+    resource.as_object_mut().unwrap().remove("orgUnitPath");
+    resource.as_object_mut().unwrap().remove("lastLoginTime");
+    Json(resource).into_response()
 }

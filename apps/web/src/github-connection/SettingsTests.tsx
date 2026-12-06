@@ -156,7 +156,7 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
 
 /**
  * The settings tests of every selected repository (branch protection, reviews, status checks, code owners,
- * Dependabot alerts, secret scanning) and of the organization, each with its latest result. A repository's
+ * Dependabot alerts, secret scanning, code scanning) and of the organization, each with its latest result. A repository's
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
 export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
@@ -171,7 +171,7 @@ export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
       <Region
         title="Repository settings tests"
         meta={report?.lastRunAt ? <>Last run <DateText value={report.lastRunAt} withTime /></> : undefined}
-        description="Branch protection, required reviews and status checks, code owners, Dependabot alerts and secret scanning of each selected repository. They run with every scheduled collection."
+        description="Branch protection, required reviews and status checks, code owners, Dependabot alerts, secret scanning and code scanning of each selected repository. They run with every scheduled collection."
         actions={(
           <Button label="Run tests" variant="secondary" isLoading={running}
             isDisabled={state.kind !== "ready" || report?.repositories.length === 0} onClick={() => void run()} />

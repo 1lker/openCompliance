@@ -36,6 +36,7 @@ export function googleStatusReply(overrides: Partial<GoogleWorkspaceStatusReply>
       "https://www.googleapis.com/auth/admin.directory.user.readonly",
       "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
       "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
+      "https://www.googleapis.com/auth/cloud-identity.policies.readonly",
     ],
     grant: null,
     missingScopes: [],

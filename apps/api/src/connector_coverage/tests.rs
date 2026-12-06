@@ -23,7 +23,10 @@ use crate::{
     },
     framework_packs::Origin,
     github_approval,
-    github_tests::rules::{BRANCH_PROTECTED, ORGANIZATION_TWO_FACTOR},
+    github_tests::{
+        self,
+        rules::{BRANCH_PROTECTED, ORGANIZATION_TWO_FACTOR},
+    },
     google_routes,
     slack_connector::{rules as slack_rules, tests::contract::results_of_a_run},
     test_catalog::{
@@ -1799,6 +1802,50 @@ async fn schedule_github_in(
 
 /// The GitHub account the test organization belongs to, as GitHub's installation names it.
 const ORGANIZATION_ACCOUNT: &str = "9001";
+/// The installation of the test app's GitHub connection.
+const CONNECTED_INSTALLATION: u64 = 2;
+
+/// One organization rule result for the organization's account, recorded as a run through
+/// `installation` records it.
+async fn record_organization_result(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    installation: u64,
+    coverage: Coverage,
+) {
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule: ORGANIZATION_TWO_FACTOR,
+            target: Target {
+                id: ORGANIZATION_ACCOUNT.to_owned(),
+                name: "northwind".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec![ORGANIZATION_ACCOUNT.to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "coverage-test@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage,
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} on northwind.", ORGANIZATION_TWO_FACTOR.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    github_tests::run::record(
+        &mut tx,
+        workspace,
+        std::num::NonZeroU64::new(installation).unwrap(),
+        &[result],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
@@ -1811,8 +1858,9 @@ async fn the_github_organization_test_counts_by_the_organizations_account_and_no
     select_repositories(&pool, &workspace, &[77]).await;
     record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
 
-    // The repository test read repository 77 whole, and the organization test read the
-    // organization whole: its target is the account's ID, which is no repository's.
+    // The repository test read repository 77 whole. The organization test's complete result was
+    // recorded before installations were recorded with it: nothing says which installation read
+    // it, so it counts for none.
     record_target_result(
         &pool,
         &workspace,
@@ -1830,6 +1878,20 @@ async fn the_github_organization_test_counts_by_the_organizations_account_and_no
     )
     .await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let organization = test_of(&view, "github", ORGANIZATION_TWO_FACTOR.id);
+    assert_eq!(organization["covers"], false, "{organization}");
+    assert_eq!(organization["lastCompleteRunAt"], Value::Null);
+
+    // The next run reads the organization whole through the connection's installation: its
+    // target is the account's ID, which is no repository's.
+    record_organization_result(
+        &pool,
+        &workspace,
+        CONNECTED_INSTALLATION,
+        Coverage::complete(),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(
         test_of(&view, "github", BRANCH_PROTECTED.id)["covers"],
         true
@@ -1840,11 +1902,10 @@ async fn the_github_organization_test_counts_by_the_organizations_account_and_no
 
     // The organization's next read lacked a permission: it stops counting and says why, and the
     // repository test is unaffected.
-    record_target_result(
+    record_organization_result(
         &pool,
         &workspace,
-        ORGANIZATION_TWO_FACTOR,
-        ORGANIZATION_ACCOUNT,
+        CONNECTED_INSTALLATION,
         Coverage::interrupted(false, CoverageReason::MissingPermission),
     )
     .await;

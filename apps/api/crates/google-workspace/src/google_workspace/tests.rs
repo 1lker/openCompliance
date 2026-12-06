@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::{AccountObservation, Directory, Outcome, Scope, SourceError, evaluate};
+use super::{AccountObservation, Directory, Outcome, SCOPES, Scope, SourceError, evaluate};
 
 const ACCOUNT_PATH: &str = "/admin/directory/v1/users/{id}";
 
@@ -34,7 +34,7 @@ fn scope(ids: &[&str]) -> Scope {
     .unwrap()
 }
 
-async fn directory_serving(app: Router) -> Directory {
+pub(super) async fn directory_serving(app: Router) -> Directory {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     tokio::spawn(axum::serve(listener, app).into_future());
@@ -477,6 +477,63 @@ mod administrators {
                 .map(|difference| (difference.user_id.as_str(), difference.kind))
                 .collect::<Vec<_>>(),
             [("5", DifferenceKind::New)]
+        );
+    }
+}
+
+fn repository_file(path: &str) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../")
+            .join(path),
+    )
+    .unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// The setup guide section of the Google Workspace connector.
+fn setup_section() -> String {
+    let guide = repository_file("docs/connector-setup.md");
+    let section = guide
+        .split("\n## Google Workspace setup\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("docs/connector-setup.md has a Google Workspace setup section");
+    section.to_owned()
+}
+
+#[test]
+fn the_setup_guide_lists_every_requested_scope_with_the_reason_it_is_needed() {
+    let section = setup_section();
+    for scope in SCOPES {
+        let item = section
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("- `{scope}`")))
+            .unwrap_or_else(|| panic!("the setup guide does not list {scope}"));
+        let reason = item.trim_start()[format!("- `{scope}`").len()..].trim();
+        assert!(
+            reason.starts_with("reads ") && reason.len() > "reads ".len() + 20,
+            "{scope} has no reason in the setup guide: {reason}"
+        );
+    }
+}
+
+#[test]
+fn the_setup_guide_and_the_compose_file_name_every_setting_of_the_user_tests() {
+    let section = setup_section();
+    let compose = repository_file("compose.yaml");
+    for setting in [
+        "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS",
+        "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS",
+        "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS",
+        "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS",
+    ] {
+        assert!(
+            section.contains(&format!("`{setting}`")),
+            "the setup guide does not describe {setting}"
+        );
+        assert!(
+            compose.contains(&format!("{setting}:")),
+            "compose.yaml does not pass {setting} to the app"
         );
     }
 }

@@ -1,7 +1,7 @@
 {
   "name": "Open Compliance",
   "url": "https://compliance.example.com",
-  "description": "Read-only evidence collection for Open Compliance: pull request approvals, branch protection, code security settings and the organization's two-factor requirement.",
+  "description": "Read-only evidence collection for Open Compliance: pull request approvals, branch protection, code security settings, code scanning, the organization's two-factor requirement and the two-factor authentication of its members and outside collaborators.",
   "public": false,
   "redirect_url": "https://compliance.example.com/github",
   "hook_attributes": {
@@ -14,6 +14,8 @@
     "pull_requests": "read",
     "administration": "read",
     "contents": "read",
-    "organization_administration": "read"
+    "organization_administration": "read",
+    "members": "read",
+    "security_events": "read"
   }
 }

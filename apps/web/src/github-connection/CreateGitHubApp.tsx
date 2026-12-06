@@ -171,7 +171,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
             description="Names are unique on GitHub, so add your organization's name if this one is taken." />
           <VStack gap={1}>
             <Heading level={3} accessibilityLevel={2}>Read-only permissions</Heading>
-            <Text as="p" color="secondary">Metadata, Pull requests, Administration and Contents on repositories, and Organization administration. No webhook, no write access.</Text>
+            <Text as="p" color="secondary">Metadata, Pull requests, Administration, Contents and Code scanning alerts on repositories, and Administration and Members on the organization. No webhook, no write access.</Text>
           </VStack>
         </FormDrawer>
       )}

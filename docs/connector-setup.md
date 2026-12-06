@@ -25,9 +25,11 @@ In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New Git
 | --- | --- | --- |
 | Repository: Metadata | Read-only | Every GitHub test; GitHub grants it to every App |
 | Repository: Pull requests | Read-only | Change approval |
-| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on |
+| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on, Code scanning on (reads whether code scanning default setup is configured) |
 | Repository: Contents | Read-only | Code owner review required (reads whether a CODEOWNERS file exists) |
+| Repository: Code scanning alerts | Read-only | Code scanning on (lists whether the default branch has code scanning analyses) |
 | Organization: Administration | Read-only | Organization requires two-factor authentication |
+| Organization: Members | Read-only | Members use two-factor authentication, Outside collaborators use two-factor authentication (list the members and outside collaborators, filtered by two-factor authentication) |
 
 No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure. One exception: Code owner review required fails when no CODEOWNERS file exists, even if review settings could not be read, because without the file code owner review cannot apply.
 
@@ -35,7 +37,11 @@ No permission is write, and no other permission is requested. A test whose permi
 
 1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
 2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service.
-3. When the App gains a permission later, for example after an upgrade that adds a test, GitHub asks an organization owner to accept it on the installation page. Until then those tests show insufficient evidence, and the GitHub connection screen names each permission with **Open GitHub**.
+3. When an upgrade adds a test that needs a permission your App does not have, update your own App, then its installation. Upgrading Open Compliance does not change the App on GitHub:
+   1. In the App's settings on GitHub (**Settings**, **Developer settings**, **GitHub Apps**, **Edit** beside the App), open **Permissions & events**, set each new permission in the table above to **Read-only**, and choose **Save changes**.
+   2. GitHub then asks every account the App is installed on to approve the new permissions, and emails its owners. An organization owner accepts the request on the installation's page (the organization's **Settings**, **GitHub Apps**, **Configure** beside the App). The new permissions apply only once accepted.
+
+   Until both steps are done those tests show insufficient evidence, and the GitHub connection screen names each permission with **Open GitHub**, which opens the installation's page.
 
 | Setting | Value |
 | --- | --- |
@@ -72,14 +78,21 @@ Every scheduled job, after collecting pull requests, also runs the settings test
 | Dependabot alerts on | GitHub reports Dependabot alerts as enabled | Vulnerability management |
 | Secret scanning and push protection on | Both are enabled, read from the repository or the code security configuration GitHub has applied to it | Data leakage prevention |
 | Organization requires two-factor authentication | The organization reports two-factor authentication as required (REST, confirmed by GraphQL when REST leaves it empty), read only with Organization administration accepted | Authentication standard |
+| Code scanning on | Code scanning default setup is configured or, when it is not, at least one code scanning analysis of the default branch exists, as advanced setup uploads them | Vulnerability management, Security testing |
+| Members use two-factor authentication | GitHub's member listings filtered by `2fa_disabled` and by `2fa_insecure` are both empty, with every listing read through all its pages | Authentication standard |
+| Outside collaborators use two-factor authentication | The same for the organization's outside collaborators | Authentication standard |
 
 Each test fails only when every source it needs was read and none shows the setting on. A source the App cannot read (a permission not accepted, a rate limit, a page that did not arrive, a value GitHub hides from Apps) is insufficient evidence with its coverage reason, never a pass or a failure. Rulesets in evaluate or disabled mode do not count, because GitHub's rules for a branch list only active ones. Each repository token names only that repository by ID with the read permissions above that the installation has accepted.
+
+The two-factor tests of members and outside collaborators list each kind three times: unfiltered, then with each filter. GitHub documents the filters for organization owners and names no App permission for them, so a filter GitHub refuses, a filtered listing that returns every account of the unfiltered one (a filter it ignored cannot be told from a real answer), or one that names an account the unfiltered listing did not (the organization changed while it was read) is insufficient evidence, never a pass, and names no account. A failure names each account the filters returned, by login and ID, as many as the recorded check can hold within its export size; it counts the rest. Code scanning on reads default setup with Administration and the analyses with Code scanning alerts; either one showing code scanning on is enough. Code scanning on private and internal repositories needs GitHub Code Security; where GitHub does not show code scanning, the test is insufficient evidence, never a failure. [Organization members](https://docs.github.com/en/rest/orgs/members#list-organization-members) · [Outside collaborators](https://docs.github.com/en/rest/orgs/outside-collaborators#list-outside-collaborators-for-an-organization) · [Code scanning](https://docs.github.com/en/rest/code-scanning/code-scanning)
+
+Every organization result records the installation it was read through. Connector coverage, **Tests** and the GitHub connection screen use only the results read through the installation the connection uses now, even when another installation reads the same organization: after `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` changes to an installation on another account, the earlier account's results stay recorded but do not count and are not shown, until the organization tests run through the new installation. An installation on a personal account never runs them, so the organization tests show as not run. Organization results recorded before this release carry no installation, so they stay recorded but do not count; the next run records results that do. A test's history under **Tests** lists every run, the earlier accounts' included. A reviewer whose engagement selects an organization check keeps that test on **Tests** even when another installation read it, with no current result and the selected check in its history.
 
 #### Check it works
 
 1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
 2. On **GitHub connection**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
-3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's two-factor test appears under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
+3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
 
@@ -269,14 +282,15 @@ The two port tests read every security group rule of each selected Region once. 
 
 ## Google Workspace setup
 
-The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
+The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms, and three tests over the whole tenant: whether every active user is enrolled in 2-Step Verification, whether the number of super admins is in range, and whether 2-Step Verification enforcement is in force for every organizational unit and group that has a policy. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
 
-1. Select an organization-owned Google Cloud project and enable the Admin SDK API.
+1. Select an organization-owned Google Cloud project and enable the Admin SDK API and the Cloud Identity API.
 2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
-   - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each roster account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `suspended` and `archived` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs.
+   - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `isAdmin`, `suspended`, `archived`, `orgUnitPath` and `lastLoginTime` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs. It reads every user of the customer for the enrollment and super admin count tests, and the roster accounts for the administrator test.
    - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` reads roles and role assignments, which name super admins and delegated administrators.
    - `https://www.googleapis.com/auth/admin.directory.group.member.readonly` reads the members of groups that hold an administrator role.
-   The consenting account must be a super admin. The Admin SDK Directory API needs no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account.
+   - `https://www.googleapis.com/auth/cloud-identity.policies.readonly` reads the 2-Step Verification enforcement policies through the Cloud Identity Policy API (`policies.list`), which show whether enforcement is in force, or only scheduled to start, for each organizational unit and group. Only a super admin can read policies.
+   The consenting account must be a super admin. The Admin SDK Directory API and the Cloud Identity Policy API need no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account. A connection made before the policy scope was added does not hold it: the Google Workspace screen lists it as a scope the grant lacks, and an operator reconnects to approve it. Until then the enforcement test records insufficient evidence that names the scope, and the other tests run as before.
 3. Create a **Web application** OAuth client. Register the exact public HTTPS origin followed by `/api/connectors/google-workspace/callback` as an authorized redirect URI.
 4. Configure shared OIDC sign-in for Open Compliance. Set the connector workspace ID, literal Google customer ID and client ID on the server. Put only the OAuth client secret value in a private file readable by the app container's UID 10001. Use the connector overlay to mount it read-only.
 5. For scheduled collection, set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` (see the README's handoff signing section; the same server secret is used). Without it the screen says up front that scheduled collection is not set up, and each collection needs an operator to approve access in Google.
@@ -314,6 +328,31 @@ Each collection reads every role assignment: super admins and delegated administ
 The roster never changes on its own. An operator accepts each difference or excludes the account from the checked population, with a reason (`POST /api/connectors/google-workspace/roster/{userId}`). An exclusion covers the roles the account held when it was decided: when the account gains another role, or drops out of the roles Google reports and comes back, it is a difference again. An operator returns an excluded account to the roster with the same request (`accept`) and a reason. Accepting a removed administrator keeps it as removed, with the reason. An exclusion request carries the roles the operator was shown; when Google reported other roles since, the server answers 409 and the drawer shows the current roles to review again. Every decision is kept with its reason, who decided and when; the review drawer lists the account's earlier decisions, and Activity names the account, the decision and its reason. Coverage is complete only when the list of differences is empty and every roster account was read; a missing scope or an unread account makes coverage partial, and partial coverage never passes.
 
 The check evaluates enrollment (`isEnrolledIn2Sv`) and enforcement (`isEnforcedIn2Sv`) as separate parts: an account that is enrolled but not enforced fails the enforcement part, and both counts are shown. Suspended and archived roster accounts cannot sign in; they are listed on their own and not evaluated.
+
+### Tests over every user and the enforcement policy
+
+Each collection also lists every user of the customer (500 per page, until Google returns no page token) and every 2-Step Verification enforcement policy, and records three results through the shared check contract. Each result is pinned to its rule version, the customer and the run, and each is mapped to the starter controls that use it. A suspended or archived account cannot sign in and is counted, not judged.
+
+| Test | Passes when | Fails when | Insufficient evidence when |
+| --- | --- | --- | --- |
+| All active users enrolled in 2-Step Verification (`google-workspace.all-users-2sv@1`) | Every active account outside the excluded ones has `isEnrolledIn2Sv` true. | One active account is not enrolled; the result names it, its organizational unit and whether enforcement is on. | The user list could not be read in full or the user scope was not granted, or there is nobody to judge. |
+| Super admin count in range (`google-workspace.super-admin-count@1`) | The number of active super admins, break-glass accounts left out, is at least the minimum and at most the maximum. | The count is below the minimum or above the maximum; the result lists each counted account with its last sign-in. | The user list could not be read in full or the user scope was not granted, or the list is empty. |
+| 2-Step Verification enforcement in force (`google-workspace.2sv-enforced-policy@1`) | An organizational unit has a policy of its own, every organizational unit and group with a policy of its own has an enforcement start time that has passed, and every active account reports enforcement on. | A unit or group has no start time, one still in the future, or the start of 1970, which means enforcement is off; only groups have a policy and no organizational unit does; an active account reports enforcement off, also when the policies could not be read; or there is no policy and an account shows it. | The policies or the user list could not be read, the policy scope was not granted, Google refused the policy list because the account is not a super admin or the Cloud Identity API is not enabled, or a start time could not be read. A failure found in partial data stays a failure. |
+
+An incomplete listing or a scope Google did not grant is never a pass. The result names the missing scope, with the coverage reason (`missing_permission`, `rate_limit` or `source_unavailable`) recorded on the check. Google's own default policies are counted and not judged. A group's policy is judged within the organizational unit it is scoped to, and never takes the place of the unit's own policy or of another group's. Google applies the policy of a unit to the units below it that set none of their own, so the enforcement test also judges each active account's own `isEnforcedIn2Sv`, which Google derives from every policy that applies to it. The result shows how many accounts of each organizational unit are not covered.
+
+Four optional settings belong to the operator of the deployment; each is read when the server starts and a value that cannot be read stops the start with a message that names the setting. Setting one without the Google Workspace connector's own settings also stops the start. Leave a setting unset or empty to keep its default.
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS` | Google Directory user IDs, separated by commas, that the enrollment and enforcement tests do not judge, such as service accounts. The enrollment result lists each as excluded. | none |
+| `OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS` | Google Directory user IDs, separated by commas, of the emergency super admin accounts that the super admin count leaves out. | none |
+| `OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS` | The fewest active super admins that pass. | 2 |
+| `OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS` | The most active super admins that pass. | 8 |
+
+The defaults follow the CISA SCuBA Google Workspace baseline, which asks for two to eight super admin accounts (GWS.COMMONCONTROLS.6.2v1). A user's ID is the `id` field the Directory API returns for it.
+
+A result lists the failing, excluded and counted accounts and the count per organizational unit, not every active user, so an export of a large tenant stays within the 64 KiB limit of a connector record. Download and replay it as described under "Replay a connector check". No response, log or export carries a token.
 
 ### Disconnect and revocation
 
