@@ -1010,7 +1010,7 @@ fn a_first_version_record_without_settings_or_judged_inputs_still_replays_and_a_
     for (result, version) in &first {
         // As recorded before the settings moved to the test's page: no settings, no inputs.
         let mut document = result.document().unwrap();
-        assert!(document.get("judged").is_none() && document["settings"] == json!([]));
+        assert!(document.get("judged").is_none() && document.get("settings").is_none());
         document["rule"]["version"] = json!(version.version);
         let verified = exported(*version, document)
             .replay_judged(RULES, &JUDGES)

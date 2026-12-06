@@ -506,7 +506,7 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
             .observations
             .iter()
             .enumerate()
-            .filter(|(index, _)| !named[kept..].contains(index))
+            .filter(|(index, _)| named[kept..].binary_search(index).is_err())
             .map(|(_, fact)| fact.clone())
             .collect();
         if kept < named.len() {
