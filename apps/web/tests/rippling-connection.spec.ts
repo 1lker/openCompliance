@@ -159,14 +159,15 @@ test("each device in scope shows its own standing, and devices out of scope are 
   await expectAccessible(page);
 });
 
-test("the roster counts people by status and says whether it was read in full", { tag: "@matrix" }, async ({ page }) => {
+test("the roster counts people by status", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/rippling");
   const roster = page.getByRole("region", { name: "People roster" });
   // Each label is followed by its own value: the counts come from the roster, not from the page.
+  await expect(roster.getByText("People", { exact: true })).toBeVisible();
   const text = (await roster.innerText()).replace(/\s+/g, " ");
-  for (const [label, value] of [["People", "4"], ["Active", "2"], ["Not started", "1"], ["Left", "1"], ["Read in full", "Yes"]]) {
+  for (const [label, value] of [["People", "4"], ["Active", "2"], ["Not started", "1"], ["Left", "1"]]) {
     expect(text, label).toContain(`${label} ${value}`);
   }
   expect(text).not.toContain("Other");
@@ -179,7 +180,7 @@ test("people with another status are counted, so the counts add up to People", a
   await page.route(path, (route) => route.fulfill({ json: connection({ roster: { asOf: finishedAt, complete: true, people: roster } }) }));
   await page.goto("/rippling");
   const region = page.getByRole("region", { name: "People roster" });
-  await expect(region.getByText("Read in full")).toBeVisible();
+  await expect(region.getByText("Other", { exact: true })).toBeVisible();
   const text = (await region.innerText()).replace(/\s+/g, " ");
   for (const [label, value] of [["People", "5"], ["Active", "2"], ["Not started", "1"], ["Left", "1"], ["Other", "1"]]) {
     expect(text, label).toContain(`${label} ${value}`);
@@ -281,8 +282,8 @@ test("a roster the API calls incomplete for the period reads the roster again, s
   await expect(region.getByLabel("From")).toBeDisabled();
   await expect(region.getByRole("button", { name: "Show" })).toBeDisabled();
   await expect(page.getByRole("status").filter({ hasText: "roster" })).toBeVisible();
-  const roster = (await page.getByRole("region", { name: "People roster" }).innerText()).replace(/\s+/g, " ");
-  expect(roster).toContain("Read in full No");
+  // The roster read in part lists nobody: no count is shown for it.
+  await expect(page.getByRole("region", { name: "People roster" }).getByText("Active", { exact: true })).toHaveCount(0);
   expect(reads).toBe(2);
   await expect(region.getByRole("table")).toHaveCount(0);
   // An incomplete roster is an answer, not a failure: nothing offers to read it again.

@@ -494,6 +494,8 @@ export default function RipplingConnection({ access, onHeaderAction }: {
         description="Each person's status, dates, work email, manager, department and title. No personal email, address, birth date or pay is read.">
         {!roster ? (
           <Text as="p" color="secondary">{`No run has read the roster yet. Choose ${runLabel} to read it.`}</Text>
+        ) : !roster.complete ? (
+          <Text as="p" color="secondary">The latest run did not read the roster in full, so it lists nobody.</Text>
         ) : (
           <Panel>
             <MetadataList orientation={facts}>
@@ -502,7 +504,6 @@ export default function RipplingConnection({ access, onHeaderAction }: {
               <MetadataListItem label="Not started">{count("not_started")}</MetadataListItem>
               <MetadataListItem label="Left">{count("leaver")}</MetadataListItem>
               {count("other") > 0 && <MetadataListItem label="Other">{count("other")}</MetadataListItem>}
-              <MetadataListItem label="Read in full">{roster.complete ? "Yes" : "No"}</MetadataListItem>
             </MetadataList>
           </Panel>
         )}
