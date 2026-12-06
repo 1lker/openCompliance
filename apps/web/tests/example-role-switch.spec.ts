@@ -57,7 +57,7 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(page.getByLabel("Access code")).toBeVisible();
 
   const navigation = page.waitForURL(/\/my-work$/);
-  await chooser.getByRole("button", { name: /^Reviewer/ }).click();
+  await chooser.getByRole("button", { name: /Daniel Okafor · Reviewer/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
 });
@@ -69,10 +69,10 @@ test("keeps the current session and reports a refused switch", async ({ page }) 
 
   await page.goto("/");
   const chooser = page.getByRole("region", { name: "Example workspace" });
-  await chooser.getByRole("button", { name: /^Tester/ }).click();
+  await chooser.getByRole("button", { name: /Lena Fischer · Tester/ }).click();
   await expect(chooser.getByRole("alert")).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
-  await expect(chooser.getByRole("button", { name: /^Tester/ })).toBeEnabled();
+  await expect(chooser.getByRole("button", { name: /Lena Fischer · Tester/ })).toBeEnabled();
 });
 
 test("shows no role switch or example marker outside the example mode", { tag: "@matrix" }, async ({ page }) => {
@@ -85,9 +85,12 @@ test("shows no role switch or example marker outside the example mode", { tag: "
   await mockWorkspace(page, { access: operator, rosterStatus: 404 });
   await page.goto("/");
   const area = await accountArea(page);
-  await expect(area.getByRole("button", { name: "Appearance" })).toBeVisible();
-  await expect(area.getByRole("button", { name: "Switch role" })).toHaveCount(0);
+  const trigger = area.getByRole("button", { name: "Operator", exact: true });
+  await expect(trigger).toBeVisible();
   await expect(area.getByText("Example workspace", { exact: true })).toHaveCount(0);
+  await trigger.click();
+  await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Switch role", exact: true })).toHaveCount(0);
 });
 
 test("switches role from the account area with keyboard dismissal and focus return", { tag: "@matrix" }, async ({ page }) => {
@@ -101,41 +104,30 @@ test("switches role from the account area with keyboard dismissal and focus retu
   await page.goto("/");
   const area = await accountArea(page);
   await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
-  await expect(area.locator(".workspace-identity-name")).toHaveText("Priya Shah");
-  await expect(area.locator(".workspace-identity-meta").getByText("Operator", { exact: true })).toBeVisible();
+  const trigger = area.getByRole("button", { name: /Priya Shah/ });
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toContainText("Priya Shah");
+  await expect(trigger).toContainText("Operator");
   await expect(area.getByText(operator.memberId)).toHaveCount(0);
   await expect(area.getByText(workspaceId)).toHaveCount(0);
-  const trigger = area.getByRole("button", { name: "Switch role" });
   await trigger.click();
-  const menu = page.getByRole("menu");
+  await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Switch role", exact: true });
   await expect(menu.getByRole("menuitemradio")).toHaveCount(roster.members.length);
   await expect(menu.getByRole("menuitemradio", { checked: true })).toContainText("Priya Shah");
   await expect(menu.getByText(operator.memberId)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+  await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   expect(switched).toEqual([]);
 
   await trigger.click();
+  await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
   const navigation = page.waitForURL(/\/my-work$/);
   await page.getByRole("menuitemradio", { name: /Marco Alvarez/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-participant" }]);
-});
-
-test("the initials in the account row sit on the line of the name, not between its supporting lines", { tag: "@matrix" }, async ({ page }) => {
-  await mockWorkspace(page, { access: operator });
-  await page.goto("/");
-  const area = await accountArea(page);
-  const name = area.locator(".workspace-identity-name");
-  await expect(name).toHaveText("Priya Shah");
-  const { centre, top, bottom } = await area.locator(".workspace-monogram").evaluate((monogram) => {
-    const line = monogram.closest(".workspace-identity-row")!.querySelector(".workspace-identity-name")!.getBoundingClientRect();
-    const box = monogram.getBoundingClientRect();
-    return { centre: box.top + box.height / 2, top: line.top, bottom: line.bottom };
-  });
-  expect(centre).toBeGreaterThanOrEqual(top);
-  expect(centre).toBeLessThanOrEqual(bottom);
 });
 
 test("a participant entered through the switch can leave from the account area; a direct participant reads no roster", { tag: "@matrix" }, async ({ page }) => {
@@ -163,13 +155,17 @@ test("a participant entered through the switch can leave from the account area; 
   await page.goto("/?view=assigned-policies");
   await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
   const directArea = await accountArea(page);
-  await expect(directArea.getByRole("button", { name: "Appearance" })).toBeVisible();
-  await expect(directArea.getByRole("button", { name: "Switch role" })).toHaveCount(0);
+  const directTrigger = directArea.getByRole("button", { name: "Participant", exact: true });
+  await expect(directTrigger).toBeVisible();
+  await directTrigger.click();
+  await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Switch role", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(rosterReads).toEqual([]);
 
   access = undefined;
   await page.goto("/");
-  const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Participant/ });
+  const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez · Participant/ });
   await expect(enter).toBeEnabled();
   access = participant;
   const arrival = page.waitForURL(/\/my-work$/);
@@ -177,10 +173,12 @@ test("a participant entered through the switch can leave from the account area; 
   await arrival;
   const area = await accountArea(page);
   await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
-  await expect(area.locator(".workspace-identity-name")).toHaveText("Marco Alvarez");
+  const trigger = area.getByRole("button", { name: /Marco Alvarez/ });
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toContainText("Marco Alvarez");
   await expect(page.getByText(participant.memberId)).toHaveCount(0);
-  const trigger = area.getByRole("button", { name: "Switch role" });
   await trigger.click();
+  await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
   await expect(page.getByRole("menuitemradio", { checked: true })).toContainText("Marco Alvarez");
   access = operator;
   const departure = page.waitForURL(/\/$/);

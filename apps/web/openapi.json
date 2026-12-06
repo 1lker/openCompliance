@@ -9426,10 +9426,32 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the control title, objective or scope contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicability",
+            "in": "query",
+            "description": "Only controls whose current definition has this applicability",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "excluded"
+              ]
             }
           },
           {
@@ -9467,18 +9489,44 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "The time state of a control's next review, as the controls register filters it.",
+              "description": "The time state of a control's next review, as the controls register filters and reports it.",
               "enum": [
                 "overdue",
                 "due_soon",
                 "upcoming"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Order of the controls register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Current definitions for up to 30 controls in the active operator workspace, newest first",
+            "description": "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9488,7 +9536,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, evidence type, owner or review state",
+            "description": "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -12914,7 +12962,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 immutable control revisions, newest first",
+            "description": "Up to 30 immutable control revisions, newest first, each with its changed fields from the preceding revision",
             "content": {
               "application/json": {
                 "schema": {
@@ -17271,7 +17319,7 @@
           {
             "name": "sourcePlatform",
             "in": "query",
-            "description": "Source compliance platform (ciso_assistant)",
+            "description": "Source compliance platform (ciso_assistant or drata)",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/MigrationSourcePlatform"
@@ -17281,6 +17329,15 @@
             "name": "fileName",
             "in": "query",
             "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "query",
+            "description": "Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body",
             "required": false,
             "schema": {
               "type": "string"
@@ -17355,20 +17412,25 @@
           }
         ],
         "requestBody": {
-          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "description": "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17422,7 +17484,7 @@
             }
           },
           "404": {
-            "description": "Workspace or migrations unavailable in this scope",
+            "description": "Workspace or migrations unavailable in this scope, or staged uploadId not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -17485,7 +17547,7 @@
           {
             "name": "sourcePlatform",
             "in": "query",
-            "description": "Source compliance platform (ciso_assistant)",
+            "description": "Source compliance platform (ciso_assistant or drata)",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/MigrationSourcePlatform"
@@ -17495,6 +17557,15 @@
             "name": "fileName",
             "in": "query",
             "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "query",
+            "description": "Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body",
             "required": false,
             "schema": {
               "type": "string"
@@ -17560,20 +17631,25 @@
           }
         ],
         "requestBody": {
-          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "description": "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17587,7 +17663,98 @@
             }
           },
           "400": {
-            "description": "Invalid options, empty archive, or malformed/unsafe CISO Assistant archive",
+            "description": "Invalid options, empty archive, or malformed/unsafe source archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Migrations unavailable in this scope, or staged uploadId not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Archive exceeds the upload or bounded decompression size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads": {
+      "post": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "createMigrationUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMigrationUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Staged chunked upload session opened for a migration archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid platform or file name",
             "content": {
               "application/json": {
                 "schema": {
@@ -17626,8 +17793,73 @@
               }
             }
           },
-          "413": {
-            "description": "Archive exceeds the upload or bounded decompression size limit",
+          "500": {
+            "description": "Upload session could not be opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads/{uploadId}": {
+      "delete": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "deleteMigrationUpload",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "description": "Upload session ID to discard",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Staged upload session and temporary file discarded"
+          },
+          "400": {
+            "description": "Invalid upload ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Upload session not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -17637,7 +17869,136 @@
             }
           },
           "500": {
-            "description": "Preview could not be computed",
+            "description": "Upload session could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads/{uploadId}/chunks": {
+      "put": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "appendMigrationUploadChunk",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "description": "Upload session ID returned by POST /api/migrations/uploads",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Exact byte offset matching the session's current uploadedBytes",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Next raw byte chunk (1 byte up to maxChunkBytes)",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Chunk appended to the staged migration archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid upload ID, missing offset, or empty chunk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Upload session not found or expired in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Chunk offset does not match the session's current uploadedBytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Chunk exceeds maxChunkBytes or total exceeds configured maxStagedArchiveBytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Chunk could not be staged",
             "content": {
               "application/json": {
                 "schema": {
@@ -18093,7 +18454,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -33909,6 +34270,17 @@
                 ],
                 "description": "Optional external control code preserved from a platform migration."
               },
+              "freshness": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Freshness",
+                    "description": "How recent the evidence on the current revision is under the control's schedule; null on an\nolder revision."
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -33935,6 +34307,17 @@
                 ],
                 "format": "int32",
                 "description": "Months between reviews; null when the control has none, and on an older revision."
+              },
+              "reviewState": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReviewState",
+                    "description": "Server-computed time state of the next review on the current revision, by the rule My work\nuses; null when the control has no next review or on an older revision."
+                  }
+                ]
               },
               "revisedAt": {
                 "type": "string",
@@ -34061,6 +34444,339 @@
           }
         }
       },
+      "ControlFieldChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "title"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "objective"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "scope"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "before": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "owner"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "before": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "applicability"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "applicability_rationale"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string",
+                "format": "date"
+              },
+              "before": {
+                "type": "string",
+                "format": "date"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "next_review_on"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceCadence"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceCadence"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_cadence"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "automated_rule"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceInterval"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceInterval"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_interval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_grace_days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_assignee"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One field that changed between the preceding revision and this revision, with both values."
+      },
       "ControlGap": {
         "type": "object",
         "description": "An applicable control without current evidence.",
@@ -34169,7 +34885,9 @@
         "required": [
           "access",
           "controls",
-          "nextBefore"
+          "nextBefore",
+          "hasMore",
+          "owners"
         ],
         "properties": {
           "access": {
@@ -34181,11 +34899,22 @@
               "$ref": "#/components/schemas/Control"
             }
           },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active filters and sort."
+          },
           "nextBefore": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Distinct owners of controls in this workspace, sorted by display name then ID, for the\nowner filter."
           }
         }
       },
@@ -34595,6 +35324,28 @@
           "due_soon",
           "due",
           "overdue"
+        ]
+      },
+      "ControlRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Control"
+          },
+          {
+            "type": "object",
+            "required": [
+              "changes"
+            ],
+            "properties": {
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ControlFieldChange"
+                },
+                "description": "Fields that changed from the preceding revision, in display order; empty on revision 1."
+              }
+            }
+          }
         ]
       },
       "ConvertGitHubAppManifestRequest": {
@@ -35262,6 +36013,25 @@
             }
           }
         ]
+      },
+      "CreateMigrationUploadRequest": {
+        "type": "object",
+        "description": "Request body to open a staged chunked upload session (`POST /api/migrations/uploads`).",
+        "required": [
+          "sourcePlatform"
+        ],
+        "properties": {
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          }
+        },
+        "additionalProperties": false
       },
       "CreatePolicy": {
         "type": "object",
@@ -43957,6 +44727,8 @@
           "access",
           "documentStorageAvailable",
           "maxArchiveBytes",
+          "maxChunkBytes",
+          "maxStagedArchiveBytes",
           "maxEvidenceFileBytes",
           "allowedEvidenceTypes",
           "imports",
@@ -43985,8 +44757,20 @@
             "type": "integer",
             "minimum": 0
           },
+          "maxChunkBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
           "maxEvidenceFileBytes": {
             "type": "integer",
+            "minimum": 0
+          },
+          "maxStagedArchiveBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
             "minimum": 0
           },
           "nextBefore": {
@@ -44468,7 +45252,8 @@
         "type": "string",
         "description": "Supported source platform for migration imports.",
         "enum": [
-          "ciso_assistant"
+          "ciso_assistant",
+          "drata"
         ]
       },
       "MigrationUnresolvedItem": {
@@ -44519,6 +45304,58 @@
           },
           "sourceLabel": {
             "type": "string"
+          }
+        }
+      },
+      "MigrationUploadSession": {
+        "type": "object",
+        "description": "State of a staged chunked migration upload (`POST /api/migrations/uploads` and\n`PUT /api/migrations/uploads/{uploadId}/chunks`).",
+        "required": [
+          "access",
+          "uploadId",
+          "sourcePlatform",
+          "fileName",
+          "uploadedBytes",
+          "chunkCount",
+          "maxChunkBytes",
+          "maxStagedArchiveBytes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "chunkCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxChunkBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxStagedArchiveBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "uploadedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -51437,7 +52274,7 @@
           "revisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Control"
+              "$ref": "#/components/schemas/ControlRevision"
             }
           }
         }
@@ -54133,6 +54970,13 @@
           "workspaceId"
         ],
         "properties": {
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen."
+          },
           "workspaceId": {
             "type": "string"
           }

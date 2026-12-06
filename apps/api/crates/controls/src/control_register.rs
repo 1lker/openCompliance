@@ -8,7 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     access::{self, Member},
     api_error,
     config::DueSoonWindow,
-    people::{PersonRef, person_sql},
+    people::{PersonRef, person_json, person_sql},
     route_guard::{Admits, OWN_CONTROLS},
     valid_id,
 };
@@ -34,29 +34,10 @@ pub const BODY_LIMIT: usize = 32 * 1024;
 /// owner who no longer may leaves the control without an owner.
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 
-/// SQL: `value` for the current revision of control `c` shown as `snapshot`, and `older` (null when
-/// not given) for an older one.
-macro_rules! current_revision_sql {
-    ($value:literal) => {
-        current_revision_sql!($value, "NULL")
-    };
-    ($value:literal, $older:literal) => {
-        concat!(
-            "CASE WHEN snapshot.revision = (
-                 SELECT COALESCE(max(head.revision), 1) FROM program_control_revisions head
-                 WHERE (head.workspace_id, head.control_id) = (c.workspace_id, c.id)
-             ) THEN ",
-            $value,
-            " ELSE ",
-            $older,
-            " END"
-        )
-    };
-}
-
 /// The columns of a control (`c`) at a revision (`snapshot`), with whether its owner may still
-/// own it.
-fn control_fields() -> String {
+/// own it, its live review state, and its evidence freshness on the current revision.
+fn control_fields(due_soon: &str) -> String {
+    let review_state = date_state("review_schedule.due_on", due_soon);
     [
         "SELECT c.id::text AS id, c.created_by_member_id, c.created_at, c.external_code,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
@@ -67,17 +48,17 @@ fn control_fields() -> String {
                  AND ",
         &CONTROL_OWNERS.member_sql("owner"),
         "
-           ) AS owner_active, ",
+           ) AS owner_active,
+           CASE WHEN rev_head.is_current THEN c.review_interval_months ELSE NULL END AS review_interval_months,
+           review_schedule.due_on AS review_due_on,
+           CASE WHEN rev_head.is_current AND review_schedule.due_on IS NOT NULL THEN ",
+        &review_state,
+        " ELSE NULL END AS review_state,
+           CASE WHEN current_freshness.freshness IS NOT NULL
+                THEN jsonb_build_object('state', current_freshness.freshness, 'date', current_freshness.freshness_on)
+                ELSE NULL
+           END AS freshness, ",
         concat!(
-            // The review schedule belongs to the control as it stands, so only its current
-            // revision carries it; an older revision keeps the next review date it recorded.
-            current_revision_sql!("c.review_interval_months"),
-            " AS review_interval_months, ",
-            current_revision_sql!(
-                "program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)",
-                "(snapshot.definition->>'nextReviewOn')::date"
-            ),
-            " AS review_due_on, ",
             person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"),
             " AS owner, ",
             person_sql!("c.workspace_id", "snapshot.revised_by_member_id"),
@@ -90,6 +71,42 @@ fn control_fields() -> String {
         ),
     ]
     .concat()
+}
+
+/// SQL joins computing the current-revision review schedule and evidence freshness for `c` and
+/// `snapshot`. Older revisions skip freshness evaluation and return null.
+fn control_derived_joins() -> String {
+    let freshness = evidence_schedule::freshness_join(
+        "c.workspace_id",
+        "c.id",
+        "snapshot.revision",
+        "snapshot.definition",
+    );
+    format!(
+        "CROSS JOIN LATERAL (
+             SELECT snapshot.revision = (
+                 SELECT COALESCE(max(head.revision), 1)
+                 FROM program_control_revisions head
+                 WHERE (head.workspace_id, head.control_id) = (c.workspace_id, c.id)
+             ) AS is_current
+         ) rev_head
+         CROSS JOIN LATERAL (
+             SELECT CASE WHEN rev_head.is_current
+                         THEN program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
+                         ELSE (snapshot.definition->>'nextReviewOn')::date
+                    END AS due_on
+         ) review_schedule
+         LEFT JOIN LATERAL (
+             SELECT freshness.freshness, freshness.freshness_on
+             FROM (SELECT TRUE) _only_current
+             {freshness}
+             WHERE rev_head.is_current
+         ) current_freshness ON TRUE"
+    )
+}
+
+fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
+    window.map(|Extension(window)| i32::from(window.days()))
 }
 
 pub const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
@@ -151,9 +168,10 @@ pub fn date_state(date: &str, window: &str) -> String {
     )
 }
 
-/// The time state of a control's next review, as the controls register filters it.
-#[derive(Clone, Copy, Deserialize, ToSchema)]
+/// The time state of a control's next review, as the controls register filters and reports it.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ReviewState {
     Overdue,
     DueSoon,
@@ -232,12 +250,76 @@ pub mod revisions;
 pub mod scope_links;
 pub mod starter_controls;
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "control_applicability", rename_all = "snake_case")]
-enum Applicability {
+pub(crate) enum Applicability {
     Applicable,
     Excluded,
+}
+
+impl Applicability {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Applicable => "applicable",
+            Self::Excluded => "excluded",
+        }
+    }
+}
+
+/// Order of the controls register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlSort {
+    /// Newest controls first (by control ID descending).
+    #[default]
+    Newest,
+    /// Control title A to Z (case-insensitive), then newest ID first.
+    TitleAsc,
+    /// Control title Z to A (case-insensitive), then newest ID first.
+    TitleDesc,
+    /// Soonest next review date first (controls without a review date last), then title and ID.
+    NextReviewAsc,
+    /// Latest next review date first (controls without a review date last), then title and ID.
+    NextReviewDesc,
+}
+
+impl ControlSort {
+    const fn inner_order_sql(self) -> &'static str {
+        match self {
+            Self::Newest => "c.id DESC",
+            Self::TitleAsc => {
+                "lower(current_def.definition->>'title') ASC, current_def.definition->>'title' ASC, c.id DESC"
+            }
+            Self::TitleDesc => {
+                "lower(current_def.definition->>'title') DESC, current_def.definition->>'title' DESC, c.id DESC"
+            }
+            Self::NextReviewAsc => {
+                "current_review.due_on ASC NULLS LAST, lower(current_def.definition->>'title') ASC, current_def.definition->>'title' ASC, c.id DESC"
+            }
+            Self::NextReviewDesc => {
+                "current_review.due_on DESC NULLS LAST, lower(current_def.definition->>'title') ASC, current_def.definition->>'title' ASC, c.id DESC"
+            }
+        }
+    }
+
+    const fn outer_order_sql(self) -> &'static str {
+        match self {
+            Self::Newest => "c.id DESC",
+            Self::TitleAsc => {
+                "lower(snapshot.definition->>'title') ASC, snapshot.definition->>'title' ASC, c.id DESC"
+            }
+            Self::TitleDesc => {
+                "lower(snapshot.definition->>'title') DESC, snapshot.definition->>'title' DESC, c.id DESC"
+            }
+            Self::NextReviewAsc => {
+                "review_schedule.due_on ASC NULLS LAST, lower(snapshot.definition->>'title') ASC, snapshot.definition->>'title' ASC, c.id DESC"
+            }
+            Self::NextReviewDesc => {
+                "review_schedule.due_on DESC NULLS LAST, lower(snapshot.definition->>'title') ASC, snapshot.definition->>'title' ASC, c.id DESC"
+            }
+        }
+    }
 }
 
 #[derive(Deserialize, PartialEq, Serialize, ToSchema)]
@@ -336,6 +418,13 @@ struct Control {
     /// stores. Null when the latest review left the date empty: the control has no next review. An
     /// older revision shows the next review date it recorded.
     review_due_on: Option<NaiveDate>,
+    /// Server-computed time state of the next review on the current revision, by the rule My work
+    /// uses; null when the control has no next review or on an older revision.
+    review_state: Option<ReviewState>,
+    /// How recent the evidence on the current revision is under the control's schedule; null on an
+    /// older revision.
+    #[sqlx(json(nullable))]
+    freshness: Option<evidence_schedule::Freshness>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -353,9 +442,13 @@ pub struct ControlQuery {
 #[serde(rename_all = "camelCase")]
 pub struct ControlListQuery {
     before: Option<String>,
+    q: Option<String>,
+    applicability: Option<Applicability>,
     evidence_cadence: Option<evidence_schedule::CadenceFilter>,
     owner: Option<String>,
     review: Option<ReviewState>,
+    sort: Option<ControlSort>,
+    page: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -365,19 +458,28 @@ pub struct ControlPage {
     controls: Vec<Control>,
     #[schema(required = true)]
     next_before: Option<String>,
+    /// Whether another page follows under the active filters and sort.
+    has_more: bool,
+    /// Distinct owners of controls in this workspace, sorted by display name then ID, for the
+    /// owner filter.
+    owners: Vec<PersonRef>,
 }
 
 #[utoipa::path(
     get, path = "/api/controls", operation_id = "listControls",
     params(
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)"),
+        ("q" = Option<String>, Query, description = "Text the control title, objective or scope contains, ignoring case; at most 160 characters"),
+        ("applicability" = inline(Option<Applicability>), Query, description = "Only controls whose current definition has this applicability"),
         ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one"),
         ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
-        ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses")
+        ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
+        ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
     ),
     responses(
-        (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
-        (status = 400, description = "Invalid page cursor, evidence type, owner or review state", body = ApiError),
+        (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)", body = ControlPage),
+        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -391,15 +493,35 @@ pub async fn list(
 ) -> Result<Json<ControlPage>, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let page = query.page.as_deref().map(positive_id).transpose()?;
+    if before.is_some() && (page.is_some() || sort != ControlSort::Newest) {
+        return Err(invalid());
+    }
+    let offset = match page {
+        Some(number) => (number - 1)
+            .checked_mul(PAGE_SIZE as i64)
+            .ok_or_else(invalid)?,
+        None => 0,
+    };
+    let search = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if search.is_some_and(|value| value.contains('\0') || value.chars().count() > TITLE_MAX) {
+        return Err(invalid());
+    }
     if query.owner.as_deref().is_some_and(|owner| !valid_id(owner)) {
         return Err(invalid());
     }
-    let definition = format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})");
-    let cadence = evidence_schedule::cadence_of(&definition);
-    let next_review = reviews::review_due_on("c.workspace_id", "c.id", &definition);
-    let review_state = date_state(&next_review, "$7::int");
-    let control_fields = control_fields();
+    let cadence = evidence_schedule::cadence_of("current_def.definition");
+    let review_state = date_state("current_review.due_on", "$7::int");
+    let control_fields = control_fields("$7::int");
+    let derived_joins = control_derived_joins();
+    let inner_order = sort.inner_order_sql();
+    let outer_order = sort.outer_order_sql();
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{control_fields}
          FROM (
@@ -409,11 +531,23 @@ pub async fn list(
                  WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
                  ORDER BY r.revision DESC LIMIT 1
              ) head ON TRUE
+             CROSS JOIN LATERAL (
+                 SELECT COALESCE(head.definition, {ORIGINAL_DEFINITION}) AS definition
+             ) current_def
+             CROSS JOIN LATERAL (
+                 SELECT program_control_review_due_on(c.workspace_id, c.id, (current_def.definition->>'nextReviewOn')::date) AS due_on
+             ) current_review
              WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
                AND ($4::text IS NULL OR {cadence} = $4)
-               AND ($5::text IS NULL OR {definition}->>'ownerMemberId' = $5)
-               AND ($6::text IS NULL OR ({next_review} IS NOT NULL AND {review_state} = $6))
-             ORDER BY c.id DESC LIMIT $3
+               AND ($5::text IS NULL OR current_def.definition->>'ownerMemberId' = $5)
+               AND ($6::text IS NULL OR (current_review.due_on IS NOT NULL AND {review_state} = $6))
+               AND ($8::text IS NULL OR current_def.definition->>'applicability' = $8)
+               AND ($9::text IS NULL
+                    OR strpos(lower(current_def.definition->>'title'), lower($9)) > 0
+                    OR strpos(lower(current_def.definition->>'objective'), lower($9)) > 0
+                    OR strpos(lower(current_def.definition->>'scope'), lower($9)) > 0)
+             ORDER BY {inner_order}
+             LIMIT $3 OFFSET $10
          ) c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
@@ -422,7 +556,8 @@ pub async fn list(
                     COALESCE(latest.revised_by_member_id, c.created_by_member_id) AS revised_by_member_id,
                     COALESCE(latest.revised_at, c.created_at) AS revised_at
          ) snapshot
-         ORDER BY c.id DESC"
+         {derived_joins}
+         ORDER BY {outer_order}"
     ))
     .bind(&member.workspace_id)
     .bind(before)
@@ -434,21 +569,47 @@ pub async fn list(
     )
     .bind(query.owner.as_deref())
     .bind(query.review.map(ReviewState::as_str))
-    .bind(window.map(|Extension(window)| i32::from(window.days())))
+    .bind(due_soon_days(window))
+    .bind(query.applicability.map(Applicability::as_str))
+    .bind(search)
+    .bind(offset)
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    let next_before = if controls.len() > PAGE_SIZE {
+    let has_more = controls.len() > PAGE_SIZE;
+    if has_more {
         controls.truncate(PAGE_SIZE);
-        controls.last().map(|control| control.id.clone())
-    } else {
-        None
-    };
+    }
+    let next_before = (has_more && sort == ControlSort::Newest)
+        .then(|| controls.last().map(|control| control.id.clone()))
+        .flatten();
+    let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(&format!(
+        "SELECT person FROM (
+             SELECT {owner} AS person
+             FROM (
+                 SELECT DISTINCT COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id
+                 FROM program_controls c
+                 {LATEST_CONTROL_REVISION}
+                 WHERE c.workspace_id = $1
+             ) held
+         ) named
+         ORDER BY lower(named.person->>'displayName') ASC, named.person->>'id' ASC",
+        owner = person_json("$1", "held.owner_member_id"),
+    ))
+    .bind(&member.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .into_iter()
+    .map(|DbJson(person)| person)
+    .collect();
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ControlPage {
         access: member,
         controls,
         next_before,
+        has_more,
+        owners,
     }))
 }
 
@@ -469,12 +630,14 @@ pub async fn list(
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<CreateControl>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let due_soon = due_soon_days(window);
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
-    if let Some(control) = by_request(&mut tx, &member, &input.request_id).await? {
+    if let Some(control) = by_request(&mut tx, &member, &input.request_id, due_soon).await? {
         return finish_write(tx, member, control, &input.definition, StatusCode::OK).await;
     }
 
@@ -487,7 +650,7 @@ pub async fn create(
     )
     .await?;
     let created = insert_control(&mut tx, &member, definition, &input.request_id, None).await?;
-    let control = by_request(&mut tx, &member, &input.request_id)
+    let control = by_request(&mut tx, &member, &input.request_id, due_soon)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     let status = if let Some(id) = created {
@@ -639,8 +802,10 @@ async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
+    due_soon: Option<i32>,
 ) -> Result<Option<Control>, ApiFailure> {
-    let control_fields = control_fields();
+    let control_fields = control_fields("$4::int");
+    let derived_joins = control_derived_joins();
     sqlx::query_as(&format!(
         "{control_fields}
          FROM program_controls c
@@ -648,11 +813,13 @@ async fn by_request(
              SELECT {ORIGINAL_DEFINITION} AS definition, 1 AS revision,
                     c.created_by_member_id AS revised_by_member_id, c.created_at AS revised_at
          ) snapshot
+         {derived_joins}
          WHERE c.workspace_id=$1 AND c.created_by_member_id=$2 AND c.request_id=$3"
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(due_soon)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)

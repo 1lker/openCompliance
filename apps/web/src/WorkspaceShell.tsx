@@ -1,6 +1,8 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MobileNavToggle } from "@astryxdesign/core/MobileNav";
 import {
   SideNav,
@@ -16,12 +18,14 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import AboutButton from "./about/AboutButton";
+import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
+import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { providerOfScreen } from "./connectors/providerDisplay";
-import { useExampleIdentity } from "./example-roles/useExampleRoster";
+import { useExampleIdentity, useExampleRoster } from "./example-roles/useExampleRoster";
 import { workspaceHref } from "./routes/paths";
+import { AccountMenu } from "./ui/AccountMenu";
 import type { MarkRef } from "./ui/marks/manifest";
 import { PageHeaderActions, PageWithHeader } from "./ui/PageHeader";
 import {
@@ -194,110 +198,127 @@ function WorkspaceRailHeader({
   );
 }
 
-function workspaceMonogram(label: string): string {
-  const initials = label.trim().split(/\s+/).slice(0, 2).map((word) => word.slice(0, 1)).join("");
-  return (initials || "W").toUpperCase();
-}
-
 function WorkspaceRailDock({
   access,
   roleLabel,
-  appearanceMenu,
-  collapsedAppearanceMenu,
-  signOutControl,
-  collapsedSignOutControl,
-  roleSwitchMenu,
-  collapsedRoleSwitchMenu,
+  onOpenAbout,
+  onSignOut,
+  signOutBusy,
 }: {
   access: WorkspaceAccess;
   roleLabel: string;
-  appearanceMenu: ReactNode;
-  collapsedAppearanceMenu: ReactNode;
-  signOutControl: ReactNode;
-  collapsedSignOutControl: ReactNode;
-  roleSwitchMenu?: ReactNode;
-  collapsedRoleSwitchMenu?: ReactNode;
+  onOpenAbout: () => void;
+  onSignOut: () => void;
+  signOutBusy: boolean;
 }) {
-  const { isCollapsed, toggle } = useSideNavCollapse();
+  const { isCollapsed } = useSideNavCollapse();
   const { isExampleWorkspace, displayName } = useExampleIdentity(access);
+  const roles = useExampleRoster(false);
+  const { appearance, setAppearance } = useAppearance();
   const renderMode = useSideNavRenderMode();
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
-  const primaryLabel = displayName ?? roleLabel;
-  const monogram = workspaceMonogram(primaryLabel);
+  const person = displayName ? { id: access.memberId, displayName } : null;
+  const switchRole =
+    isExampleWorkspace && roles.state.kind === "ready" && roles.state.roster.workspaceId === access.workspaceId
+      ? {
+          currentId: access.memberId,
+          options: roles.state.roster.members.map((member) => ({
+            id: member.memberId,
+            displayName: member.displayName,
+            roleLabel: roleLabels[member.role],
+          })),
+          pending: roles.pendingMemberId !== null,
+          onSelect: (memberId: string) => {
+            if (roles.state.kind !== "ready") return;
+            const member = roles.state.roster.members.find((candidate) => candidate.memberId === memberId);
+            if (member && member.memberId !== access.memberId) roles.switchTo(member);
+          },
+        }
+      : undefined;
 
-  if (compactRail) {
-    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace && "Example workspace"]
-      .filter(Boolean)
-      .join(" · ");
-    return (
-      <VStack gap={1.5} hAlign="center" className="workspace-rail-dock workspace-rail-dock-collapsed">
-        <Tooltip content={identityLabel} placement="end">
-          <Button
-            variant="ghost"
-            size="sm"
-            label={identityLabel}
-            className="workspace-collapsed-monogram"
-            onClick={toggle}
-          >
-            <span aria-hidden="true">{monogram}</span>
-          </Button>
-        </Tooltip>
-        {isExampleWorkspace && collapsedRoleSwitchMenu}
-        {collapsedAppearanceMenu}
-        <AboutButton layout="collapsed" />
-        {collapsedSignOutControl}
-      </VStack>
-    );
-  }
+  const accountMenu = (
+    <AccountMenu
+      person={person}
+      role={roleLabel}
+      isExampleWorkspace={isExampleWorkspace}
+      workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
+      layout={compactRail ? "collapsed" : "rail"}
+      submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
+      switchRole={switchRole}
+      appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} />}
+      onAbout={onOpenAbout}
+      onSignOut={onSignOut}
+      signOutBusy={signOutBusy}
+    />
+  );
 
   return (
     <VStack
       gap={2}
-      className="workspace-rail-dock"
+      className={compactRail ? "workspace-rail-dock workspace-rail-dock-collapsed" : "workspace-rail-dock"}
       data-in-drawer={isInDrawer ? "true" : undefined}
     >
-      <HStack gap={2} vAlign="center" className="workspace-identity-row">
-        <span className="workspace-monogram" aria-hidden="true">
-          {monogram}
-        </span>
-        <VStack gap={0.5} className="workspace-identity-meta">
-          <Text type="label" weight="semibold" className="workspace-identity-name">
-            <bdi>{primaryLabel}</bdi>
-          </Text>
-          {displayName && <Text type="supporting">{roleLabel}</Text>}
-          {isExampleWorkspace && <ExampleWorkspaceTag />}
-        </VStack>
-      </HStack>
-      <VStack gap={0.5} className="workspace-rail-utilities">
-        {isExampleWorkspace && roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
-        <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
-        <HStack gap={0.5}>
-          <AboutButton layout="rail" />
-          {signOutControl}
-        </HStack>
-      </VStack>
+      <Divider />
+      {compactRail ? <HStack justify="center">{accountMenu}</HStack> : accountMenu}
     </VStack>
   );
 }
 
 /** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
-function PublicRailDock({ appearanceMenu, collapsedAppearanceMenu }: { appearanceMenu: ReactNode; collapsedAppearanceMenu: ReactNode }) {
+function PublicRailDock({ onOpenAbout }: { onOpenAbout: () => void }) {
   const { isCollapsed } = useSideNavCollapse();
+  const { appearance, setAppearance } = useAppearance();
   const renderMode = useSideNavRenderMode();
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   if (isCollapsed && !isInDrawer) {
     return (
-      <VStack gap={1.5} hAlign="center" className="workspace-rail-dock workspace-rail-dock-collapsed">
-        {collapsedAppearanceMenu}
-        <AboutButton layout="collapsed" />
+      <VStack gap={2} className="workspace-rail-dock workspace-rail-dock-collapsed">
+        <Divider />
+        <VStack gap={1.5} hAlign="center">
+          <AppearanceMenu
+            appearance={appearance}
+            onChange={setAppearance}
+            alignment="start"
+            placement="end"
+            isIconOnly
+          />
+          <Button
+            label="About"
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            icon={<Icon icon="info" size="sm" />}
+            tooltip="About"
+            onClick={onOpenAbout}
+          />
+        </VStack>
       </VStack>
     );
   }
   return (
-    <VStack gap={0.5} className="workspace-rail-dock workspace-rail-utilities" data-in-drawer={isInDrawer ? "true" : undefined}>
-      <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
-      <AboutButton layout="rail" />
+    <VStack gap={2} className="workspace-rail-dock" data-in-drawer={isInDrawer ? "true" : undefined}>
+      <Divider />
+      <VStack gap={0.5} className="workspace-public-dock">
+        <AppearanceMenu
+          appearance={appearance}
+          onChange={setAppearance}
+          alignment="start"
+          placement="above"
+          width="100%"
+          showIcon
+          className="workspace-public-dock-action"
+        />
+        <Button
+          label="About"
+          variant="ghost"
+          size="sm"
+          width="100%"
+          icon={<Icon icon="info" size="sm" />}
+          className="workspace-public-dock-action"
+          onClick={onOpenAbout}
+        />
+      </VStack>
     </VStack>
   );
 }
@@ -305,13 +326,8 @@ function PublicRailDock({ appearanceMenu, collapsedAppearanceMenu }: { appearanc
 export default function WorkspaceShell({
   view,
   access,
-  appearanceMenu,
-  railAppearanceMenu,
-  collapsedAppearanceMenu,
-  signOutControl,
-  collapsedSignOutControl,
-  roleSwitchMenu,
-  collapsedRoleSwitchMenu,
+  onSignOut,
+  signOutBusy = false,
   actions,
   description,
   hasOwnHeader = false,
@@ -320,13 +336,8 @@ export default function WorkspaceShell({
 }: {
   view: View;
   access?: WorkspaceAccess;
-  appearanceMenu: ReactNode;
-  railAppearanceMenu?: ReactNode;
-  collapsedAppearanceMenu?: ReactNode;
-  signOutControl?: ReactNode;
-  collapsedSignOutControl?: ReactNode;
-  roleSwitchMenu?: ReactNode;
-  collapsedRoleSwitchMenu?: ReactNode;
+  onSignOut?: () => void;
+  signOutBusy?: boolean;
   actions?: ReactNode;
   description?: string;
   /** The content renders its own PageHeader, as a record detail does with the record's name as its title. */
@@ -335,6 +346,7 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const isCompact = useIsCompactNav();
+  const [aboutOpen, setAboutOpen] = useState(false);
   const expandFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
 
@@ -382,18 +394,12 @@ export default function WorkspaceShell({
         <WorkspaceRailDock
           access={access}
           roleLabel={roleLabel}
-          appearanceMenu={railAppearanceMenu ?? appearanceMenu}
-          collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
-          signOutControl={signOutControl}
-          collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
-          roleSwitchMenu={roleSwitchMenu}
-          collapsedRoleSwitchMenu={collapsedRoleSwitchMenu}
+          onOpenAbout={() => setAboutOpen(true)}
+          onSignOut={onSignOut ?? (() => undefined)}
+          signOutBusy={signOutBusy}
         />
       ) : (
-        <PublicRailDock
-          appearanceMenu={railAppearanceMenu ?? appearanceMenu}
-          collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
-        />
+        <PublicRailDock onOpenAbout={() => setAboutOpen(true)} />
       )}
     >
       {!access && publicLinks.map((link) => (
@@ -481,6 +487,7 @@ export default function WorkspaceShell({
           {children}
         </PageWithHeader>
       </VStack>
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </AppShell>
   );
 }
