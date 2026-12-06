@@ -1330,7 +1330,7 @@ test("shows an error banner with Retry without downloading when an export page f
 
   const alert = detailsDrawer.getByRole("alert");
   await expect(alert).toBeVisible();
-  const retryButton = alert.getByRole("button", { name: "Retry", exact: true });
+  const retryButton = detailsDrawer.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   expect(downloads).toBe(0);
   await expect(exportButton).toBeEnabled();
@@ -1346,5 +1346,6 @@ test("shows an error banner with Retry without downloading when an export page f
   expect(exported.sourceLinks.map((item) => item.id)).toEqual(allLinks.map((item) => item.id));
   expect(exported.unresolvedItems.map((item) => item.id)).toEqual(allUnresolved.map((item) => item.id));
   await expect(detailsDrawer.getByRole("alert")).toHaveCount(0);
+  await expect(retryButton).toHaveCount(0);
   expect(downloads).toBe(1);
 });
