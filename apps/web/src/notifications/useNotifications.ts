@@ -68,7 +68,13 @@ export function useNotifications(
   const [testResult, setTestResult] = useState<TestResult>(null);
   const [trail, setTrail] = useState<PageTrail>({ key: "", parentOf: {} });
   const scope = useRef<string | null>(null);
+  const loadAbort = useRef<AbortController | null>(null);
   const sendAbort = useRef<AbortController | null>(null);
+  const skipLoad = useRef<{ scopeKey: string; attempt: number } | null>(null);
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const attemptRef = useRef(attempt);
+  attemptRef.current = attempt;
 
   const scopeKey = access ? `${access.workspaceId}:${access.memberId}:${access.role}:${sessionKey}` : "";
   const trailKey = access ? `${scopeKey}:${status ?? ""}` : "";
@@ -85,17 +91,38 @@ export function useNotifications(
   }, [onAccessChange]);
 
   useEffect(() => {
+    const skipped = skipLoad.current;
+    skipLoad.current = null;
     if (!access) {
       scope.current = null;
+      loadAbort.current?.abort();
+      loadAbort.current = null;
       sendAbort.current?.abort();
       sendAbort.current = null;
+      setSending(false);
+      return;
+    }
+    // The log is kept only for the same member in the same session: scope changes clear it.
+    const sameScope = scope.current === scopeKey;
+    if (!sameScope && sendAbort.current) {
+      sendAbort.current.abort();
+      sendAbort.current = null;
+      setSending(false);
+    }
+    scope.current = scopeKey;
+    if (
+      sameScope
+      && skipped !== null
+      && skipped.scopeKey === scopeKey
+      && skipped.attempt === attempt
+      && status === null
+      && after === null
+    ) {
       return;
     }
     const controller = new AbortController();
+    loadAbort.current = controller;
     const { signal } = controller;
-    // The log is kept only for the same member in the same session: scope changes clear it.
-    const sameScope = scope.current === scopeKey;
-    scope.current = scopeKey;
     setState((current) => ({ kind: "loading", last: sameScope ? lastOf(current) : undefined }));
     void listDeliveries(access, { after, status }, signal).then(
       (log) => {
@@ -117,7 +144,10 @@ export function useNotifications(
         if (!signal.aborted) fail(error);
       },
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (loadAbort.current === controller) loadAbort.current = null;
+    };
   }, [access, scopeKey, trailKey, attempt, status, after, fail]);
 
   useEffect(() => () => {
@@ -140,17 +170,18 @@ export function useNotifications(
     void sendTest(access, controller.signal).then(
       (log) => {
         if (controller.signal.aborted) return;
+        loadAbort.current?.abort();
+        loadAbort.current = null;
         // The reply lists every status from page 1, so the URL filter and cursor clear to match it.
-        if (log.nextAfter) {
-          const resetKey = `${scopeKey}:`;
-          setTrail({ key: resetKey, parentOf: { [log.nextAfter]: null } });
-        }
+        const resetKey = `${scopeKey}:`;
+        setTrail({ key: resetKey, parentOf: log.nextAfter ? { [log.nextAfter]: null } : {} });
         setState({
           kind: "ready",
           loaded: { ...log, loadedAt: new Date().toISOString(), status: null, after: null },
         });
         setTestResult({ kind: "queued" });
-        if (status !== null || after !== null) {
+        if (routeRef.current.status !== null || routeRef.current.after !== null) {
+          skipLoad.current = { scopeKey, attempt: attemptRef.current };
           onNavigateSearch(notificationsSearch({ status: null, after: null }), { replace: true });
         }
       },
@@ -170,7 +201,7 @@ export function useNotifications(
         setSending(false);
       }
     });
-  }, [access, scopeKey, status, after, onNavigateSearch, fail]);
+  }, [access, scopeKey, onNavigateSearch, fail]);
 
   const clearTestResult = useCallback(() => setTestResult(null), []);
 

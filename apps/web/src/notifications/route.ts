@@ -8,9 +8,15 @@ export type NotificationsRoute = {
 };
 
 const VALID_AFTER = /^[1-9][0-9]*$/;
+const MAX_AFTER = "9223372036854775807";
 
 function isDeliveryStatus(value: string | null): value is DeliveryStatus {
   return value !== null && (deliveryStatuses as readonly string[]).includes(value);
+}
+
+function isValidAfter(value: string | null): value is string {
+  if (value === null || !VALID_AFTER.test(value)) return false;
+  return value.length < MAX_AFTER.length || (value.length === MAX_AFTER.length && value <= MAX_AFTER);
 }
 
 /** Reads the notifications status filter and page cursor from a workspace view search string. */
@@ -20,7 +26,7 @@ export function parseNotificationsRoute(search: string): NotificationsRoute {
   const rawAfter = params.get("after");
   return {
     status: isDeliveryStatus(rawStatus) ? rawStatus : null,
-    after: rawAfter !== null && VALID_AFTER.test(rawAfter) ? rawAfter : null,
+    after: isValidAfter(rawAfter) ? rawAfter : null,
   };
 }
 
