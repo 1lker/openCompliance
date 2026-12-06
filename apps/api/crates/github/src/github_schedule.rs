@@ -399,7 +399,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     // write holds the current policy lock and the job's claim, as every other write of the run.
     let settings = {
         let mut database = state.pool.acquire().await?;
-        github_tests::alerts::AlertSettings::resolve(&mut database, &job.workspace).await?
+        github_tests::run::RunSettings::resolve(&mut database, &job.workspace).await?
     };
     let results = github_tests::run::collect(connection, &repositories, &settings).await;
     let mut tx = state.pool.begin().await?;

@@ -584,6 +584,9 @@
       "scope": "Source code repositories and build pipelines.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.repository-visibility-approved@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

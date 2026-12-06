@@ -8,7 +8,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{alerts, report, run};
+use super::{report, run};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -132,7 +132,7 @@ pub async fn run_now(
         let selected = github_repositories::selected(&mut tx, &member.workspace_id, installation)
             .await
             .map_err(access::unavailable)?;
-        let settings = alerts::AlertSettings::resolve(&mut tx, &member.workspace_id)
+        let settings = run::RunSettings::resolve(&mut tx, &member.workspace_id)
             .await
             .map_err(access::unavailable)?;
         tx.commit().await.map_err(access::unavailable)?;

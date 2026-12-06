@@ -1,6 +1,6 @@
 //! The GitHub settings rules: their identity, the permissions each needs and their catalog text.
 
-use super::alerts;
+use super::{alerts, visibility};
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
     connector_contract::{Provider, RuleIdentity, portable::Judge},
@@ -216,6 +216,14 @@ pub const SECRET_ALERTS_RESOLVED: RuleIdentity = rule(
     "No secret scanning alert stays open longer than the days the operator set.",
 );
 
+pub const REPOSITORY_VISIBILITY: RuleIdentity = rule(
+    "github.repository-visibility-approved",
+    "github.repository-visibility-approved@1",
+    &["metadata:read"],
+    "Public repositories approved",
+    "Every selected repository that is public is on the operator's list of repositories approved to be public.",
+);
+
 /// Rules that judge each selected repository's open alerts against the days the operator set,
 /// in the order the screen lists them, after [`REPOSITORY_RULES`].
 pub const ALERT_RULES: [RuleIdentity; 5] = [
@@ -224,6 +232,17 @@ pub const ALERT_RULES: [RuleIdentity; 5] = [
     DEPENDABOT_MEDIUM_LOW,
     CODE_SCANNING_CRITICAL_HIGH,
     SECRET_ALERTS_RESOLVED,
+];
+
+/// Rules that run once per selected repository and judge with the operator's settings, in the
+/// order the screen lists them, after [`REPOSITORY_RULES`].
+pub const JUDGED_RULES: [RuleIdentity; 6] = [
+    DEPENDABOT_CRITICAL,
+    DEPENDABOT_HIGH,
+    DEPENDABOT_MEDIUM_LOW,
+    CODE_SCANNING_CRITICAL_HIGH,
+    SECRET_ALERTS_RESOLVED,
+    REPOSITORY_VISIBILITY,
 ];
 
 /// Rules that run once per selected repository, in the order the screen lists them.
@@ -250,7 +269,7 @@ const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in f
 
 const ALERTS_INSUFFICIENT: &str = "The feature is off or not available on the plan, so an empty list proves nothing; whether it is on, or the open alerts, could not be read in full, for example because the GitHub App has not been granted the permission named, GitHub limited requests or a page did not arrive; or alerts of the judged severity are open and the days for them are not set.";
 
-pub const CATALOG: [CatalogRule; 17] = [
+pub const CATALOG: [CatalogRule; 18] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -455,10 +474,36 @@ pub const CATALOG: [CatalogRule; 17] = [
             insufficient_when: ALERTS_INSUFFICIENT,
         }],
     },
+    CatalogRule {
+        rule: REPOSITORY_VISIBILITY,
+        resource_scope: "Every repository selected for the GitHub connection.",
+        how_to_fix: "Make the repository private or internal in its settings, or, when it is meant to be public, add its full name to the approved public repositories on this test's page.",
+        versions: &[RuleVersion {
+            version: REPOSITORY_VISIBILITY.version,
+            checks: "The repository's visibility as GitHub shows it, read with Metadata (read), and, for a public repository, whether its full name is on the approved public repositories set on this test's page. Names are compared without regard to case.",
+            passes_when: "The repository is private or internal, or it is public and on the approved list. A repository that is not public passes even while the list is not set.",
+            fails_when: "The repository is public and the approved list, set or confirmed empty, does not name it.",
+            insufficient_when: "GitHub did not show the repository or its visibility, or the repository is public and the approved list is not set.",
+        }],
+    },
 ];
 
 /// The settings the GitHub rules judge with, by rule.
-pub const PARAMETERS: [RuleParameters; 5] = alerts::PARAMETERS;
+pub const PARAMETERS: [RuleParameters; 6] = [
+    alerts::PARAMETERS[0],
+    alerts::PARAMETERS[1],
+    alerts::PARAMETERS[2],
+    alerts::PARAMETERS[3],
+    alerts::PARAMETERS[4],
+    visibility::PARAMETERS,
+];
 
 /// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
-pub const JUDGES: [Judge; 5] = alerts::JUDGES;
+pub const JUDGES: [Judge; 6] = [
+    alerts::JUDGES[0],
+    alerts::JUDGES[1],
+    alerts::JUDGES[2],
+    alerts::JUDGES[3],
+    alerts::JUDGES[4],
+    visibility::JUDGE,
+];

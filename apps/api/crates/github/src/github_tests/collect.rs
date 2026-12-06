@@ -230,6 +230,7 @@ pub async fn repository(
             code_scanning: None,
             secret_scanning: None,
         },
+        visibility: super::visibility::shown(&described),
     };
     facts.alerts = open_alerts(transport, &token, installation, &base, &facts).await;
     Ok(facts)

@@ -253,6 +253,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[14],
     github_tests::rules::CATALOG[15],
     github_tests::rules::CATALOG[16],
+    github_tests::rules::CATALOG[17],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,
@@ -292,7 +293,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
-    .chain(github_tests::rules::ALERT_RULES)
+    .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
 }
 

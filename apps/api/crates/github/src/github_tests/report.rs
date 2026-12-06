@@ -10,7 +10,7 @@ use sqlx::{PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use super::{
-    rules::{ALERT_RULES, ORGANIZATION_RULES, REPOSITORY_RULES},
+    rules::{JUDGED_RULES, ORGANIZATION_RULES, REPOSITORY_RULES},
     run::MISSING_PERMISSION_KEY,
 };
 use crate::{
@@ -90,7 +90,7 @@ struct Row {
 fn rule(id: &str) -> Option<RuleIdentity> {
     REPOSITORY_RULES
         .into_iter()
-        .chain(ALERT_RULES)
+        .chain(JUDGED_RULES)
         .chain(ORGANIZATION_RULES)
         .find(|rule| rule.id == id)
 }
@@ -130,7 +130,7 @@ pub async fn read(
     selected: &[SelectedRepository],
 ) -> Result<Report, sqlx::Error> {
     let every_repository_rule: Vec<RuleIdentity> =
-        REPOSITORY_RULES.into_iter().chain(ALERT_RULES).collect();
+        REPOSITORY_RULES.into_iter().chain(JUDGED_RULES).collect();
     let repository_rules: Vec<&str> = every_repository_rule.iter().map(|rule| rule.id).collect();
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     let rows = sqlx::query_as::<_, Row>(

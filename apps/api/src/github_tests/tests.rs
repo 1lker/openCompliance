@@ -113,6 +113,7 @@ fn facts(
             code_scanning: Some(Ok(Vec::new())),
             secret_scanning: Some(Ok(Vec::new())),
         },
+        visibility: Some("private".to_owned()),
     }
 }
 
@@ -714,7 +715,7 @@ fn every_rule_is_in_the_shipped_catalog_and_mapped_to_a_starter_control() {
     let library = crate::control_register::starter_controls::library::require_valid().unwrap();
     for rule in REPOSITORY_RULES
         .iter()
-        .chain(&rules::ALERT_RULES)
+        .chain(&rules::JUDGED_RULES)
         .chain(&rules::ORGANIZATION_RULES)
     {
         let entry = test_catalog::rule_of(rule.version).expect("the rule is shipped");
@@ -803,6 +804,8 @@ struct GitHub {
     secret_open: Vec<Value>,
     /// Whether the Dependabot listing's next link names a page number instead of a cursor.
     broken_cursor: bool,
+    /// The repository's `visibility`.
+    visibility: &'static str,
 }
 
 #[derive(Clone)]
@@ -846,6 +849,7 @@ impl Synthetic {
                 (12, "jonas-weber", "enabled"),
             ],
             accounts_per_page: 2,
+            visibility: "private",
             ..GitHub::default()
         })))
     }
@@ -962,11 +966,13 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
     if id != REPOSITORY {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let security_and_analysis = source.with(|github| github.security_and_analysis.clone());
+    let (security_and_analysis, visibility) =
+        source.with(|github| (github.security_and_analysis.clone(), github.visibility));
     Json(json!({
         "id": REPOSITORY,
         "name": "payments-api",
         "full_name": "northwind/payments-api",
+        "visibility": visibility,
         "owner": {"login": "northwind"},
         "default_branch": "main",
         "security_and_analysis": security_and_analysis
@@ -2216,7 +2222,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     let outcomes = outcome_by_rule(repository);
     assert_eq!(
         outcomes.len(),
-        REPOSITORY_RULES.len() + rules::ALERT_RULES.len()
+        REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()
     );
     assert_eq!(outcomes["github.production-branch-protected"], "passed");
     assert_eq!(
@@ -2241,7 +2247,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     assert_eq!(
         checks,
         i64::try_from(
-            REPOSITORY_RULES.len() + rules::ALERT_RULES.len() + rules::ORGANIZATION_RULES.len()
+            REPOSITORY_RULES.len() + rules::JUDGED_RULES.len() + rules::ORGANIZATION_RULES.len()
         )
         .unwrap()
     );
@@ -2381,7 +2387,7 @@ async fn a_scheduled_job_runs_the_settings_tests_for_each_selected_repository() 
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(
         outcome_by_rule(&report["repositories"][0]).len(),
-        REPOSITORY_RULES.len() + rules::ALERT_RULES.len(),
+        REPOSITORY_RULES.len() + rules::JUDGED_RULES.len(),
         "{report}"
     );
     assert_eq!(
@@ -2570,15 +2576,10 @@ async fn selected_repository_targets_use_the_immutable_id() {
     let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     let connection =
         Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
-    let results = run::collect(
-        &connection,
-        &[selected],
-        &crate::github_tests::alerts::AlertSettings::defaults(),
-    )
-    .await;
+    let results = run::collect(&connection, &[selected], &run::RunSettings::defaults()).await;
     assert_eq!(
         results.len(),
-        REPOSITORY_RULES.len() + rules::ALERT_RULES.len()
+        REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()
     );
     for result in &results {
         assert_eq!(result.collection().target.id, REPOSITORY.to_string());
@@ -3094,3 +3095,4 @@ async fn a_run_disconnected_while_github_was_read_records_nothing() {
 }
 
 mod alerts;
+mod visibility;
