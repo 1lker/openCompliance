@@ -575,17 +575,18 @@ pub async fn update(
         return Err(conflict("emergency_type_permanent"));
     }
     let scope = viewer_scope(&member);
-    if scope != ViewerScope::Workspace {
-        if locked.state != ChangeState::Draft {
-            return Err(conflict("invalid_state_transition"));
-        }
-    } else if matches!(locked.state, ChangeState::Closed | ChangeState::Rejected) {
-        return Err(conflict("invalid_state_transition"));
-    } else if matches!(
-        locked.state,
-        ChangeState::Approved | ChangeState::Implemented | ChangeState::ImplementedWithoutApproval
-    ) && fields.change_type != locked.change_type
-    {
+    let disallowed_edit = if scope != ViewerScope::Workspace {
+        locked.state != ChangeState::Draft
+    } else {
+        matches!(locked.state, ChangeState::Closed | ChangeState::Rejected)
+            || (matches!(
+                locked.state,
+                ChangeState::Approved
+                    | ChangeState::Implemented
+                    | ChangeState::ImplementedWithoutApproval
+            ) && fields.change_type != locked.change_type)
+    };
+    if disallowed_edit {
         return Err(conflict("invalid_state_transition"));
     }
 

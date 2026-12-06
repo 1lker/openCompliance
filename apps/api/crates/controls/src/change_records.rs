@@ -40,7 +40,9 @@ mod tests {
     #[test]
     fn emergency_deadline_uses_checked_arithmetic_and_rejects_out_of_range_windows() {
         let implemented = Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap();
-        let due = emergency_due_at(implemented, EMERGENCY_WINDOW_DEFAULT_HOURS).unwrap();
+        let due = emergency_due_at(implemented, EMERGENCY_WINDOW_DEFAULT_HOURS)
+            .ok()
+            .expect("default emergency window should compute deadline");
         assert_eq!(due, Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap());
 
         assert!(emergency_due_at(implemented, 0).is_err());
@@ -155,9 +157,16 @@ mod tests {
 
     #[test]
     fn checklist_validation_enforces_exact_six_steps() {
-        assert_eq!(validate_checklist(None).unwrap(), vec![false; CHECKLIST_LEN]);
         assert_eq!(
-            validate_checklist(Some(vec![true, false, true, false, true, false])).unwrap(),
+            validate_checklist(None)
+                .ok()
+                .expect("default checklist should succeed"),
+            vec![false; CHECKLIST_LEN]
+        );
+        assert_eq!(
+            validate_checklist(Some(vec![true, false, true, false, true, false]))
+                .ok()
+                .expect("six-item checklist should succeed"),
             vec![true, false, true, false, true, false]
         );
         assert!(validate_checklist(Some(vec![true; 5])).is_err());

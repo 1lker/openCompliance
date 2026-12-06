@@ -375,74 +375,46 @@ impl ColumnMap {
         for (idx, raw) in headers.iter().enumerate() {
             match normalize_header(raw).as_str() {
                 "title" | "summary" | "change_title" => {
-                    if map.title.is_none() {
-                        map.title = Some(idx);
-                    }
+                    map.title.get_or_insert(idx);
                 }
                 "description" | "details" => {
-                    if map.description.is_none() {
-                        map.description = Some(idx);
-                    }
+                    map.description.get_or_insert(idx);
                 }
                 "category" | "change_category" => {
-                    if map.category.is_none() {
-                        map.category = Some(idx);
-                    }
+                    map.category.get_or_insert(idx);
                 }
                 "change_type" | "type" => {
-                    if map.change_type.is_none() {
-                        map.change_type = Some(idx);
-                    }
+                    map.change_type.get_or_insert(idx);
                 }
                 "system" | "system_id" | "system_name" | "system_scope_entry_id" | "asset" => {
-                    if map.system.is_none() {
-                        map.system = Some(idx);
-                    }
+                    map.system.get_or_insert(idx);
                 }
                 "planned_at" | "planned_time" | "planned" => {
-                    if map.planned_at.is_none() {
-                        map.planned_at = Some(idx);
-                    }
+                    map.planned_at.get_or_insert(idx);
                 }
                 "actual_at" | "actual_time" | "implemented_at" | "executed_at" => {
-                    if map.actual_at.is_none() {
-                        map.actual_at = Some(idx);
-                    }
+                    map.actual_at.get_or_insert(idx);
                 }
                 "approved_at" | "approved_time" => {
-                    if map.approved_at.is_none() {
-                        map.approved_at = Some(idx);
-                    }
+                    map.approved_at.get_or_insert(idx);
                 }
                 "outcome" | "result" => {
-                    if map.outcome.is_none() {
-                        map.outcome = Some(idx);
-                    }
+                    map.outcome.get_or_insert(idx);
                 }
                 "risk_impact_note" | "risk_impact" | "risk_and_impact" | "impact" => {
-                    if map.risk_impact_note.is_none() {
-                        map.risk_impact_note = Some(idx);
-                    }
+                    map.risk_impact_note.get_or_insert(idx);
                 }
                 "testing_note" | "testing" | "test_note" => {
-                    if map.testing_note.is_none() {
-                        map.testing_note = Some(idx);
-                    }
+                    map.testing_note.get_or_insert(idx);
                 }
                 "rollback_plan" | "rollback" => {
-                    if map.rollback_plan.is_none() {
-                        map.rollback_plan = Some(idx);
-                    }
+                    map.rollback_plan.get_or_insert(idx);
                 }
                 "linked_ticket_ref" | "ticket_ref" | "ticket" => {
-                    if map.linked_ticket_ref.is_none() {
-                        map.linked_ticket_ref = Some(idx);
-                    }
+                    map.linked_ticket_ref.get_or_insert(idx);
                 }
                 "external_ref" | "external_id" | "id" | "ticket_id" | "change_id" => {
-                    if map.external_ref.is_none() {
-                        map.external_ref = Some(idx);
-                    }
+                    map.external_ref.get_or_insert(idx);
                 }
                 _ => {}
             }
