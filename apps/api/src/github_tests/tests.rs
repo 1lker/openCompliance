@@ -712,7 +712,11 @@ fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept(
 #[test]
 fn every_rule_is_in_the_shipped_catalog_and_mapped_to_a_starter_control() {
     let library = crate::control_register::starter_controls::library::require_valid().unwrap();
-    for rule in REPOSITORY_RULES.iter().chain(&rules::ORGANIZATION_RULES) {
+    for rule in REPOSITORY_RULES
+        .iter()
+        .chain(&rules::ALERT_RULES)
+        .chain(&rules::ORGANIZATION_RULES)
+    {
         let entry = test_catalog::rule_of(rule.version).expect("the rule is shipped");
         assert!(
             entry.starter_entries(library).next().is_some(),
@@ -1330,6 +1334,18 @@ const ALL: [&str; 6] = [
     ORGANIZATION_ADMINISTRATION,
     MEMBERS,
     SECURITY_EVENTS,
+];
+
+/// Every permission the GitHub rules read with, the alert listings' included.
+const EVERY: [&str; 8] = [
+    "metadata",
+    ADMINISTRATION,
+    CONTENTS,
+    ORGANIZATION_ADMINISTRATION,
+    MEMBERS,
+    SECURITY_EVENTS,
+    rules::VULNERABILITY_ALERTS,
+    rules::SECRET_SCANNING_ALERTS,
 ];
 
 async fn read(
@@ -2235,7 +2251,13 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         github
             .accepted
             .insert(ADMINISTRATION.to_owned(), "read".to_owned());
-        for permission in [ORGANIZATION_ADMINISTRATION, MEMBERS, SECURITY_EVENTS] {
+        for permission in [
+            ORGANIZATION_ADMINISTRATION,
+            MEMBERS,
+            SECURITY_EVENTS,
+            rules::VULNERABILITY_ALERTS,
+            rules::SECRET_SCANNING_ALERTS,
+        ] {
             github
                 .accepted
                 .insert(permission.to_owned(), "read".to_owned());
@@ -2258,7 +2280,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offline() {
-    let source = Synthetic::new(&ALL);
+    let source = Synthetic::new(&EVERY);
     source.with(|github| {
         github.members[1].2 = "disabled";
         github.default_setup = "not-configured";

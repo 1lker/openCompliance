@@ -548,17 +548,6 @@ fn every_alert_rule_has_its_days_unset_by_default_and_a_judge() {
 // Listings against a synthetic GitHub
 // ---------------------------------------------------------------------------------------
 
-const WITH_ALERTS: [&str; 8] = [
-    "metadata",
-    ADMINISTRATION,
-    CONTENTS,
-    ORGANIZATION_ADMINISTRATION,
-    MEMBERS,
-    SECURITY_EVENTS,
-    VULNERABILITY_ALERTS,
-    SECRET_SCANNING_ALERTS,
-];
-
 fn dependabot_record(number: u64, severity: &str) -> Value {
     json!({
         "number": number,
@@ -572,7 +561,7 @@ fn dependabot_record(number: u64, severity: &str) -> Value {
 #[tokio::test]
 #[ignore = "requires openssl"]
 async fn the_alert_listings_follow_every_cursor_and_page_and_a_broken_cursor_is_a_gap() {
-    let source = Synthetic::new(&WITH_ALERTS);
+    let source = Synthetic::new(&EVERY);
     source.with(|github| {
         github.dependabot_open = (1..=5).map(|number| dependabot_record(number, "critical")).collect();
         github.code_scanning_open = vec![json!({
@@ -682,4 +671,106 @@ async fn the_alert_listings_follow_every_cursor_and_page_and_a_broken_cursor_is_
                     || path.contains("/secret-scanning/alerts"))
         );
     });
+}
+
+/// The newest check of `rule` in the harness's workspace.
+async fn latest_check(test: &Harness, rule: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT record.check_id
+         FROM connector_check_records record
+         JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
+    )
+    .bind(&test.workspace)
+    .bind(rule)
+    .fetch_one(&test.pool)
+    .await
+    .unwrap()
+}
+
+/// Exports the check as the operator and replays the file offline with the shipped judges.
+async fn replay_export(test: &Harness, check: &str) -> portable::Verification {
+    let response = send(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        &format!("/api/checks/{check}/connector-record"),
+        Some(json!({"workspaceId": test.workspace})),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    portable::verify_judged(
+        &bytes[..],
+        &digest,
+        test_catalog::replayable_rules(),
+        &test_catalog::replay_judges(),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn run_now_judges_alerts_with_the_days_set_on_the_test_page_and_the_export_replays_them() {
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        github.dependabot_open = vec![dependabot_record(1, "critical")];
+    });
+    let test = harness(&source).await;
+    // The days are unset: the open critical alert waits for them, and a test with none open passes.
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let outcomes = outcome_by_rule(&report["repositories"][0]);
+    assert_eq!(outcomes[DEPENDABOT_CRITICAL.id], "insufficient_evidence");
+    assert_eq!(outcomes[DEPENDABOT_HIGH.id], "passed");
+    assert_eq!(outcomes[SECRET_ALERTS_RESOLVED.id], "passed");
+    let waiting = replay_export(&test, &latest_check(&test, DEPENDABOT_CRITICAL.id).await).await;
+    assert_eq!(waiting.outcome, Outcome::InsufficientEvidence);
+
+    // One day: the alert opened on 1 November is late, and the export replays the failure with
+    // the recorded day, whatever the setting says later.
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        &format!(
+            "/api/test-catalog/{}/settings/critical_days",
+            DEPENDABOT_CRITICAL.id
+        ),
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 1}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        outcome_by_rule(&report["repositories"][0])[DEPENDABOT_CRITICAL.id],
+        "failed"
+    );
+    let check = latest_check(&test, DEPENDABOT_CRITICAL.id).await;
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        &format!(
+            "/api/test-catalog/{}/settings/critical_days",
+            DEPENDABOT_CRITICAL.id
+        ),
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 3650}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let failed = replay_export(&test, &check).await;
+    assert_eq!(failed.outcome, Outcome::Failed);
+    assert_eq!(failed.settings.len(), 1);
+    test.server.abort();
 }
