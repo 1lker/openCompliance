@@ -298,6 +298,38 @@ async fn an_upload_token_uploads_only_to_the_controls_and_requests_it_names() {
     assert_eq!(pins[0]["evidenceOn"], "2026-03-31");
     assert_eq!(pins[0]["uploadedThrough"], "Evidence script");
 
+    // An audit engagement that selects the pinned version names the token to its reviewer, and the
+    // handoff carries the same selection.
+    sign_in(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "auditor",
+        Role::Reviewer,
+    )
+    .await;
+    let (status, engagement) = call(
+        &fixture.app,
+        "/api/audit-engagements",
+        Some(&fixture.operator),
+        Some(json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":"engagement",
+            "title":"March access review sample","periodFrom":"2026-03-01","periodUntil":"2026-04-30",
+            "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31","reviewerMemberId":"auditor",
+            "selections":[],"documentVersionSelections":[{"controlId":named.as_str(),"pinId":pins[0]["id"]}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let detail = fixture
+        .get(&format!(
+            "/api/audit-engagements/{}",
+            engagement["id"].as_str().unwrap()
+        ))
+        .await;
+    assert_eq!(
+        detail["documentVersions"][0]["uploadedThrough"],
+        "Evidence script"
+    );
+
     // The same key and upload again stores nothing new; another upload under it is refused.
     let again = upload(&fixture.app, &value, &control_files(&named), &pdf("first")).await;
     assert_eq!(again.status, StatusCode::OK, "{}", again.text);

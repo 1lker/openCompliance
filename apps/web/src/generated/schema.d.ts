@@ -11017,6 +11017,11 @@ export interface components {
              * @description When the server stored this version.
              */
             uploadedAt: string;
+            /**
+             * @description The name of the API token the version was uploaded through; absent when a member
+             *     uploaded it.
+             */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
             /**

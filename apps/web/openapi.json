@@ -50425,6 +50425,10 @@
             "format": "date-time",
             "description": "When the server stored this version."
           },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the version was uploaded through; absent when a member\nuploaded it."
+          },
           "version": {
             "type": "integer",
             "format": "int32"

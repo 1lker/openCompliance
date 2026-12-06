@@ -213,6 +213,25 @@ test("the reviewer downloads only the selected version and sees a withdrawn one 
   await expect(page.getByRole("button", { name: "Add evidence" })).toHaveCount(0);
 });
 
+test("the reviewer sees which selected version came through an API token, and only that one", async ({ page }) => {
+  const fromToken = { ...selected, documentId: "9", pinId: "46", documentTitle: "Key rotation receipts", uploadedThrough: throughToken };
+  await mockSession(page, reviewer);
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: reviewer, engagement, selections: [], documentVersions: [selected, fromToken] },
+  }));
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
+    route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }));
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const section = page.getByRole("region", { name: "Documents", exact: true });
+  await expect(section.getByRole("listitem").filter({ hasText: fromToken.documentTitle })).toContainText(throughToken);
+  const member = section.getByRole("listitem").filter({ hasText: selected.documentTitle });
+  await expect(member.getByRole("link", { name: "Download version 1" })).toBeVisible();
+  await expect(member).not.toContainText(/API token/);
+});
+
 test("the operator withdraws the reviewer's access to a selected version after confirming", async ({ page }) => {
   await mockSession(page, operator);
   let current = selected as typeof selected | typeof withdrawn;
