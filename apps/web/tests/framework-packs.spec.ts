@@ -434,6 +434,30 @@ for (const status of [404, 409] as const) {
   });
 }
 
+test("tests of mapped controls handed back on 409 are read again once the page reads the active framework again", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await mockConnectorCoverage(page);
+  // The framework is deactivated after the first read, and active again when the page reads it a third time.
+  const frameworkAnswers = [200, 409, 200];
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => {
+    const status = frameworkAnswers.shift() ?? 200;
+    return status === 200 ? route.fulfill({ json: gaps(true) }) : route.fulfill({ status, json: { error: "pack_inactive" } });
+  });
+  const answers: (ControlTest[] | number)[] = [409];
+  const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" ? answers.shift() ?? [codeScanning] : []);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
+  await expect(page.getByRole("alert").locator("time")).toBeVisible();
+  await expect(ofControls).toHaveCount(0);
+  expect(frameworkAnswers).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(ofControls.getByRole("listitem").filter({ hasText: codeScanning.title })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(reads.filter((identifier) => identifier === "A.5.15")).toHaveLength(2);
+});
+
 test("a session that ended while the tests of mapped controls load goes back to sign-in", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });

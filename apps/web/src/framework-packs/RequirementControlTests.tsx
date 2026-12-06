@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { coverageHref } from "../connector-coverage/display";
@@ -21,15 +21,17 @@ import { readControlTests, type PackKey } from "./transport";
  * requirement only through its own mapping, so these never count for it. Nothing shows while no control is
  * mapped, while the mapped controls have no such test, once the session lost its access or the answer was for
  * another workspace or member, or once the framework or requirement is gone or inactive, which
- * `onFrameworkChanged` then reads again.
+ * `onFrameworkChanged` then reads again; the tests are read again once it has.
  */
 export default function RequirementControlTests({
-  access, pack, identifier, controlIds, onAccessChange, onFrameworkChanged,
+  access, pack, identifier, controlIds, frameworkLoadedAt, onAccessChange, onFrameworkChanged,
 }: {
   access: WorkspaceAccess;
   pack: PackKey;
   identifier: string;
   controlIds: string[];
+  /** When the page last read the framework, in milliseconds since the epoch. */
+  frameworkLoadedAt: number;
   onAccessChange: (error?: ApiError) => void;
   onFrameworkChanged: () => void;
 }) {
@@ -62,6 +64,11 @@ export default function RequirementControlTests({
     } else if (sessionEnded) onAccessChange(failure);
     else if (frameworkChanged) onFrameworkChanged();
   }, [failure, frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged, sessionEnded]);
+  // The page read the framework again after this section handed it over: read the tests again too.
+  const { refetch, errorUpdatedAt } = query;
+  useEffect(() => {
+    if (frameworkChanged && frameworkLoadedAt > errorUpdatedAt) void refetch();
+  }, [errorUpdatedAt, frameworkChanged, frameworkLoadedAt, refetch]);
   if (controlIds.length === 0 || outOfScope || scopeChanged || sessionEnded || frameworkChanged) return null;
   const tests = query.data?.length ? query.data : undefined;
   if (!tests && !failure) return null;

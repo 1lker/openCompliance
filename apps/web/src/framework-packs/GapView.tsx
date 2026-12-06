@@ -292,7 +292,8 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             )}
             {selected.state !== "section" && (
               <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
-                controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange}
+                controlIds={selected.controls.map((control) => control.controlId)}
+                frameworkLoadedAt={gaps.data?.loadedAt.getTime() ?? 0} onAccessChange={onAccessChange}
                 onFrameworkChanged={gaps.load} />
             )}
           </VStack>
