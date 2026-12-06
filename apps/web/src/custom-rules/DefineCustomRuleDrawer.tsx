@@ -4,7 +4,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { isRuleId, RULE_ID_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS, type NewCustomRule } from "./transport";
+import { CADENCE_MAX_HOURS, isRuleId, RULE_ID_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS, type NewCustomRule } from "./transport";
 
 type Field = "id" | "title" | "description" | "passesWhen" | "failsWhen" | "cadenceHours";
 
@@ -34,7 +34,11 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
     if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusInvalid]);
   const [fieldError, setFieldError] = useState<FieldProblem<Field> | null>(null);
-  useEffect(() => setFieldError(error?.field ? { field: error.field, message: error.message } : null), [error]);
+  // Each refusal is a new object, so a second refusal like the first shows again and moves focus to its field.
+  useEffect(() => {
+    setFieldError(error?.field ? { field: error.field, message: error.message } : null);
+    if (error?.field) setFocusInvalid((count) => count + 1);
+  }, [error]);
   const serverError = useServerError(error && !error.field ? error.message : "", problem);
   const shown = problem ?? fieldError;
   const clear = (field: Field) => {
@@ -42,19 +46,29 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
     if (fieldError?.field === field) setFieldError(null);
   };
 
+  const checks: Record<Field, () => FieldProblem<Field> | null> = {
+    id: () => isRuleId(id.trim()) ? null : {
+      field: "id",
+      message: `Use lowercase letters and digits, in words joined by dots or hyphens, up to ${RULE_ID_MAX_CHARS} characters.`,
+    },
+    title: () => textProblem("title", title, TITLE_MAX_CHARS, `Enter a title of up to ${TITLE_MAX_CHARS} characters.`),
+    description: () => textProblem("description", description, TEXT_MAX_CHARS, `Say what the rule checks, in up to ${TEXT_MAX_CHARS} characters.`),
+    passesWhen: () => textProblem("passesWhen", passesWhen, TEXT_MAX_CHARS, `Say when it passes, in up to ${TEXT_MAX_CHARS} characters.`),
+    failsWhen: () => textProblem("failsWhen", failsWhen, TEXT_MAX_CHARS, `Say when it fails, in up to ${TEXT_MAX_CHARS} characters.`),
+    cadenceHours: () => cadenceHours !== undefined && Number.isSafeInteger(cadenceHours) && cadenceHours > 0
+      && cadenceHours <= CADENCE_MAX_HOURS
+      ? null
+      : { field: "cadenceHours", message: `Enter a whole number of hours from 1 to ${CADENCE_MAX_HOURS}.` },
+  };
+  /** DESIGN.md 1.6: a field that holds input is checked when it loses focus; an empty one waits for submit. */
+  const blur = (field: Field, filled: boolean) => {
+    if (filled) setProblem((current) => current ?? checks[field]());
+  };
+
   function submit() {
     if (busy) return;
-    const next = (isRuleId(id.trim()) ? null : {
-      field: "id" as const,
-      message: `Use lowercase letters and digits, in words joined by dots or hyphens, up to ${RULE_ID_MAX_CHARS} characters.`,
-    })
-      ?? textProblem("title", title, TITLE_MAX_CHARS, `Enter a title of up to ${TITLE_MAX_CHARS} characters.`)
-      ?? textProblem("description", description, TEXT_MAX_CHARS, `Say what the rule checks, in up to ${TEXT_MAX_CHARS} characters.`)
-      ?? textProblem("passesWhen", passesWhen, TEXT_MAX_CHARS, `Say when it passes, in up to ${TEXT_MAX_CHARS} characters.`)
-      ?? textProblem("failsWhen", failsWhen, TEXT_MAX_CHARS, `Say when it fails, in up to ${TEXT_MAX_CHARS} characters.`)
-      ?? (cadenceHours !== undefined && Number.isSafeInteger(cadenceHours) && cadenceHours > 0 && cadenceHours <= 2147483647
-        ? null
-        : { field: "cadenceHours" as const, message: "Enter how many hours may pass between results." });
+    const next = checks.id() ?? checks.title() ?? checks.description() ?? checks.passesWhen() ?? checks.failsWhen()
+      ?? checks.cadenceHours();
     setProblem(next);
     if (next || cadenceHours === undefined) {
       setFocusInvalid((count) => count + 1);
@@ -78,19 +92,24 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Identifier" value={id} isDisabled={busy} width="100%" hasAutoFocus
         description="The name a script sends results to, such as backups.restore-tested. It cannot change later."
-        onChange={(value) => { setId(value); clear("id"); }} status={fieldStatus(shown, "id")} />
+        onChange={(value) => { setId(value); clear("id"); }} onBlur={() => blur("id", Boolean(id.trim()))}
+        status={fieldStatus(shown, "id")} />
       <TextInput label="Title" value={title} isDisabled={busy} width="100%"
-        onChange={(value) => { setTitle(value); clear("title"); }} status={fieldStatus(shown, "title")} />
+        onChange={(value) => { setTitle(value); clear("title"); }} onBlur={() => blur("title", Boolean(title.trim()))}
+        status={fieldStatus(shown, "title")} />
       <TextArea label="What it checks" value={description} isDisabled={busy}
-        onChange={(value) => { setDescription(value); clear("description"); }} status={fieldStatus(shown, "description")} />
+        onChange={(value) => { setDescription(value); clear("description"); }}
+        onBlur={() => blur("description", Boolean(description.trim()))} status={fieldStatus(shown, "description")} />
       <TextArea label="Passes when" value={passesWhen} isDisabled={busy}
-        onChange={(value) => { setPassesWhen(value); clear("passesWhen"); }} status={fieldStatus(shown, "passesWhen")} />
+        onChange={(value) => { setPassesWhen(value); clear("passesWhen"); }}
+        onBlur={() => blur("passesWhen", Boolean(passesWhen.trim()))} status={fieldStatus(shown, "passesWhen")} />
       <TextArea label="Fails when" value={failsWhen} isDisabled={busy}
-        onChange={(value) => { setFailsWhen(value); clear("failsWhen"); }} status={fieldStatus(shown, "failsWhen")} />
+        onChange={(value) => { setFailsWhen(value); clear("failsWhen"); }}
+        onBlur={() => blur("failsWhen", Boolean(failsWhen.trim()))} status={fieldStatus(shown, "failsWhen")} />
       <NumberInput label="Expected every" units="hours" value={cadenceHours} isDisabled={busy} min={1} isIntegerOnly
         description="With no result in this time, the rule shows as not reported."
         onChange={(value) => { setCadenceHours(value ?? undefined); clear("cadenceHours"); }}
-        status={fieldStatus(shown, "cadenceHours")} />
+        onBlur={() => blur("cadenceHours", cadenceHours !== undefined)} status={fieldStatus(shown, "cadenceHours")} />
     </FormDrawer>
   );
 }
