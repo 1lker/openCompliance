@@ -10,7 +10,7 @@ use axum::{
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use assurance::{
@@ -26,6 +26,7 @@ use crate::{
     access::{self, Member},
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
+    checks::SelfReportedSource,
     control_register::{applicability_statements::StatementHeader, positive_id},
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
@@ -179,6 +180,10 @@ pub(crate) enum PinnedSelection {
         evidence_revision_digest: String,
         /// The check's title in the pinned revision.
         title: String,
+        /// Present when a script reported the check for a custom rule through an API token: the
+        /// result is self-reported.
+        #[serde(rename = "selfReported", skip_serializing_if = "Option::is_none")]
+        self_reported: Option<SelfReportedSource>,
     },
     Report {
         #[serde(rename = "findingId")]
@@ -797,22 +802,24 @@ async fn named_selections(
     engagement_id: &str,
     limit: i64,
 ) -> Result<Vec<PinnedSelection>, ApiFailure> {
-    let checks = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT pin.check_id, pin.evidence_revision_digest,
-                COALESCE(receipt.evidence->>'title', pin.check_id)
+    let checks =
+        sqlx::query_as::<_, (String, String, String, Option<SqlJson<SelfReportedSource>>)>(
+            "SELECT pin.check_id, pin.evidence_revision_digest,
+                COALESCE(receipt.evidence->>'title', pin.check_id),
+                receipt.evidence->'selfReported'
          FROM audit_engagement_checks pin
          JOIN review_evidence_receipts receipt
            ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
             = (pin.workspace_id, pin.check_id, pin.evidence_revision_digest)
          WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
          ORDER BY pin.check_id, pin.evidence_revision_digest LIMIT $3",
-    )
-    .bind(workspace_id)
-    .bind(engagement_id)
-    .bind(limit)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(access::unavailable)?;
+        )
+        .bind(workspace_id)
+        .bind(engagement_id)
+        .bind(limit)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(access::unavailable)?;
     let reports = sqlx::query_as::<_, (String, String, String, i32)>(
         "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number
          FROM audit_engagement_reports pin
@@ -833,10 +840,11 @@ async fn named_selections(
     Ok(checks
         .into_iter()
         .map(
-            |(check_id, evidence_revision_digest, title)| PinnedSelection::Check {
+            |(check_id, evidence_revision_digest, title, self_reported)| PinnedSelection::Check {
                 check_id,
                 evidence_revision_digest,
                 title,
+                self_reported: self_reported.map(|SqlJson(source)| source),
             },
         )
         .chain(

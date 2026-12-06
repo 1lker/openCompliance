@@ -53,6 +53,9 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
+  // Defining a custom rule is program management; its catalog page reads like the test catalog.
+  expect(contractRequirement("POST /api/custom-rules")).toBe(MANAGE_CONTROL_REQUIRES);
+  expect(contractRequirement("GET /api/test-catalog/custom-rules")).toBe(viewRequirements.tests?.requires);
 });
 
 test("every operation in the contract names its required capability", () => {

@@ -19,6 +19,9 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { EntryState, lastCompleteRun, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
 import TestRecord from "./TestRecord";
+import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
+import CustomRules from "../custom-rules/CustomRules";
+import { useCustomCatalog } from "../custom-rules/queries";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
 import "./test-catalog.css";
 
@@ -89,6 +92,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
   const narrow = useIsNarrow();
   const [query, setQuery] = useState("");
+  const custom = useCustomCatalog(access, query, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -123,6 +127,11 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
       { key: "requirements", header: "Supports", renderCell: (entry: TestCatalogEntry) => <Requirements entry={entry} /> },
     ];
   const reviewer = access.role === "reviewer";
+  // "No tests to show" waits until a page of custom rules has answered for the search shown, or a page read before stays
+  // shown under a failed read. Search tests stays while another page of them loads.
+  const customTotal = custom.searchable && custom.data && (custom.current || custom.failure) ? custom.data.total : undefined;
+  const noTests = entries.length === 0 && !custom.searching && customTotal === 0;
+  const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0;
 
   return (
     <VStack gap={5} className="test-catalog">
@@ -136,28 +145,34 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
           description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />} />
       )}
-      {entries.length === 0 ? (
+      {noTests && (
         <EmptyState headingLevel={2} title="No tests to show"
           description={reviewer
             ? "Tests appear here once the operator selects their results for your audit engagement."
             : "Connect a source to enable its tests."} />
-      ) : (
+      )}
+      {searchable && (
         <VStack gap={3}>
           <HStack gap={3} wrap="wrap" vAlign="end" className="test-catalog-filters">
             <TextInput label="Search tests" value={query} onChange={setQuery} />
-            <Text type="supporting" role="status" className="test-catalog-count">
-              {rows.length} of {entries.length} tests
-            </Text>
+            {entries.length > 0 && (
+              <Text type="supporting" role="status" className="test-catalog-count">
+                {rows.length} of {entries.length} tests
+              </Text>
+            )}
           </HStack>
-          <Table
-            data={rows}
-            idKey="ruleId"
-            columns={columns}
-            emptyState={<EmptyState title="No tests match" isCompact
-              actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />} />}
-          />
+          {entries.length > 0 && (
+            <Table
+              data={rows}
+              idKey="ruleId"
+              columns={columns}
+              emptyState={<EmptyState title="No tests match" isCompact
+                actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />} />}
+            />
+          )}
         </VStack>
       )}
+      <CustomRules access={access} catalog={custom} narrow={narrow} onAccessChange={onAccessChange} />
       <UnknownRules rules={catalog.data.value.unknown} narrow={narrow} />
     </VStack>
   );
@@ -168,7 +183,10 @@ export default function TestCatalog({ access, search, onAccessChange }: {
   search: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const ruleId = new URLSearchParams(search).get("rule");
+  const params = new URLSearchParams(search);
+  const ruleId = params.get("rule");
   if (ruleId) return <TestRecord key={ruleId} access={access} ruleId={ruleId} onAccessChange={onAccessChange} />;
+  const customId = params.get("custom");
+  if (customId) return <CustomRuleRecord key={customId} access={access} ruleId={customId} onAccessChange={onAccessChange} />;
   return <CatalogList access={access} onAccessChange={onAccessChange} />;
 }

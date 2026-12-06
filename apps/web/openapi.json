@@ -118,7 +118,7 @@
             }
           },
           "400": {
-            "description": "Invalid name, scopes, request ID or expiry: the expiry must be after today",
+            "description": "Invalid name, scopes, custom rules, request ID or expiry: the expiry must be after today, and a token names custom rules exactly when it has the push scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -168,7 +168,7 @@
             }
           },
           "422": {
-            "description": "The expiry is later than the deployment allows",
+            "description": "The expiry is later than the deployment allows, or a custom rule the token names does not exist in the workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -13124,6 +13124,268 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/custom-rules": {
+      "get": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "listCustomRules",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The nextAfter value of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's custom rules by identifier, a page at a time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomRuleList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rules could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "createCustomRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rule defined and recorded in Activity. Repeating the request ID with the same request returns the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifier, text, cadence or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The identifier is taken by another custom rule or a shipped rule, or the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be defined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-rules/{ruleId}": {
+      "get": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "readCustomRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The nextAfter value of the previous page of results",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule, whether it is reported, its self-reported results newest first and the controls that pin one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomRuleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown rule, no result of it selected for this reviewer, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
+      }
+    },
     "/api/documents": {
       "get": {
         "tags": [
@@ -23224,7 +23486,7 @@
         "operationId": "listTestCatalog",
         "responses": {
           "200": {
-            "description": "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules",
+            "description": "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules",
             "content": {
               "application/json": {
                 "schema": {
@@ -23275,6 +23537,97 @@
           }
         },
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
+    "/api/test-catalog/custom-rules": {
+      "get": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "listCustomCatalog",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The nextAfter value of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the rule's title or identifier contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomCatalogPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rules could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/test-catalog/{ruleId}": {
@@ -23467,6 +23820,142 @@
           }
         },
         "x-required-capability": "test_settings:workspace"
+      }
+    },
+    "/api/v1/custom-rules/{ruleId}/results": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "pushCustomRuleResult",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same request returns the result it created and creates nothing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The idempotency key was sent before with the same request: the result it created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushedResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Result stored as a self-reported check and recorded in Activity under the token's name. A result whose coverage is incomplete or not stated is stored as insufficient evidence, or as failed when it reports a failure with incomplete coverage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, repeated or invalid idempotency key, or an invalid result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token routes are unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The idempotency key was sent before with a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The result could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:push_results"
       }
     },
     "/api/v1/status": {
@@ -25967,6 +26456,13 @@
             ],
             "description": "Title of the control the event is about, in the revision the event names."
           },
+          "customRuleTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the custom rule the event is about."
+          },
           "documentId": {
             "type": [
               "string",
@@ -26607,6 +27103,22 @@
           }
         }
       },
+      "ApiTokenCustomRule": {
+        "type": "object",
+        "description": "A custom rule a token may report results for.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ApiTokenExpiryChoice": {
         "type": "object",
         "description": "The expiry dates the create form offers and allows, from the deployment's settings and the\ndatabase's UTC date.",
@@ -26676,6 +27188,7 @@
           "id",
           "name",
           "scopes",
+          "customRules",
           "hint",
           "state",
           "createdBy",
@@ -26692,6 +27205,13 @@
           },
           "createdBy": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "customRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenCustomRule"
+            },
+            "description": "The custom rules a token with the push scope may report results for, by identifier; empty\nfor a token without it."
           },
           "expiresAt": {
             "type": "string",
@@ -26749,7 +27269,8 @@
         "type": "string",
         "description": "What a token may do. Each token route requires one; a token holds one or more.",
         "enum": [
-          "read_status"
+          "read_status",
+          "push_results"
         ]
       },
       "ApiTokenState": {
@@ -29618,6 +30139,17 @@
           "rule": {
             "type": "string"
           },
+          "selfReported": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfReportedSource",
+                "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+              }
+            ]
+          },
           "source": {
             "oneOf": [
               {
@@ -29968,6 +30500,17 @@
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
           },
+          "selfReported": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfReportedSource",
+                "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+              }
+            ]
+          },
           "title": {
             "type": "string"
           }
@@ -30166,6 +30709,17 @@
           },
           "repository": {
             "type": "string"
+          },
+          "selfReported": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfReportedSource",
+                "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -32075,6 +32629,13 @@
           "expiresOn"
         ],
         "properties": {
+          "customRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With the push scope, the identifiers of the custom rules the token may report results for:\nat least one. Without it, none."
+          },
           "expiresOn": {
             "type": "string",
             "format": "date",
@@ -32339,6 +32900,45 @@
             }
           }
         ]
+      },
+      "CreateCustomRule": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "id",
+          "title",
+          "description",
+          "passesWhen",
+          "failsWhen",
+          "cadenceHours"
+        ],
+        "properties": {
+          "cadenceHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often, in hours, a result is expected: a whole number above zero."
+          },
+          "description": {
+            "type": "string"
+          },
+          "failsWhen": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Lowercase letters and digits in words joined by dots or hyphens, such as\n`backups.restore-tested`. It cannot be a shipped rule's identifier and never changes."
+          },
+          "passesWhen": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CreateEvidenceRequest": {
         "type": "object",
@@ -32617,6 +33217,21 @@
           }
         }
       },
+      "CreatedCustomRule": {
+        "type": "object",
+        "required": [
+          "access",
+          "rule"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CustomRuleDefinition"
+          }
+        }
+      },
       "CreatedGitHubApp": {
         "type": "object",
         "required": [
@@ -32652,6 +33267,330 @@
             "type": "string"
           }
         }
+      },
+      "CustomCatalogEntry": {
+        "type": "object",
+        "description": "A custom rule in the catalog. Its results are self-reported.",
+        "required": [
+          "rule",
+          "state",
+          "latestReportedAt",
+          "results"
+        ],
+        "properties": {
+          "latestReportedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest result was observed; null before the first."
+          },
+          "results": {
+            "$ref": "#/components/schemas/CustomResultCounts",
+            "description": "Each subject's latest result, counted by outcome."
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CustomRuleDefinition"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CustomRuleState"
+          }
+        }
+      },
+      "CustomCatalogPage": {
+        "type": "object",
+        "description": "The workspace's custom rules in the catalog, a page at a time.",
+        "required": [
+          "access",
+          "rules",
+          "nextAfter",
+          "total"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` to read the next page."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomCatalogEntry"
+            },
+            "description": "By identifier."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many rules match the search, of those this viewer may see."
+          }
+        }
+      },
+      "CustomCoverageStatement": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "complete"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Part of what the rule covers was not read; the reason says what and why.",
+            "required": [
+              "reason",
+              "state"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "incomplete"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        ],
+        "description": "Whether the script read everything the rule covers for the subject."
+      },
+      "CustomReportedOutcome": {
+        "type": "string",
+        "description": "The outcome a script reports.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
+      },
+      "CustomResultCounts": {
+        "type": "object",
+        "description": "How many subjects a rule has results for, and how many of their latest results have each\noutcome.",
+        "required": [
+          "subjects",
+          "passed",
+          "failed",
+          "insufficientEvidence",
+          "notApplicable"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subjects": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Subjects with a result."
+          }
+        }
+      },
+      "CustomResultCoverage": {
+        "type": "string",
+        "description": "The coverage a self-reported result carries.",
+        "enum": [
+          "complete",
+          "incomplete",
+          "not_stated"
+        ]
+      },
+      "CustomRuleDefinition": {
+        "type": "object",
+        "description": "A custom rule as the operator defined it.",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "passesWhen",
+          "failsWhen",
+          "cadenceHours",
+          "createdBy",
+          "createdAt"
+        ],
+        "properties": {
+          "cadenceHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often, in hours, a result is expected. A rule with no result within it is not\nreported."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "description": {
+            "type": "string",
+            "description": "What the rule checks."
+          },
+          "failsWhen": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The identifier a script names the rule by."
+          },
+          "passesWhen": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomRuleDetail": {
+        "type": "object",
+        "required": [
+          "entry",
+          "results",
+          "nextAfter",
+          "controls",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestPinnedControl"
+            },
+            "description": "Controls that pin one of the rule's results as evidence; operators only."
+          },
+          "entry": {
+            "$ref": "#/components/schemas/CustomCatalogEntry"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` to read older results."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomRuleResult"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "CustomRuleList": {
+        "type": "object",
+        "required": [
+          "access",
+          "rules",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` to read the next page."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomRuleDefinition"
+            },
+            "description": "The workspace's custom rules by identifier, a page at a time."
+          }
+        }
+      },
+      "CustomRuleResult": {
+        "type": "object",
+        "description": "One self-reported result of a custom rule.",
+        "required": [
+          "checkId",
+          "subject",
+          "result",
+          "reportedOutcome",
+          "coverage",
+          "coverageReason",
+          "checkedAt",
+          "tokenName"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The observation time, or the time the result arrived when the reported time is later."
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CustomResultCoverage"
+          },
+          "coverageReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reportedOutcome": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "The outcome the script reported."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "The stored outcome, after the coverage rule."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tokenName": {
+            "type": "string",
+            "description": "The API token that pushed it."
+          }
+        }
+      },
+      "CustomRuleState": {
+        "type": "string",
+        "description": "Whether a custom rule has a result within its cadence.",
+        "enum": [
+          "reported",
+          "not_reported"
+        ]
       },
       "DataDisposition": {
         "type": "string",
@@ -35065,6 +36004,17 @@
           "result": {
             "$ref": "#/components/schemas/CheckStatus",
             "description": "Recorded outcome of the linked check revision."
+          },
+          "selfReported": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfReportedSource",
+                "description": "Present when a script reported the linked check for a custom rule through an API token:\nthe result is self-reported."
+              }
+            ]
           }
         }
       },
@@ -42117,7 +43067,7 @@
           "repositoryCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Distinct repositories among checks whose source is not a Google Workspace tenant."
+            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject."
           },
           "tenantCount": {
             "type": "integer",
@@ -42722,6 +43672,17 @@
                 "type": "string",
                 "enum": [
                   "check"
+                ]
+              },
+              "selfReported": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SelfReportedSource",
+                    "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+                  }
                 ]
               },
               "title": {
@@ -44367,6 +45328,113 @@
           }
         },
         "additionalProperties": false
+      },
+      "PushResult": {
+        "type": "object",
+        "required": [
+          "subject",
+          "observedAt",
+          "outcome"
+        ],
+        "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomCoverageStatement",
+                "description": "Without it, the result is stored as insufficient evidence."
+              }
+            ]
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushedObservation"
+            }
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the script observed the result, in a year from 1 to 9999. A time after the server\nreceived it counts as the time it was received."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CustomReportedOutcome"
+          },
+          "subject": {
+            "type": "string",
+            "description": "What the result is about, such as a host, an account or a backup set."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PushedObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PushedResult": {
+        "type": "object",
+        "description": "A result as the server stored it.",
+        "required": [
+          "resultId",
+          "ruleId",
+          "subject",
+          "outcome",
+          "reportedOutcome",
+          "coverage",
+          "coverageReason",
+          "observedAt",
+          "receivedAt"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/CustomResultCoverage"
+          },
+          "coverageReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "The stored outcome, after the coverage rule."
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reportedOutcome": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "resultId": {
+            "type": "string",
+            "description": "The check the result is stored as."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
       },
       "QuestionCondition": {
         "type": "object",
@@ -48111,7 +49179,8 @@
         "required": [
           "passed",
           "failed",
-          "insufficientEvidence"
+          "insufficientEvidence",
+          "notApplicable"
         ],
         "properties": {
           "failed": {
@@ -48121,6 +49190,11 @@
           "insufficientEvidence": {
             "type": "integer",
             "format": "int64"
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pinned checks that were not applicable: listed, but never evidence and never a failure."
           },
           "passed": {
             "type": "integer",
@@ -48372,7 +49446,8 @@
             "description": "How recent the evidence on the current revision is under the control's schedule."
           },
           "hasCurrentCheckEvidence": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "A check pinned to this exact control revision passed, failed or lacked evidence; a check that was not applicable is not evidence."
           },
           "hasCurrentManualEvidence": {
             "type": "boolean"
@@ -48820,6 +49895,37 @@
           },
           "evidence": {
             "$ref": "#/components/schemas/ProwlerEvidence"
+          }
+        }
+      },
+      "SelfReportedSource": {
+        "type": "object",
+        "description": "The custom rule and the API token behind a self-reported check, and the coverage the script\nstated.",
+        "required": [
+          "ruleId",
+          "ruleTitle",
+          "tokenName",
+          "coverage",
+          "coverageReason"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/CustomResultCoverage"
+          },
+          "coverageReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "ruleTitle": {
+            "type": "string"
+          },
+          "tokenName": {
+            "type": "string"
           }
         }
       },
@@ -52705,6 +53811,10 @@
             ],
             "format": "int32",
             "description": "Control revision the link opens."
+          },
+          "selfReported": {
+            "type": "boolean",
+            "description": "Set on a check result a script pushed for a custom rule through an API token; left out for a connector's check."
           },
           "title": {
             "type": "string",

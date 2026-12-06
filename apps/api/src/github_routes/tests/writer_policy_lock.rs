@@ -259,6 +259,21 @@ fn writers() -> [Writer; 30] {
             body: |_, _| json!({"state": "none"}),
             event: Some("test_setting_changed"),
         },
+        Writer {
+            name: "define a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules",
+            body: |_, _| {
+                json!({
+                    "requestId": "rule-1", "id": "backups.restore-tested",
+                    "title": "Backup restore test",
+                    "description": "Restores the latest backup into a scratch environment.",
+                    "passesWhen": "The restore finished and the data matched.",
+                    "failsWhen": "The restore failed.", "cadenceHours": 24,
+                })
+            },
+            event: Some("custom_rule_created"),
+        },
     ]
 }
 

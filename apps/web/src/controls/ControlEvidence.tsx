@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
+import { checkSubjectText, SELF_REPORTED, SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -131,7 +132,7 @@ export default function ControlEvidence({
                       isDisabled={vm.busy}
                       description={(
                         <Text type="supporting">
-                          {check.repository} · <CheckTimestamp value={check.checkedAt} />
+                          {checkSubjectText(check)} · <CheckTimestamp value={check.checkedAt} />
                         </Text>
                       )}
                       endContent={<CheckResultBadge result={check.status} />}
@@ -162,9 +163,13 @@ export default function ControlEvidence({
             <>
               <MetadataList label={{ position: "top" }}>
                 <MetadataListItem label="Check">{vm.preview.title}</MetadataListItem>
-                <MetadataListItem label="Repository">
-                  <Code style={wrapAnywhere}><bdi>{vm.preview.repository}</bdi></Code>
-                </MetadataListItem>
+                {vm.preview.selfReported ? (
+                  <SelfReportedSubject subject={vm.preview.repository} source={vm.preview.selfReported} />
+                ) : (
+                  <MetadataListItem label="Repository">
+                    <Code style={wrapAnywhere}><bdi>{vm.preview.repository}</bdi></Code>
+                  </MetadataListItem>
+                )}
                 <MetadataListItem label="Check result"><CheckResultBadge result={vm.preview.status} /></MetadataListItem>
                 <MetadataListItem label="Checked"><CheckTimestamp value={vm.preview.checkedAt} /></MetadataListItem>
                 <MetadataListItem label="Revision fingerprint">
@@ -262,7 +267,10 @@ export default function ControlEvidence({
                           Historic control revision · Current revision {latestControlRevision}
                         </Text>
                       )}
-                      <Text type="supporting">Checked <CheckTimestamp value={link.checkedAt} /></Text>
+                      <Text type="supporting">
+                        Checked <CheckTimestamp value={link.checkedAt} />
+                        {link.selfReported ? ` · ${SELF_REPORTED}` : null}
+                      </Text>
                     </VStack>
                     <Button
                       ref={setTriggerRef(link.id)}

@@ -69,7 +69,7 @@ impl Sources {
 }
 
 /// Records the viewer may read. Operators read every record of the workspace.
-const VISIBLE: &str = concat!(
+pub(crate) const VISIBLE: &str = concat!(
     "record.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
     SELECT 1 FROM audit_engagement_checks selection
     JOIN audit_engagements engagement

@@ -3,6 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Overview } from "./api";
+import { checkSubjectText } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import { Panel } from "./ui/Panel";
@@ -164,7 +165,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
                 color="secondary"
                 className={check.provider === "github" ? "overview-identifier" : undefined}
               >
-                <bdi>{check.repository}</bdi>
+                <bdi>{checkSubjectText(check)}</bdi>
               </Text>
             </div>
             <div className="overview-ledger-time">

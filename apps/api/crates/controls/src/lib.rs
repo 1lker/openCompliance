@@ -8,6 +8,7 @@ pub mod check_review;
 pub mod check_review_store;
 pub mod connector_record;
 pub mod control_register;
+pub mod custom_rules;
 pub mod evidence_documents;
 pub mod external_findings;
 pub mod framework_packs;

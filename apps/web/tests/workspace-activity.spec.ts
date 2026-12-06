@@ -716,6 +716,28 @@ test("names the API token each token event is about, and why a token was refused
   for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText("API token: Status dashboard");
 });
 
+test("a defined custom rule and a pushed result name the rule and the token once", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const rule = "Backup restore tested";
+  const base = {
+    ...first, memberId: "fixture-operator", member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    {
+      ...base, id: "9007199254740994", kind: "api_token_result_pushed", checkId: "custom-1", checkTitle: rule,
+      customRuleTitle: rule, apiTokenName: "Backup script",
+    },
+    { ...base, id: "9007199254740993", kind: "custom_rule_created", customRuleTitle: rule },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByText(rule)).toHaveCount(1);
+  await expect(rows.nth(0).getByText("Backup script")).toHaveCount(1);
+  await expect(rows.nth(1).getByText(rule)).toHaveCount(1);
+});
+
 test("names the Google administrator, the roster decision and its reason", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const decision = {

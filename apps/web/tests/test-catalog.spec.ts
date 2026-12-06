@@ -133,6 +133,8 @@ async function mockCatalog(page: Page, access: WorkspaceAccess, entries: Entry[]
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access, entries) }));
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access, rules: [], nextAfter: null, total: 0 } }));
   for (const entry of entries) {
     await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => route.fulfill({ json: detail(access, entry, adoption) }));
   }

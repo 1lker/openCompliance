@@ -15,6 +15,14 @@ const refusals: Record<string, ApiTokenFailure> = {
   invalid_expiry: { field: "expiresOn", message: "Choose a date after today." },
   expiry_too_late: { field: "expiresOn", message: "Choose a date no later than this server allows." },
   request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
+  invalid_custom_rules: { message: "Choose the custom rules a token with the push scope reports for." },
+  unknown_custom_rule: { message: "A chosen custom rule no longer exists. Close the form and try again." },
+};
+/** What the server answers before the request reaches the token code: the body is over its limit when many rules are chosen. */
+const statusRefusals: Record<number, ApiTokenFailure> = {
+  413: {
+    message: "A token cannot be created with this many custom rules. Choose fewer rules for this token, then create another token for the rest.",
+  },
 };
 const TOKEN_CHANGED = "This API token was changed by another administrator. The list now shows the current state.";
 
@@ -120,7 +128,8 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
         return { message: TOKEN_CHANGED, changed: true };
       }
       if (rejectScope(failure)) return { message: "" };
-      return { ...((code && refusals[code]) || { message: "Could not save the change. Try again." }) };
+      const refusal = (code && refusals[code]) || (failure instanceof ApiError ? statusRefusals[failure.status] : undefined);
+      return { ...(refusal || { message: "Could not save the change. Try again." }) };
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
