@@ -121,7 +121,7 @@ test("the risk owner accepts a residual risk as a separate step, and both the re
   await expect(residual.getByRole("button", { name: "Accept residual risk" })).toHaveCount(0);
 
   // Risk history shows the owner acceptance (who and when).
-  await page.getByRole("tab", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^History/ }).click();
   const history = page.getByRole("list", { name: "Risk revisions" });
   await expect(history).toContainText("Lena Fischer");
   await expect(history.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
@@ -476,7 +476,7 @@ test("a 409 conflict keeps input, surfaces a reload failure error and recovers o
   expect(revisionReads).toBe(2);
   await expect(section.getByText("Earlier revision", { exact: true })).toBeVisible();
   await expect(section.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /^History/ })).toContainText("3");
+  await expect(page.getByRole("button", { name: /^History/ })).toContainText("3");
 });
 
 test("superseded, review_due and lapsed acceptances show their verdict, review-date status and re-proposal action", async ({ page }) => {

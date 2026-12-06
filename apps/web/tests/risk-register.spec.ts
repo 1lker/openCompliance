@@ -101,6 +101,8 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
     ...original,
     ownerMemberId: owner,
     ownerActive: true,
+    createdByMemberId: operator.memberId,
+    revisedByMemberId: operator.memberId,
     owner: person(owner, "Lena Fischer"),
     createdBy: person(operator.memberId, "Priya Shah"),
     revisedBy: person(operator.memberId, "Priya Shah"),
@@ -166,13 +168,12 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
 
   // Switch tabs and verify URL keeps the active tab.
-  const tabs = page.getByRole("tablist", { name: "Risk sections" });
-  await tabs.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=details");
   await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toContainText(publicEntry.name);
   await expect(page.locator("code")).toHaveCount(0);
 
-  await tabs.getByRole("tab", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^History/ }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
   await expect(page.getByRole("list", { name: "Risk revisions" })).toContainText("Revision 1");
 
@@ -535,7 +536,7 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   ]);
 
   // Open History tab and verify preserved revisions and paging.
-  await page.getByRole("tab", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^History/ }).click();
   const history = page.getByRole("region", { name: "Risk history" });
   const revisions = history.getByRole("list", { name: "Risk revisions" });
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 3/ })).toContainText("Reassessed by Unknown member");

@@ -4,11 +4,17 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
-import { personInSentence } from "../program-scope/ScopeRecords";
 import { Fact } from "../ui/Fact";
+import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { riskPeekHref, riskRecordHref } from "./route";
 import { riskRatingPair, riskRatingSentence, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
 import type { Risk } from "./transport";
+
+function ownerFact(risk: Risk): string {
+  const name = risk.owner ? personName(risk.owner) : UNKNOWN_MEMBER_LABEL;
+  const status = personStatus(risk.owner, risk.ownerActive);
+  return status ? `${name} (${status})` : name;
+}
 
 /**
  * Below 640 px a register row stacks into three layers (DESIGN.md 4.3, DESIGN-GATE check 5):
@@ -21,7 +27,7 @@ function NarrowRiskRow({ risk }: { risk: Risk }) {
     <VStack gap={1}>
       <Link href={riskRecordHref(risk.id)}>{risk.title}</Link>
       <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>{personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive)}</Fact>
+        <Fact>{ownerFact(risk)}</Fact>
         {rating && <Fact>{rating}</Fact>}
         {treatment && <Fact>{treatment}</Fact>}
       </Text>
