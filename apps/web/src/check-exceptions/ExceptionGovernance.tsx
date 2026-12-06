@@ -32,8 +32,7 @@ const decisionLabels: Record<"approved" | "rejected", string> = { approved: "App
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
 const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception below to make a new proposal.";
 
-/** One exception's facts and its decision, read-only: the check's own exception, or the one an auditor reads in an engagement. */
-export function ExceptionRecord({ proposal }: { proposal: CheckException }) {
+function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const { decision } = proposal;
   const expiry = expiryLabel(proposal.state);
   return (

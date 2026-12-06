@@ -16,13 +16,12 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
-import { ExceptionRecord } from "../check-exceptions/ExceptionGovernance";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { parsePinnedCheckEvidence } from "./helpers";
+import { PinnedException } from "./PinnedException";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 
 export function PinnedEvidencePanel({
@@ -133,16 +132,9 @@ export function PinnedEvidencePanel({
           <Text as="p">{parsedCheck.rule}</Text>
         </VStack>
 
-        {checkEvidence.exception ? (
-          <VStack as="section" gap={2} aria-labelledby="pinned-check-exception-heading">
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Heading level={5} id="pinned-check-exception-heading">Exception</Heading>
-              <ExceptionStateText state={checkEvidence.exception.state} proposedAt={checkEvidence.exception.proposedAt}
-                expiresAt={checkEvidence.exception.expiresAt} />
-            </HStack>
-            <ExceptionRecord proposal={checkEvidence.exception} />
-          </VStack>
-        ) : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
+        {checkEvidence.exception
+          ? <PinnedException exception={checkEvidence.exception} />
+          : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
 
         <VStack gap={2}>
           <Heading level={5}>Observations</Heading>

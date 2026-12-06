@@ -466,8 +466,9 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
 test("an engagement auditor reads the pinned check's exception with its mark, decides nothing and notes the exception", async ({ page }) => {
   await mockReviewerWorld(page, reviewerEngagements(1));
   const unrated = ({ id, displayName }: { id: string; displayName: string }) => ({ id, displayName });
+  const reason = "Hardware keys arrive next month.\nThe weekly access review covers the gap until then.";
   const decided = {
-    ...proposal, checkId: pinnedCheck.id, owner: unrated(proposal.owner!), proposedBy: unrated(proposal.proposedBy!),
+    ...proposal, reason, checkId: pinnedCheck.id, owner: unrated(proposal.owner!), proposedBy: unrated(proposal.proposedBy!),
     state: "approved", decision: {
       ...approval, decidedByMemberId: proposal.proposedByMemberId, decidedBy: unrated(proposal.proposedBy!),
       decidedAs: "operator", singleOperator: true,
@@ -496,7 +497,8 @@ test("an engagement auditor reads the pinned check's exception with its mark, de
   const exception = page.getByRole("region", { name: "Exception", exact: true });
   await expect(exception).toContainText("Priya Shah");
   await expect(exception).toContainText(ownerName);
-  await expect(exception).toContainText(proposal.reason);
+  // The rationale reads with the line break its author wrote, here as on the check page.
+  await expect(exception.getByText(/^Hardware keys arrive next month\./)).toHaveText(/month\.\nThe weekly/, { useInnerText: true });
   await expect(exception).toContainText(approval.reason);
   await expect(exception).toContainText("Internal approver");
   await expect(exception.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();

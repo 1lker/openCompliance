@@ -13,6 +13,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { WrittenText } from "../ui/WrittenText";
 import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
 import { loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
 
@@ -30,15 +31,18 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <MetadataList label={{ position: "top" }}>
+      <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
         <MetadataListItem label="Owner"><Person person={covering.owner} /></MetadataListItem>
         <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Proposal rationale"><Text className="auditor-prose">{covering.reason}</Text></MetadataListItem>
       </MetadataList>
       {covering.singleOperator && <Text as="p" type="supporting" weight="semibold">{NO_INDEPENDENT_APPROVER}</Text>}
+      <VStack gap={1}>
+        <Text type="label">Proposal rationale</Text>
+        <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
+      </VStack>
       {linked && <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>}
     </VStack>
   );
