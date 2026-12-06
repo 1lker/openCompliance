@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException } from "../src/check-exceptions/transport";
@@ -110,6 +110,11 @@ async function enterProposal(page: Page) {
 
 function decisionDrawer(page: Page) {
   return page.getByRole("dialog", { name: "Record exception decision", exact: true });
+}
+
+/** The drawer's error banner, not the live region a modal keeps for its announcements. */
+function drawerBanner(form: Locator) {
+  return form.locator("[role='alert']:not([data-astryx-modal-live-region])");
 }
 
 async function enterDecision(page: Page) {
@@ -294,7 +299,7 @@ test("an approver the server refuses as a control owner is told why and may then
   await form.getByRole("button", { name: "Save exception decision" }).click();
   // The refusal is the mark's own error, not a banner, and the exception stays readable.
   await expect(alone).toHaveAttribute("aria-invalid", "true");
-  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(drawerBanner(form)).toHaveCount(0);
   await expect(governance(page).getByRole("alert").filter({ hasText: "Exception access unavailable" })).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await alone.check();
@@ -329,7 +334,7 @@ test("an approver the server refused as a control owner decides again once the r
   await alone.check();
   await submit.click();
   // The server found the approver independent: the mark is no longer asked for and a plain approval is saved.
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(drawerBanner(form)).toBeVisible();
   await expect(alone).toHaveCount(0);
   await submit.click();
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
@@ -521,6 +526,22 @@ test("a decision an external reviewer recorded before internal approval keeps it
   // The role follows the name on its line.
   await expect(decidedBy.getByText(/^Marco Alvarez · External reviewer$/)).toBeVisible();
   await expect(governance(page).getByText(/^No independent approver/)).toHaveCount(0);
+});
+
+test("an earlier exception approved without an independent approver carries the mark in the renewal chain", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const marked: CheckException = { ...proposal, id: "11", state: "expired", expiresAt: "2026-12-03T13:14:00Z", decision: {
+    ...approval, decidedByMemberId: operator.memberId, decidedBy: { id: operator.memberId, displayName: "Priya Shah" },
+    decidedAs: "operator", singleOperator: true,
+  } };
+  const independent: CheckException = { ...proposal, id: "10", state: "expired", expiresAt: "2026-12-02T13:14:00Z",
+    decision: { ...approval, decidedAs: "operator" } };
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(operator, null, digest, true, [marked, independent]) }));
+  await page.goto(route);
+  const chain = governance(page).getByRole("list", { name: "Earlier exceptions" }).getByRole("listitem");
+  await expect(chain).toHaveCount(2);
+  await expect(chain.filter({ hasText: "No independent approver" })).toHaveCount(1);
+  await expect(chain.first()).toContainText("No independent approver");
 });
 
 test("refuses a read that marks an external reviewer's decision as approved without an independent approver", async ({ page }) => {
