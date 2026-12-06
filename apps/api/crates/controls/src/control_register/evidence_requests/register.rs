@@ -559,7 +559,8 @@ fn batch_keys(requests: &[RegisterRequestKey]) -> Result<Vec<(i64, i64)>, ApiFai
 }
 
 /// The recorded answer to an exact retry of batch `nonce`, or a conflict when the nonce was used
-/// for something else.
+/// for something else. It first takes the nonce's lock until the transaction ends, so a retry
+/// that races the first call waits for it and reads its answer.
 async fn replay(
     connection: &mut PgConnection,
     member: &Member,
@@ -567,6 +568,16 @@ async fn replay(
     kind: BatchKind,
     digest: &[u8],
 ) -> Result<Option<BulkResult>, ApiFailure> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('evidence-request-batch'::text,$1::text,$2::text,$3::text)::text,0))",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(nonce)
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
     let recorded: Option<(String, Vec<u8>, DbJson<BulkResult>)> = sqlx::query_as(
         "SELECT kind,request_digest,result FROM control_evidence_request_batches
          WHERE (workspace_id,member_id,request_id)=($1,$2,$3)",

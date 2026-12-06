@@ -811,3 +811,133 @@ async fn the_framework_filter_and_requirements_follow_only_active_frameworks() {
         .await;
     assert_eq!(keys(&both), std::slice::from_ref(&in_active));
 }
+
+/// Backends that wait, directly or behind another waiter, on a lock `holder` holds.
+async fn waiting_on(pool: &PgPool, holder: i32) -> i64 {
+    sqlx::query_scalar(
+        "WITH RECURSIVE waiting(pid) AS (
+             SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+             UNION
+             SELECT activity.pid FROM pg_stat_activity activity
+             JOIN waiting ON waiting.pid = ANY(pg_blocking_pids(activity.pid))
+         )
+         SELECT count(*) FROM waiting",
+    )
+    .bind(holder)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Returns once `count` backends wait on the locks `holder` holds; fails after ten seconds.
+async fn until_waiting(pool: &PgPool, holder: i32, count: i64) {
+    for _ in 0..400 {
+        if waiting_on(pool, holder).await >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("{count} calls never waited on backend {holder}");
+}
+
+/// Sends `body` to `path` as the cookie's member, on its own task.
+fn send(
+    app: &Router,
+    path: &'static str,
+    cookie: &str,
+    body: Value,
+) -> tokio::task::JoinHandle<(StatusCode, Value)> {
+    let (app, cookie) = (app.clone(), cookie.to_owned());
+    tokio::spawn(async move { call(&app, path, Some(&cookie), Some(body)).await })
+}
+
+/// A transaction that holds `statement` (a row lock) and the backend it runs on.
+async fn hold(
+    pool: &PgPool,
+    statement: &str,
+    workspace: &str,
+) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    let mut held = pool.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    sqlx::query(statement)
+        .bind(workspace)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    (held, holder)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retry_that_races_the_first_bulk_call_reads_its_answer() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let control = fixture.control("raced-control", "Access reviews").await;
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let a = fixture.request(&control, "a", "operator", due).await;
+    let b = fixture.request(&control, "b", "operator", due).await;
+    let requests = json!([key_json(&a), key_json(&b)]);
+    for (path, body, other) in [
+        (
+            REASSIGN,
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"raced-reassign",
+                "requests":requests,"assigneeMemberId":"priya","reason":"Priya runs it."}),
+            ("reason", json!("Another reason.")),
+        ),
+        (
+            DUE_DATE,
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"raced-due",
+                "requests":requests,"dueOn":today.checked_add_days(Days::new(20)).unwrap(),
+                "reason":"The audit moved."}),
+            (
+                "dueOn",
+                json!(today.checked_add_days(Days::new(30)).unwrap()),
+            ),
+        ),
+    ] {
+        // The first call waits on the control; its retry and a reuse of its request ID with other
+        // content arrive while it waits.
+        let (held, holder) = hold(
+            &pool,
+            &format!(
+                "SELECT 1 FROM program_controls WHERE workspace_id=$1 AND id={control} FOR UPDATE"
+            ),
+            &workspace,
+        )
+        .await;
+        let first = send(&app, path, &operator, body.clone());
+        until_waiting(&pool, holder, 1).await;
+        let retry = send(&app, path, &operator, body.clone());
+        let mut changed = body.clone();
+        changed[other.0] = other.1;
+        let reused = send(&app, path, &operator, changed);
+        until_waiting(&pool, holder, 3).await;
+        held.commit().await.unwrap();
+        let (status, answer) = first.await.unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{path}: {answer}");
+        assert_eq!(answer["updated"].as_array().unwrap().len(), 2, "{answer}");
+        assert_eq!(retry.await.unwrap(), (StatusCode::OK, answer), "{path}");
+        assert_eq!(
+            reused.await.unwrap(),
+            (StatusCode::CONFLICT, json!({"error":"request_id_reused"})),
+            "{path}"
+        );
+    }
+}
