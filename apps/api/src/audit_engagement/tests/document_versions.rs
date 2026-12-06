@@ -1082,3 +1082,127 @@ async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adding_evidence_is_refused_whole_when_the_engagement_is_closed_full_or_an_item_is_out_of_period()
+ {
+    let f = fixture().await;
+    let path = format!("{ENGAGEMENTS}/{}/evidence", f.engagement);
+    let add = |extra: Value| {
+        let mut body = f.actor("operator");
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        body
+    };
+    let held = |detail: &Value| {
+        (
+            detail["policies"].as_array().unwrap().len(),
+            detail["documentVersions"].as_array().unwrap().len(),
+        )
+    };
+    let detail_path = format!("{ENGAGEMENTS}/{}", f.engagement);
+    let detail = || call(&f.app, &detail_path, &f.operator, None);
+    let added_events = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND audit_engagement_id = $2 AND kind = 'audit_engagement_evidence_added'",
+        )
+        .bind(&f.workspace)
+        .bind(&f.engagement)
+        .fetch_one(&f.pool)
+    };
+
+    // A document dated after the period is refused, and with it the valid policy sent alongside.
+    let (_, late_pin) = f.pinned_document_on("late", LATE, "2026-02-15").await;
+    let policy = policy_in_force(&f, "in-force", "2026-01-01").await;
+    let (status, refused) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(add(json!({"policyIds":[policy],
+            "documentVersionSelections":[{"controlId":f.control,"pinId":late_pin}]}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "selection_unavailable");
+    let refused = refused["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0]["record"]["pinId"], late_pin.as_str());
+    assert_eq!(refused[0]["status"], "outside_period");
+    let (status, before) = detail().await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    assert_eq!(held(&before), (0, 1), "{before}");
+    assert_eq!(added_events().await.unwrap(), 0);
+
+    // The engagement holds one document; it may hold up to the limit and no more.
+    let mut policies = Vec::new();
+    for index in 0..crate::audit_engagement::MAX_SELECTIONS {
+        policies.push(policy_in_force(&f, &format!("limit-{index}"), "2026-01-01").await);
+    }
+    let last = policies.pop().unwrap();
+    let (status, filled) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(add(json!({"policyIds":policies}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{filled}");
+    assert_eq!(
+        call(
+            &f.app,
+            &path,
+            &f.operator,
+            Some(add(json!({"policyIds":[last]})))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"audit_selection_limit"})
+        )
+    );
+    let (_, full) = detail().await;
+    assert_eq!(
+        held(&full),
+        (crate::audit_engagement::MAX_SELECTIONS - 1, 1),
+        "{full}"
+    );
+
+    // A completed or revoked engagement takes nothing more.
+    for (name, command, refusal) in [
+        ("closing", "complete", "engagement_completed"),
+        ("revoking", "revoke", "engagement_revoked"),
+    ] {
+        let engagement = f.engagement_selecting(name, &[&f.pin]).await;
+        let (status, closed) = call(
+            &f.app,
+            &format!("{ENGAGEMENTS}/{engagement}/{command}"),
+            &f.operator,
+            Some(f.actor("operator")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{closed}");
+        assert_eq!(
+            call(
+                &f.app,
+                &format!("{ENGAGEMENTS}/{engagement}/evidence"),
+                &f.operator,
+                Some(add(json!({"policyIds":[policy]}))),
+            )
+            .await,
+            (StatusCode::CONFLICT, json!({"error":refusal})),
+            "{command}"
+        );
+        let held_policies: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(&engagement)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(held_policies, 0, "{command}");
+    }
+}
