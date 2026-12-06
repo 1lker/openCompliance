@@ -1094,6 +1094,64 @@ async fn a_statement_for_everyone_and_amazon_s3_needs_a_source_account() {
     }
 }
 
+/// A statement that names everyone and Amazon S3 under a condition the test cannot judge is
+/// still held to the S3 rule: a missing or wildcard aws:SourceAccount fails it, as it fails the
+/// same statement without that condition, and one the test cannot judge is named once.
+#[tokio::test]
+async fn an_s3_statement_under_a_condition_the_test_cannot_judge_still_needs_a_source_account() {
+    let with = |condition: &str| {
+        let mut fake = healthy();
+        read(
+            &mut fake,
+            PolicyResource::Function,
+            US,
+            "api",
+            PolicyRead::Policy(format!(
+                r#"{{"Statement":[{{"Sid":"Both","Effect":"Allow","Principal":{{"AWS":"*","Service":"s3.amazonaws.com"}},"Action":"lambda:InvokeFunction","Condition":{{"Bool":{{"aws:SecureTransport":"true"}}{condition}}}}}]}}"#
+            )),
+        );
+        fake
+    };
+    let fake = with("");
+    assert_eq!(
+        outcome(&fake, rules::FUNCTION_POLICY).await,
+        Outcome::Failed
+    );
+    let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert!(us.contains("no aws:SourceAccount condition"), "{us}");
+    assert!(us.contains("aws:SecureTransport"), "{us}");
+
+    let fake = with(r#","StringLike":{"aws:SourceAccount":"*"}"#);
+    assert_eq!(
+        outcome(&fake, rules::FUNCTION_POLICY).await,
+        Outcome::Failed
+    );
+
+    // A fixed bucket owner limits the statement, whatever else it holds.
+    let fake = with(&format!(
+        r#","StringEquals":{{"aws:SourceAccount":"{ACCOUNT}"}}"#
+    ));
+    assert_eq!(
+        outcome(&fake, rules::FUNCTION_POLICY).await,
+        Outcome::Passed
+    );
+
+    // A source account the test cannot judge leaves the statement insufficient evidence,
+    // named once with both keys.
+    let fake = with(r#","StringNotEquals":{"aws:SourceAccount":"444455556666"}"#);
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_POLICY).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        )
+    );
+    let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert_eq!(us.matches("statement 1 (Both)").count(), 1, "{us}");
+    assert!(us.contains("aws:SourceAccount"), "{us}");
+}
+
 /// Every new test names the call it could not read and the Region, for a refusal and for a
 /// limit, and a limit is a rate limit and a refusal a missing permission.
 #[tokio::test]

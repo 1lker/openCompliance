@@ -117,8 +117,9 @@ const SOURCE_ACCOUNT: &str = "aws:sourceaccount";
 
 /// A function policy is open when a statement allows everyone without a condition that limits
 /// it, or lets Amazon S3 invoke the function without a fixed `aws:SourceAccount`. A statement
-/// that names both everyone and Amazon S3 is held to both rules; one that `exposure` already
-/// flagged is reported once.
+/// that names both everyone and Amazon S3 is held to both rules, and what the first rule
+/// found stands next to what the second finds: a statement is reported once for each way it is
+/// open, and once for a condition the test cannot judge.
 fn function_exposure(statements: &[Statement]) -> Exposure {
     let mut found = exposure(statements, &LAMBDA_KEYS);
     let from_s3 = statements.iter().filter(|statement| {
@@ -130,11 +131,13 @@ fn function_exposure(statements: &[Statement]) -> Exposure {
     });
     for statement in from_s3 {
         let flagged = exposure(std::slice::from_ref(statement), &LAMBDA_KEYS);
-        if !flagged.public.is_empty() || !flagged.unjudged.is_empty() {
+        if !flagged.public.is_empty() {
             continue;
         }
         match limited_by(statement, SOURCE_ACCOUNT, &LAMBDA_KEYS) {
             Some(Narrowing::Narrows) => {}
+            // The statement is already named as one the test cannot judge.
+            Some(Narrowing::Unjudged) if !flagged.unjudged.is_empty() => {}
             Some(Narrowing::Unjudged) => found.unjudged.push(format!(
                 "statement {} lets Amazon S3 invoke the function under condition key aws:SourceAccount, which this test cannot judge",
                 statement.name
