@@ -29842,7 +29842,7 @@
           },
           {
             "type": "object",
-            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons; an optional header row is skipped.",
+            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons, each trimmed, so a code may hold a space; an optional header row is skipped.",
             "required": [
               "content",
               "format"
@@ -34951,7 +34951,7 @@
             "items": {
               "$ref": "#/components/schemas/Requirement"
             },
-            "description": "Requirements in pack order after filters; sections are kept for context."
+            "description": "Requirements in pack order after filters; the ancestors of each match are kept for context."
           },
           "unmappedCitations": {
             "type": "array",
@@ -40167,7 +40167,7 @@
       },
       "PackProblem": {
         "type": "object",
-        "description": "One validation problem. `line` is the 1-based CSV line when the pack came from CSV,\notherwise the 1-based requirement position.",
+        "description": "One validation problem. `line` is the 1-based CSV line when the pack came from CSV, otherwise\nthe 1-based position of the requirement, or of the policy in `requiredPolicies`. `identifier`\nis the requirement the problem is about, or the policy when it is about a policy entry itself.",
         "required": [
           "code",
           "line",
@@ -40176,6 +40176,13 @@
         "properties": {
           "code": {
             "$ref": "#/components/schemas/ProblemCode"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The field the problem is in, as the file names it. A field of a `requiredPolicies` entry\nstarts with `requiredPolicies.`."
           },
           "identifier": {
             "type": [
@@ -40287,6 +40294,13 @@
           "requirementCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "sourceEdition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The edition as the source names it, when the pack gives it apart from `edition`."
           },
           "sourceNote": {
             "type": "string"
@@ -41793,6 +41807,16 @@
         "enum": [
           "malformed_file",
           "unsupported_format_version",
+          "unknown_field",
+          "field_not_in_format_version",
+          "missing_field",
+          "duplicate_field",
+          "invalid_field",
+          "unknown_policy_need",
+          "duplicate_policy",
+          "unknown_starter_control",
+          "unknown_policy_requirement",
+          "policy_names_section",
           "invalid_framework",
           "invalid_edition",
           "invalid_name",
@@ -43738,6 +43762,10 @@
               "null"
             ]
           },
+          "details": {
+            "$ref": "#/components/schemas/RequirementDetails",
+            "description": "What the pack's source says about the requirement, when it says anything."
+          },
           "identifier": {
             "type": "string"
           },
@@ -43766,6 +43794,127 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "RequirementDetails": {
+        "type": "object",
+        "description": "What a pack's source says about a requirement: from when and to whom it applies, how the\nsource classifies it, and the source's own references. Values are kept as the source writes\nthem; a list of values in one text stays one text.",
+        "properties": {
+          "amendedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The act that amended the requirement, as the source cites it."
+          },
+          "amendedFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date the amended text applies from."
+          },
+          "appliesFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date the requirement starts to apply."
+          },
+          "appliesFromAnnexI": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it starts to apply to the products the source's Annex I lists."
+          },
+          "baselines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The baselines the requirement belongs to; empty when it belongs to none."
+          },
+          "criticalityLevel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's criticality level for the requirement."
+          },
+          "effectiveMandatoryFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it becomes mandatory, where the source gives one apart from `appliesFrom`."
+          },
+          "entityScope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which entities the requirement applies to, in the source's terms."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's name for this kind of item, such as a control or a control enhancement."
+          },
+          "level": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's level for the requirement."
+          },
+          "maturityLevels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The maturity levels the requirement belongs to."
+          },
+          "oscalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's machine-readable identifier for the requirement."
+          },
+          "riskClass": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The risk or obligation class the requirement applies to, in the source's terms."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who the requirement applies to, in the source's terms."
+          },
+          "specificationType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether the source makes the item required or addressable."
           }
         }
       },

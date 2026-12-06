@@ -30,8 +30,8 @@ use crate::{
 /// are over requirements, never sections, so they agree with the gap view's `counts`.
 fn summary_select() -> String {
     format!(
-        "SELECT p.id, p.origin, p.framework, p.edition, p.name, p.source_note, p.licence_note,
-           p.recorded_by_member_id, p.recorded_at,
+        "SELECT p.id, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
+           p.licence_note, p.recorded_by_member_id, p.recorded_at,
            (SELECT count(*) FROM framework_pack_requirements r
             WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
               AND NOT {REQUIREMENT_IS_SECTION}) AS requirement_count,
@@ -60,6 +60,7 @@ struct SummaryRow {
     origin: Origin,
     framework: String,
     edition: String,
+    source_edition: Option<String>,
     name: String,
     source_note: String,
     licence_note: String,
@@ -93,6 +94,9 @@ pub(crate) struct PackSummary {
     origin: Origin,
     framework: String,
     edition: String,
+    /// The edition as the source names it, when the pack gives it apart from `edition`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_edition: Option<String>,
     name: String,
     source_note: String,
     licence_note: String,
@@ -126,6 +130,7 @@ impl From<SummaryRow> for PackSummary {
             origin: row.origin,
             framework: row.framework,
             edition: row.edition,
+            source_edition: row.source_edition,
             name: row.name,
             source_note: row.source_note,
             licence_note: row.licence_note,
@@ -148,6 +153,7 @@ fn unrecorded(pack: &ValidPack) -> PackSummary {
         origin: Origin::Shipped,
         framework: pack.file.framework.clone(),
         edition: pack.file.edition.clone(),
+        source_edition: pack.file.source_edition.clone(),
         name: pack.file.name.clone(),
         source_note: pack.file.source_note.clone(),
         licence_note: pack.file.licence_note.clone(),
@@ -533,8 +539,8 @@ async fn insert_pack(
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO framework_packs
             (workspace_id, origin, framework, edition, name, source_note, licence_note,
-             legacy_framework, content_digest, recorded_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::control_framework, $9, $10, $11)
+             legacy_framework, content_digest, recorded_by_member_id, request_id, source_edition)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::control_framework, $9, $10, $11, $12)
          ON CONFLICT (workspace_id, origin, framework, edition) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -548,6 +554,7 @@ async fn insert_pack(
     .bind(&pack.digest)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(&file.source_edition)
     .fetch_optional(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -575,10 +582,32 @@ async fn insert_pack(
         .iter()
         .map(|requirement| requirement.description.as_deref())
         .collect();
+    let sections: Vec<Option<bool>> = file
+        .requirements
+        .iter()
+        .map(|requirement| requirement.section)
+        .collect();
+    // Plain text and dates always serialize; a pack whose source says nothing stores no details.
+    let details: Vec<Option<String>> = file
+        .requirements
+        .iter()
+        .map(|requirement| {
+            if requirement.details.is_empty() {
+                None
+            } else {
+                serde_json::to_string(&requirement.details).ok()
+            }
+        })
+        .collect();
     sqlx::query(
         "INSERT INTO framework_pack_requirements
-            (workspace_id, pack_id, position, identifier, title, parent_identifier, description)
-         SELECT $1, $2, * FROM UNNEST($3::integer[], $4::text[], $5::text[], $6::text[], $7::text[])",
+            (workspace_id, pack_id, position, identifier, title, parent_identifier, description,
+             section, details)
+         SELECT $1, $2, entry.position, entry.identifier, entry.title, entry.parent,
+                entry.description, entry.section, entry.details::jsonb
+         FROM UNNEST($3::integer[], $4::text[], $5::text[], $6::text[], $7::text[], $8::boolean[],
+                     $9::text[])
+           AS entry(position, identifier, title, parent, description, section, details)",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -587,6 +616,8 @@ async fn insert_pack(
     .bind(&titles)
     .bind(&parents)
     .bind(&descriptions)
+    .bind(&sections)
+    .bind(&details)
     .execute(connection)
     .await
     .map_err(access::unavailable)?;
