@@ -299,6 +299,12 @@ mod platform_migration {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::governance`, with the governance tests that drive the router.
+mod governance {
+    pub(crate) use open_compliance_audit::governance::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.
 mod vendors {
@@ -745,7 +751,30 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         platform_migration::routes::list,
         platform_migration::routes::preview,
         platform_migration::routes::run,
-        platform_migration::routes::detail
+        platform_migration::routes::detail,
+        audit_engagement::governance_records::raise_nonconformity,
+        governance::cadence::read,
+        governance::cadence::update,
+        governance::internal_audits::list,
+        governance::internal_audits::create,
+        governance::internal_audits::read,
+        governance::internal_audits::list_revisions,
+        governance::internal_audits::append_revision,
+        governance::internal_audits::record_finding,
+        governance::management_reviews::list,
+        governance::management_reviews::create,
+        governance::management_reviews::read,
+        governance::management_reviews::list_revisions,
+        governance::management_reviews::append_revision,
+        governance::management_reviews::complete,
+        governance::management_reviews::create_action,
+        governance::management_reviews::complete_action,
+        governance::nonconformities::list,
+        governance::nonconformities::create,
+        governance::nonconformities::read,
+        governance::nonconformities::list_revisions,
+        governance::nonconformities::append_revision,
+        governance::nonconformities::record_effectiveness_review
     ),
     components(schemas(
         Health,
@@ -3025,6 +3054,150 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/migrations/{id}",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
+        )
+        .route(
+            "/audit-engagements/{id}/feedback/{feedback_id}/nonconformity",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::governance_records::raise_nonconformity,
+            )
+            .layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/governance/cadence",
+            route_guard::get(Members(MANAGE_PROGRAM), governance::cadence::read)
+                .put(Members(MANAGE_PROGRAM), governance::cadence::update)
+                .layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/internal-audits",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::internal_audits::list,
+            )
+            .post(Members(MANAGE_PROGRAM), governance::internal_audits::create)
+            .layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/internal-audits/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::internal_audits::read,
+            ),
+        )
+        .route(
+            "/internal-audits/{id}/revisions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::internal_audits::list_revisions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                governance::internal_audits::append_revision,
+            )
+            .layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/internal-audits/{id}/findings",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                governance::internal_audits::record_finding,
+            )
+            .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/management-reviews",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::management_reviews::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                governance::management_reviews::create,
+            )
+            .layer(DefaultBodyLimit::max(128 * 1024)),
+        )
+        .route(
+            "/management-reviews/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::management_reviews::read,
+            ),
+        )
+        .route(
+            "/management-reviews/{id}/revisions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::management_reviews::list_revisions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                governance::management_reviews::append_revision,
+            )
+            .layer(DefaultBodyLimit::max(128 * 1024)),
+        )
+        .route(
+            "/management-reviews/{id}/complete",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                governance::management_reviews::complete,
+            )
+            .layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/management-reviews/{id}/actions",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                governance::management_reviews::create_action,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/management-reviews/{id}/actions/{action_id}/complete",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                governance::management_reviews::complete_action,
+            )
+            .layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/nonconformities",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::nonconformities::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                governance::nonconformities::create,
+            )
+            .layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/nonconformities/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::nonconformities::read,
+            ),
+        )
+        .route(
+            "/nonconformities/{id}/revisions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                governance::nonconformities::list_revisions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                governance::nonconformities::append_revision,
+            )
+            .layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/nonconformities/{id}/effectiveness-reviews",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                governance::nonconformities::record_effectiveness_review,
+            )
+            .layer(DefaultBodyLimit::max(32 * 1024)),
         )
 }
 

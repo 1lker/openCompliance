@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use super::{
     AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict,
     document_versions::{self, DocumentVersionSelection},
-    engagement_in_scope, event, invalid,
+    engagement_in_scope, event, governance_records, invalid,
     period::{self, CreateFailure, PeriodRecord},
     pinned_records, policies, risks, selection_unavailable, team,
 };
@@ -36,6 +36,15 @@ pub struct AddEngagementEvidence {
     /// their acceptance.
     #[serde(default)]
     risk_ids: Vec<String>,
+    /// Internal audits pinned at their current revision.
+    #[serde(default)]
+    internal_audit_ids: Vec<String>,
+    /// Management reviews pinned at their current revision.
+    #[serde(default)]
+    management_review_ids: Vec<String>,
+    /// Nonconformities and corrective actions pinned at their current revision.
+    #[serde(default)]
+    nonconformity_ids: Vec<String>,
 }
 
 impl AddEngagementEvidence {
@@ -52,12 +61,19 @@ impl AddEngagementEvidence {
             .map(|id| positive_id(id))
             .collect::<Result<Vec<_>, _>>()?;
         risk_ids.sort_unstable();
+        let internal_audit_ids = governance_records::normalize_ids(&mut self.internal_audit_ids)?;
+        let management_review_ids =
+            governance_records::normalize_ids(&mut self.management_review_ids)?;
+        let nonconformity_ids = governance_records::normalize_ids(&mut self.nonconformity_ids)?;
         self.document_version_selections.sort();
-        if (policy_ids.is_empty()
-            && self.document_version_selections.is_empty()
-            && risk_ids.is_empty())
-            || policy_ids.len() + self.document_version_selections.len() + risk_ids.len()
-                > MAX_SELECTIONS
+        let total = policy_ids.len()
+            + self.document_version_selections.len()
+            + risk_ids.len()
+            + internal_audit_ids.len()
+            + management_review_ids.len()
+            + nonconformity_ids.len();
+        if total == 0
+            || total > MAX_SELECTIONS
             || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
             || risk_ids.windows(2).any(|pair| pair[0] == pair[1])
             || self
@@ -149,7 +165,41 @@ pub async fn add(
         .into_iter()
         .filter(|risk| !held_risks.contains(risk))
         .collect();
-    if policy_ids.is_empty() && documents.is_empty() && risk_ids.is_empty() {
+    let held_audits = governance_records::held_internal_audits(&mut tx, &engagement).await?;
+    let internal_audit_ids: Vec<i64> = input
+        .internal_audit_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|audit_id| !held_audits.contains(audit_id))
+        .collect();
+    let held_reviews = governance_records::held_management_reviews(&mut tx, &engagement).await?;
+    let management_review_ids: Vec<i64> = input
+        .management_review_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|review_id| !held_reviews.contains(review_id))
+        .collect();
+    let held_nonconformities =
+        governance_records::held_nonconformities(&mut tx, &engagement).await?;
+    let nonconformity_ids: Vec<i64> = input
+        .nonconformity_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|nc_id| !held_nonconformities.contains(nc_id))
+        .collect();
+    if policy_ids.is_empty()
+        && documents.is_empty()
+        && risk_ids.is_empty()
+        && internal_audit_ids.is_empty()
+        && management_review_ids.is_empty()
+        && nonconformity_ids.is_empty()
+    {
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, Json(engagement)));
     }
@@ -157,6 +207,9 @@ pub async fn add(
         + policy_ids.len()
         + documents.len()
         + risk_ids.len()
+        + internal_audit_ids.len()
+        + management_review_ids.len()
+        + nonconformity_ids.len()
         > MAX_SELECTIONS
     {
         return Err(conflict("audit_selection_limit").into());
@@ -176,6 +229,21 @@ pub async fn add(
         policies::attach(&mut tx, &engagement, policy_id).await?;
     }
     if !risks::attach(&mut tx, &engagement, &risk_ids).await? {
+        return Err(selection_unavailable().into());
+    }
+    if !governance_records::attach_internal_audits(&mut tx, &engagement, &internal_audit_ids)
+        .await?
+    {
+        return Err(selection_unavailable().into());
+    }
+    if !governance_records::attach_management_reviews(&mut tx, &engagement, &management_review_ids)
+        .await?
+    {
+        return Err(selection_unavailable().into());
+    }
+    if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids)
+        .await?
+    {
         return Err(selection_unavailable().into());
     }
     event(

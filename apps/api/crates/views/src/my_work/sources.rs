@@ -8,6 +8,7 @@ mod evidence_requests;
 pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
+mod governance;
 mod missing_owners;
 mod policy_acknowledgements;
 mod policy_approvals;
@@ -39,4 +40,7 @@ pub const SOURCES: &[&Source] = &[
     &missing_owners::REQUESTS,
     &missing_owners::REMEDIATIONS,
     &connector_attention::SOURCE,
+    &governance::MANAGEMENT_REVIEWS,
+    &governance::INTERNAL_AUDITS,
+    &governance::CORRECTIVE_ACTIONS,
 ];

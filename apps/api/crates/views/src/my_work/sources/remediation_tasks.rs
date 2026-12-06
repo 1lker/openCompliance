@@ -21,7 +21,7 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn items() -> String {
-    open("task.owner_member_id=$2 AND task.fixed_at IS NULL")
+    open("task.owner_member_id=$2 AND task.fixed_at IS NULL AND task.source_kind<>'nonconformity'")
 }
 
 /// Fixes an assignee recorded that no one has verified yet: the separate step that closes the
