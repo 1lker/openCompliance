@@ -9,6 +9,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
+import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
@@ -50,6 +51,7 @@ function headerDescription(view: View, search: string): string | undefined {
   if (view === "my-work") return MY_WORK_DESCRIPTION;
   if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
   if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
+  if (view === "applicability-statements" && isStatementRecordRoute(search)) return undefined;
   if (view === "evidence" && isEvidenceRequestsRoute(search)) return REQUESTS_DESCRIPTION;
   if (view === "evidence" && (isEvidenceDocumentsRoute(search) || isFocusedExceptionRoute(search))) return undefined;
   return viewDescription(view);
@@ -204,7 +206,8 @@ function WorkspaceApp({
     content = <WorkspaceRouteOutlet view={view} />;
     screenHeader = screenOwnsHeader && !verifyingNavigation && (
       (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
-      || (view === "controls" && access?.role === "operator")
+      || ((view === "controls" || view === "policies") && access?.role === "operator")
+      || (view === "applicability-statements" && access?.role === "operator")
       || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
       || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo"));
   }

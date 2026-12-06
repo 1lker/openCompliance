@@ -23,6 +23,8 @@ pub struct Summary {
     pub projects: usize,
     /// The first coverage gap seen, if any.
     pub(crate) gap: Option<CoverageReason>,
+    /// The first coverage gap that degrades connector health (excludes opt-in permission gaps).
+    pub(crate) health_gap: Option<CoverageReason>,
     /// Whether Google refused the credential before anything was read.
     pub refused: bool,
     /// Organization scope: the projects the walk listed, when it listed every one of them.
@@ -35,13 +37,13 @@ impl Summary {
         self.gap.is_none() && !self.refused
     }
 
-    pub(crate) fn health(&self) -> HealthChange {
+    pub fn health(&self) -> HealthChange {
         if self.refused {
             HealthChange {
                 state: HealthState::Revoked,
                 reason: Some(CoverageReason::MissingPermission),
             }
-        } else if let Some(reason) = self.gap {
+        } else if let Some(reason) = self.health_gap {
             HealthChange {
                 state: HealthState::Degraded,
                 reason: Some(reason),
@@ -88,9 +90,11 @@ pub async fn collect_and_record(
 ) -> Result<Summary, RunError> {
     let started_at = Utc::now();
     let listed = collect::projects(fetch, &config.scope).await;
+    let first_gap = listed.gaps.first().map(|gap| gap.reason());
     let mut summary = Summary {
         projects: listed.projects.len(),
-        gap: listed.gaps.first().map(|gap| gap.reason()),
+        gap: first_gap,
+        health_gap: first_gap,
         refused: false,
         listed: None,
     };
@@ -101,9 +105,25 @@ pub async fn collect_and_record(
         .collect();
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(fetch, project, &mut ancestors).await;
+        let snapshot = collect::snapshot(
+            fetch,
+            project,
+            &mut ancestors,
+            &config.parameters,
+            started_at,
+        )
+        .await;
+        let opt_in_log_entries_denied = snapshot.only_opt_in_log_entries_denied();
         let results = rules::results(&snapshot, &config.parameters, started_at, Utc::now());
-        record(pool, &config.workspace, run, &results, &mut summary).await?;
+        record(
+            pool,
+            &config.workspace,
+            run,
+            &results,
+            opt_in_log_entries_denied,
+            &mut summary,
+        )
+        .await?;
     }
     if matches!(config.scope, Scope::Organization(_)) {
         if read.is_empty() || !listed.gaps.is_empty() {
@@ -115,6 +135,7 @@ pub async fn collect_and_record(
                 .copied()
                 .unwrap_or(SourceError::NotFound);
             summary.gap.get_or_insert(reason.reason());
+            summary.health_gap.get_or_insert(reason.reason());
             record_unread(pool, &config.workspace, run, &read, reason, &mut summary).await?;
         } else {
             summary.listed = Some(read);
@@ -152,9 +173,28 @@ async fn record_unread(
             ancestors: None,
         };
         let results = rules::unread(&project, reason, now, now);
-        record(pool, workspace, run, &results, summary).await?;
+        record(pool, workspace, run, &results, false, summary).await?;
     }
     Ok(recorded.len())
+}
+
+fn record_result_gaps(
+    result: &crate::connector_contract::CheckResult,
+    opt_in_log_entries_denied: bool,
+    summary: &mut Summary,
+) {
+    let reasons = result.collection().coverage.reasons();
+    if summary.gap.is_none() {
+        summary.gap = reasons.first().copied();
+    }
+    if summary.health_gap.is_none() {
+        let ignore_opt_in_denied = opt_in_log_entries_denied
+            && result.collection().rule.id == rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id;
+        summary.health_gap = reasons
+            .iter()
+            .copied()
+            .find(|reason| !(ignore_opt_in_denied && *reason == CoverageReason::MissingPermission));
+    }
 }
 
 /// Records one project's results. A run keeps its lease and holds itself open for the whole
@@ -164,6 +204,7 @@ async fn record(
     workspace: &str,
     run: Option<i64>,
     results: &[crate::connector_contract::CheckResult],
+    opt_in_log_entries_denied: bool,
     summary: &mut Summary,
 ) -> Result<(), RunError> {
     let mut tx = pool.begin().await?;
@@ -173,9 +214,7 @@ async fn record(
         return Err(RunError::Closed);
     }
     for result in results {
-        if summary.gap.is_none() {
-            summary.gap = result.collection().coverage.reasons().first().copied();
-        }
+        record_result_gaps(result, opt_in_log_entries_denied, summary);
         if let Err(error) = store::record(&mut tx, workspace, result).await {
             tracing::warn!(rule = result.collection().rule.id, %error, "Google Cloud check was not stored");
         }
@@ -202,6 +241,7 @@ pub async fn execute(
             let mut summary = Summary {
                 projects: 0,
                 gap: Some(reason.reason()),
+                health_gap: Some(reason.reason()),
                 refused: error != AuthError::Unavailable,
                 listed: None,
             };
@@ -221,6 +261,7 @@ pub async fn execute(
                             &config.workspace,
                             Some(run_id),
                             &results,
+                            false,
                             &mut summary,
                         )
                         .await?;
@@ -279,4 +320,89 @@ pub async fn finish(
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+
+    use super::*;
+    use crate::connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, Outcome, Target,
+    };
+
+    fn check_with_coverage(
+        rule: crate::connector_contract::RuleIdentity,
+        coverage: Coverage,
+    ) -> CheckResult {
+        let now = Utc::now();
+        CheckResult::new(
+            Collection {
+                rule,
+                target: Target {
+                    id: "northwind-prod-421".to_owned(),
+                    name: "Northwind production".to_owned(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec!["northwind-prod-421".to_owned()],
+                    window_from: None,
+                    as_of: now,
+                    collector_version: rules::COLLECTOR_VERSION,
+                    started_at: now,
+                    finished_at: now,
+                },
+                coverage,
+            },
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            format!(
+                "{} in Google Cloud project Northwind production.",
+                rule.title
+            ),
+        )
+    }
+
+    #[test]
+    fn missing_opt_in_log_entries_permission_never_degrades_run_health() {
+        let result = check_with_coverage(
+            rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+            Coverage::complete().and(false, CoverageReason::MissingPermission),
+        );
+
+        let mut opt_in_summary = Summary::default();
+        record_result_gaps(&result, true, &mut opt_in_summary);
+        assert_eq!(opt_in_summary.gap, Some(CoverageReason::MissingPermission));
+        assert_eq!(opt_in_summary.health_gap, None);
+        assert_eq!(
+            opt_in_summary.health(),
+            HealthChange {
+                state: HealthState::Verified,
+                reason: None,
+            }
+        );
+
+        let mut required_sink_summary = Summary::default();
+        record_result_gaps(&result, false, &mut required_sink_summary);
+        assert_eq!(
+            required_sink_summary.health(),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+
+        let rate_limited = check_with_coverage(
+            rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+            Coverage::complete().and(false, CoverageReason::RateLimit),
+        );
+        let mut rate_limit_summary = Summary::default();
+        record_result_gaps(&rate_limited, true, &mut rate_limit_summary);
+        assert_eq!(
+            rate_limit_summary.health(),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::RateLimit),
+            }
+        );
+    }
 }

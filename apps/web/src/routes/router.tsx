@@ -126,7 +126,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const applicabilityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["applicability-statements"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("peek", "statement"),
     ...screenOptions("applicability-statements", () => import("./screens/ApplicabilityStatementsScreen")),
   });
   const policiesRoute = createRoute({
