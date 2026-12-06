@@ -147,14 +147,19 @@ test("the first check arriving moves nothing already on screen", { tag: "@matrix
     await held;
     return route.fulfill({ json: report(working, "open_evidence") });
   });
-  // The signing keys answer at once, so a screen that shows them before the check has them on screen by now.
-  const keysRead = page.waitForResponse("**/api/handoff-signing-keys", { timeout: 5_000 }).catch(() => null);
+  const signing = page.getByRole("heading", { name: "Audit handoff signing", level: 2 });
   await page.goto("/setup-check");
   await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
-  await keysRead;
+  // Run again shows once the session is verified; the screen has drawn once its code has loaded and two frames passed.
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
+    .some((entry) => /\/SetupCheckScreen-[^/]*\.js$/.test(entry.name)))).toBe(true);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const layoutShift = await observeLayoutShift(page);
+  await expect(signing).toHaveCount(0);
   release();
   await expect(page.getByRole("list", { name: "Connectors items" })).toBeVisible();
+  await expect(signing).toBeVisible();
   expect(await layoutShift()).toBe(0);
 });
 
