@@ -33,6 +33,7 @@ const bytes = `${JSON.stringify(json, null, 2)}\n`;
 
 async function mockWorkspace(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(statementsPath, (route) => route.fulfill({ json: { access: operator, statements: [statement, second], nextBefore: null } }));
   await page.route("**/api/program/applicability-statements/48", (route) =>
     route.fulfill({ json: { access: operator, statement, entries: records.slice(0, 30), nextBefore: "2" } }));
@@ -40,9 +41,15 @@ async function mockWorkspace(page: Page) {
     route.fulfill({ json: { access: operator, statement: second, entries: [records[0]], nextBefore: null } }));
 }
 
-async function openStatement(page: Page) {
-  await page.getByRole("button", { name: statement.title, exact: true }).click();
-  return page.getByRole("region", { name: "Statement details" });
+async function openStatementRecord(page: Page, target: Header = statement) {
+  const table = page.getByRole("table", { name: "Applicability statements" });
+  await table.getByRole("link", { name: target.title, exact: true }).click();
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    const peek = page.getByRole("dialog", { name: target.title });
+    await expect(peek).toBeVisible();
+    await peek.getByRole("link", { name: "Open full record" }).click();
+  }
+  await expect(page.getByRole("heading", { name: target.title, level: 1 })).toBeVisible();
 }
 
 test("hands off the original complete statement bytes after the exact scoped request", { tag: "@matrix" }, async ({ page }) => {
@@ -57,22 +64,32 @@ test("hands off the original complete statement bytes after the exact scoped req
   });
 
   await page.goto("/?view=applicability-statements");
-  await expect(page.getByRole("button", { name: statement.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: statement.title, exact: true })).toBeVisible();
   expect(bodies).toHaveLength(0);
-  const details = await openStatement(page);
-  const exportButton = details.getByRole("button", { name: "Export statement", exact: true });
-  await expect(details).toContainText("Showing 30 of 31 controls");
+  await openStatementRecord(page);
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: statement.title, level: 1 }) });
+  const exportButton = header.getByRole("button", { name: "Export statement", exact: true });
+  await expect(page.getByRole("main")).toContainText("Showing 1–30 of 31 controls");
+  await exportButton.focus();
   await exportButton.press("Enter");
-  await expect(notifications(page).getByText("Could not export the statement.")).toBeVisible();
-  await expect(details.getByRole("list", { name: "Statement controls" })).toBeVisible();
-  await expect(details.getByText("Download started.", { exact: true })).toHaveCount(0);
+
+  const dialog = page.getByRole("dialog", { name: "Export statement" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "Could not export the statement." })).toBeVisible();
+  await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
+
   const nextDownload = page.waitForEvent("download");
-  await exportButton.press("Enter");
+  await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   const download = await nextDownload;
   expect(download.suggestedFilename()).toBe(expectedName);
   expect(await readFile(await download.path(), "utf8")).toBe(bytes);
   await expect(notifications(page).getByText("Download started.")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(exportButton).toBeFocused();
+  await expect(page.getByRole("table", { name: "Statement controls" })).toBeVisible();
   expect(bodies).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: operator.workspaceId, memberId: operator.memberId })));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
@@ -96,13 +113,15 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
   ] as const;
   let attempt = 0;
   await page.route(exportPath, (route) => route.fulfill({ status: 200, ...badReplies[attempt] }));
-  await page.goto("/?view=applicability-statements");
+  await page.goto("/applicability-statements?statement=48");
   for (const [index] of badReplies.entries()) {
     attempt = index;
-    const details = await openStatement(page);
-    await details.getByRole("button", { name: "Export statement" }).click();
+    await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Export statement", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Export statement" });
+    await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
-    await expect(details).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
     await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
     if (index < badReplies.length - 1) await page.getByRole("button", { name: "Recheck access" }).click();
   }
@@ -130,24 +149,29 @@ test("aborts a held export after switching statements and clears detail on a per
       finish();
     }
   });
-  await page.goto("/?view=applicability-statements");
-  const details = await openStatement(page);
+  await page.goto("/applicability-statements?statement=48");
+  await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Export statement", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export statement" });
   const oldRequest = page.waitForRequest(exportPath);
-  await details.getByRole("button", { name: "Export statement" }).click();
+  await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
   try {
     await oldRequest;
-    await page.getByRole("button", { name: second.title, exact: true }).click();
-    await expect(details.getByRole("heading", { name: second.title })).toBeVisible();
+    await page.goto("/applicability-statements?statement=47");
+    await expect(page.getByRole("heading", { name: second.title, level: 1 })).toBeVisible();
   } finally {
     release();
     await finished;
   }
-  await expect(details.getByRole("heading", { name: second.title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: second.title, level: 1 })).toBeVisible();
   await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
-  await openStatement(page);
-  await details.getByRole("button", { name: "Export statement" }).click();
+
+  await page.goto("/applicability-statements?statement=48");
+  await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Export statement", exact: true }).click();
+  await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(details).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
   expect(downloads).toBe(0);
 });
 

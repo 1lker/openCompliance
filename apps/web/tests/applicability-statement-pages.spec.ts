@@ -274,8 +274,9 @@ test("names New statement in the empty list and blocks restricted roles from sta
   });
 
   await page.goto("/applicability-statements");
-  await expect(page.getByRole("heading", { name: "No applicability statements yet" })).toBeVisible();
-  await expect(page.getByRole("main")).toContainText(/New statement/);
+  const emptyHeading = page.getByRole("heading", { name: "No applicability statements yet" });
+  await expect(emptyHeading).toBeVisible();
+  await expect(emptyHeading.locator("..")).toContainText(/New statement/);
   await expect(page.getByRole("table", { name: "Applicability statements" })).toHaveCount(0);
   const operatorReads = apiReads;
 
