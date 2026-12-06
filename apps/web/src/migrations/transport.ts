@@ -19,7 +19,7 @@ export type MigrationFindingCategory =
   | "validation_rejected"
   | "no_inferred_pass";
 
-export interface MigrationCounts {
+export type MigrationCounts = {
   controlsCreated: number;
   controlsReused: number;
   evidenceDocumentsCreated: number;
@@ -40,7 +40,7 @@ export interface MigrationCounts {
   provenanceOnlyItems: number;
 }
 
-export interface MigrationImportSummary {
+export type MigrationImportSummary = {
   id: string;
   sourcePlatform: SourcePlatform;
   sourceWorkspaceId: string;
@@ -58,7 +58,7 @@ export interface MigrationImportSummary {
   counts: MigrationCounts;
 }
 
-export interface MigrationListPage {
+export type MigrationListPage = {
   access: WorkspaceAccess;
   documentStorageAvailable: boolean;
   maxArchiveBytes: number;
@@ -68,7 +68,7 @@ export interface MigrationListPage {
   nextBefore: string | null;
 }
 
-export interface MigrationPreviewPreservedItem {
+export type MigrationPreviewPreservedItem = {
   sourceEntityType: string;
   sourceId: string;
   sourceVersion: string | null;
@@ -82,7 +82,7 @@ export interface MigrationPreviewPreservedItem {
   detail: string | null;
 }
 
-export interface MigrationFindingItem {
+export type MigrationFindingItem = {
   sourceEntityType: string;
   sourceId: string;
   sourceLabel: string | null;
@@ -92,7 +92,7 @@ export interface MigrationFindingItem {
   governingDate: string | null;
 }
 
-export interface MigrationPreviewResponse {
+export type MigrationPreviewResponse = {
   access: WorkspaceAccess;
   sourcePlatform: SourcePlatform;
   sourceWorkspaceId: string;
@@ -113,7 +113,7 @@ export interface MigrationPreviewResponse {
   provenanceOnlyItems: MigrationFindingItem[];
 }
 
-export interface MigrationSourceLink {
+export type MigrationSourceLink = {
   id: string;
   sourceEntityType: string;
   sourceId: string;
@@ -127,7 +127,7 @@ export interface MigrationSourceLink {
   disposition: "created" | "reused";
 }
 
-export interface MigrationUnresolvedItem {
+export type MigrationUnresolvedItem = {
   id: string;
   sourceEntityType: string;
   sourceId: string;
@@ -138,7 +138,7 @@ export interface MigrationUnresolvedItem {
   governingDate: string | null;
 }
 
-export interface MigrationReportResponse {
+export type MigrationReportResponse = {
   access: WorkspaceAccess;
   alreadyImported: boolean;
   import: MigrationImportSummary;
@@ -148,7 +148,7 @@ export interface MigrationReportResponse {
   nextAfterUnresolvedId: string | null;
 }
 
-export interface MigrationOptions {
+export type MigrationOptions = {
   sourcePlatform: SourcePlatform;
   periodMode: "none" | "period" | "as_of";
   periodFrom: string | null;

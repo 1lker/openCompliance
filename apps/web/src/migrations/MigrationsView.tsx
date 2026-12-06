@@ -15,7 +15,7 @@ import { Fact } from "../ui/Fact";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
-import { Person, personName } from "../ui/Person";
+import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
@@ -66,7 +66,7 @@ function ImportHistoryTable({
             </Link>
             <Text type="supporting" color="secondary" className="oc-facts-line">
               <Fact>{sourcePlatformLabels[item.sourcePlatform]}</Fact>
-              <Fact><bdi>{personName(item.importedBy)}</bdi></Fact>
+              <Fact><bdi>{item.importedBy ? personName(item.importedBy) : UNKNOWN_MEMBER_LABEL}</bdi></Fact>
               <Fact><DateText value={item.importedAt} withTime /></Fact>
             </Text>
             <LifecycleText
