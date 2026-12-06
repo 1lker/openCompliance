@@ -125,9 +125,10 @@ impl Fixture {
         role: Role,
         presets: &[Preset],
     ) -> String {
-        let code = crate::members::codes::issue_code(&self.pool, &self.workspace, member_id, role, None)
-            .await
-            .unwrap();
+        let code =
+            crate::members::codes::issue_code(&self.pool, &self.workspace, member_id, role, None)
+                .await
+                .unwrap();
         if !presets.is_empty() {
             sqlx::query(
                 "UPDATE workspace_members SET presets = $3
@@ -818,7 +819,8 @@ async fn exercise_records_do_not_mix_into_real_incident_totals_or_default_lists(
     assert_eq!(drill["incident"]["isExercise"], true);
 
     // Default list excludes exercises AND summary totals exclude exercises.
-    let (st, default_list) = send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
+    let (st, default_list) =
+        send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
     assert_eq!(st, StatusCode::OK, "{default_list}");
     assert_eq!(default_list["total"], 1);
     assert_eq!(default_list["incidents"].as_array().unwrap().len(), 1);
@@ -1092,13 +1094,23 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
         .add_member("pat", "Pat Participant", Role::Participant, &[])
         .await;
     let contributor = f
-        .add_member("con", "Con Contributor", Role::Operator, &[Preset::Contributor])
+        .add_member(
+            "con",
+            "Con Contributor",
+            Role::Operator,
+            &[Preset::Contributor],
+        )
         .await;
     let control_owner = f
         .add_member("co", "Owner Only", Role::Operator, &[Preset::ControlOwner])
         .await;
     let admin_only = f
-        .add_member("adm", "Admin Only", Role::Operator, &[Preset::Administrator])
+        .add_member(
+            "adm",
+            "Admin Only",
+            Role::Operator,
+            &[Preset::Administrator],
+        )
         .await;
 
     // Create a personal data breach incident with sensitive details and close it.
@@ -1268,7 +1280,10 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     .await;
     assert_eq!(st, StatusCode::OK, "{rev_detail}");
     let rev_inc = &rev_detail["incident"];
-    assert_eq!(rev_inc["breachAssessment"]["restrictedFieldsRedacted"], true);
+    assert_eq!(
+        rev_inc["breachAssessment"]["restrictedFieldsRedacted"],
+        true
+    );
     assert!(rev_inc["breachAssessment"]["approximateDataSubjects"].is_null());
     assert!(rev_inc["breachAssessment"]["likelyConsequences"].is_null());
     assert!(rev_inc["breachAssessment"]["authorityDecisionReasoning"].is_null());
@@ -1457,7 +1472,13 @@ async fn editable_severity_tiers_and_idempotency_replay_vs_conflict() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{initial}");
-    assert_eq!(initial["settings"]["severityTiers"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        initial["settings"]["severityTiers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
     assert_eq!(initial["settings"]["breachDueSoonHours"], 24);
 
     let (st, updated) = send_json(
@@ -1481,7 +1502,10 @@ async fn editable_severity_tiers_and_idempotency_replay_vs_conflict() {
     .await;
     assert_eq!(st, StatusCode::OK, "{updated}");
     assert_eq!(updated["settings"]["breachDueSoonHours"], 12);
-    assert_eq!(updated["settings"]["severityTiers"][0]["label"], "P0 Emergency");
+    assert_eq!(
+        updated["settings"]["severityTiers"][0]["label"],
+        "P0 Emergency"
+    );
 
     // Idempotent replay of POST /api/incidents returns 200 with same ID; different body returns 409.
     let body = json!({
@@ -1495,9 +1519,23 @@ async fn editable_severity_tiers_and_idempotency_replay_vs_conflict() {
         "detectedAt": "2026-12-01T10:00:00Z",
         "ownerMemberId": "priya"
     });
-    let (st1, res1) = send_json(&f.app, Method::POST, INCIDENTS, Some(&f.operator), Some(body.clone())).await;
+    let (st1, res1) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(body.clone()),
+    )
+    .await;
     assert_eq!(st1, StatusCode::CREATED);
-    let (st2, res2) = send_json(&f.app, Method::POST, INCIDENTS, Some(&f.operator), Some(body)).await;
+    let (st2, res2) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(body),
+    )
+    .await;
     assert_eq!(st2, StatusCode::OK);
     assert_eq!(res1["incident"]["id"], res2["incident"]["id"]);
 

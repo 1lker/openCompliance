@@ -170,7 +170,14 @@ pub async fn list(
 
     let now = db_now(&mut tx).await?;
     let settings = load_settings(&mut tx, &member.workspace_id).await?;
-    let summary = compute_summary(&mut tx, &member, reader, now, settings.breach_due_soon_hours).await?;
+    let summary = compute_summary(
+        &mut tx,
+        &member,
+        reader,
+        now,
+        settings.breach_due_soon_hours,
+    )
+    .await?;
     let (mut incidents, total, next_before) = list_incidents(
         &mut tx,
         &member,
@@ -372,7 +379,11 @@ pub async fn create(
         )
         .bind(&member.workspace_id)
         .bind(incident_id)
-        .bind(input.processing_role.unwrap_or(BreachProcessingRole::Controller))
+        .bind(
+            input
+                .processing_role
+                .unwrap_or(BreachProcessingRole::Controller),
+        )
         .bind(aware_at)
         .bind(&member.member_id)
         .execute(&mut *tx)
@@ -778,23 +789,27 @@ pub async fn change_state(
         }));
     }
 
-    let (current_state, contained_at, resolved_at) = sqlx::query_as::<
-        _,
-        (IncidentState, Option<DateTime<Utc>>, Option<DateTime<Utc>>),
-    >(
-        "SELECT state, contained_at, resolved_at FROM incidents
+    let (current_state, contained_at, resolved_at) =
+        sqlx::query_as::<_, (IncidentState, Option<DateTime<Utc>>, Option<DateTime<Utc>>)>(
+            "SELECT state, contained_at, resolved_at FROM incidents
          WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
-        if !matches!(input.state, IncidentState::Open | IncidentState::Investigating) {
-            return Err(api_error(StatusCode::BAD_REQUEST, "invalid_state_transition"));
+        if !matches!(
+            input.state,
+            IncidentState::Open | IncidentState::Investigating
+        ) {
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_state_transition",
+            ));
         }
         if input.reason.is_none() {
             return Err(api_error(StatusCode::BAD_REQUEST, "reason_required"));
@@ -1286,9 +1301,14 @@ pub async fn append_timeline(
         if existing_digest.as_slice() != digest.as_slice() {
             return Err(api_error(StatusCode::CONFLICT, "request_id_conflict"));
         }
-        let mut entry =
-            load_timeline_entry(&mut tx, &member.workspace_id, incident_id, existing_id, false)
-                .await?;
+        let mut entry = load_timeline_entry(
+            &mut tx,
+            &member.workspace_id,
+            incident_id,
+            existing_id,
+            false,
+        )
+        .await?;
         tx.commit().await.map_err(access::unavailable)?;
         people::as_seen_by(member.role, [&mut entry]);
         return Ok((
@@ -1883,7 +1903,9 @@ pub async fn close(
         };
 
         if auth_decision == NotificationDecision::Pending
-            || auth_reasoning.as_deref().is_none_or(|s| s.trim().is_empty())
+            || auth_reasoning
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
             || ds_decision == NotificationDecision::Pending
             || ds_reasoning.as_deref().is_none_or(|s| s.trim().is_empty())
         {
@@ -2135,7 +2157,10 @@ pub async fn complete_follow_up(
     .ok_or_else(not_found)?;
 
     if current_status == super::types::FollowUpStatus::Completed {
-        return Err(api_error(StatusCode::CONFLICT, "follow_up_already_completed"));
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "follow_up_already_completed",
+        ));
     }
 
     sqlx::query(

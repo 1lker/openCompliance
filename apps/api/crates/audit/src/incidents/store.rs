@@ -167,7 +167,10 @@ pub async fn load_settings(
 
     let (breach_due_soon_hours, severity_tiers) = match row {
         Some((hours, DbJson(tiers))) if tiers.len() == 4 => (hours, tiers),
-        _ => (Some(DEFAULT_BREACH_DUE_SOON_HOURS), default_severity_tiers()),
+        _ => (
+            Some(DEFAULT_BREACH_DUE_SOON_HOURS),
+            default_severity_tiers(),
+        ),
     };
 
     Ok(IncidentWorkspaceSettings {
@@ -513,17 +516,17 @@ struct IncidentListRow {
 }
 
 impl IncidentListRow {
-    fn into_summary(
-        self,
-        due_soon_hours: Option<i32>,
-        now: DateTime<Utc>,
-    ) -> IncidentSummary {
+    fn into_summary(self, due_soon_hours: Option<i32>, now: DateTime<Utc>) -> IncidentSummary {
         let breach = if self.kind.involves_personal_data() {
             let processing_role = self.breach_processing_role.unwrap_or_default();
             let authority_decision = self.breach_authority_decision.unwrap_or_default();
             let data_subjects_decision = self.breach_data_subjects_decision.unwrap_or_default();
             let (deadline, clock_state) = compute_clock_state(
-                if self.has_breach { self.breach_aware_at } else { None },
+                if self.has_breach {
+                    self.breach_aware_at
+                } else {
+                    None
+                },
                 authority_decision,
                 self.breach_authority_notified_at,
                 due_soon_hours,
@@ -667,7 +670,11 @@ fn push_list_filters<'a>(
     }
 
     if !filters.kinds.is_empty() {
-        let kind_strs: Vec<String> = filters.kinds.iter().map(|k| k.as_str().to_owned()).collect();
+        let kind_strs: Vec<String> = filters
+            .kinds
+            .iter()
+            .map(|k| k.as_str().to_owned())
+            .collect();
         qb.push(" AND i.kind::text = ANY(");
         qb.push_bind(kind_strs);
         qb.push(")");
@@ -1253,26 +1260,27 @@ pub async fn load_incident_detail(
     .map(|(id, title)| IncidentRiskRef { id, title })
     .collect::<Vec<_>>();
 
-    let linked_documents = sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(
-        "SELECT d.id::text, d.title, d.classification
+    let linked_documents =
+        sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(
+            "SELECT d.id::text, d.title, d.classification
          FROM incident_documents link
          JOIN evidence_documents d
            ON (d.workspace_id, d.id) = (link.workspace_id, link.document_id)
          WHERE link.workspace_id = $1 AND link.incident_id = $2
          ORDER BY d.id",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(access::unavailable)?
-    .into_iter()
-    .map(|(id, title, classification)| IncidentDocumentRef {
-        id,
-        title,
-        classification,
-    })
-    .collect::<Vec<_>>();
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(access::unavailable)?
+        .into_iter()
+        .map(|(id, title, classification)| IncidentDocumentRef {
+            id,
+            title,
+            classification,
+        })
+        .collect::<Vec<_>>();
 
     let fu_owner_sql = person_json("f.workspace_id", "f.owner_member_id");
     let fu_completed_by_sql = person_json("f.workspace_id", "f.completed_by_member_id");

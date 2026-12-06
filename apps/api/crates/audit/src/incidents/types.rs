@@ -139,9 +139,7 @@ pub enum CsfFunction {
     Recover,
 }
 
-#[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExerciseFilter {
     /// Real incidents only (default). Exercises never mix into default lists.
@@ -165,9 +163,7 @@ pub enum BreachProcessingRole {
     Both,
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BreachCiaType {
     Confidentiality,
@@ -194,9 +190,7 @@ impl BreachCiaType {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "breach_risk_level", rename_all = "snake_case")]
 pub enum BreachRiskLevel {
@@ -227,9 +221,7 @@ impl NotificationDecision {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "breach_art34_exemption", rename_all = "snake_case")]
 pub enum Art34ExemptionBasis {
@@ -285,9 +277,7 @@ impl BreachStatusFilter {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "incident_timeline_kind", rename_all = "snake_case")]
 pub enum TimelineEntryKind {
@@ -306,9 +296,7 @@ pub enum TimelineEntryKind {
     Note,
 }
 
-#[derive(
-    Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "incident_follow_up_status", rename_all = "snake_case")]
 pub enum FollowUpStatus {

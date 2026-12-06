@@ -19,9 +19,7 @@ use super::{
         ART33_CHECKLIST_IDS, ART34_CHECKLIST_IDS, CATEGORY_MAX, MAX_APPROXIMATE_COUNT,
         MAX_LIST_ITEMS, MAX_SLA_MINUTES,
     },
-    types::{
-        BreachCiaType, IncidentSeverity, SeverityTierSetting, UpdateSeverityTierInput,
-    },
+    types::{BreachCiaType, IncidentSeverity, SeverityTierSetting, UpdateSeverityTierInput},
 };
 
 /// Validates workspace binding, member binding, and canonical request ID on every write.
