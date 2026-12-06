@@ -463,7 +463,7 @@ export default function ChangeRecordPage({
     : `${historyCount} ${historyCount === 1 ? "event" : "events"} · newest first`;
 
   return (
-    <RecordColumn>
+    <RecordColumn narrow={narrow}>
       <VStack gap={6}>
         <VStack gap={3}>
           {breadcrumbs}
