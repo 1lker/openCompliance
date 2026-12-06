@@ -469,8 +469,8 @@ pub(crate) fn plan_drata_with_snapshot(
     let mut all_control_names: HashMap<u64, String> = HashMap::new();
     let mut control_evidence_edges: BTreeSet<(u64, u64)> = BTreeSet::new();
     let mut control_test_edges: BTreeSet<(u64, u64)> = BTreeSet::new();
-    let mut extra_control_req_meta: HashMap<u64, (Option<u64>, Option<String>, Option<String>)> =
-        HashMap::new();
+    type ExtraControlReqMeta = (Option<u64>, Option<String>, Option<String>);
+    let mut extra_control_req_meta: HashMap<u64, ExtraControlReqMeta> = HashMap::new();
 
     for ctrl in &doc.controls {
         if !seen_controls.insert(ctrl.id) {
@@ -1141,7 +1141,7 @@ pub(crate) fn plan_drata_with_snapshot(
             continue;
         }
 
-        artifacts.sort_by(|a, b| (a.id, a.artifact_version).cmp(&(b.id, b.artifact_version)));
+        artifacts.sort_by_key(|a| (a.id, a.artifact_version));
 
         let existing_doc_id = snapshot
             .source_links

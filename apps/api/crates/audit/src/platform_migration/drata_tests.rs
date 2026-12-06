@@ -1468,7 +1468,8 @@ async fn classifies_drata_http_errors_accurately_and_refuses_redirects_and_curso
     assert!(DrataFetchConfig::for_region(DrataRegion::Us).with_page_size(501).is_err());
     assert!(DrataFetchConfig::for_region(DrataRegion::Us).with_workspace_id(0).is_err());
 
-    let cases: Vec<(MockReply, fn(&DrataFetchError) -> bool)> = vec![
+    type ErrorCase = (MockReply, fn(&DrataFetchError) -> bool);
+    let cases: Vec<ErrorCase> = vec![
         // 401 expired credential -> ExpiredCredential (never MissingPermission)
         (
             MockReply::json(
