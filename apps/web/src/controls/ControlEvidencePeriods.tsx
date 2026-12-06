@@ -44,9 +44,8 @@ function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number
 function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
   return (
     <VStack gap={0.5}>
-      <PeriodCoverageText state={period.state}>
-        {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
-      </PeriodCoverageText>
+      <PeriodCoverageText state={period.state}
+        detail={period.evidenceCount > 0 ? records(period.evidenceCount) : undefined} />
       {period.state === "not_required"
         ? <Text type="supporting" color="secondary">Under revision {period.revision}</Text>
         : period.revision !== revision && (
