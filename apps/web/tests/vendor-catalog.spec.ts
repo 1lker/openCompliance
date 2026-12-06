@@ -353,7 +353,7 @@ test("while the register is checked for the picked vendor, nothing can be typed 
 test("a session that ended or a refusal during the register check goes to sign-in or the refusal, not the field", async ({ page }) => {
   const cases = [
     { status: 401, error: "sign_in_required", ends: () => page.getByRole("heading", { name: "Sign in to view vendors" }) },
-    { status: 403, error: "role_not_allowed", ends: () => page.getByRole("alert").filter({ hasText: "Workspace access unavailable" }) },
+    { status: 403, error: "role_not_allowed", ends: () => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
   ];
   for (const { status, error, ends } of cases) {
     await page.unrouteAll();
