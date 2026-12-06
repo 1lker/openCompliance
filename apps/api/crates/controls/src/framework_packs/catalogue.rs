@@ -278,13 +278,14 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 6] = [
+const SHIPPED: [(&str, &str); 7] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
     shipped_pack!("eu-nis2-2022-2555-2024-2690.json"),
     shipped_pack!("eu-dora-2022-2554-l2-2024-2025.json"),
     shipped_pack!("eu-ai-act-2024-1689-2026-07-27.json"),
+    shipped_pack!("eu-cra-2024-2847.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -418,6 +419,12 @@ mod tests {
                     "2024-1689-2026-07-27",
                     "13eb3bfa2c28e04142a93e18a5d84e1704e93da3a8a6e48a3a61d9d98ebb3e21",
                     178
+                ),
+                (
+                    "eu-cra",
+                    "2024-2847",
+                    "09131a2daae9d05d9d6fd55058c67573394335987e6cf15fb1df4e66a79fb63e",
+                    116
                 ),
             ]
         );

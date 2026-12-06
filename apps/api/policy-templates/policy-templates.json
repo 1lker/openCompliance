@@ -305,6 +305,19 @@
             "ART-9(2)",
             "ART-17(1)(g)"
           ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-13(2), ART-13(3), ART-13(4), ANNEX-VII.3)",
+          "requirements": [
+            "ART-13(2)",
+            "ART-13(3)",
+            "ART-13(4)",
+            "ANNEX-VII.3"
+          ]
         }
       ],
       "placeholders": [
@@ -624,6 +637,19 @@
             "RTS-1774-ART-15",
             "RTS-1774-ART-17",
             "RTS-1774-ART-38"
+          ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-13(14), ANNEX-I.P1.2(c), ANNEX-I.P2.2, ANNEX-I.P2.7)",
+          "requirements": [
+            "ART-13(14)",
+            "ANNEX-I.P1.2(c)",
+            "ANNEX-I.P2.2",
+            "ANNEX-I.P2.7"
           ]
         }
       ],
@@ -1095,6 +1121,24 @@
             "ART-73(4)",
             "ART-75(1a)"
           ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-14(1), ART-14(2)(a), ART-14(2)(b), ART-14(2)(c) and 5 more)",
+          "requirements": [
+            "ART-14(1)",
+            "ART-14(2)(a)",
+            "ART-14(2)(b)",
+            "ART-14(2)(c)",
+            "ART-14(3)",
+            "ART-14(4)(a)",
+            "ART-14(4)(b)",
+            "ART-14(4)(c)",
+            "ART-14(8)"
+          ]
         }
       ],
       "placeholders": [
@@ -1262,6 +1306,18 @@
             "ART-25(4)",
             "ART-23(1)",
             "ART-24(1)"
+          ]
+        },
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-13(5), ART-13(6), ANNEX-I.P2.1)",
+          "requirements": [
+            "ART-13(5)",
+            "ART-13(6)",
+            "ANNEX-I.P2.1"
           ]
         }
       ],

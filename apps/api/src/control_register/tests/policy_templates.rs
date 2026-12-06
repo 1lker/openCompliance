@@ -92,6 +92,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("eu-nis2", "2022-2555-2024-2690"),
         ("eu-dora", "2022-2554-l2-2024-2025"),
         ("eu-ai-act", "2024-1689-2026-07-27"),
+        ("eu-cra", "2024-2847"),
     ]
     .into_iter()
     .flat_map(|(framework, edition)| {
