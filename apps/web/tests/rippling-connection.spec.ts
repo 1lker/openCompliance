@@ -124,6 +124,11 @@ function deviceRows(page: Page) {
   return page.getByRole("table", { name: "Rippling devices" }).getByRole("row").filter({ hasText: "SN-" });
 }
 
+/** The value beside the Coverage label of the device result. */
+function coverageOf(page: Page) {
+  return page.getByRole("region", { name: "Device disk encryption" }).getByRole("term").filter({ hasText: "Coverage" }).locator("+ dd");
+}
+
 test("each device in scope shows its own standing, and devices out of scope are not listed", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
@@ -177,6 +182,51 @@ test("people with another status are counted, so the counts add up to People", a
   for (const [label, value] of [["People", "5"], ["Active", "2"], ["Not started", "1"], ["Left", "1"], ["Other", "1"]]) {
     expect(text, label).toContain(`${label} ${value}`);
   }
+});
+
+test("a run that read only part of the company says how much it read and why, each reason in its own words", async ({ page }) => {
+  await mockSession(page, operator);
+  const latest = run();
+  const partial = (coverage: "partial" | "unknown", coverageReasons: string[]) => connection({
+    latestRun: run({
+      outcome: "insufficient_evidence",
+      assessment: { ...latest.assessment, outcome: "insufficient_evidence", coverage, coverageReasons } as RipplingRun["assessment"],
+    }),
+  });
+  let answer = connection();
+  await page.route(path, (route) => route.fulfill({ json: answer }));
+  const read = async () => {
+    await page.goto("/rippling");
+    await expect(page.getByRole("region", { name: "Device disk encryption" })).toBeVisible();
+    return (await coverageOf(page).innerText()).replace(/\s+/g, " ").trim();
+  };
+
+  const whole = await read();
+  answer = partial("partial", []);
+  const bare = await read();
+  expect(bare).not.toBe(whole);
+
+  // Every reason the API names reads differently from the others, and from a run with none.
+  const reasons = ["missing_permission", "pagination_gap", "rate_limit", "source_unavailable"];
+  const details = new Map<string, string>();
+  for (const reason of reasons) {
+    answer = partial("partial", [reason]);
+    const text = await read();
+    expect(text, reason).toContain(bare);
+    details.set(reason, text.slice(bare.length));
+    expect(details.get(reason), reason).not.toBe("");
+  }
+  expect(new Set(details.values()).size).toBe(reasons.length);
+
+  // A run that read nothing shows its reason too, and several reasons show every one.
+  answer = partial("unknown", ["missing_permission", "rate_limit"]);
+  const unread = await read();
+  expect(unread).not.toBe(bare);
+  for (const reason of ["missing_permission", "rate_limit"]) {
+    expect(unread, reason).toContain(details.get(reason)!.replace(/^[\s·]+/, ""));
+  }
+  await expect(page.getByRole("region", { name: "Device disk encryption" }).getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /check-rippling-disk-encryption/);
 });
 
 test("an unset parameter reads Not set and the page warns before any other notice but a failure", async ({ page }) => {
@@ -500,6 +550,7 @@ test("a connection the page cannot read in full is a load failure, and the undec
   const latest = run();
   const malformed: [what: string, payload: unknown][] = [
     ["coverage", connection({ latestRun: { ...latest, assessment: { ...latest.assessment, coverage: "most" } } as unknown as RipplingRun })],
+    ["coverage reason", connection({ latestRun: { ...latest, assessment: { ...latest.assessment, coverage: "partial", coverageReasons: ["a_new_reason"] } } as unknown as RipplingRun })],
     ["zero interval", connection({ schedule: { enabled: true, intervalHours: 0 } })],
     ["fractional interval", connection({ schedule: { enabled: true, intervalHours: 1.5 } })],
     ["calendar date", connection({ roster: { asOf: finishedAt, complete: true, people: [person("wkr-ana", "active", "2026-02-31", null, "ana@northwind.example")] } })],

@@ -1,4 +1,4 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import { isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 
@@ -62,7 +62,7 @@ function isRun(value: unknown): value is RipplingRun {
   const { assessment } = value;
   return typeof assessment.outcome === "string" && outcomes.has(assessment.outcome)
     && typeof assessment.coverage === "string" && coverages.has(assessment.coverage)
-    && isStrings(assessment.coverageReasons) && isStrings(assessment.missingParameters)
+    && isCoverageReasons(assessment.coverageReasons) && isStrings(assessment.missingParameters)
     && isCount(assessment.inScope) && isCount(assessment.encrypted) && isCount(assessment.notEncrypted)
     && isCount(assessment.undecided)
     && Array.isArray(assessment.devices) && assessment.devices.every(isDevice);

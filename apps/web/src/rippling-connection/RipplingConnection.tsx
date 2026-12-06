@@ -17,6 +17,8 @@ import { ControlApiError, isControlDate } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { reasonText } from "../test-catalog/display";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -25,6 +27,7 @@ import { Region } from "../ui/Region";
 import { useActionToast } from "../ui/feedback";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -53,6 +56,13 @@ const FAILURES: Record<NonNullable<RipplingRun["failure"]>, { title: string; des
     title: "Rippling refused the API token",
     description: "Nothing was read. The token may have been revoked, or the admin who created it may have left: create a new token as the setup guide describes, then run again.",
   },
+};
+
+/** How much of the company the run read, as the shared coverage text words it. */
+const COVERAGE_KINDS: Record<RipplingRun["assessment"]["coverage"], Coverage> = {
+  complete: "covered",
+  partial: "partial",
+  unknown: "not_assessed",
 };
 
 /** Rippling's platform names as its device inventory shows them. */
@@ -468,26 +478,32 @@ export default function RipplingConnection({ access, onHeaderAction }: {
         </Panel>
       </Region>
 
-      <Region title="Device disk encryption"
+      <ActionRegion title="Device disk encryption"
         meta={running
           ? <LifecycleText kind="connector_run" state="running" />
           : run ? <>Last run <DateText value={run.finishedAt} withTime /></> : undefined}
         description={running
           ? "A run is in progress. The result updates here when it ends."
-          : "Every managed, active device on a platform in scope reports its disk encrypted and synced within the window."}>
+          : "Every managed, active device on a platform in scope reports its disk encrypted and synced within the window."}
+        actions={run ? <Button label="Open check" variant="secondary" href={evidenceHref(run.checkId)} /> : undefined}>
         {!run ? (
           <Text as="p" color="secondary">No run yet. Choose Run now to read the company's people and devices.</Text>
         ) : (
           <VStack gap={4}>
-            <HStack gap={4} vAlign="center" wrap="wrap">
-              <CheckResultBadge result={run.outcome} />
-              {assessment && <Text>{`${assessment.encrypted} of ${assessment.inScope} encrypted`}</Text>}
-              <Link href={evidenceHref(run.checkId)} hasUnderline>Open check</Link>
-            </HStack>
+            <Panel>
+              <MetadataList orientation={facts}>
+                <MetadataListItem label="Result"><CheckResultBadge result={run.outcome} /></MetadataListItem>
+                <MetadataListItem label="Coverage">
+                  <CoverageText coverage={COVERAGE_KINDS[run.assessment.coverage]}
+                    detail={run.assessment.coverageReasons.length > 0 ? reasonText(run.assessment.coverageReasons) : undefined} />
+                </MetadataListItem>
+                {assessment && <MetadataListItem label="Encrypted">{`${assessment.encrypted} of ${assessment.inScope}`}</MetadataListItem>}
+              </MetadataList>
+            </Panel>
             {inScope.length > 0 && <DevicesTable devices={inScope} />}
           </VStack>
         )}
-      </Region>
+      </ActionRegion>
 
       <Region title="People roster"
         meta={roster ? <>Read <DateText value={roster.asOf} withTime /></> : undefined}
