@@ -51,7 +51,8 @@ const payroll: Vendor = {
 };
 
 function vendorPage(access: WorkspaceAccess, vendors: Vendor[]): VendorPage {
-  return { access, tiering, vendors, total: vendors.length, nextBefore: null };
+  const owners = [...new Map(vendors.map((vendor) => [vendor.owner.id, vendor.owner])).values()];
+  return { access, tiering, vendors, total: vendors.length, nextBefore: null, owners };
 }
 
 function detail(access: WorkspaceAccess, vendor: Vendor): VendorDetail {
@@ -124,6 +125,11 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expectNoViolations(page);
 
   await table.getByRole("link", { name: "Courier Mail" }).click();
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    const peek = page.getByRole("dialog", { name: "Courier Mail" });
+    await expect(peek).toBeVisible();
+    await peek.getByRole("link", { name: "Open full record" }).click();
+  }
   await expect(page).toHaveURL(/\/vendors\?vendor=12/);
   await expect(page.getByRole("heading", { name: "Courier Mail", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
@@ -172,7 +178,7 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
   await page.goto("/?view=vendors");
   await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Subprocessors", exact: true }).click();
+  await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
   await expect(page).toHaveURL(/list=subprocessors/);
   await expect(page.getByRole("heading", { name: "No subprocessors in use" })).toBeVisible();
   expect(lists).toEqual(["all", "subprocessors"]);
@@ -247,6 +253,9 @@ test("an open vendor names itself in the browser tab before the screen", async (
   await page.goto("/vendors");
   await expect(page).toHaveTitle(/^Vendors · /);
   await page.getByRole("link", { name: "Ledger Payroll" }).click();
+  const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
   await expect(page).toHaveTitle(/^Ledger Payroll · Vendors · /);
   await page.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: "Vendors" }).click();
@@ -481,6 +490,9 @@ test("the Vendors breadcrumb is a link carrying the register's search and return
 
   await page.goto("/?view=vendors&list=subprocessors&q=ledger");
   await page.getByRole("link", { name: "Ledger Payroll" }).click();
+  const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
   const crumb = page.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: "Vendors" });
   await expect(crumb).toHaveAttribute("href", "/vendors?list=subprocessors&q=ledger");
@@ -502,14 +514,23 @@ test("buttons and tabs on the register and in its drawers use Astryx's largest e
   // and the breadcrumb link (20 and 28 px), the inner trigger of a field (the field around it is 36 px) and the
   // offboard confirmation buttons (31 px).
   const lg = 36;
-  async function expectLargeElements(scope: Locator, names: Array<string | RegExp>, menuTrigger?: string) {
-    for (const name of names) {
+  async function expectLargeElements(
+    scope: Locator,
+    buttons: Array<string | RegExp>,
+    options: { tabs?: Array<string | RegExp>; menuTrigger?: string } = {},
+  ) {
+    for (const name of buttons) {
       const box = await scope.getByRole("button", { name, exact: typeof name === "string" }).first().boundingBox();
       expect(box, String(name)).not.toBeNull();
       expect(box!.height, String(name)).toBeGreaterThanOrEqual(lg);
     }
-    if (menuTrigger) {
-      const box = await scope.getByRole("button", { name: menuTrigger }).boundingBox();
+    for (const name of options.tabs ?? []) {
+      const box = await scope.getByRole("tab", { name, exact: typeof name === "string" }).first().boundingBox();
+      expect(box, String(name)).not.toBeNull();
+      expect(box!.height, String(name)).toBeGreaterThanOrEqual(lg);
+    }
+    if (options.menuTrigger) {
+      const box = await scope.getByRole("button", { name: options.menuTrigger }).boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(lg);
     }
   }
@@ -517,7 +538,7 @@ test("buttons and tabs on the register and in its drawers use Astryx's largest e
 
   await page.goto("/?view=vendors");
   await expect(page.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
-  await expectLargeElements(page.getByRole("main"), ["Add vendor", "All vendors", "Subprocessors"]);
+  await expectLargeElements(page.getByRole("main"), ["Add vendor"], { tabs: ["All vendors", "Subprocessors"] });
   expect(await fitsWidth()).toBe(true);
   await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
   const adding = page.getByRole("dialog", { name: "Add vendor" });
@@ -526,8 +547,16 @@ test("buttons and tabs on the register and in its drawers use Astryx's largest e
   await adding.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("link", { name: "Ledger Payroll" }).click();
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
+    await expect(peek).toBeVisible();
+    await peek.getByRole("link", { name: "Open full record" }).click();
+  }
   await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
-  await expectLargeElements(page.getByRole("main"), ["Record review", /^Reviews/, "Details", "History"], "More actions for Ledger Payroll");
+  await expectLargeElements(page.getByRole("main"), ["Record review"], {
+    tabs: [/^Reviews/, "Details", "History"],
+    menuTrigger: "More actions for Ledger Payroll",
+  });
   expect(await fitsWidth()).toBe(true);
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record review" });

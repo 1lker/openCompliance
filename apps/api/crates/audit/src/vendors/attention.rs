@@ -53,11 +53,12 @@ pub(crate) fn review_state(vendor: &str, due: &str) -> String {
     )
 }
 
-/// SQL: the state of the certificate `certificate` of vendor revision `vendor` until the vendor
-/// ends. A certificate is expired from the day after its expiry date.
-pub(crate) fn certificate_state(vendor: &str, certificate: &str, due: &str) -> String {
-    let on =
-        format!("CASE WHEN {vendor}.status<>'ended' THEN {certificate}.certificate_expires_on END");
+/// SQL: the state of the certificate `certificate` of vendor revision `vendor`. A certificate is
+/// expired from the day after its expiry date. Offboarding keeps the recorded certificate's state
+/// instead of reporting `no_certificate`, while `items()` and `certificate_due_on()` still exclude
+/// ended vendors from attention and My work.
+pub(crate) fn certificate_state(_vendor: &str, certificate: &str, due: &str) -> String {
+    let on = format!("{certificate}.certificate_expires_on");
     format!(
         "CASE WHEN {on} IS NULL THEN 'no_certificate'
               WHEN {expired} THEN 'expired'
@@ -89,4 +90,21 @@ pub fn items(due: &str) -> String {
         certificate = certificate_state("v", "certificate", due),
         scheduled = scheduled("v"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn certificate_state_keeps_ended_vendor_certificate_out_of_attention() {
+        let state_sql = certificate_state("v", "certificate", "$2");
+        assert!(
+            !state_sql.contains("ended"),
+            "certificate_state must not erase recorded certificates for ended vendors: {state_sql}"
+        );
+        assert!(state_sql.contains("certificate.certificate_expires_on"));
+        assert!(certificate_due_on("v", "certificate").contains("'approved','in_use'"));
+        assert!(items("$2").contains("v.status IN ('approved','in_use')"));
+    }
 }

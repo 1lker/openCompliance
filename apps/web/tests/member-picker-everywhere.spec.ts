@@ -13,7 +13,10 @@ const PERSON_LABEL = /\b(owner|assignee|reviewer|tester|participant|approver)\b/
 /** Components that take input. A person field built from one of these instead of the picker is a second picker. */
 const INPUTS = ["Selector", "ComplexSelector", "MultiSelector", "Typeahead", "Tokenizer", "TextInput", "RadioList"];
 /** Filters that narrow a register by owner choose no person for a record: DESIGN.md pattern 1 draws them as a `MultiSelector`. */
-const OWNER_FILTERS = ['src/evidence-register/EvidenceRegister.tsx: <MultiSelector label="Owner">'];
+const OWNER_FILTERS = [
+  'src/evidence-register/EvidenceRegister.tsx: <MultiSelector label="Owner">',
+  'src/vendors/VendorList.tsx: <MultiSelector label="Owner">',
+];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
