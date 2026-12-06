@@ -1333,7 +1333,9 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(rev_after["vulnerabilities"].as_array().unwrap().len(), 0);
 
-    // Re-selecting v1 then revoking the engagement also hides v1 from reviewer immediately.
+    // Re-selecting v1 then revoking eng_id while another open engagement keeps the reviewer's
+    // session active hides v1 immediately (200 empty list and 404 detail); revoking the final
+    // engagement ends the reviewer's session with 401 access_ended.
     let (status, _) = call(
         &app,
         Method::POST,
@@ -1348,6 +1350,30 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+    let eng_open = "eng-vuln-keep-open";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, created_by_member_id,
+              released_at, released_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, 'Second Open Engagement', DATE '2026-01-01', DATE '2026-12-31',
+                 'op-1', statement_timestamp(), 'op-1', 'eng-req-2', $3)",
+    )
+    .bind(&ws1)
+    .bind(eng_open)
+    .bind([2u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'rev-1', true, 'op-1')",
+    )
+    .bind(&ws1)
+    .bind(eng_open)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "UPDATE audit_engagements
          SET revoked_at = statement_timestamp(), revoked_by_member_id = 'op-1'
@@ -1358,9 +1384,33 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     .execute(&pool)
     .await
     .unwrap();
-    let (status, rev_revoked) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    let (status, rev_revoked) =
+        call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(rev_revoked["vulnerabilities"].as_array().unwrap().len(), 0);
+    let (status, _) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{v1}"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET revoked_at = statement_timestamp(), revoked_by_member_id = 'op-1'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&ws1)
+    .bind(eng_open)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, ended) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(ended["error"], "access_ended");
 }
 
 #[tokio::test]
