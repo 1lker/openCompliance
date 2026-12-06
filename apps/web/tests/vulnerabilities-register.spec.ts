@@ -333,7 +333,7 @@ test("renders the record page with breadcrumbs preserving search, tabs in URL, p
 
   await page.getByRole("tab", { name: /History/ }).click();
   await expect(page).toHaveURL(`/vulnerabilities/${fixedLateFinding.id}?tab=history&from=%3Ftimeliness%3Dlate`);
-  await expect(page.getByText("Marked fixed")).toBeVisible();
+  await expect(page.getByText("Marked fixed", { exact: true })).toBeVisible();
 
   await breadcrumbLink.click();
   await expect(page).toHaveURL("/vulnerabilities?timeliness=late");
