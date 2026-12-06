@@ -2480,17 +2480,28 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let (status, view) = get(&app, &control_tests_path(SOC2, "CC7.1"), &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(
-        listed_rules(&view),
-        [
-            "github.code-scanning-enabled",
-            "github.secret-alerts-resolved"
-        ]
-    );
+    let expected = [
+        "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chrome-browser-version-extensions",
+        "azure-defender-vulnerability-sla",
+        "azure-defender-vulnerability-scanning-coverage",
+        "azure-vm-os-version-and-eol",
+        "azure-unsupported-online-service-runtimes",
+        "github.code-scanning-enabled",
+        "github.secret-alerts-resolved",
+        "microsoft-entra-id-device-os-version-inventory",
+    ];
+    assert_eq!(listed_rules(&view), expected);
     let entry = library.entry("vulnerability-management").unwrap();
-    assert_eq!(view["tests"][0]["provider"], "github");
+    let code_scanning_row = view["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|test| test["ruleId"] == "github.code-scanning-enabled")
+        .unwrap();
+    assert_eq!(code_scanning_row["provider"], "github");
     assert_eq!(
-        view["tests"][0]["controls"][0]["title"],
+        code_scanning_row["controls"][0]["title"],
         entry.title.as_str()
     );
     let direct = shipped_direct();
