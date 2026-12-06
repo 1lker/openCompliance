@@ -12,6 +12,12 @@ use sha2::{Digest, Sha256};
 pub const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
 const TAR_BLOCK: usize = 512;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StoreStats {
+    pub bytes: u64,
+    pub objects: u64,
+}
+
 #[derive(Clone)]
 pub struct EvidenceStore {
     root: PathBuf,
@@ -82,6 +88,35 @@ impl EvidenceStore {
         tokio::task::spawn_blocking(move || check_directory_ready(&root))
             .await
             .map_err(io::Error::other)?
+    }
+
+    /// Measures the number of stored objects and their total byte size on disk.
+    pub async fn stats(&self) -> io::Result<StoreStats> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.measure_objects())
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    fn measure_objects(&self) -> io::Result<StoreStats> {
+        private_directory(&self.root)?;
+        let Some(objects) = self.objects()? else {
+            return Ok(StoreStats::default());
+        };
+        let mut stats = StoreStats::default();
+        for entry in fs::read_dir(&objects)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name.as_encoded_bytes().starts_with(b".") {
+                continue;
+            }
+            let metadata = fs::symlink_metadata(entry.path())?;
+            if metadata.is_file() {
+                stats.objects = stats.objects.saturating_add(1);
+                stats.bytes = stats.bytes.saturating_add(metadata.len());
+            }
+        }
+        Ok(stats)
     }
 
     pub async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {

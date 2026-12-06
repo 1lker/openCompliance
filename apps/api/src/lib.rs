@@ -1,6 +1,7 @@
 mod approval_example;
 mod deployment_check;
 mod ops_health;
+mod ops_metrics;
 mod route_guard_app;
 mod setup_check;
 
@@ -450,6 +451,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         ops_health::health,
         ops_health::live,
         ops_health::ready,
+        ops_metrics::public_endpoint,
         workspace_overview,
         list_check_summaries,
         check_detail,
@@ -910,6 +912,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let metrics_settings = if let Some(runtime) = runtime_access.as_ref() {
+        Some(ops_metrics::configure(runtime.policy.public_demo)?)
+    } else {
+        None
+    };
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = database_options()?;
@@ -1016,6 +1023,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
+    let metrics_listener = match metrics_settings.as_ref().and_then(|s| s.bind) {
+        Some(address) => {
+            let token = metrics_settings.as_ref().and_then(|s| s.token.clone());
+            let listener = ops_metrics::MetricsListener::bind(address, token).await?;
+            tracing::info!(address = %listener.local_addr()?, "Metrics listening");
+            Some(listener)
+        }
+        None => None,
+    };
 
     let state = AppState {
         pool,
@@ -1081,7 +1097,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let notifier = notifier_config
         .clone()
         .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
+    let metrics_server = metrics_listener.map(|listener| listener.spawn(state.clone()));
     let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
+    if let Some(public_metrics) = metrics_settings
+        .as_ref()
+        .and_then(ops_metrics::Settings::public_metrics)
+    {
+        router = router.layer(Extension(public_metrics));
+    }
     if let Some(config) = notifier_config {
         router = router.layer(Extension(config));
     }
@@ -1140,6 +1163,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
+    if let Some(server) = metrics_server {
+        server.shutdown().await;
+    }
     if let Some(scheduler) = scheduler {
         scheduler.abort();
         let _ = scheduler.await;
@@ -1397,6 +1423,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Public("probes readiness before anyone signs in"),
                 ops_health::ready,
+            ),
+        )
+        .route(
+            "/metrics",
+            route_guard::get(
+                Public("opt-in Prometheus metrics; returns 404 unless enabled on the public listener with a token file"),
+                ops_metrics::public_endpoint,
             ),
         )
         .route(
