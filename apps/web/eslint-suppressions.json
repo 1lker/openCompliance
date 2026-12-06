@@ -29,59 +29,14 @@
       "count": 3
     }
   },
-  "src/controls/ControlEvidence.tsx": {
-    "no-restricted-syntax": {
-      "count": 13
-    }
-  },
-  "src/controls/ControlEvidenceRequests.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/controls/ControlFields.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/controls/ControlFrameworkReferences.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/controls/ControlManualEvidence.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/controls/ControlRegister.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/controls/ExactControlPicker.tsx": {
     "no-restricted-syntax": {
       "count": 2
     }
   },
-  "src/controls/FocusedControl.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/controls/FocusedEvidenceRequest.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/controls/ManualEvidenceDetails.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/controls/PinnedEvidenceReceiptReader.tsx": {
-    "no-restricted-syntax": {
-      "count": 16
     }
   },
   "src/evidence/FocusedCheckException.tsx": {
