@@ -161,8 +161,9 @@ export default function AuditEngagements({
         <Layout
           height="auto"
           contentWidth={960}
+          padding={0}
           content={(
-            <LayoutContent padding={0} isScrollable={false}>
+            <LayoutContent isScrollable={false}>
               <VStack gap={4} className="engagements-workspace">
                 <EngagementRecordPending label="Verifying engagement access" />
               </VStack>
@@ -189,8 +190,9 @@ export default function AuditEngagements({
       <Layout
         height="auto"
         contentWidth={960}
+        padding={0}
         content={(
-          <LayoutContent padding={0} isScrollable={false}>
+          <LayoutContent isScrollable={false}>
             <VStack gap={4} className="engagements-workspace">
               <EngagementDetailSheet
                 key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
