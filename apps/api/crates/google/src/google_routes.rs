@@ -23,7 +23,7 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiFailure, AppState, access, api_error,
-    config::setting,
+    config::{Lookup, setting},
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -132,10 +132,24 @@ impl Config {
     }
 
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
+        Self::from_settings(policy, shared_oidc, &setting)
+    }
+
+    /// The connector read through `read`, which gives a setting by its full name. None when no
+    /// setting of the connector is set, an error when they are incomplete or malformed, so the
+    /// server does not start with a setting it would ignore.
+    fn from_settings(
+        policy: &access::AccessPolicy,
+        shared_oidc: bool,
+        read: Lookup<'_>,
+    ) -> io::Result<Option<Arc<Self>>> {
         let keys = ["WORKSPACE", "CUSTOMER", "CLIENT_ID", "CLIENT_SECRET_FILE"];
-        let values = keys.map(|key| setting(&format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
-        let legacy = setting("OPEN_COMPLIANCE_GOOGLE_USER_IDS");
-        if values.iter().all(Option::is_none) && legacy.is_none() {
+        let values = keys.map(|key| value(read, &format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
+        let legacy = value(read, "OPEN_COMPLIANCE_GOOGLE_USER_IDS");
+        let user_test_settings = USER_TEST_SETTINGS
+            .iter()
+            .any(|key| value(read, key).is_some());
+        if values.iter().all(Option::is_none) && legacy.is_none() && !user_test_settings {
             return Ok(None);
         }
         let invalid = || io::Error::other("Invalid Google Workspace connector configuration");
@@ -165,11 +179,11 @@ impl Config {
             &customer, &workspace, &client, &redirect,
         ))?)
         .to_vec();
+        let parameters = load_parameters(read)?;
         let secret = std::fs::read_to_string(&file).map_err(|_| invalid())?;
         if secret.trim().is_empty() {
             return Err(invalid());
         }
-        let parameters = load_parameters()?;
         let seal = crate::server_secret::configure()?.map(|secret| grant::TokenSeal::new(&secret));
         Ok(Some(Arc::new(Self {
             workspace,
@@ -190,10 +204,22 @@ const EXCLUDED_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS";
 const BREAK_GLASS_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS";
 const MIN_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS";
 const MAX_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS";
+const USER_TEST_SETTINGS: [&str; 4] = [
+    EXCLUDED_ACCOUNTS,
+    BREAK_GLASS_ACCOUNTS,
+    MIN_SUPER_ADMINS,
+    MAX_SUPER_ADMINS,
+];
+
+/// One setting; an empty value, which is how the compose file passes an unset one, counts as
+/// unset.
+fn value(read: Lookup<'_>, key: &str) -> Option<String> {
+    read(key).filter(|value| !value.is_empty())
+}
 
 /// A list setting of Directory user IDs separated by commas. Unset means none.
-fn user_id_list(key: &str) -> Vec<String> {
-    setting(key)
+fn user_id_list(read: Lookup<'_>, key: &str) -> Vec<String> {
+    value(read, key)
         .map(|ids| ids.split(',').map(|id| id.trim().to_owned()).collect())
         .unwrap_or_default()
 }
@@ -205,8 +231,8 @@ fn not_user_ids(key: &str) -> io::Error {
 }
 
 /// A count setting, or `default` when it is unset.
-fn count(key: &str, default: usize) -> io::Result<usize> {
-    setting(key).map_or(Ok(default), |value| {
+fn count(read: Lookup<'_>, key: &str, default: usize) -> io::Result<usize> {
+    value(read, key).map_or(Ok(default), |value| {
         value
             .trim()
             .parse()
@@ -216,12 +242,12 @@ fn count(key: &str, default: usize) -> io::Result<usize> {
 
 /// The optional settings of the tests over the full user list. Each unset setting keeps the
 /// default the library documents, and each refusal names the setting.
-fn load_parameters() -> io::Result<Parameters> {
-    let min = count(MIN_SUPER_ADMINS, Parameters::DEFAULT_MIN_SUPER_ADMINS)?;
-    let max = count(MAX_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS)?;
-    Parameters::new(user_id_list(EXCLUDED_ACCOUNTS))
+fn load_parameters(read: Lookup<'_>) -> io::Result<Parameters> {
+    let min = count(read, MIN_SUPER_ADMINS, Parameters::DEFAULT_MIN_SUPER_ADMINS)?;
+    let max = count(read, MAX_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS)?;
+    Parameters::new(user_id_list(read, EXCLUDED_ACCOUNTS))
         .map_err(|_| not_user_ids(EXCLUDED_ACCOUNTS))?
-        .with_break_glass_accounts(user_id_list(BREAK_GLASS_ACCOUNTS))
+        .with_break_glass_accounts(user_id_list(read, BREAK_GLASS_ACCOUNTS))
         .map_err(|_| not_user_ids(BREAK_GLASS_ACCOUNTS))?
         .with_super_admin_limits(min, max)
         .map_err(|_| {
@@ -705,3 +731,6 @@ pub async fn export(
     )
         .into_response())
 }
+
+#[cfg(test)]
+mod tests;
