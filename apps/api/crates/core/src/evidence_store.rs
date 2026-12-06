@@ -12,6 +12,12 @@ use sha2::{Digest, Sha256};
 pub const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
 const TAR_BLOCK: usize = 512;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StoreStats {
+    pub bytes: u64,
+    pub objects: u64,
+}
+
 #[derive(Clone)]
 pub struct EvidenceStore {
     root: PathBuf,
@@ -73,6 +79,44 @@ impl EvidenceStore {
         })
         .await
         .map_err(io::Error::other)?
+    }
+
+    /// Verifies that the evidence directory exists as a private directory and accepts writes,
+    /// removing its temporary probe file before returning.
+    pub async fn check_ready(&self) -> io::Result<()> {
+        let root = self.root.clone();
+        tokio::task::spawn_blocking(move || check_directory_ready(&root))
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    /// Measures the number of stored objects and their total byte size on disk.
+    pub async fn stats(&self) -> io::Result<StoreStats> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.measure_objects())
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    fn measure_objects(&self) -> io::Result<StoreStats> {
+        private_directory(&self.root)?;
+        let Some(objects) = self.objects()? else {
+            return Ok(StoreStats::default());
+        };
+        let mut stats = StoreStats::default();
+        for entry in fs::read_dir(&objects)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name.as_encoded_bytes().starts_with(b".") {
+                continue;
+            }
+            let metadata = fs::symlink_metadata(entry.path())?;
+            if metadata.is_file() {
+                stats.objects = stats.objects.saturating_add(1);
+                stats.bytes = stats.bytes.saturating_add(metadata.len());
+            }
+        }
+        Ok(stats)
     }
 
     pub async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {
@@ -221,6 +265,34 @@ impl EvidenceStore {
         sync_directory(&objects)?;
         Ok(digest)
     }
+}
+
+fn check_directory_ready(root: &Path) -> io::Result<()> {
+    let store = EvidenceStore::open(root.to_path_buf())?;
+    probe_writable_directory(&store.root)?;
+    if let Some(objects) = store.objects()? {
+        probe_writable_directory(&objects)?;
+    }
+    Ok(())
+}
+
+fn probe_writable_directory(path: &Path) -> io::Result<()> {
+    require_owner_writable(path)?;
+    let probe = tempfile::Builder::new()
+        .prefix(".health-probe-")
+        .tempfile_in(path)?;
+    probe.close()
+}
+
+fn require_owner_writable(path: &Path) -> io::Result<()> {
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.permissions().mode() & 0o200 == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "evidence directory is not writable",
+        ));
+    }
+    Ok(())
 }
 
 fn invalid(message: &'static str) -> io::Error {
@@ -673,5 +745,49 @@ mod tests {
             assert!(target.restore(bad.as_slice(), &sha256(&bad)).is_err());
             assert!(!target.root.join("objects").exists());
         }
+    }
+
+    fn has_health_probe(dir: &Path) -> bool {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".health-probe-")
+            })
+    }
+
+    #[tokio::test]
+    async fn check_ready_verifies_write_access_in_root_and_objects_without_leaving_probes() {
+        let (_root, store) = store();
+        store.check_ready().await.unwrap();
+        assert!(!has_health_probe(&store.root));
+
+        let digest = store.write(b"evidence".to_vec()).await.unwrap();
+        let objects = store.root.join("objects");
+        store.check_ready().await.unwrap();
+        assert!(!has_health_probe(&store.root));
+        assert!(!has_health_probe(&objects));
+        let stats = store.stats().await.unwrap();
+        assert_eq!(stats.bytes, 8);
+        assert_eq!(stats.objects, 1);
+        assert_eq!(store.read(&digest).await.unwrap(), b"evidence");
+
+        // Unwritable objects/ (0500) must fail readiness even while root remains writable (0700).
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o500)).unwrap();
+        let unwritable = store.check_ready().await;
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            unwritable.unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+
+        // Non-private objects/ (0755) must also fail readiness.
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o755)).unwrap();
+        let non_private = store.check_ready().await;
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(non_private.unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 }
