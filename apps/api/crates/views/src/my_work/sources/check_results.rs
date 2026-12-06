@@ -32,7 +32,8 @@ fn insufficient_evidence() -> String {
 }
 
 /// Checks of the workspace with the result `status` that are the latest run of their subject (a
-/// connector check's provider, rule and target; a check without a connector record stands alone),
+/// connector check's provider, rule and target; a custom rule's result its rule and subject; any
+/// other check stands alone),
 /// waiting since the day they were checked. Every member who manages the program is asked. A check
 /// is someone else's work, by the rules its own screen applies, while:
 /// - an open remediation task follows it: the task owner's;
@@ -54,6 +55,15 @@ fn items(status: &str) -> String {
                JOIN checks later ON (later.workspace_id,later.id)=(later_record.workspace_id,later_record.check_id)
                WHERE (later_record.workspace_id,later_record.provider,later_record.rule_id,later_record.target_id)
                      =(record.workspace_id,record.provider,record.rule_id,record.target_id)
+                 AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM custom_rule_results result
+               JOIN custom_rule_results later_result
+                 ON (later_result.workspace_id,later_result.rule_id,later_result.subject)
+                   =(result.workspace_id,result.rule_id,result.subject)
+               JOIN checks later ON (later.workspace_id,later.id)=(later_result.workspace_id,later_result.check_id)
+               WHERE (result.workspace_id,result.check_id)=(recorded.workspace_id,recorded.id)
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
            AND NOT EXISTS (

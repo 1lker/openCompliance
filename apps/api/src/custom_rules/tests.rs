@@ -1044,3 +1044,58 @@ async fn a_pushed_result_is_labelled_self_reported_in_check_lists_pins_and_engag
         assert_not_self_reported(find_by(&detail.body["selections"], "checkId", connector));
     }
 }
+
+/// The custom-rule checks My Work asks the operator about.
+async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<String> {
+    let work = get(app, cookie, "/api/my-work").await;
+    assert_eq!(work.status, StatusCode::OK, "{}", work.text);
+    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+        .into_iter()
+        .flat_map(|group| {
+            work.body["groups"][group]["items"]
+                .as_array()
+                .unwrap()
+                .clone()
+        })
+        .filter_map(|item| item["checkId"].as_str().map(str::to_owned))
+        .filter(|check| checks.contains(&check.as_str()))
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_later_result_for_the_same_rule_and_subject_clears_the_earlier_failure_from_my_work() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let mut pushed = Vec::new();
+    for (key, subject, outcome, hours_ago) in [
+        ("day-1", "orders-db", "failed", 48),
+        ("other", "billing-db", "failed", 48),
+        ("day-2", "orders-db", "passed", 24),
+    ] {
+        let answer = push_value(
+            &app,
+            &value,
+            RULE_A,
+            key,
+            &result(subject, outcome, complete(), hours_ago),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+        pushed.push(answer.body["resultId"].as_str().unwrap().to_owned());
+    }
+    let ids = pushed.iter().map(String::as_str).collect::<Vec<_>>();
+    // The day-1 failure of orders-db is superseded; billing-db's failure is its own subject's
+    // latest.
+    assert_eq!(
+        waiting_checks(&app, &cookie, &ids).await,
+        vec![pushed[1].clone()]
+    );
+}
