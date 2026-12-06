@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { drawableAssets } from "../src/ui/marks/form";
 import { connectorMarks, frameworkMarks, markAssets } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage, coverage as connectorCoverage } from "./support/connectorCoverage";
@@ -43,18 +44,28 @@ const github: Connector = {
   actions: { validate: true, changeScope: true, rotateSecret: true },
 };
 
+/** The owner's files for one framework or connector, in the order the manifest lists them. */
+const filesOf = (kind: "framework" | "connector", id: string) => markAssets.filter((asset) => asset.kind === kind && asset.id === id);
+
 /** Every shipped pack's framework, edition and name, as the release ships them. */
 const shippedInfos = readdirSync(shippedPacksDir).filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(join(shippedPacksDir, name), "utf8")) as { framework: string; edition: string; name: string });
 const asPack = ({ framework, edition, name }: { framework: string; edition: string; name: string }): Pack => ({ ...soc2, framework, edition, name });
-/** The first shipped pack the manifest draws as our own text tile, and the first it draws as its owner's file. */
-const tileInfo = shippedInfos.find(({ framework }) => manifestForm("framework", framework) === "monogram");
-const fileInfo = shippedInfos.find(({ framework }) => manifestForm("framework", framework) === "file");
+/**
+ * A framework the manifest draws as our own text tile (a shipped pack if one uses a tile, otherwise a manifest
+ * framework whose pack has not shipped yet), and the widest shipped pack it draws as its owner's file.
+ */
+const tileInfo = shippedInfos.find(({ framework }) => manifestForm("framework", framework) === "monogram")
+  ?? (() => {
+    const entry = Object.entries(frameworkMarks).find(([, mark]) => mark.decision === "monogram");
+    return entry ? { framework: entry[0], edition: "2026", name: `${entry[1].text} standard` } : undefined;
+  })();
+const widestRatio = (framework: string) => Math.max(0, ...filesOf("framework", framework).map((asset) => asset.width / asset.height));
+const fileInfo = shippedInfos
+  .filter(({ framework }) => manifestForm("framework", framework) === "file")
+  .sort((a, b) => widestRatio(b.framework) - widestRatio(a.framework))[0];
 const tilePack = tileInfo ? asPack(tileInfo) : null;
 const filePack = fileInfo ? asPack(fileInfo) : null;
-
-/** The owner's files for one connector, in the order the manifest lists them. */
-const filesOf = (kind: "framework" | "connector", id: string) => markAssets.filter((asset) => asset.kind === kind && asset.id === id);
 
 /** The size a file says it is: an SVG's view box (or its width and height), a PNG's pixel size. */
 function sizeOf(file: string, bytes: Buffer) {
@@ -105,17 +116,20 @@ test("every file in the asset set has a manifest entry, and every manifest entry
   const listed = markAssets.map((asset) => asset.file);
   expect(files.filter((file) => !listed.includes(file))).toEqual([]);
   expect(listed.filter((file) => !files.includes(file))).toEqual([]);
-  expect(new Set(listed).size).toBe(listed.length);
+  const byFile = markAssets.map((asset) => `${asset.kind}:${asset.id}:${asset.file}`);
+  expect(new Set(byFile).size).toBe(byFile.length);
+  const byTheme = markAssets.map((asset) => `${asset.kind}:${asset.id}:${asset.theme}`);
+  expect(new Set(byTheme).size).toBe(byTheme.length);
   for (const asset of markAssets) {
     const decisions: Record<string, { decision: string }> = asset.kind === "framework" ? frameworkMarks : connectorMarks;
     expect(Object.hasOwn(decisions, asset.id) && decisions[asset.id]?.decision, asset.file).toBe("file");
     expectProvenance(asset);
   }
   for (const [provider, mark] of Object.entries(connectorMarks)) {
-    if (mark.decision === "file") expect(filesOf("connector", provider).length, provider).toBeGreaterThan(0);
+    if (mark.decision === "file") expect(drawableAssets(filesOf("connector", provider)), provider).not.toBeNull();
   }
   for (const [framework, mark] of Object.entries(frameworkMarks)) {
-    if (mark.decision === "file") expect(filesOf("framework", framework).length, framework).toBeGreaterThan(0);
+    if (mark.decision === "file") expect(drawableAssets(filesOf("framework", framework)), framework).not.toBeNull();
   }
 });
 
@@ -154,8 +168,8 @@ test("every shipped framework and every connector has a decision, with the owner
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`a shipped framework the manifest draws as a text tile shows it, and an unknown one the neutral tile, each before its name (${mode})`, { tag: "@matrix" }, async ({ page }) => {
-    test.skip(!tilePack, "every shipped framework has its owner's file");
+  test(`a framework the manifest draws as a text tile shows it, and an unknown one the neutral tile, each before its name (${mode})`, { tag: "@matrix" }, async ({ page }) => {
+    test.skip(!tilePack, "every framework in the manifest has its owner's file");
     const tile = tilePack!;
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: { access: operator, packs: [tile, custom], nextBefore: null },
@@ -229,8 +243,7 @@ test("a long name beside a mark in a narrow column wraps between its words, neve
 
 /**
  * The connectors the release supports, as an operator reads them in a list, with the form of mark the manifest
- * decides for each and what its tile says it reads. The Connectors table lists only those with an inventory;
- * connector coverage lists all seven.
+ * decides for each and what its tile says it reads. Both the Connectors table and connector coverage list all ten.
  */
 const connectorRows = ([
   { provider: "github", label: "GitHub", reads: "code", inventory: true },
@@ -240,6 +253,9 @@ const connectorRows = ([
   { provider: "email_domain", label: "Email domains", reads: "mail", inventory: false },
   { provider: "azure", label: "Azure", reads: "cloud", inventory: true },
   { provider: "aws", label: "AWS", reads: "cloud", inventory: true },
+  { provider: "entra", label: "Microsoft Entra ID", reads: "directory", inventory: true },
+  { provider: "okta", label: "Okta", reads: "directory", inventory: true },
+  { provider: "rippling", label: "Rippling", reads: "directory", inventory: true },
 ] as const).map((row) => ({ ...row, form: manifestForm("connector", row.provider) }));
 
 type ConnectorRow = (typeof connectorRows)[number];
@@ -260,13 +276,13 @@ async function expectMarksByKind(rows: { row: ConnectorRow; name: Locator }[]) {
 }
 
 test("in the Connectors table every name starts at one place and every mark is one square slot, the owners' files and the tiles alike", { tag: "@matrix" }, async ({ page }) => {
-  const listed = connectorRows.filter((row) => row.inventory);
+  const inventory = connectorRows.filter((row) => row.inventory);
   await mockViewSession(page);
-  await routeInventory(page, operator, () => listed.map((row) => inventoryConnector(row.provider)));
+  await routeInventory(page, operator, () => inventory.map((row) => inventoryConnector(row.provider)));
   await setAppearance(page, "light");
   await page.goto("/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
-  const rows = listed.map((row) => ({ row, name: table.getByText(row.label, { exact: true }) }));
+  const rows = connectorRows.map((row) => ({ row, name: table.getByRole("link", { name: row.label, exact: true }) }));
   await expectConnectorSlotsAligned(rows.map(({ name }) => name));
   await expectMarksByKind(rows);
 });
@@ -336,25 +352,38 @@ const fileFor = (id: Appearance) => githubFiles.find((asset) => asset.theme === 
 
 /**
  * Every image in `images` decodes, is the appearance the manifest lists its file for, and is, as the build serves it,
- * the file in the asset set byte for byte. `expected` are the files these images are, each drawn once; the build
- * serves a file as its name and a hash.
+ * the file in the asset set byte for byte. `expected` are the manifest entries these images are, each drawn once
+ * (several entries may share one owner file); the build serves a file as its name and a hash.
  */
 async function expectServedAsShipped(page: Page, images: Locator, expected: typeof markAssets) {
   await expect(images).toHaveCount(expected.length);
   await expect.poll(() => images.evaluateAll((items) => Promise.all(items.map((item) => (item as HTMLImageElement).decode().then(() => true, () => false))))).toEqual(expected.map(() => true));
   const shown = await images.evaluateAll((items) => items.map((item) => ({ src: (item as HTMLImageElement).currentSrc, appearance: (item as HTMLImageElement).dataset.appearance })));
-  const used = new Set<string>();
+  const byLongestFile = [...expected].sort((a, b) => b.file.length - a.file.length);
+  const expectedCounts = new Map<string, number>();
+  for (const asset of expected) {
+    const key = `${asset.file}:${asset.theme}`;
+    expectedCounts.set(key, (expectedCounts.get(key) ?? 0) + 1);
+  }
+  const seenCounts = new Map<string, number>();
+  const verifiedBytes = new Set<string>();
   for (const image of shown) {
     const served = new URL(image.src).pathname.split("/").pop() ?? "";
-    const asset = expected.find(({ file }) => served.startsWith(`${file.replace(/\.[^.]+$/, "")}-`) && served.endsWith(file.slice(file.lastIndexOf("."))));
+    const matching = byLongestFile.filter(({ file }) => served.startsWith(`${file.replace(/\.[^.]+$/, "")}-`) && served.endsWith(file.slice(file.lastIndexOf("."))));
+    const asset = matching.find(({ theme }) => theme === image.appearance) ?? matching[0];
     expect(asset, served).toBeDefined();
-    used.add(asset!.file);
-    expect(image.appearance, asset!.file).toBe(asset!.theme);
-    const response = await page.request.get(image.src);
-    expect(response.ok(), asset!.file).toBe(true);
-    expect(sha256(await response.body()), asset!.file).toBe(sha256(readFileSync(join(assetsDir, asset!.file))));
+    if (!asset) continue;
+    expect(image.appearance, asset.file).toBe(asset.theme);
+    const key = `${asset.file}:${asset.theme}`;
+    seenCounts.set(key, (seenCounts.get(key) ?? 0) + 1);
+    if (!verifiedBytes.has(image.src)) {
+      const response = await page.request.get(image.src);
+      expect(response.ok(), asset.file).toBe(true);
+      expect(sha256(await response.body()), asset.file).toBe(sha256(readFileSync(join(assetsDir, asset.file))));
+      verifiedBytes.add(image.src);
+    }
   }
-  expect(used.size).toBe(expected.length);
+  expect(Object.fromEntries(seenCounts)).toEqual(Object.fromEntries(expectedCounts));
 }
 
 /** Every appearance mode against the operating system's scheme, and the file each one draws. */
@@ -407,6 +436,20 @@ test("every connector's owner file is served as shipped and decodes", { tag: "@m
   await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
 });
 
+/** Every framework owner file, for both appearances, is served as shipped and decodes. */
+test("every framework's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+  const packs = Object.entries(frameworkMarks)
+    .filter(([, mark]) => mark.decision === "file")
+    .map(([framework, mark]) => asPack({ framework, edition: "2026", name: mark.text }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs, nextBefore: null },
+  }));
+  await open(page, "light", "/?view=frameworks");
+  const table = page.getByRole("table");
+  const expected = markAssets.filter((asset) => asset.kind === "framework");
+  await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
+});
+
 test("the name beside GitHub's file stays where it is while the file is still arriving", { tag: "@matrix" }, async ({ page }) => {
   let release = () => {};
   const arrived = new Promise<void>((resolve) => { release = resolve; });
@@ -449,7 +492,7 @@ test("at 768 px in dark mode the framework mark and the connector's dark file dr
 
 for (const mode of ["light", "dark"] as const) {
   test(`a text tile reads in the primary text colour, never the secondary one (${mode})`, { tag: "@matrix" }, async ({ page }) => {
-    test.skip(!tilePack, "every shipped framework has its owner's file");
+    test.skip(!tilePack, "every framework in the manifest has its owner's file");
     const pack = tilePack!;
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: { access: operator, packs: [pack], nextBefore: null },
@@ -463,7 +506,7 @@ for (const mode of ["light", "dark"] as const) {
   });
 
   test(`a text tile stays a tile on the muted fill a selected row takes (${mode})`, { tag: "@matrix" }, async ({ page }) => {
-    test.skip(!tilePack, "every shipped framework has its owner's file");
+    test.skip(!tilePack, "every framework in the manifest has its owner's file");
     const pack = tilePack!;
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: { access: operator, packs: [pack], nextBefore: null },

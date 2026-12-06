@@ -17,10 +17,14 @@ const urls = { "./assets/mark-black.svg": "/assets/mark-black.svg", "./assets/ma
 const manifestOf = (assets: MarkAsset[]): MarkManifest => ({ frameworkMarks, connectorMarks: { github: fileDecision }, markAssets: assets });
 const formOf = (assets: MarkAsset[], available: Record<string, string> = urls) => resolveMarkForm("connector", "github", available, manifestOf(assets));
 
-test("every connector decided as a file ships a file for each appearance, and no more", () => {
+test("every connector and framework decided as a file ships a file for each appearance, and no more", () => {
   for (const [provider, mark] of Object.entries(connectorMarks)) {
     if (mark.decision !== "file") continue;
     expect(drawableAssets(markAssets.filter((item) => item.kind === "connector" && item.id === provider)), provider).not.toBeNull();
+  }
+  for (const [framework, mark] of Object.entries(frameworkMarks)) {
+    if (mark.decision !== "file") continue;
+    expect(drawableAssets(markAssets.filter((item) => item.kind === "framework" && item.id === framework)), framework).not.toBeNull();
   }
 });
 
@@ -53,7 +57,9 @@ test("a file decision with a missing appearance, a missing file or a doubled one
 
 test("a monogram, a tile and an unknown id draw as their decisions say", () => {
   const manifest = manifestOf([]);
-  expect(resolveMarkForm("framework", "aicpa-soc2-security", {}, manifest)).toEqual({ form: "monogram", text: "SOC 2" });
+  // Withdrawing a framework's file is one word, and its row keeps its text tile.
+  const soc2 = frameworkMarks["aicpa-soc2-security"]!;
+  expect(resolveMarkForm("framework", "aicpa-soc2-security", urls, { ...manifest, frameworkMarks: { "aicpa-soc2-security": { ...soc2, decision: "monogram" } } })).toEqual({ form: "monogram", text: soc2.text });
   // Withdrawing GitHub's file is one word, and its row keeps its slot with the glyph for source code.
   expect(resolveMarkForm("connector", "github", urls, { ...manifest, connectorMarks: { github: { ...fileDecision, decision: "tile" } } })).toEqual({ form: "tile", tile: "code" });
   for (const id of ["northwind-vendor-security", "", "constructor", "__proto__", "toString"]) {

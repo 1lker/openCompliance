@@ -91,7 +91,7 @@ for (const mode of modes) {
       const others = [
         ["/google-workspace", "Google Workspace", "google_workspace"], ["/google-cloud", "Google Cloud", "google_cloud"], ["/slack", "Slack", "slack"],
         ["/email-domains", "Email domains", "email_domain"], ["/azure", "Azure connection", "azure"], ["/aws", "AWS account", "aws"],
-        ["/entra", "Microsoft Entra ID", "entra"], ["/okta", "Okta", "okta"],
+        ["/entra", "Microsoft Entra ID", "entra"], ["/okta", "Okta", "okta"], ["/rippling", "Rippling", "rippling"],
       ] as const;
       for (const [path, title, provider] of others) {
         await page.goto(path);
