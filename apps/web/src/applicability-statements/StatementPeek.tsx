@@ -9,6 +9,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -18,6 +19,10 @@ import { useStatementDetail } from "./queries";
 import { statementPageHref } from "./route";
 import StatementExportAction from "./StatementExportAction";
 import { applicabilityLabels, implementationLabels, type Statement } from "./transport";
+
+function isPlainLeftClick(event: MouseEvent) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
 
 function PeekSkeleton() {
   return (
@@ -35,19 +40,26 @@ function PeekSkeleton() {
  * Summarizes the statement's facts and first controls, with `Open full record` and `Export statement` in the footer.
  */
 export default function StatementPeek({
-  access, statementId, initialStatement, narrow, onClose, onAccessChange, onScopeError,
+  access, statementId, initialStatement, narrow, onClose, onOpenRecord, onAccessChange, onScopeError,
 }: {
   access: WorkspaceAccess;
   statementId: string;
   initialStatement?: Statement;
   narrow: boolean;
   onClose: () => void;
+  onOpenRecord: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
   const statement = detail.statement;
   const entries = detail.data?.items;
+
+  function handleOpenRecord(event: MouseEvent, id: string) {
+    if (!isPlainLeftClick(event)) return;
+    event.preventDefault();
+    onOpenRecord(id);
+  }
 
   function handleExportAccessError(failure: unknown) {
     detail.rejectScope(failure);
@@ -62,7 +74,12 @@ export default function StatementPeek({
       onClose={onClose}
       footer={statement && !detail.notFound && !detail.unavailable ? (
         <>
-          <Button label="Open full record" variant="secondary" href={statementPageHref(statement.id)} />
+          <Button
+            label="Open full record"
+            variant="secondary"
+            href={statementPageHref(statement.id)}
+            onClick={(event) => handleOpenRecord(event, statement.id)}
+          />
           {entries && (
             <StatementExportAction
               access={access}
@@ -144,7 +161,11 @@ export default function StatementPeek({
                   ))}
                 </List>
                 {detail.hasMore && (
-                  <Link href={statementPageHref(statement.id)} hasUnderline>
+                  <Link
+                    href={statementPageHref(statement.id)}
+                    hasUnderline
+                    onClick={(event) => handleOpenRecord(event, statement.id)}
+                  >
                     View all {statement.entryCount} controls
                   </Link>
                 )}

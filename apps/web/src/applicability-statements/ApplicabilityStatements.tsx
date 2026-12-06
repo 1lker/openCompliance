@@ -268,6 +268,7 @@ export default function ApplicabilityStatements({
           initialStatement={peekInitial}
           narrow={narrow}
           onClose={closePeek}
+          onOpenRecord={openRecord}
           onAccessChange={onAccessChange}
           onScopeError={register.rejectScope}
         />
