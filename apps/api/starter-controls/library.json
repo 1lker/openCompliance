@@ -1049,6 +1049,7 @@
         "aws-efs-encrypted@1",
         "aws-elasticache-replication-group-encrypted-at-rest@1",
         "aws-opensearch-encrypted-at-rest@1",
+        "aws-redshift-encrypted-at-rest@1",
         "rippling.device-disk-encryption@1"
       ],
       "mappings": [

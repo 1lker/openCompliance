@@ -19,8 +19,8 @@ use super::{
         CredentialReport, CredentialRow, DbInstance, DbResource, Domain, FileSystem, FunctionUrl,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus,
-        UserCredentials, Volume,
+        RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus,
+        Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 
@@ -106,6 +106,8 @@ struct Fake {
     domains: HashMap<String, Answer<Vec<Domain>>>,
     /// The encryption at rest flag of each domain, by Region and domain name.
     domain_encryption: HashMap<(String, String), Answer<Option<bool>>>,
+    /// Provisioned Redshift clusters by Region and page token.
+    redshift_clusters: HashMap<(String, Option<String>), Answer<Page<RedshiftCluster>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -432,6 +434,7 @@ fn healthy() -> Fake {
         replication_groups: HashMap::new(),
         domains: HashMap::new(),
         domain_encryption: HashMap::new(),
+        redshift_clusters: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -717,6 +720,13 @@ impl Source for Fake {
     }
     async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
         get(&self.domains, &region.to_owned())
+    }
+    async fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RedshiftCluster>> {
+        get(&self.redshift_clusters, &(region.to_owned(), token))
     }
     async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
         get(
@@ -3795,6 +3805,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::EFS_ENCRYPTED,
         rules::ELASTICACHE_ENCRYPTED,
         rules::OPENSEARCH_ENCRYPTED,
+        rules::REDSHIFT_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4012,6 +4023,13 @@ impl Source for Hanging {
     }
     async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
         self.0.domain_encrypted(region, domain).await
+    }
+    async fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RedshiftCluster>> {
+        self.0.redshift_clusters(region, token).await
     }
 }
 

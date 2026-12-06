@@ -64,6 +64,7 @@ aws-sdk-ssm = { version = "1.140.0", default-features = false, features = ["rt-t
 aws-sdk-efs = { version = "1.129.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-elasticache = { version = "1.133.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-opensearch = { version = "1.162.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-redshift = { version = "1.133.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-smithy-http-client = { version = "1.5.3", default-features = false, features = ["rustls-ring", "rt-tokio"] }
 csv = "1.3"
 open-compliance-core = { path = "apps/api/crates/core" }

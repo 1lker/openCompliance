@@ -7,12 +7,15 @@
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, regional};
-use crate::aws_connector::source::{CallError, Domain, FileSystem, ReplicationGroup, Source};
+use crate::aws_connector::source::{
+    CallError, Domain, FileSystem, RedshiftCluster, ReplicationGroup, Source,
+};
 
 const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
 const REPLICATION_GROUPS_CALL: &str = "ElastiCache DescribeReplicationGroups";
 const DOMAINS_CALL: &str = "OpenSearch ListDomainNames";
 const DOMAIN_CALL: &str = "OpenSearch DescribeDomain";
+const REDSHIFT_CLUSTERS_CALL: &str = "Redshift DescribeClusters";
 
 /// What one Region's reads found for one test: one sentence for each resource that fails, the
 /// reads that left a gap, and whether any read answered.
@@ -237,6 +240,48 @@ pub(crate) async fn domains_encrypted<S: Source>(
     regional(
         "OpenSearch domains",
         "Amazon OpenSearch Service ListDomainNames and DescribeDomain",
+        verdicts,
+    )
+}
+
+/// `aws-redshift-encrypted-at-rest`: the `Encrypted` flag of every provisioned Redshift cluster
+/// of the account, in every selected Region (Security Hub CSPM Redshift.10).
+/// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
+pub(crate) async fn redshift_clusters_encrypted<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut found = Found::default();
+        let listing = by(
+            deadline,
+            all_pages(|token| source.redshift_clusters(region, token)),
+        )
+        .await;
+        let clusters: Vec<RedshiftCluster> = found.listed(REDSHIFT_CLUSTERS_CALL, listing);
+        for cluster in &clusters {
+            let name = format!("cluster {}", cluster.id);
+            match cluster.encrypted {
+                Some(true) => {}
+                Some(false) => found
+                    .failures
+                    .push(format!("The {name} is not encrypted at rest.")),
+                None => found.unread(
+                    REDSHIFT_CLUSTERS_CALL,
+                    format!(
+                        "{REDSHIFT_CLUSTERS_CALL} did not say whether the {name} is encrypted at rest."
+                    ),
+                ),
+            }
+        }
+        let passes = all_encrypted(clusters.len(), "cluster");
+        verdicts.push((region.clone(), found.verdict(passes)));
+    }
+    regional(
+        "Redshift clusters",
+        "Amazon Redshift DescribeClusters",
         verdicts,
     )
 }

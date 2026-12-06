@@ -36,8 +36,8 @@ use super::{
         CredentialReport, CredentialRow, DbInstance, DbResource, Domain, FileSystem, FunctionUrl,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus,
-        UserCredentials, Volume,
+        RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus,
+        Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -1798,6 +1798,14 @@ impl Source for Session {
         domain: &str,
     ) -> Result<Option<bool>, CallError> {
         storage::domain_encrypted(&self.regional(region), domain).await
+    }
+
+    async fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<RedshiftCluster>, CallError> {
+        storage::redshift_clusters(&self.regional(region), token).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

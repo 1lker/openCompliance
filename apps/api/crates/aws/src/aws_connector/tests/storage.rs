@@ -2,7 +2,7 @@
 
 use super::{
     CallError, CoverageReason, CoverageState, Domain, EU, Fake, FileSystem, Outcome, Page,
-    ReplicationGroup, US, evaluated, healthy, page, region_fact, rules, settled,
+    RedshiftCluster, ReplicationGroup, US, evaluated, healthy, page, region_fact, rules, settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
@@ -11,6 +11,8 @@ const SESSIONS: &str = "sessions";
 const PLAIN_CACHE: &str = "legacy-cache";
 const SEARCH: &str = "search";
 const PLAIN_DOMAIN: &str = "legacy-logs";
+const WAREHOUSE: &str = "warehouse";
+const PLAIN_WAREHOUSE: &str = "staging-warehouse";
 
 fn file_system(id: &str, name: Option<&str>, encrypted: Option<bool>) -> FileSystem {
     FileSystem {
@@ -40,6 +42,13 @@ fn domain(name: &str, engine: &str) -> Domain {
     }
 }
 
+fn redshift_cluster(id: &str, encrypted: Option<bool>) -> RedshiftCluster {
+    RedshiftCluster {
+        id: id.to_owned(),
+        encrypted,
+    }
+}
+
 /// Every resource of a Region where each data at rest test passes.
 pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     fake.file_systems.insert(
@@ -62,6 +71,10 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         .insert(region.to_owned(), Ok(vec![domain(SEARCH, "OpenSearch")]));
     fake.domain_encryption
         .insert((region.to_owned(), SEARCH.to_owned()), Ok(Some(true)));
+    fake.redshift_clusters.insert(
+        (region.to_owned(), None),
+        page(vec![redshift_cluster(WAREHOUSE, Some(true))]),
+    );
 }
 
 /// The healthy account, except that each data at rest test finds one resource that fails.
@@ -84,6 +97,10 @@ pub(super) fn failing_account(fake: &mut Fake) {
     );
     fake.domain_encryption
         .insert((US.to_owned(), PLAIN_DOMAIN.to_owned()), Ok(Some(false)));
+    fake.redshift_clusters.insert(
+        (US.to_owned(), None),
+        page(vec![redshift_cluster(PLAIN_WAREHOUSE, Some(false))]),
+    );
 }
 
 /// Every read of the data at rest tests in `region` is denied.
@@ -94,6 +111,8 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
         .insert((region.to_owned(), None), Err(CallError::Denied));
     fake.domains
         .insert(region.to_owned(), Err(CallError::Denied));
+    fake.redshift_clusters
+        .insert((region.to_owned(), None), Err(CallError::Denied));
 }
 
 /// A file system that is not encrypted fails and is named, on the second page of its listing
@@ -379,4 +398,60 @@ async fn a_domain_describe_domain_did_not_settle_is_a_gap_never_a_pass() {
         settled(&fake, rules::OPENSEARCH_ENCRYPTED).await.0,
         Outcome::Failed
     );
+}
+
+/// A Redshift cluster that is not encrypted fails and is named, on the second page of its
+/// listing too; one Redshift said nothing about is a gap that names the call and the cluster,
+/// never a pass.
+#[tokio::test]
+async fn an_unencrypted_redshift_cluster_fails_and_an_unreported_one_is_a_gap() {
+    let mut fake = healthy();
+    fake.redshift_clusters.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![redshift_cluster(WAREHOUSE, Some(true))],
+            next: Some("marker-2".to_owned()),
+        }),
+    );
+    fake.redshift_clusters.insert(
+        (US.to_owned(), Some("marker-2".to_owned())),
+        page(vec![redshift_cluster(PLAIN_WAREHOUSE, Some(false))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_ENCRYPTED).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("cluster staging-warehouse is not encrypted at rest"),
+        "{us}"
+    );
+    assert!(!us.contains("cluster warehouse "), "{us}");
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "1 cluster read; each is encrypted at rest."
+    );
+
+    fake.redshift_clusters.insert(
+        (US.to_owned(), Some("marker-2".to_owned())),
+        page(vec![redshift_cluster(PLAIN_WAREHOUSE, None)]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains(
+            "Redshift DescribeClusters did not say whether the cluster staging-warehouse is encrypted at rest."
+        ),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
 }

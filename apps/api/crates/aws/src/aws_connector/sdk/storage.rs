@@ -11,9 +11,14 @@ use aws_sdk_opensearch::operation::{
     describe_domain::{DescribeDomainOutput, builders::DescribeDomainFluentBuilder},
     list_domain_names::ListDomainNamesOutput,
 };
+use aws_sdk_redshift::operation::describe_clusters::{
+    DescribeClustersOutput, builders::DescribeClustersFluentBuilder,
+};
 
 use super::{PROBE_NAME, Session, classify, named, next_page, resources::granted_or_not_found};
-use crate::aws_connector::source::{CallError, Domain, FileSystem, Page, ReplicationGroup};
+use crate::aws_connector::source::{
+    CallError, Domain, FileSystem, Page, RedshiftCluster, ReplicationGroup,
+};
 
 /// The name a probe gives the one resource it asks for where [`PROBE_NAME`] is too long:
 /// OpenSearch domain names take 3 to 28 characters, and DAX cluster names at most 20.
@@ -26,6 +31,10 @@ const SHORT_PROBE_NAME: &str = "oc-permission-probe";
 /// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_DescribeReplicationGroups.html
 const REPLICATION_GROUPS_PAGE: i32 = 100;
 
+/// The largest page DescribeClusters documents for MaxRecords ("Minimum 20, maximum 100").
+/// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
+const REDSHIFT_CLUSTERS_PAGE: i32 = 100;
+
 /// The answers that tell a probe of a named resource the read is allowed and the resource does
 /// not exist.
 mod missing {
@@ -35,6 +44,9 @@ mod missing {
     /// DescribeDomain: ResourceNotFoundException.
     /// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_DescribeDomain.html
     pub(super) const DOMAIN: &[&str] = &["ResourceNotFoundException"];
+    /// DescribeClusters: ClusterNotFound, the code of ClusterNotFoundFault.
+    /// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
+    pub(super) const REDSHIFT_CLUSTER: &[&str] = &["ClusterNotFound"];
 }
 
 /// The harmless read that probes one action of the data at rest tests.
@@ -44,6 +56,7 @@ pub(crate) enum StorageProbe {
     ReplicationGroups,
     DomainNames,
     Domain,
+    RedshiftClusters,
 }
 
 impl StorageProbe {
@@ -53,6 +66,7 @@ impl StorageProbe {
             "elasticache:DescribeReplicationGroups" => Self::ReplicationGroups,
             "es:ListDomainNames" => Self::DomainNames,
             "es:DescribeDomain" => Self::Domain,
+            "redshift:DescribeClusters" => Self::RedshiftClusters,
             _ => return None,
         })
     }
@@ -231,6 +245,55 @@ pub(super) async fn domain_encrypted(
     Ok(domain_encryption(&output))
 }
 
+/// One page of DescribeClusters.
+fn redshift_clusters_page(
+    client: &aws_sdk_redshift::Client,
+    token: Option<String>,
+) -> DescribeClustersFluentBuilder {
+    client
+        .describe_clusters()
+        .max_records(REDSHIFT_CLUSTERS_PAGE)
+        .set_marker(token)
+}
+
+/// The DescribeClusters probe names one cluster by [`PROBE_NAME`], so a probe that is allowed
+/// reads nothing: Redshift answers that no such cluster exists.
+fn redshift_clusters_probe(client: &aws_sdk_redshift::Client) -> DescribeClustersFluentBuilder {
+    client.describe_clusters().cluster_identifier(PROBE_NAME)
+}
+
+/// The clusters of one page of DescribeClusters; one without its identifier leaves the page
+/// unreadable.
+fn redshift_clusters_listing(
+    output: &DescribeClustersOutput,
+) -> Result<Page<RedshiftCluster>, CallError> {
+    Ok(Page {
+        items: output
+            .clusters()
+            .iter()
+            .map(|cluster| {
+                Ok(RedshiftCluster {
+                    id: named(cluster.cluster_identifier())?,
+                    encrypted: cluster.encrypted(),
+                })
+            })
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.marker()),
+    })
+}
+
+/// One page of the provisioned clusters in the Region of `config`.
+pub(super) async fn redshift_clusters(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<RedshiftCluster>, CallError> {
+    let output = redshift_clusters_page(&aws_sdk_redshift::Client::new(config), token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    redshift_clusters_listing(&output)
+}
+
 /// Probes one action. A listing reads only the probe name where the API takes one, and is
 /// granted only by a success or by the documented answer that the named resource does not
 /// exist; a refusal means the permission is missing, and any other answer proves nothing.
@@ -266,6 +329,13 @@ pub(super) async fn probe(
                 .map(drop)
                 .or_else(|error| granted_or_not_found(&error, missing::DOMAIN))
         }
+        StorageProbe::RedshiftClusters => {
+            redshift_clusters_probe(&aws_sdk_redshift::Client::new(&config))
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| granted_or_not_found(&error, missing::REDSHIFT_CLUSTER))
+        }
     }
 }
 
@@ -281,12 +351,13 @@ mod tests {
     };
 
     use super::{
-        CallError, DescribeDomainOutput, DescribeFileSystemsOutput,
+        CallError, DescribeClustersOutput, DescribeDomainOutput, DescribeFileSystemsOutput,
         DescribeReplicationGroupsOutput, Domain, FileSystem, ListDomainNamesOutput, PROBE_NAME,
-        REPLICATION_GROUPS_PAGE, ReplicationGroup, SHORT_PROBE_NAME, StorageProbe,
-        domain_encryption, domain_read, domains_listing, file_systems_listing, file_systems_page,
-        file_systems_probe, replication_groups_listing, replication_groups_page,
-        replication_groups_probe,
+        REDSHIFT_CLUSTERS_PAGE, REPLICATION_GROUPS_PAGE, RedshiftCluster, ReplicationGroup,
+        SHORT_PROBE_NAME, StorageProbe, domain_encryption, domain_read, domains_listing,
+        file_systems_listing, file_systems_page, file_systems_probe, redshift_clusters_listing,
+        redshift_clusters_page, redshift_clusters_probe, replication_groups_listing,
+        replication_groups_page, replication_groups_probe,
     };
 
     fn elasticache_client() -> aws_sdk_elasticache::Client {
@@ -575,6 +646,94 @@ mod tests {
         assert_eq!(
             domain_encryption(&DescribeDomainOutput::builder().build()),
             None
+        );
+    }
+
+    fn redshift_client() -> aws_sdk_redshift::Client {
+        aws_sdk_redshift::Client::from_conf(
+            aws_sdk_redshift::Config::builder()
+                .behavior_version(aws_sdk_redshift::config::BehaviorVersion::latest())
+                .region(aws_sdk_redshift::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    /// The cluster listing asks for the largest documented page and passes the marker on;
+    /// the probe names one cluster by the probe name.
+    #[test]
+    fn the_redshift_listing_pages_by_marker_and_the_probe_names_one_cluster() {
+        let client = redshift_client();
+        let next = redshift_clusters_page(&client, Some("marker-2".to_owned()));
+        assert_eq!(
+            *next.as_input().get_max_records(),
+            Some(REDSHIFT_CLUSTERS_PAGE)
+        );
+        assert_eq!(next.as_input().get_marker().as_deref(), Some("marker-2"));
+        assert!(next.as_input().get_cluster_identifier().is_none());
+        let probe = redshift_clusters_probe(&client);
+        assert_eq!(
+            probe.as_input().get_cluster_identifier().as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert_eq!(
+            StorageProbe::of("redshift:DescribeClusters"),
+            Some(StorageProbe::RedshiftClusters)
+        );
+    }
+
+    /// A cluster carries its identifier and flag into the listing; a missing flag stays
+    /// unknown, and a cluster without its identifier leaves the page unreadable.
+    #[test]
+    fn a_redshift_cluster_keeps_its_encryption_unknown_when_redshift_did_not_say() {
+        let output = DescribeClustersOutput::builder()
+            .clusters(
+                aws_sdk_redshift::types::Cluster::builder()
+                    .cluster_identifier("warehouse")
+                    .encrypted(true)
+                    .build(),
+            )
+            .clusters(
+                aws_sdk_redshift::types::Cluster::builder()
+                    .cluster_identifier("staging")
+                    .encrypted(false)
+                    .build(),
+            )
+            .clusters(
+                aws_sdk_redshift::types::Cluster::builder()
+                    .cluster_identifier("reports")
+                    .build(),
+            )
+            .marker("marker-2")
+            .build();
+        let page = redshift_clusters_listing(&output).unwrap();
+        assert_eq!(
+            page.items,
+            vec![
+                RedshiftCluster {
+                    id: "warehouse".to_owned(),
+                    encrypted: Some(true),
+                },
+                RedshiftCluster {
+                    id: "staging".to_owned(),
+                    encrypted: Some(false),
+                },
+                RedshiftCluster {
+                    id: "reports".to_owned(),
+                    encrypted: None,
+                },
+            ]
+        );
+        assert_eq!(page.next.as_deref(), Some("marker-2"));
+        let unnamed = DescribeClustersOutput::builder()
+            .clusters(
+                aws_sdk_redshift::types::Cluster::builder()
+                    .encrypted(true)
+                    .build(),
+            )
+            .build();
+        assert_eq!(
+            redshift_clusters_listing(&unnamed),
+            Err(CallError::Unavailable)
         );
     }
 }

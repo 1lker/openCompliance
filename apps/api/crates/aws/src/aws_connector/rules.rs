@@ -458,8 +458,17 @@ pub(crate) const OPENSEARCH_ENCRYPTED: RuleIdentity = identity(
     "Every OpenSearch and Elasticsearch domain of the account is encrypted at rest in every selected Region.",
 );
 
+pub(crate) const REDSHIFT_ENCRYPTED: RuleIdentity = identity(
+    "aws-redshift-encrypted-at-rest",
+    "aws-redshift-encrypted-at-rest@1",
+    "aws-redshift-encrypted-at-rest",
+    &["ec2:DescribeRegions", "redshift:DescribeClusters"],
+    "Redshift clusters encrypted at rest",
+    "Every provisioned Redshift cluster of the account is encrypted at rest in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 36] = [
+pub const ALL: [RuleIdentity; 37] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -496,6 +505,7 @@ pub const ALL: [RuleIdentity; 36] = [
     EFS_ENCRYPTED,
     ELASTICACHE_ENCRYPTED,
     OPENSEARCH_ENCRYPTED,
+    REDSHIFT_ENCRYPTED,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1050,6 +1060,19 @@ pub const CATALOG_OPENSEARCH_ENCRYPTED: CatalogRule = catalog(
         checks: "EncryptionAtRestOptions.Enabled of every OpenSearch and Elasticsearch domain OpenSearch ListDomainNames lists in each selected Region, read with DescribeDomain once for each (Security Hub CSPM Opensearch.1 and ES.1).",
         passes_when: "Every domain is encrypted at rest, or there is none, in every selected Region.",
         fails_when: "A domain reports encryption at rest off; the result names it and its engine.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_REDSHIFT_ENCRYPTED: CatalogRule = catalog(
+    REDSHIFT_ENCRYPTED,
+    REGION_SCOPE,
+    "Change the cluster's encryption to use a KMS key; Redshift encrypts the cluster and its data in place.",
+    &[RuleVersion {
+        version: "aws-redshift-encrypted-at-rest@1",
+        checks: "The Encrypted flag of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.10). Redshift Serverless namespaces are not read.",
+        passes_when: "Every cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A cluster is not encrypted at rest; the result names it.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
 );

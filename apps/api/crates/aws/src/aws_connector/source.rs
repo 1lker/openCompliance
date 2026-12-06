@@ -250,6 +250,14 @@ pub(crate) struct Domain {
     pub(crate) engine: Option<String>,
 }
 
+/// A provisioned Redshift cluster as DescribeClusters lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RedshiftCluster {
+    pub(crate) id: String,
+    /// `Encrypted`; None when Redshift did not say.
+    pub(crate) encrypted: Option<bool>,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -612,6 +620,12 @@ pub(crate) trait Source: Sync {
         region: &str,
         domain: &str,
     ) -> impl Future<Output = Result<Option<bool>, CallError>> + Send;
+    /// One page of the account's provisioned Redshift clusters (Redshift DescribeClusters).
+    fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<RedshiftCluster>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

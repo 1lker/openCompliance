@@ -846,6 +846,37 @@
       ]
     },
     {
+      "rule": "aws-redshift-encrypted-at-rest",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshift-encrypted-at-rest"
+      },
+      "review": "Evidences that every provisioned Redshift cluster is encrypted at rest.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-root-mfa",
       "source": {
         "file": "tests-aws.json",
