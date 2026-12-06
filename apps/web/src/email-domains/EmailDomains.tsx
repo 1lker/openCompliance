@@ -27,7 +27,7 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
-function DomainResults({ domain, onOpen }: { domain: EmailDomain; onOpen: (result: EmailDomainResult) => void }) {
+function DomainResults({ domain, narrow, onOpen }: { domain: EmailDomain; narrow: boolean; onOpen: (result: EmailDomainResult) => void }) {
   if (domain.results.length === 0) {
     return (
       <EmptyState isCompact headingLevel={3} title="Not checked yet" description="Run now reads this domain." />
@@ -37,17 +37,33 @@ function DomainResults({ domain, onOpen }: { domain: EmailDomain; onOpen: (resul
     <Panel as="ul" layout="rows" aria-label={`Results for ${domain.name}`}>
       {domain.results.map((result) => {
         const record = result.observations[0];
+        const badge = <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />;
         return (
           <li key={result.ruleId}>
             <VStack gap={1}>
-              <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
-                <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
-                <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
-              </HStack>
-              <VStack gap={1} paddingInlineStart={3}>
-                <Text type="supporting" color="secondary">{result.description}</Text>
-                {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
-              </VStack>
+              {narrow ? (
+                <>
+                  <HStack>
+                    <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
+                  </HStack>
+                  <VStack gap={1} paddingInlineStart={3} hAlign="start">
+                    {badge}
+                    <Text type="supporting" color="secondary">{result.description}</Text>
+                    {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
+                  </VStack>
+                </>
+              ) : (
+                <>
+                  <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
+                    <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
+                    {badge}
+                  </HStack>
+                  <VStack gap={1} paddingInlineStart={3}>
+                    <Text type="supporting" color="secondary">{result.description}</Text>
+                    {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
+                  </VStack>
+                </>
+              )}
             </VStack>
           </li>
         );
@@ -252,7 +268,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
           )}>
           <VStack gap={3}>
             <DomainFacts domain={domain} narrow={narrow} />
-            <DomainResults domain={domain} onOpen={(result) => setOpened({ domain: domain.name, result })} />
+            <DomainResults domain={domain} narrow={narrow} onOpen={(result) => setOpened({ domain: domain.name, result })} />
           </VStack>
         </ActionRegion>
       ))}
