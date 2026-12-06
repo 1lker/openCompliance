@@ -2297,12 +2297,14 @@ fn eval_app_control_channel(
 }
 
 fn eval_powershell_channel(routed_xpaths: &[String]) -> bool {
+    const WARNING_AND_INFO: u8 = (1 << 3) | (1 << 4);
     const INFO_OR_LOGALWAYS: u8 = (1 << 4) | (1 << 0);
     const WARN_INFO_OR_LOGALWAYS: u8 = (1 << 3) | (1 << 4) | (1 << 0);
 
     let filters = channel_xpath_filters(routed_xpaths, constants::POWERSHELL_EVENT_CHANNEL);
     let mut has_module = false;
     let mut has_script_block = false;
+    let mut level_only_mask = 0u8;
     for filter in filters {
         let compact = compact_xpath(filter);
         if compact == "*" {
@@ -2311,20 +2313,30 @@ fn eval_powershell_channel(routed_xpaths: &[String]) -> bool {
         if compact.is_empty() || compact.contains("not(") || compact.contains("!=") {
             continue;
         }
-        let level_mask = if compact.contains("level") {
-            xpath_level_mask(filter)
-        } else {
-            0b0011_1111
-        };
-        if (level_mask & INFO_OR_LOGALWAYS) != 0
-            && contains_positive_event_id(filter, constants::POWERSHELL_MODULE_EVENT_ID)
-        {
-            has_module = true;
-        }
-        if (level_mask & WARN_INFO_OR_LOGALWAYS) != 0
-            && contains_positive_event_id(filter, constants::POWERSHELL_SCRIPT_BLOCK_EVENT_ID)
-        {
-            has_script_block = true;
+        let has_event_id = compact.contains("eventid");
+        let has_level = compact.contains("level");
+        if has_event_id {
+            let level_mask = if has_level {
+                xpath_level_mask(filter)
+            } else {
+                0b0011_1111
+            };
+            if (level_mask & INFO_OR_LOGALWAYS) != 0
+                && contains_positive_event_id(filter, constants::POWERSHELL_MODULE_EVENT_ID)
+            {
+                has_module = true;
+            }
+            if (level_mask & WARN_INFO_OR_LOGALWAYS) != 0
+                && contains_positive_event_id(filter, constants::POWERSHELL_SCRIPT_BLOCK_EVENT_ID)
+            {
+                has_script_block = true;
+            }
+        } else if has_level {
+            level_only_mask |= xpath_level_mask(filter);
+            if (level_only_mask & WARNING_AND_INFO) == WARNING_AND_INFO {
+                has_module = true;
+                has_script_block = true;
+            }
         }
     }
     has_module && has_script_block
