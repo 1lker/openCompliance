@@ -34,11 +34,6 @@
       "count": 13
     }
   },
-  "src/controls/ControlEvidenceRequests.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "src/controls/ControlFields.tsx": {
     "no-restricted-syntax": {
       "count": 3
@@ -65,11 +60,6 @@
     }
   },
   "src/controls/FocusedControl.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/controls/FocusedEvidenceRequest.tsx": {
     "no-restricted-syntax": {
       "count": 1
     }
@@ -102,11 +92,6 @@
   "src/members/OneTimeCodeDialog.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/policies/PolicyRevisionView.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "src/policy-acknowledgements/AssignedPolicies.tsx": {
