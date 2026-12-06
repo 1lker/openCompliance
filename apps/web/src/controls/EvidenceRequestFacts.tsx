@@ -94,8 +94,8 @@ export function RequestHistory({ request, canDownload }: { request: EvidenceRequ
             label={`Reassigned from ${entry.change.from.displayName} to ${entry.change.to.displayName}`}
             description={(
               <VStack gap={1}>
-                <WrittenText as="p" type="supporting">{entry.change.reason}</WrittenText>
-                <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} />
+                <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} inline />
+                <WrittenText as="p">{entry.change.reason}</WrittenText>
               </VStack>
             )} />
         ) : (
@@ -103,8 +103,8 @@ export function RequestHistory({ request, canDownload }: { request: EvidenceRequ
             label={<>Due date changed from <DateText value={entry.change.fromDueOn} /> to <DateText value={entry.change.toDueOn} /></>}
             description={(
               <VStack gap={1}>
-                <WrittenText as="p" type="supporting">{entry.change.reason}</WrittenText>
-                <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} />
+                <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} inline />
+                <WrittenText as="p">{entry.change.reason}</WrittenText>
               </VStack>
             )} />
         ))}
