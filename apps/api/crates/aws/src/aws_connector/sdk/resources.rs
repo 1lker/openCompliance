@@ -1333,15 +1333,14 @@ mod tests {
         }
     }
 
-    /// The authentication errors SQS, SNS and the common error lists document read as a
-    /// missing permission.
+    /// The refusals SQS, SNS and the common error lists document read as a missing permission.
+    /// An expired session is a credential problem, not a missing permission: it reads as a
+    /// source that did not answer, as it does for every other AWS call.
     #[test]
-    fn the_authentication_errors_of_each_new_service_read_as_a_missing_permission() {
+    fn the_new_refusal_codes_are_a_missing_permission_and_an_expired_session_is_not() {
         for code in [
             "InvalidSecurity",
             "NotAuthorized",
-            "ExpiredToken",
-            "ExpiredTokenException",
             "AccessDeniedException",
             "AuthorizationError",
         ] {
@@ -1351,12 +1350,19 @@ mod tests {
                 "{code}"
             );
         }
+        for code in ["ExpiredToken", "ExpiredTokenException"] {
+            assert_eq!(
+                classify(&sqs_error(Some(code))),
+                CallError::Unavailable,
+                "{code}"
+            );
+        }
     }
 
     /// A probe of one resource is granted by the error its API documents for a resource that
     /// is not there, and by nothing else that comes back with a code: a service error, a
-    /// validation error, or an authentication error is not a grant, and a refusal or a limit
-    /// keeps its own meaning. Each probe grants exactly the wire codes its API documents, and
+    /// validation error, or an expired session is not a grant, and a refusal or a limit keeps
+    /// its own meaning. Each probe grants exactly the wire codes its API documents, and
     /// the not-found code of another service is not one of them.
     #[test]
     fn a_probe_of_one_resource_is_granted_only_by_its_documented_not_found_error() {
@@ -1435,6 +1441,8 @@ mod tests {
                 "InvalidParameterValueException",
                 "ValidationException",
                 "SomethingNew",
+                "ExpiredToken",
+                "ExpiredTokenException",
             ] {
                 assert_eq!(
                     granted_or_not_found(&sqs_error(Some(code)), not_found),
@@ -1442,7 +1450,7 @@ mod tests {
                     "{action}: {code}"
                 );
             }
-            for code in ["InvalidSecurity", "ExpiredTokenException", "AccessDenied"] {
+            for code in ["InvalidSecurity", "NotAuthorized", "AccessDenied"] {
                 assert_eq!(
                     granted_or_not_found(&sqs_error(Some(code)), not_found),
                     Err(CallError::Denied),

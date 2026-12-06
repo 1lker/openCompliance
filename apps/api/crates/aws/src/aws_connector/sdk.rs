@@ -54,15 +54,14 @@ const DENIED: &[&str] = &[
     "UnrecognizedClientException",
     "AuthorizationError",
     // SQS and SNS answer a request that was not signed as they require (HTTPS, Signature
-    // Version 4) with InvalidSecurity, and refuse a caller with NotAuthorized; an expired
-    // session is ExpiredTokenException (ExpiredToken in the Query protocol).
+    // Version 4) with InvalidSecurity, and refuse a caller with NotAuthorized. An expired
+    // session (ExpiredToken, ExpiredTokenException) is not here: it is a credential problem,
+    // not a missing permission, so it reads as a source that did not answer.
     // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
     // https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
     // https://docs.aws.amazon.com/sns/latest/api/CommonErrors.html
     "InvalidSecurity",
     "NotAuthorized",
-    "ExpiredToken",
-    "ExpiredTokenException",
 ];
 const THROTTLED: &[&str] = &[
     "Throttling",
