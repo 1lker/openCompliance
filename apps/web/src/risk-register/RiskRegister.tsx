@@ -10,12 +10,14 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskExceptions from "./RiskExceptions";
 import RiskForm from "./RiskForm";
 import RiskHistory from "./RiskHistory";
 import RiskSnapshot from "./RiskSnapshot";
 import TreatmentControls from "./TreatmentControls";
 import type { Risk } from "./transport";
+import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
 import { PageHeaderActions } from "../ui/PageHeader";
 
@@ -34,6 +36,9 @@ export default function RiskRegister({ access, onAccessChange }: {
   const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
+  const acceptanceHost: AcceptanceHost = {
+    mutationSignal: records.mutationSignal, rejectScope: records.rejectScope, remember: vm.remember, reloadRisk: vm.reloadRisk,
+  };
 
   useLayoutEffect(() => {
     if ((previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving)) {
@@ -93,6 +98,7 @@ export default function RiskRegister({ access, onAccessChange }: {
                 <VStack gap={2}>
                   <Text type="supporting">Revision {risk.revision}</Text>
                   <RiskSnapshot risk={risk} />
+                  <RiskAcceptanceSection access={access} risk={risk} host={acceptanceHost} disabled={formOpen || loading} />
                   <RiskExceptions exceptions={risk.exceptions} />
                   <HStack wrap="wrap" gap={2}>
                     <Button id={editId} label="Reassess risk" variant="secondary" isDisabled={formOpen || loading}

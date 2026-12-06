@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { riskAcceptanceReasons } from "../src/risk-register/acceptance";
 import { truncateMiddle } from "../src/ui/truncate";
 import { person } from "./support/people";
 
@@ -825,4 +826,115 @@ test("a due date change names the request, both due dates, the reason and who ch
   await expect(rows.locator("time[datetime^='2026-12-21']")).toHaveCount(1);
   await expect(rows.getByRole("button", { name: /^Copy audit item/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const proposer = person("risk-proposer", "Priya Shah");
+const approver = person("risk-approver", "Omar Haddad");
+const riskProposed = {
+  ...first, id: "9007199254741010", kind: "risk_acceptance_proposed", memberId: proposer.id,
+  member: proposer, actor: null, previousMember: null, reviewer: null,
+  auditItemId: null, riskId: "41", riskTitle: "Unpatched edge routers",
+  riskAcceptance: {
+    proposedBy: proposer, reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE", reviewOn: daysFromNow(90), singleOperator: false,
+  },
+};
+
+test("a risk acceptance proposal and its decisions name the risk, the proposer and the rule", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const decided = { ...riskProposed, memberId: approver.id, member: approver };
+  const events = [
+    { ...decided, id: "9007199254741014", kind: "risk_acceptance_rejected", riskTitle: "Rejected exposure" },
+    { ...riskProposed, id: "9007199254741013", kind: "risk_acceptance_approved", riskTitle: "Self approved exposure",
+      riskAcceptance: { ...riskProposed.riskAcceptance, singleOperator: true } },
+    { ...decided, id: "9007199254741012", kind: "risk_acceptance_approved", riskTitle: "Independently approved exposure" },
+    { ...riskProposed, id: "9007199254741011", riskTitle: "Proposed exposure",
+      riskAcceptance: { ...riskProposed.riskAcceptance, reasonCode: "INSURED_OR_CONTRACTUALLY_CAPPED" } },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const proposal = rows.filter({ hasText: "Risk acceptance proposed" });
+  await expect(proposal).toContainText("Priya Shah");
+  await expect(proposal).toContainText("Proposed exposure");
+  await expect(proposal).toContainText(riskAcceptanceReasons.INSURED_OR_CONTRACTUALLY_CAPPED.label);
+  await expect(proposal.locator(`time[datetime="${riskProposed.riskAcceptance.reviewOn}"]`)).toHaveCount(1);
+  await expect(proposal).not.toContainText(/Proposed by/);
+
+  const independent = rows.filter({ hasText: "Independently approved exposure" });
+  await expect(independent).toContainText("Risk acceptance approved");
+  await expect(independent).toContainText("Omar Haddad");
+  await expect(independent).toContainText(/Proposed by.*Priya Shah/);
+  await expect(independent).toContainText(/Independent approver/);
+  await expect(independent).not.toContainText(/No independent approver/);
+  await expect(independent.locator(`time[datetime="${riskProposed.riskAcceptance.reviewOn}"]`)).toHaveCount(1);
+
+  const single = rows.filter({ hasText: "Self approved exposure" });
+  await expect(single).toContainText("Risk acceptance approved");
+  await expect(single).toContainText(/Proposed by.*Priya Shah/);
+  await expect(single).toContainText(/No independent approver/);
+
+  const rejected = rows.filter({ hasText: "Rejected exposure" });
+  await expect(rejected).toContainText("Risk acceptance rejected");
+  await expect(rejected).toContainText("Omar Haddad");
+  await expect(rejected).toContainText(/Proposed by.*Priya Shah/);
+  await expect(rejected).toContainText(/Independent approver/);
+  await expect(rejected).not.toContainText(/No independent approver/);
+  await expect(rejected.locator(`time[datetime="${riskProposed.riskAcceptance.reviewOn}"]`)).toHaveCount(0);
+
+  const list = activityList(page);
+  await expect(list).not.toContainText(proposer.id);
+  await expect(list).not.toContainText(approver.id);
+  await expect(list.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
+  await expect(list.getByText("Audit item")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects a risk acceptance event that contradicts itself", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const accepted = riskProposed.riskAcceptance;
+  const invalidEvents = [
+    { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: true } },
+    { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: false } },
+    { kind: "risk_acceptance_approved", riskAcceptance: { ...accepted, singleOperator: false } },
+    { riskAcceptance: { ...accepted, singleOperator: true } },
+    { riskAcceptance: { ...accepted, proposedBy: person("another-proposer", "Anna Berg") } },
+    { riskAcceptance: { ...accepted, reasonCode: "NOT_A_REASON" } },
+    { riskAcceptance: { ...accepted, reviewOn: "next quarter" } },
+    { riskAcceptance: { ...accepted, reviewOn: "2026-13-01" } },
+    { riskAcceptance: { ...accepted, reviewOn: "0000-01-01" } },
+    { riskAcceptance: { ...accepted, singleOperator: "no" } },
+    { riskAcceptance: null },
+    { riskTitle: null },
+    { riskId: null },
+    { riskId: "0" },
+    { checkId: "unexpected-check" },
+    { auditItemId: "55" },
+    { auditItemId: "report-1" },
+    { kind: "signed_in" },
+    { kind: "signed_in", riskId: null, riskTitle: null },
+  ] as const;
+  let target: Record<string, unknown> = invalidEvents[0];
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === first.id
+      ? { access: operator, events: [{ ...riskProposed, id: "3", memberId: proposer.id, ...target }], nextBefore: null }
+      : { access: operator, events: [first], nextBefore: first.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list).toContainText("Access revoked");
+  for (const invalidEvent of invalidEvents) {
+    target = invalidEvent;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).not.toContainText("Unpatched edge routers");
+  }
 });
