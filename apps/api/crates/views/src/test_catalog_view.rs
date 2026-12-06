@@ -1,7 +1,7 @@
 //! Catalog entries joined with the stored results a member may read.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     num::NonZeroU64,
 };
 
@@ -20,7 +20,7 @@ use crate::{
         starter_controls::library::{Library, LibraryEntry},
     },
     github_tests::rules::ORGANIZATION_RULES,
-    test_catalog::{CatalogRule, LibraryRule, RuleVersion, find, requirement_names},
+    test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
 };
 
 /// Whose results a catalog read may include.
@@ -60,7 +60,7 @@ pub struct Sources {
 }
 
 impl Sources {
-    fn health(&self, provider: Provider) -> HealthState {
+    pub(crate) fn health(&self, provider: Provider) -> HealthState {
         self.health
             .iter()
             .find(|(source, _)| *source == provider)
@@ -497,7 +497,7 @@ async fn latest_results(
 
 fn entry(
     catalog_rule: &CatalogRule,
-    library: &'static Library,
+    direct: &DirectMappings,
     sources: &Sources,
     scopes: Vec<ScopeState>,
 ) -> CatalogEntry {
@@ -533,18 +533,15 @@ fn entry(
         permissions: catalog_rule.rule.permissions.to_vec(),
         resource_scope: catalog_rule.resource_scope,
         cadence,
-        requirements: catalog_rule
-            .requirements(library)
+        requirements: direct
+            .of(catalog_rule.rule.id)
             .iter()
-            .filter_map(|requirement| {
-                let (framework_name, title) = requirement_names(requirement)?;
-                Some(Requirement {
-                    framework: requirement.framework,
-                    framework_name,
-                    edition: requirement.edition,
-                    identifier: requirement.identifier,
-                    title,
-                })
+            .map(|supported| Requirement {
+                framework: supported.framework,
+                framework_name: supported.framework_name,
+                edition: supported.edition,
+                identifier: supported.identifier,
+                title: supported.title,
             })
             .collect(),
         how_to_fix: catalog_rule.how_to_fix,
@@ -555,6 +552,19 @@ fn entry(
     }
 }
 
+/// The scopes of one catalog rule the viewer may read.
+pub(crate) struct RuleScopes<'r> {
+    pub(crate) rule: &'r CatalogRule,
+    pub(crate) scopes: Vec<ScopeState>,
+}
+
+/// What the stored results say about every catalog rule the viewer may read, and the stored
+/// results of rules this release does not describe.
+pub(crate) struct Results<'r> {
+    pub(crate) rules: Vec<RuleScopes<'r>>,
+    unknown: Vec<UnknownRule>,
+}
+
 /// Every catalog entry with its per-scope state, plus stored results of unknown rules.
 /// A reviewer sees only entries backed by a check selected for them, whether or not that check is
 /// the rule's latest result for the connection as it is now.
@@ -563,8 +573,27 @@ pub(crate) async fn catalog(
     viewer: Viewer<'_>,
     sources: &Sources,
     rules: &[CatalogRule],
-    library: &'static Library,
+    direct: &DirectMappings,
 ) -> Result<Catalog, sqlx::Error> {
+    let Results { rules, unknown } = results(connection, viewer, sources, rules).await?;
+    Ok(Catalog {
+        entries: rules
+            .into_iter()
+            .map(|item| entry(item.rule, direct, sources, item.scopes))
+            .collect(),
+        unknown,
+        access: None,
+    })
+}
+
+/// The latest results behind the catalog, read once for every rule, without describing the
+/// rules.
+pub(crate) async fn results<'r>(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    sources: &Sources,
+    rules: &'r [CatalogRule],
+) -> Result<Results<'r>, sqlx::Error> {
     let mut by_rule: BTreeMap<String, Vec<ResultRow>> = BTreeMap::new();
     for row in latest_results(connection, viewer, sources.github_installation, None).await? {
         by_rule.entry(row.rule_id.clone()).or_default().push(row);
@@ -587,7 +616,10 @@ pub(crate) async fn catalog(
         {
             continue;
         }
-        entries.push(entry(catalog_rule, library, sources, scopes));
+        entries.push(RuleScopes {
+            rule: catalog_rule,
+            scopes,
+        });
     }
     let unknown = by_rule
         .into_iter()
@@ -602,10 +634,9 @@ pub(crate) async fn catalog(
             })
         })
         .collect();
-    Ok(Catalog {
-        entries,
+    Ok(Results {
+        rules: entries,
         unknown,
-        access: None,
     })
 }
 
@@ -701,6 +732,86 @@ pub(crate) async fn starter_and_detached_controls(
     Ok((starter, detached))
 }
 
+/// The workspace's controls whose current revision names any version of any of the rules, each
+/// with the rule it names, oldest first: [`intended_controls`] for every rule in one read.
+pub(crate) async fn intended_controls_of_rules(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rules: &'static [CatalogRule],
+) -> Result<Vec<(&'static str, IntendedControl)>, sqlx::Error> {
+    let versions: Vec<&str> = rules
+        .iter()
+        .flat_map(|rule| rule.versions.iter().map(|known| known.version))
+        .collect();
+    let rows: Vec<IntendedControl> = sqlx::query_as(&format!(
+        "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
+                snapshot.definition->>'title' AS title,
+                snapshot.definition->>'automatedRule' AS rule_version
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
+         ) snapshot
+         WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
+         ORDER BY c.id"
+    ))
+    .bind(viewer.workspace)
+    .bind(&versions)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            let rule = rules
+                .iter()
+                .find(|rule| rule.knows_version(&row.rule_version))?;
+            Some((rule.rule.id, row))
+        })
+        .collect())
+}
+
+/// For every rule, the starter entries that name it and that the workspace has not adopted:
+/// the starter controls of [`starter_and_detached_controls`] for every rule in one read.
+pub(crate) async fn starter_controls_of_rules(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rules: &'static [CatalogRule],
+    library: &'static Library,
+) -> Result<BTreeMap<&'static str, Vec<StarterControl>>, sqlx::Error> {
+    let entry_ids: Vec<&str> = library
+        .entries
+        .iter()
+        .filter(|entry| entry.named_rules().next().is_some())
+        .map(|entry| entry.id.as_str())
+        .collect();
+    let adopted: HashSet<String> = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT adopted.library_entry_id
+         FROM control_adoption_entries adopted
+         JOIN program_controls c ON (c.workspace_id, c.id) = (adopted.workspace_id, adopted.control_id)
+         WHERE adopted.workspace_id = $1 AND adopted.library_entry_id = ANY($2)",
+    )
+    .bind(viewer.workspace)
+    .bind(&entry_ids)
+    .fetch_all(connection)
+    .await?
+    .into_iter()
+    .collect();
+    Ok(rules
+        .iter()
+        .map(|rule| {
+            let starter = rule
+                .starter_entries(library)
+                .filter(|entry| !adopted.contains(&entry.id))
+                .map(|entry| StarterControl {
+                    entry_id: entry.id.clone(),
+                    title: entry.title.clone(),
+                })
+                .collect();
+            (rule.rule.id, starter)
+        })
+        .collect())
+}
+
 #[derive(FromRow)]
 struct RunRow {
     check_id: String,
@@ -729,12 +840,14 @@ impl From<sqlx::Error> for DetailError {
 /// One rule's entry, a page of its visible runs newest first, and, for operators,
 /// the controls that pin one of its checks, the controls that name it and the starter
 /// entries that would add one.
+#[allow(clippy::too_many_arguments)]
 pub async fn rule(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     sources: &Sources,
     rules: &[CatalogRule],
     library: &'static Library,
+    direct: &DirectMappings,
     rule_id: &str,
     after: Option<&str>,
 ) -> Result<RuleDetail, DetailError> {
@@ -849,7 +962,7 @@ pub async fn rule(
         )
     };
     Ok(RuleDetail {
-        entry: entry(catalog_rule, library, sources, scopes),
+        entry: entry(catalog_rule, direct, sources, scopes),
         runs,
         next_after: next_after.flatten(),
         controls,

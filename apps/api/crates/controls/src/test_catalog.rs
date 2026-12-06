@@ -1,12 +1,17 @@
 //! Versioned catalog of the rules connectors run, shipped with the release.
 //!
 //! Each entry describes one rule in plain language and the provider permissions and
-//! resource scope it needs. The framework requirements a rule can support and the
-//! controls it is meant for come from the starter control library entries that name
-//! it, so the catalog, the library and the framework views read one source. The API
-//! refuses to start when the catalog and the library disagree.
+//! resource scope it needs. The framework requirements a rule supports come only from its
+//! direct mappings ([`direct`]), written per pack from the connector research; the controls it
+//! is meant for come from the starter control library entries that name it. A rule never
+//! supports a requirement because a control it checks maps to it. The API refuses to start
+//! when the catalog, the library and the direct mappings disagree with each other or the packs.
 
 use std::{collections::HashSet, fmt, io};
+
+pub mod direct;
+
+pub use direct::{DirectMappings, Supported};
 
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
@@ -22,13 +27,12 @@ use crate::{
     slack_connector::rules as slack,
 };
 
-/// A framework requirement the rule can provide evidence for, as a starter library entry
-/// that names the rule maps it.
+/// A requirement code a starter library entry maps to, as startup errors name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RequirementRef<'a> {
-    pub framework: &'a str,
-    pub edition: &'a str,
-    pub identifier: &'a str,
+struct RequirementRef<'a> {
+    framework: &'a str,
+    edition: &'a str,
+    identifier: &'a str,
 }
 
 pub const SHIPPED: &[CatalogRule] = &[
@@ -321,14 +325,8 @@ pub enum CatalogProblem {
         entry: String,
         codes: Vec<String>,
     },
-    /// No library entry names the rule, so it would list no requirement and no intended
-    /// control.
+    /// No library entry names the rule, so it would list no intended control.
     UnnamedRule(&'static str),
-    /// A code a library entry gives the rule is not a requirement of a shipped pack.
-    UnknownRequirement {
-        rule: &'static str,
-        codes: Vec<String>,
-    },
 }
 
 /// One code as `framework/edition identifier`, the form startup errors name codes in.
@@ -358,20 +356,15 @@ impl fmt::Display for CatalogProblem {
             ),
             Self::UnnamedRule(rule) => write!(
                 formatter,
-                "{rule} is named by no starter entry, so it supports no requirement"
-            ),
-            Self::UnknownRequirement { rule, codes } => write!(
-                formatter,
-                "{rule} is mapped to {}, which no shipped framework pack has",
-                codes.join(", ")
+                "{rule} is named by no starter entry, so no control is meant for it"
             ),
         }
     }
 }
 
 /// Checks the catalog on its own and against the starter control library: every rule the
-/// library names is in the catalog, every catalog rule is named by at least one library
-/// entry, and every code a rule gets from the library is a requirement of a shipped pack.
+/// library names is in the catalog, and every catalog rule is named by at least one library
+/// entry. The codes a library entry maps to are the library's own check.
 pub fn validate(rules: &[CatalogRule], library: &Library) -> Result<(), Vec<CatalogProblem>> {
     let mut problems = Vec::new();
     let mut seen = HashSet::new();
@@ -396,18 +389,6 @@ pub fn validate(rules: &[CatalogRule], library: &Library) -> Result<(), Vec<Cata
         if entry.starter_entries(library).next().is_none() {
             problems.push(CatalogProblem::UnnamedRule(id));
         }
-        let unknown: Vec<String> = entry
-            .requirements(library)
-            .iter()
-            .filter(|requirement| requirement_names(requirement).is_none())
-            .map(code)
-            .collect();
-        if !unknown.is_empty() {
-            problems.push(CatalogProblem::UnknownRequirement {
-                rule: id,
-                codes: unknown,
-            });
-        }
     }
     for entry in &library.entries {
         for rule in entry.named_rules() {
@@ -428,17 +409,38 @@ pub fn validate(rules: &[CatalogRule], library: &Library) -> Result<(), Vec<Cata
 }
 
 /// Refuses to start, and refuses to print the API contract, when a shipped framework pack, the
-/// shipped test catalog or the shipped starter control library is invalid, or they disagree. A
-/// refused pack is named first, so a library entry that cites it does not hide why it is missing.
+/// shipped test catalog, the shipped starter control library or the shipped direct test
+/// mappings are invalid, or they disagree. A refused pack is named first, so a library entry or
+/// a mapping that cites it does not hide why it is missing.
 pub fn ensure_shipped_valid() -> io::Result<()> {
-    match (
-        catalogue::require_valid(),
-        ensure_valid(SHIPPED, library::SHIPPED),
-    ) {
-        (Ok(()), result) => result,
-        (Err(packs), Ok(())) => Err(packs),
-        (Err(packs), Err(rest)) => Err(io::Error::other(format!("{packs}; {rest}"))),
+    let problems: Vec<String> = [
+        catalogue::require_valid().err(),
+        ensure_valid(SHIPPED, library::SHIPPED).err(),
+        ensure_direct_valid(SHIPPED, direct::SHIPPED_FILE).err(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|error| error.to_string())
+    .collect();
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(io::Error::other(problems.join("; ")))
     }
+}
+
+/// The check of the direct mapping file that runs before the API starts: every rule it names is
+/// a catalog rule and every code a mappable requirement of a shipped pack, so an unknown pack or
+/// requirement stops the start.
+pub(crate) fn ensure_direct_valid(rules: &[CatalogRule], direct_file: &str) -> io::Result<()> {
+    direct::parse(direct_file, rules)
+        .map(drop)
+        .map_err(|problems| {
+            io::Error::other(format!(
+                "The shipped test requirement mappings are invalid: {}",
+                problems.join("; ")
+            ))
+        })
 }
 
 /// The one check of the catalog and the library file that runs before the API starts. It
@@ -491,15 +493,6 @@ fn entry_requirements(entry: &LibraryEntry) -> Vec<RequirementRef<'_>> {
         .collect()
 }
 
-/// The shipped framework's name and the requirement's title.
-pub fn requirement_names(requirement: &RequirementRef<'_>) -> Option<(&'static str, &'static str)> {
-    let pack = &catalogue::find(requirement.framework, requirement.edition)?.file;
-    pack.requirements
-        .iter()
-        .find(|entry| entry.identifier == requirement.identifier)
-        .map(|entry| (pack.name.as_str(), entry.title.as_str()))
-}
-
 pub fn find<'a>(rules: &'a [CatalogRule], rule_id: &str) -> Option<&'a CatalogRule> {
     rules.iter().find(|entry| entry.rule.id == rule_id)
 }
@@ -527,12 +520,9 @@ pub fn reads_email_domain(rule_id: &str, sends_mail: bool) -> bool {
 /// What the starter library says about a catalog rule.
 pub trait LibraryRule {
     /// Starter library entries whose automated rule is a version of this rule: the controls
-    /// the rule is meant to evidence once they are adopted.
+    /// the rule is meant to evidence once they are adopted. The requirements those entries map
+    /// to are not requirements the rule supports.
     fn starter_entries<'a>(&self, library: &'a Library) -> impl Iterator<Item = &'a LibraryEntry>;
-
-    /// The requirements the rule can support: the union of the codes of the starter library
-    /// entries that name it, in the library's order.
-    fn requirements<'a>(&self, library: &'a Library) -> Vec<RequirementRef<'a>>;
 }
 
 impl LibraryRule for CatalogRule {
@@ -541,15 +531,5 @@ impl LibraryRule for CatalogRule {
             .entries
             .iter()
             .filter(|entry| entry.named_rules().any(|named| self.knows_version(named)))
-    }
-
-    fn requirements<'a>(&self, library: &'a Library) -> Vec<RequirementRef<'a>> {
-        let mut union = Vec::new();
-        for requirement in self.starter_entries(library).flat_map(entry_requirements) {
-            if !union.contains(&requirement) {
-                union.push(requirement);
-            }
-        }
-        union
     }
 }
