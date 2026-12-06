@@ -288,7 +288,7 @@ test("pages processing activities by cursor and keeps loaded rows under Retry on
   expect(secondPageAttempts).toBeGreaterThanOrEqual(1);
 
   failSecondPage = false;
-  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
   await expect(alert).toHaveCount(0);
 });
@@ -411,8 +411,8 @@ test("displays record details, DPIA tab, and append-only revision history with r
   await expect(page.getByText(/Revision 1/)).toBeVisible();
   await expect(page.getByText(daniel.displayName).first()).toBeVisible();
   await expect(page.getByText(priya.displayName).first()).toBeVisible();
-  await expect(page.getByText("5 years after contract termination")).toBeVisible();
-  await expect(page.getByText("7 years after contract termination")).toBeVisible();
+  await expect(page.getByText("5 years after contract termination").first()).toBeVisible();
+  await expect(page.getByText("7 years after contract termination").first()).toBeVisible();
   await expect(page.locator(`time[datetime="${billingRevision1.revisedAt}"]`)).toBeVisible();
 
   // Expanding earlier revision reveals its full snapshot.
