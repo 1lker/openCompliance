@@ -941,3 +941,59 @@ async fn a_retry_that_races_the_first_bulk_call_reads_its_answer() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn two_bulk_calls_that_share_controls_in_another_order_both_finish() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let first = fixture.control("first-control", "Access reviews").await;
+    let second = fixture.control("second-control", "Backups").await;
+    let r1 = fixture.request(&first, "r1", "operator", due).await;
+    let r2 = fixture.request(&second, "r2", "operator", due).await;
+    let r1b = fixture.request(&first, "r1b", "operator", due).await;
+    let r2b = fixture.request(&second, "r2b", "operator", due).await;
+    // Each call stops at its first request while holding that request's control, until both wait.
+    let (held, holder) = hold(
+        &pool,
+        &format!(
+            "SELECT 1 FROM control_evidence_requests
+             WHERE workspace_id=$1 AND (control_id,id) IN (({},{}),({},{})) FOR UPDATE",
+            r1.0, r1.1, r2b.0, r2b.1
+        ),
+        &workspace,
+    )
+    .await;
+    let new_due = today.checked_add_days(Days::new(20)).unwrap();
+    let batch = |nonce: &str, requests: [&(String, String); 2]| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":nonce,
+            "requests":[key_json(requests[0]),key_json(requests[1])],"dueOn":new_due,
+            "reason":"The audit moved."})
+    };
+    let forward = send(&app, DUE_DATE, &operator, batch("forward", [&r1, &r2]));
+    until_waiting(&pool, holder, 1).await;
+    let backward = send(&app, DUE_DATE, &operator, batch("backward", [&r2b, &r1b]));
+    until_waiting(&pool, holder, 2).await;
+    held.commit().await.unwrap();
+    let (status, forward) = forward.await.unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{forward}");
+    let (status, backward) = backward.await.unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{backward}");
+    // Each answer keeps the order the client sent.
+    assert_eq!(forward["updated"], json!([key_json(&r1), key_json(&r2)]));
+    assert_eq!(backward["updated"], json!([key_json(&r2b), key_json(&r1b)]));
+}

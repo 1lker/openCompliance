@@ -558,6 +558,21 @@ fn batch_keys(requests: &[RegisterRequestKey]) -> Result<Vec<(i64, i64)>, ApiFai
     Ok(keys)
 }
 
+/// Locks the controls of a batch's requests, lowest ID first, so two batches that share controls
+/// in another order wait for each other instead of deadlocking. Not found when one is unavailable
+/// in this scope.
+async fn lock_controls(
+    connection: &mut PgConnection,
+    member: &Member,
+    keys: &[(i64, i64)],
+) -> Result<(), ApiFailure> {
+    let controls: BTreeSet<i64> = keys.iter().map(|&(control_id, _)| control_id).collect();
+    for control_id in controls {
+        require_control(connection, member, control_id, true).await?;
+    }
+    Ok(())
+}
+
 /// The recorded answer to an exact retry of batch `nonce`, or a conflict when the nonce was used
 /// for something else. It first takes the nonce's lock until the transaction ends, so a retry
 /// that races the first call waits for it and reads its answer.
@@ -689,9 +704,9 @@ pub async fn reassign(
         return Ok((StatusCode::OK, outcome(member, result)));
     }
     assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id).await??;
+    lock_controls(&mut tx, &member, &keys).await?;
     let mut result = BulkResult::default();
     for (index, &(control_id, request_id)) in keys.iter().enumerate() {
-        require_control(&mut tx, &member, control_id, true).await?;
         let request = by_id(&mut tx, &member, control_id, request_id).await?;
         if !request.awaiting_submission() {
             result
@@ -789,9 +804,9 @@ pub async fn change_due_date(
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, outcome(member, result)));
     }
+    lock_controls(&mut tx, &member, &keys).await?;
     let mut result = BulkResult::default();
     for &(control_id, request_id) in &keys {
-        require_control(&mut tx, &member, control_id, true).await?;
         let request = by_id(&mut tx, &member, control_id, request_id).await?;
         if !request.awaiting_submission() {
             result
