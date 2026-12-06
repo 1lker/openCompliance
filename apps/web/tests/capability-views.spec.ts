@@ -184,6 +184,8 @@ test("a contributor who opens a view beyond their work is sent to their work lis
   await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+  // The checks their tasks name are theirs to open in full.
+  await expect(navigation.getByRole("link", { name: "Evidence", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
 });
 

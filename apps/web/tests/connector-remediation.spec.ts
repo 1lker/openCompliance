@@ -258,6 +258,10 @@ const controlOwner: WorkspaceAccess = {
   ...operator, memberId: "operator-control-owner", presets: ["control_owner"],
   capabilities: [{ capability: "contribution", reach: "own_controls" }],
 };
+const contributor: WorkspaceAccess = {
+  ...operator, memberId: "operator-contributor", presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
 const verifier = { id: complianceManager.memberId, displayName: "Mia Chen", active: true };
 
 /** A review disposition's task on the check whose assignee recorded the fix document, waiting for verification. */
@@ -292,7 +296,7 @@ test("program management verifies a fixed task's fix on the check, which closes 
 });
 
 test("only program management is offered to verify a fixed task's fix on the check", async ({ page }) => {
-  for (const [access, offered] of [[controlOwner, 0], [complianceManager, 1]] as const) {
+  for (const [access, offered] of [[contributor, 0], [controlOwner, 0], [complianceManager, 1]] as const) {
     await page.unrouteAll();
     await workspace(page, access, fixedTask);
     await page.goto(route);
