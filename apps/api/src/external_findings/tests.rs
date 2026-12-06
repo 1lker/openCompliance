@@ -220,6 +220,10 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         crate::people::without_status(&json!([finding]))
     );
     assert_eq!(
+        call(&app, FINDINGS, &operator, None).await.1["findings"][0]["latestOutcome"],
+        Value::Null
+    );
+    assert_eq!(
         call(&app, FINDINGS, &other_tester, None).await.1["findings"],
         json!([])
     );
@@ -265,8 +269,16 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     assert_eq!(new.0, StatusCode::CREATED, "{}", new.1);
     assert_eq!(retry, (StatusCode::OK, new.1.clone()));
     let report = new.1;
+    assert_eq!(
+        call(&app, FINDINGS, &operator, None).await.1["findings"][0]["latestOutcome"],
+        "finding_confirmed"
+    );
     let (status, later) = call(&app, &reports, &tester, Some(retest.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{later}");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, None).await.1["findings"][0]["latestOutcome"],
+        "resolved"
+    );
     assert_eq!(later["findingId"], id);
     assert_ne!(report["id"], later["id"]);
     assert_eq!(report["recordedByMemberId"], "tester");

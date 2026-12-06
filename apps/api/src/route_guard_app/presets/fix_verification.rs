@@ -459,3 +459,531 @@ async fn a_fix_recorded_by_its_due_date_is_not_overdue_and_a_late_one_is_until_v
             .is_empty()
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_replaces_it() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let mona = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "mona",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let mut refused_cookies = Vec::new();
+    for (member, role, presets) in [
+        ("cara", Role::Operator, vec![Preset::Contributor]),
+        ("dan", Role::Operator, vec![Preset::Contributor]),
+        ("omar", Role::Operator, vec![Preset::ControlOwner]),
+        ("ada", Role::Operator, vec![Preset::Administrator]),
+        ("ruth", Role::Reviewer, vec![]),
+        ("tara", Role::Tester, vec![]),
+        ("paul", Role::Participant, vec![]),
+    ] {
+        let cookie = sign_in_as(&pool, &app, &workspace, member, role, &presets).await;
+        refused_cookies.push((member, cookie));
+    }
+    let cara = refused_cookies[0].1.as_str();
+    let dan = refused_cookies[1].1.as_str();
+    let task = remediation_task(&pool, &workspace, "cara").await;
+    let first = stored_document(&pool, &workspace, "first-fix", "cara").await;
+    let second = stored_document(&pool, &workspace, "second-fix", "cara").await;
+
+    // Nothing to send back before a fix is recorded.
+    assert_eq!(
+        send_back_fix(
+            &app,
+            &workspace,
+            &task,
+            ("priya", &priya),
+            "Missing screenshot.",
+        )
+        .await,
+        conflict("remediation_not_fixed")
+    );
+
+    let (status, fixed) = record_fix(&app, &workspace, &task, ("cara", cara), first).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(fixed["status"], "fixed", "{fixed}");
+    assert!(queued_in(&app, cara, &task).await.is_empty());
+    assert_eq!(
+        queued_in(&app, &priya, &task)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["verify_fix"]
+    );
+
+    // Every role without program management is refused send-back, the assignee included.
+    for (member, cookie) in &refused_cookies {
+        assert_eq!(
+            send_back_fix(
+                &app,
+                &workspace,
+                &task,
+                (member, cookie),
+                "Wrong evidence file.",
+            )
+            .await,
+            wrong_role(),
+            "{member}"
+        );
+    }
+
+    // A send-back requires a non-empty reason within TEXT_MAX and without NUL bytes.
+    let too_long = "a".repeat(2001);
+    for bad_reason in ["", "   ", "bad\0reason", too_long.as_str()] {
+        assert_eq!(
+            send_back_fix(&app, &workspace, &task, ("priya", &priya), bad_reason).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "{bad_reason:?}"
+        );
+    }
+
+    // Program management sends the fix back with a reason: the task returns to open, history keeps
+    // the returned fix and reason, and the task returns to the assignee's My work queue.
+    let (status, returned) = send_back_fix(
+        &app,
+        &workspace,
+        &task,
+        ("priya", &priya),
+        "  Include the updated bucket policy JSON.  ",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{returned}");
+    assert_eq!(returned["status"], "open", "{returned}");
+    assert_eq!(returned["fixDocument"], Value::Null, "{returned}");
+    assert_eq!(returned["fixedAt"], Value::Null, "{returned}");
+    assert_eq!(returned["fixedBy"], Value::Null, "{returned}");
+    assert_eq!(returned["fixerMayVerify"], false, "{returned}");
+    assert_eq!(returned["verifiedAt"], Value::Null, "{returned}");
+    assert_eq!(returned["verifiedBy"], Value::Null, "{returned}");
+    assert_eq!(returned["closedBy"], Value::Null, "{returned}");
+    let history = returned["history"].as_array().unwrap();
+    assert_eq!(history.len(), 2, "{returned}");
+    assert_eq!(history[0]["kind"], "fixed");
+    assert_eq!(history[0]["actor"]["id"], "cara");
+    assert_eq!(history[0]["fixDocument"]["id"], first.to_string());
+    assert_eq!(history[1]["kind"], "returned");
+    assert_eq!(history[1]["actor"]["id"], "priya");
+    assert_eq!(history[1]["fixDocument"]["id"], first.to_string());
+    assert_eq!(history[1]["note"], "Include the updated bucket policy JSON.");
+    assert_eq!(
+        queued_in(&app, cara, &task)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["open_check"]
+    );
+    assert!(queued_in(&app, &priya, &task).await.is_empty());
+
+    // Sending back again with no fix recorded is refused.
+    assert_eq!(
+        send_back_fix(&app, &workspace, &task, ("priya", &priya), "Again.").await,
+        conflict("remediation_not_fixed")
+    );
+
+    // Non-assignees cannot record the replacement fix.
+    let priya_doc = stored_document(&pool, &workspace, "priya-doc", "priya").await;
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("priya", &priya), priya_doc).await,
+        conflict("remediation_not_assignee")
+    );
+    let dan_doc = stored_document(&pool, &workspace, "dan-doc", "dan").await;
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("dan", dan), dan_doc).await,
+        not_found()
+    );
+
+    // The assignee records the replacement fix and program management verifies it.
+    let (status, refixed) = record_fix(&app, &workspace, &task, ("cara", cara), second).await;
+    assert_eq!(status, StatusCode::OK, "{refixed}");
+    assert_eq!(refixed["status"], "fixed", "{refixed}");
+    assert_eq!(refixed["fixDocument"]["id"], second.to_string());
+    assert_eq!(refixed["history"].as_array().unwrap().len(), 3);
+    assert_eq!(refixed["history"][2]["kind"], "fixed");
+    assert_eq!(refixed["history"][2]["fixDocument"]["id"], second.to_string());
+    assert!(queued_in(&app, cara, &task).await.is_empty());
+    assert_eq!(
+        queued_in(&app, &mona, &task)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["verify_fix"]
+    );
+
+    let (status, verified) = verify_fix(&app, &workspace, &task, ("mona", &mona)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["status"], "verified", "{verified}");
+    assert_eq!(verified["closedBy"], "evidence");
+    assert_eq!(verified["verifiedBy"]["id"], "mona");
+    let kinds: Vec<&str> = verified["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["fixed", "returned", "fixed", "verified"]);
+    assert_eq!(verified["history"][3]["fixDocument"]["id"], second.to_string());
+
+    // A verified task cannot be sent back.
+    assert_eq!(
+        send_back_fix(
+            &app,
+            &workspace,
+            &task,
+            ("priya", &priya),
+            "Too late to return.",
+        )
+        .await,
+        conflict("remediation_conflict")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_assignee_replaces_an_unverified_fix_while_other_roles_and_verified_tasks_fail() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let dan = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "dan",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let ada = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "ada",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let task = remediation_task(&pool, &workspace, "cara").await;
+    let first = stored_document(&pool, &workspace, "doc-1", "cara").await;
+    let second = stored_document(&pool, &workspace, "doc-2", "cara").await;
+    let third = stored_document(&pool, &workspace, "doc-3", "cara").await;
+    let priya_doc = stored_document(&pool, &workspace, "priya-doc", "priya").await;
+    let dan_doc = stored_document(&pool, &workspace, "dan-doc", "dan").await;
+
+    let (status, fixed) = record_fix(&app, &workspace, &task, ("cara", &cara), first).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+
+    // Non-assignees and unauthorized roles cannot replace the recorded fix.
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("priya", &priya), priya_doc).await,
+        conflict("remediation_not_assignee")
+    );
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("dan", &dan), dan_doc).await,
+        not_found()
+    );
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("ada", &ada), first).await,
+        wrong_role()
+    );
+
+    // The assignee can replace the unverified fix directly; both fix documents stay in history.
+    let (status, replaced) = record_fix(&app, &workspace, &task, ("cara", &cara), second).await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    assert_eq!(replaced["status"], "fixed", "{replaced}");
+    assert_eq!(replaced["fixDocument"]["id"], second.to_string());
+    let history = replaced["history"].as_array().unwrap();
+    assert_eq!(history.len(), 2, "{replaced}");
+    assert_eq!(history[0]["kind"], "fixed");
+    assert_eq!(history[0]["fixDocument"]["id"], first.to_string());
+    assert_eq!(history[1]["kind"], "fixed");
+    assert_eq!(history[1]["fixDocument"]["id"], second.to_string());
+
+    // Exact replay stays idempotent without adding another history entry.
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("cara", &cara), second).await,
+        (StatusCode::OK, replaced)
+    );
+
+    // Once verified, the assignee can no longer replace the fix with another document.
+    let (status, verified) = verify_fix(&app, &workspace, &task, ("priya", &priya)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("cara", &cara), third).await,
+        conflict("remediation_conflict")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn separation_of_duties_and_the_overdue_rule_still_hold_after_a_send_back() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let mona = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "mona",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+
+    // 1. Separation of duties holds on a replacement fix after send-back.
+    let own = remediation_task(&pool, &workspace, "priya").await;
+    let doc1 = stored_document(&pool, &workspace, "priya-doc-1", "priya").await;
+    let doc2 = stored_document(&pool, &workspace, "priya-doc-2", "priya").await;
+    let (status, _) = record_fix(&app, &workspace, &own, ("priya", &priya), doc1).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send_back_fix(
+        &app,
+        &workspace,
+        &own,
+        ("mona", &mona),
+        "Attach the production export.",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, refixed) = record_fix(&app, &workspace, &own, ("priya", &priya), doc2).await;
+    assert_eq!(status, StatusCode::OK, "{refixed}");
+    assert_eq!(refixed["fixerMayVerify"], false, "{refixed}");
+    assert_eq!(
+        verify_fix(&app, &workspace, &own, ("priya", &priya)).await,
+        conflict("remediation_self_verification")
+    );
+    assert!(queued_in(&app, &priya, &own).await.is_empty());
+    assert_eq!(
+        queued_in(&app, &mona, &own)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["verify_fix"]
+    );
+    let (status, verified) = verify_fix(&app, &workspace, &own, ("mona", &mona)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["selfVerified"], false);
+
+    // 2. Overdue rule: an on-time fix that is sent back after the due date makes the task overdue
+    // again, and a late replacement fix stays overdue until verified.
+    let task = check_task(&pool, &workspace, "cara").await;
+    let cara_doc1 = stored_document(&pool, &workspace, "cara-doc-1", "cara").await;
+    let cara_doc2 = stored_document(&pool, &workspace, "cara-doc-2", "cara").await;
+    let (status, _) = record_fix(&app, &workspace, &task, ("cara", &cara), cara_doc1).await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "UPDATE remediation_tasks
+         SET due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 3,
+             default_due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 3,
+             fixed_at = statement_timestamp() - interval '4 days'
+         WHERE workspace_id = $1 AND id = $2::bigint",
+    )
+    .bind(&workspace)
+    .bind(&task)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(read_task(&app, &priya, &task).await.1["overdue"], false);
+    assert!(
+        !attention(&app, &priya, "overdueRemediations")
+            .await
+            .contains(&task)
+    );
+
+    let (status, returned) = send_back_fix(
+        &app,
+        &workspace,
+        &task,
+        ("priya", &priya),
+        "Evidence does not show main branch rules.",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{returned}");
+    assert_eq!(returned["overdue"], true, "{returned}");
+    assert_eq!(
+        queued_in(&app, &cara, &task).await,
+        [("overdue".to_owned(), "open_check".to_owned())]
+    );
+    assert_eq!(
+        attention(&app, &priya, "overdueRemediations").await,
+        [task.as_str()]
+    );
+
+    let (status, late_replacement) =
+        record_fix(&app, &workspace, &task, ("cara", &cara), cara_doc2).await;
+    assert_eq!(status, StatusCode::OK, "{late_replacement}");
+    assert_eq!(late_replacement["overdue"], true, "{late_replacement}");
+    assert_eq!(
+        queued_in(&app, &priya, &task).await,
+        [("overdue".to_owned(), "verify_fix".to_owned())]
+    );
+    assert_eq!(
+        attention(&app, &priya, "overdueRemediations").await,
+        [task.as_str()]
+    );
+    let (status, verified) = verify_fix(&app, &workspace, &task, ("priya", &priya)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["overdue"], false, "{verified}");
+    assert!(
+        attention(&app, &priya, "overdueRemediations")
+            .await
+            .is_empty()
+    );
+
+    // 3. Sending back a fix whose assignee left puts the reopened task back into missingOwners.
+    let orphaned = remediation_task(&pool, &workspace, "cara").await;
+    let cara_doc3 = stored_document(&pool, &workspace, "cara-doc-3", "cara").await;
+    let (status, _) = record_fix(&app, &workspace, &orphaned, ("cara", &cara), cara_doc3).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut tx = pool.begin().await.unwrap();
+    crate::members::store::deactivate(&mut tx, &workspace, "cara", "priya")
+        .await
+        .ok()
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(
+        !attention(&app, &priya, "missingOwners")
+            .await
+            .contains(&orphaned)
+    );
+    let (status, returned) = send_back_fix(
+        &app,
+        &workspace,
+        &orphaned,
+        ("priya", &priya),
+        "Reassign and provide a complete export.",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{returned}");
+    assert!(
+        attention(&app, &priya, "missingOwners")
+            .await
+            .contains(&orphaned)
+    );
+    assert_eq!(
+        queued_in(&app, &priya, &orphaned)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["assign_owner"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn send_back_answers_another_workspace_as_missing_and_refuses_tasks_no_fix_closes() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let foreign = sign_in_as(
+        &pool,
+        &app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+        &[],
+    )
+    .await;
+    let task = check_task(&pool, &workspace, "cara").await;
+    let document = stored_document(&pool, &workspace, "fix-document", "cara").await;
+    let (status, fixed) = record_fix(&app, &workspace, &task, ("cara", &cara), document).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+
+    let missing = send_back_fix(
+        &app,
+        &foreign_workspace,
+        "999999999",
+        ("priya", &foreign),
+        "Not ours.",
+    )
+    .await;
+    assert_eq!(missing, not_found());
+    assert_eq!(
+        send_back_fix(
+            &app,
+            &foreign_workspace,
+            &task,
+            ("priya", &foreign),
+            "Not ours.",
+        )
+        .await,
+        missing
+    );
+    assert_eq!(read_task(&app, &priya, &task).await.1["status"], "fixed");
+
+    for (kind, failure) in [
+        ("connector_check", Some("branch-protection-cara")),
+        ("vendor_finding", None),
+        ("control_review", None),
+    ] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO remediation_tasks
+                 (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                  owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, $2, $3, $4, $4, 'cara', 'priya', 'priya', 'high', '2030-01-02', '2030-01-02')
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(kind)
+        .bind(format!("{kind}-source"))
+        .bind(failure)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            send_back_fix(
+                &app,
+                &workspace,
+                &id.to_string(),
+                ("priya", &priya),
+                "Not a fix task.",
+            )
+            .await,
+            conflict("remediation_not_eligible"),
+            "{kind}"
+        );
+    }
+}
