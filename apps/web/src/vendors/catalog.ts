@@ -64,27 +64,76 @@ export function countryName(code: string): string {
   }
 }
 
-/** The countries the vendor's legal entities state, each once, in the order the catalog lists them. */
-export function entityCountries(vendor: CatalogVendor): string[] {
-  const codes: string[] = [];
-  for (const entity of vendor.legalEntities) {
-    if (entity.country && !codes.includes(entity.country)) codes.push(entity.country);
+/**
+ * The one country every legal entity of the vendor is in, or `null`: when it lists no entity, when an entity
+ * states no country, or when two entities are in different countries. Codes compare trimmed and in any case.
+ */
+export function soleCountry(vendor: CatalogVendor): string | null {
+  const codes = new Set(vendor.legalEntities.map((entity) => entity.country?.trim().toUpperCase() ?? ""));
+  const [only] = codes;
+  return codes.size === 1 && only ? only : null;
+}
+
+/** An https link with a host and no credentials: the only links the catalog's entries and the register take. */
+export function isHttpsLink(href: string): boolean {
+  try {
+    const url = new URL(href);
+    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "" && !/\s/.test(href);
+  } catch {
+    return false;
   }
-  return codes;
+}
+
+/** A catalog link the form may take, or empty. */
+function linkOrEmpty(href: string | null): string {
+  return href && isHttpsLink(href) ? href : "";
 }
 
 /**
- * What picking a vendor puts in the form: its name, its service and, only when every legal entity it lists
- * is in one country, that country. A vendor with entities in several countries leaves the country empty
- * for the operator, because the catalog does not pick one for them.
+ * What picking a vendor puts in the form: its name, its service, its first legal entity, its website and its trust
+ * page, agreement and subprocessor list links and, only when every legal entity it lists is in one country, that
+ * country. A vendor with entities in several countries, or with one that states none, leaves the country empty for
+ * the operator, because the catalog does not pick one for them.
  */
-export function catalogFill(vendor: CatalogVendor): { name: string; service: string; country: string } {
-  const [only, ...more] = entityCountries(vendor);
+export function catalogFill(vendor: CatalogVendor) {
+  const country = soleCountry(vendor);
   return {
     name: vendor.name,
     service: vendor.service,
-    country: only !== undefined && more.length === 0 ? countryName(only) : "",
+    country: country ? countryName(country) : "",
+    legalEntity: vendor.legalEntities[0]?.name ?? "",
+    website: linkOrEmpty(vendor.website),
+    trustPageUrl: linkOrEmpty(vendor.trustPageUrl),
+    dpaUrl: linkOrEmpty(vendor.dpaUrl),
+    subprocessorsUrl: linkOrEmpty(vendor.subprocessorsUrl),
   };
+}
+
+/**
+ * The names of the companies catalog vendors belong to that are not catalog vendors themselves, by the `parent` ID
+ * the catalog gives them.
+ */
+const parentCompanyNames: Readonly<Record<string, string>> = {
+  activecampaign: "ActiveCampaign",
+  adobe: "Adobe",
+  cisco: "Cisco",
+  contentsquare: "Contentsquare",
+  docker: "Docker",
+  employ: "Employ",
+  ericsson: "Ericsson",
+  "first-advantage": "First Advantage",
+  ibm: "IBM",
+  intuit: "Intuit",
+  ltg: "LTG",
+  microsoft: "Microsoft",
+  "one-identity": "One Identity",
+  paychex: "Paychex",
+};
+
+/** The name of the company a catalog vendor belongs to, or `null` when it names none the catalog knows. */
+export function parentName(parent: string | null, vendors: readonly CatalogVendor[]): string | null {
+  if (!parent) return null;
+  return vendors.find((entry) => entry.id === parent)?.name ?? parentCompanyNames[parent] ?? null;
 }
 
 /**
@@ -98,7 +147,7 @@ export function searchCatalog(vendors: readonly CatalogVendor[], query: string):
   const starts = sorted.filter((vendor) => vendor.name.toLowerCase().startsWith(text));
   const contains = sorted.filter((vendor) => !starts.includes(vendor) && vendor.name.toLowerCase().includes(text));
   const describes = sorted.filter((vendor) => !starts.includes(vendor) && !contains.includes(vendor)
-    && (vendor.service.toLowerCase().includes(text) || categoryLabels[vendor.category].toLowerCase().includes(text)));
+    && (vendor.service.toLowerCase().includes(text) || (categoryLabels[vendor.category] ?? "").toLowerCase().includes(text)));
   return [...starts, ...contains, ...describes];
 }
 
@@ -112,12 +161,16 @@ function sameName(a: string, b: string): boolean {
  * vendor again.
  */
 export async function findRegisteredVendor(name: string, signal: AbortSignal): Promise<Vendor | null> {
+  const seen = new Set<string>();
   let before: string | null = null;
   for (;;) {
     const page = await listVendors({ view: "all", search: name }, before, signal);
     const found = page.vendors.find((vendor) => vendor.status !== "ended" && sameName(vendor.name, name));
     if (found) return found;
     if (!page.nextBefore) return null;
+    // A cursor the register gave before would read the same pages again: the answer cannot be trusted.
+    if (seen.has(page.nextBefore)) throw new Error("The register repeated a page cursor.");
+    seen.add(page.nextBefore);
     before = page.nextBefore;
   }
 }

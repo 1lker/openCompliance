@@ -13,6 +13,7 @@ import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/Docum
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
 import {
@@ -76,14 +77,14 @@ function options<T extends string>(labels: Record<T, string>) {
   return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }
 
-function Shell({ task, subtitle, size, busy, error, missing, isDirty, onClose, onSubmit, children }: {
-  task: VendorTask; subtitle?: string; size?: "default" | "wide"; busy: boolean; error: string | null; missing: string | null;
-  isDirty: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
+function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, onClose, onSubmit, children }: {
+  task: VendorTask; subtitle?: string; size?: "default" | "wide"; busy: boolean; waiting?: boolean; error: string | null;
+  missing: string | null; isDirty: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
-      submitLabel={submitLabels[task]} isSubmitting={busy} isDirty={isDirty} disabledReason={missing ?? undefined}
-      error={error ?? undefined}>
+      submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
+      disabledReason={missing ?? undefined} error={error ?? undefined}>
       {children}
     </FormDrawer>
   );
@@ -139,8 +140,22 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
   );
 }
 
-/** The form's fields. Data shared and processing role are empty until the operator answers, once a catalog vendor has filled the form. */
-type FormFields = Omit<VendorFields, "dataShared" | "processingRole"> & { dataShared: DataShared | ""; processingRole: ProcessingRole | "" };
+/** The vendor's links, in the order the form asks for them, with their labels. */
+const linkFields = [
+  ["website", "Website"],
+  ["trustPageUrl", "Trust page"],
+  ["dpaUrl", "Data processing agreement link"],
+  ["subprocessorsUrl", "Subprocessor list"],
+] as const;
+
+type LinkField = (typeof linkFields)[number][0];
+
+/**
+ * The form's fields. Data shared and processing role are empty until the operator answers, once a catalog vendor has
+ * filled the form; the legal entity and the links are empty text until given.
+ */
+type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "legalEntity" | LinkField>
+  & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; legalEntity: string } & Record<LinkField, string>;
 
 export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExisting, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
@@ -160,17 +175,31 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     contractSignedOn: vendor?.contractSignedOn ?? null,
     dpaReference: vendor?.dpaReference ?? null,
     dpaSignedOn: vendor?.dpaSignedOn ?? null,
+    legalEntity: vendor?.legalEntity ?? "",
+    website: vendor?.website ?? "",
+    trustPageUrl: vendor?.trustPageUrl ?? "",
+    dpaUrl: vendor?.dpaUrl ?? "",
+    subprocessorsUrl: vendor?.subprocessorsUrl ?? "",
   }));
   const [fields, setFields] = useState<FormFields>(opened);
   const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
   const write = useWrite(onAccessChange);
   const set = <K extends keyof FormFields>(key: K) => (value: FormFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
+  // A vendor already in the register opens at once, unless the operator would lose what they entered: then they choose.
+  const [registered, setRegistered] = useState<Vendor | null>(null);
+  const dirty = useRef(false);
   // A catalog vendor fills what the catalog knows about the vendor. What the operator knows about their own use of it stays empty.
   const pick = useCatalogPick({
     onAccessChange,
-    onOpenExisting: (existing) => onOpenExisting?.(existing),
+    onOpenExisting: (existing) => {
+      if (dirty.current) setRegistered(existing);
+      else onOpenExisting?.(existing);
+    },
     onFill: (fill) => setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" })),
   });
+  // While the register is checked for the picked vendor, nothing is typed or saved that the answer would overwrite.
+  const locked = write.busy || pick.checking;
+  const badLink = (key: LinkField) => fields[key].trim() !== "" && !isHttpsLink(fields[key].trim());
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
   const missing = !fields.name.trim() ? "Enter the vendor name."
@@ -182,16 +211,22 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? "Give the contract reference with its date."
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
             : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
-              : null;
+              : linkFields.some(([key]) => badLink(key)) ? "Enter each link as an https address."
+                : null;
   function submit() {
     const { dataShared, processingRole } = fields;
-    if (missing || !dataShared || !processingRole) return;
+    if (missing || pick.checking || !dataShared || !processingRole) return;
     const body = {
       ...fields,
       dataShared,
       processingRole,
       contractReference: fields.contractReference?.trim() || null,
       dpaReference: fields.dpaReference?.trim() || null,
+      legalEntity: fields.legalEntity.trim() || null,
+      website: fields.website.trim() || null,
+      trustPageUrl: fields.trustPageUrl.trim() || null,
+      dpaUrl: fields.dpaUrl.trim() || null,
+      subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
       ...(vendor ? { dpaExemptionReason: needsReason ? reason.trim() : null } : {}),
     };
     void write.run((requestId, signal) => vendor
@@ -202,38 +237,51 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const createdId = useRef<string | null>(null);
   const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
     || reason !== (vendor?.dpaExemptionReason ?? "");
+  dirty.current = isDirty;
   return (
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
-      size={vendor ? undefined : "wide"} busy={write.busy} error={write.error} missing={missing} isDirty={isDirty}
-      onClose={onClose} onSubmit={submit}>
+      size={vendor ? undefined : "wide"} busy={write.busy} waiting={pick.checking} error={write.error} missing={missing}
+      isDirty={isDirty} onClose={onClose} onSubmit={submit}>
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
-      <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} />
-      <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={write.busy} />
+      <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
+      <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
+        onChange={set("legalEntity")} isDisabled={locked} />
+      <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={locked} />
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
-        onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={write.busy} width="100%"
+        onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked} width="100%"
         isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
       <Selector label="Data shared" value={fields.dataShared} options={options(dataSharedLabels)}
-        onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={write.busy} />
+        onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
       <Selector label="Processing role" value={fields.processingRole} options={options(processingRoleLabels)}
         description="Subprocessors in use appear on the subprocessor list."
-        onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={write.busy} />
+        onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
       <TextInput label="Country" description="Where the vendor processes your data." value={fields.country}
-        onChange={set("country")} isDisabled={write.busy} />
+        onChange={set("country")} isDisabled={locked} />
       <TextInput label="Contract reference" isOptional value={fields.contractReference ?? ""}
-        onChange={(value) => set("contractReference")(value)} isDisabled={write.busy} />
+        onChange={(value) => set("contractReference")(value)} isDisabled={locked} />
       {fields.contractReference?.trim() && (
         <DateField label="Contract signed" value={dateValue(fields.contractSignedOn)}
-          onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={write.busy} />
+          onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       <TextInput label="Data processing agreement" isOptional value={fields.dpaReference ?? ""}
         description={personal ? "Needed for approval when the vendor receives personal data, unless you record why there is none." : undefined}
-        onChange={(value) => set("dpaReference")(value)} isDisabled={write.busy} />
+        onChange={(value) => set("dpaReference")(value)} isDisabled={locked} />
       {fields.dpaReference?.trim() && (
         <DateField label="Agreement signed" value={dateValue(fields.dpaSignedOn)}
-          onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={write.busy} />
+          onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={locked} />
       )}
-      {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
+      {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
+      {linkFields.map(([key, label]) => (
+        <TextInput key={key} label={label} isOptional type="url" value={fields[key]} onChange={set(key)} isDisabled={locked}
+          status={badLink(key) ? { type: "error", message: "Enter an https address, such as https://example.com." } : undefined} />
+      ))}
       {pick.chosen && !pick.checking && <CatalogFacts access={access} vendor={pick.chosen} />}
+      {registered && (
+        <AlertDialog isOpen onOpenChange={(open) => { if (!open) setRegistered(null); }}
+          title="Discard changes?" description={`${registered.name} is already in the register. What you entered in Add vendor will be lost.`}
+          actionLabel="Discard changes" cancelLabel="Keep editing"
+          onAction={() => { setRegistered(null); onOpenExisting?.(registered); }} />
+      )}
     </Shell>
   );
 }

@@ -108,7 +108,10 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
 
 /** The starter catalog of common vendors that ships with the server: one response, never paged. */
 export async function readVendorCatalog(signal: AbortSignal): Promise<VendorCatalog> {
-  return readJson(await fetch("/api/vendors/catalog", { cache: "no-store", signal: timed(signal) }));
+  const catalog = await readJson<VendorCatalog>(await fetch("/api/vendors/catalog", { cache: "no-store", signal: timed(signal) }));
+  // An answer without its list of vendors is a failed read, which the picker offers to read again.
+  if (!Array.isArray((catalog as Partial<VendorCatalog> | null)?.vendors)) throw new Error("The vendor catalog has no list of vendors.");
+  return catalog;
 }
 
 export async function loadVendor(id: string, signal: AbortSignal): Promise<VendorDetail> {

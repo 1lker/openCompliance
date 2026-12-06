@@ -411,6 +411,22 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   );
 }
 
+/** The vendor's own pages the register keeps, each named for what it is. */
+function VendorLinks({ vendor }: { vendor: Vendor }) {
+  const links = [
+    ["Website", vendor.website],
+    ["Trust page", vendor.trustPageUrl],
+    ["Data processing agreement", vendor.dpaUrl],
+    ["Subprocessor list", vendor.subprocessorsUrl],
+  ].filter((link): link is [string, string] => Boolean(link[1]));
+  if (links.length === 0) return <Text color="secondary">None recorded</Text>;
+  return (
+    <HStack gap={4} wrap="wrap">
+      {links.map(([label, href]) => <Link key={label} href={href} isExternalLink hasUnderline>{label}</Link>)}
+    </HStack>
+  );
+}
+
 function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
   const answers = tiering.questions.map((question) => {
     const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
@@ -421,6 +437,8 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
       <MetadataListItem label="Data shared">{dataSharedLabels[vendor.dataShared]}</MetadataListItem>
       <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
       <MetadataListItem label="Country">{vendor.country}</MetadataListItem>
+      <MetadataListItem label="Legal entity">{vendor.legalEntity ?? "Not recorded"}</MetadataListItem>
+      <MetadataListItem label="Links"><VendorLinks vendor={vendor} /></MetadataListItem>
       <MetadataListItem label="Contract">
         {vendor.contractReference && vendor.contractSignedOn
           ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></> : "No contract recorded"}
