@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -84,17 +85,18 @@ const PART_LABELS = ["Controls with current evidence", "Checks passing", "Polici
  * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): no underline, the
  * primary text colour and a heavier weight, where the others stay underlined links.
  */
-function MissingLink({ pack, period, part, active, label, children }: {
+function MissingLink({ pack, period, part, active, label, type, children }: {
   pack: PackKey;
   period: string | null;
   part: MissingPart;
   active?: MissingPart;
   label?: string;
+  type?: "inherit";
   children: ReactNode;
 }) {
   const current = part === active;
   return (
-    <Link href={missingHref(pack, part, period)} hasUnderline={!current} label={label} aria-current={current ? "true" : undefined}
+    <Link href={missingHref(pack, part, period)} hasUnderline={!current} label={label} type={type} aria-current={current ? "true" : undefined}
       color={current ? "primary" : undefined} weight={current ? "semibold" : undefined}>
       {children}
     </Link>
@@ -174,14 +176,14 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   const body = (): ReactNode => {
     if (periodUnavailable) {
       return (
-        <EmptyState title="Audit period not available" isCompact headingLevel={4}
+        <EmptyState title="Audit period not available" isCompact headingLevel={3}
           description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
           actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
       );
     }
     if (!readiness) {
       return failed ? (
-        <Banner status="error" role="alert" title="Could not load readiness."
+        <Banner status="error" role="alert" title={<Heading level={3}>Could not load readiness.</Heading>}
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
       ) : (
         <VStack gap={3} aria-busy="true" aria-label="Loading readiness">
@@ -210,7 +212,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           {breakdown.length > 0 && (
             <Text type="supporting" color="secondary" hasTabularNumbers>
               {breakdown.map((piece, index) => <Fragment key={piece}>{index > 0 && " · "}{piece}</Fragment>)}
-              {unmet > 0 && <>{" · "}<MissingLink pack={pack} period={period} part="requirements" active={active}>Requirements not met</MissingLink></>}
+              {unmet > 0 && <>{" · "}<MissingLink pack={pack} period={period} part="requirements" active={active} type="inherit">Requirements not met</MissingLink></>}
             </Text>
           )}
         </VStack>
@@ -235,7 +237,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     : reading.period ? <>As of <DateText value={reading.readiness.judgedOn} /></>
       : <>As of <DateText value={reading.readiness.asOf} withTime /></>;
   return (
-    <Region title="Readiness" level={3} headingId="framework-readiness-heading" description={READINESS_RULE}
+    <Region title="Readiness" level={2} headingId="framework-readiness-heading" description={READINESS_RULE}
       meta={asOf} actions={narrow ? undefined : selector}>
       {narrow && selector}
       {body()}
@@ -274,17 +276,20 @@ export function EvidencePeriods({ period, controls, narrow }: {
   const range = period.startsOn ? <><DateText value={period.startsOn} /> – <DateText value={period.lastDay} /></> : undefined;
   const control = (row: ControlPeriodsRow) => <ControlLink id={row.controlId} title={row.title} />;
   return (
-    <Region title="Evidence by period" level={3} headingId="framework-evidence-periods-heading" meta={range}>
-      <Table data={controls.map((row) => ({ ...row, key: row.controlId }))} idKey="key" verticalAlign="top"
-        emptyState={<EmptyState title="No recurring evidence" isCompact headingLevel={4}
-          description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
-        columns={narrow ? [{
-          key: "control", header: "Control",
-          renderCell: (row) => <VStack gap={1}>{control(row)}<SchedulePeriods periods={row.periods} /></VStack>,
-        }] : [
-          { key: "control", header: "Control", width: proportional(2), renderCell: control },
-          { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
-        ]} />
+    <Region title="Evidence by period" level={2} headingId="framework-evidence-periods-heading" meta={range}>
+      <VStack className="oc-whole-times">
+        <Table aria-labelledby="framework-evidence-periods-heading" data={controls.map((row) => ({ ...row, key: row.controlId }))}
+          idKey="key" density="compact" dividers="rows" hasHover verticalAlign="top"
+          emptyState={<EmptyState title="No recurring evidence" isCompact headingLevel={3}
+            description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
+          columns={narrow ? [{
+            key: "control", header: "Control",
+            renderCell: (row) => <VStack gap={1}>{control(row)}<SchedulePeriods periods={row.periods} /></VStack>,
+          }] : [
+            { key: "control", header: "Control", width: proportional(2), renderCell: control },
+            { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
+          ]} />
+      </VStack>
     </Region>
   );
 }
@@ -293,22 +298,28 @@ export function EvidencePeriods({ period, controls, narrow }: {
  * Requirement identifiers, each linked to its requirement in the tree. The tree and a requirement's detail are judged
  * today, so the link leaves an audit period's reading.
  */
-function RequirementCodes({ pack, identifiers }: { pack: PackKey; identifiers: string[] }) {
+function RequirementCodes({ pack, identifiers, supporting = false }: { pack: PackKey; identifiers: string[]; supporting?: boolean }) {
   if (identifiers.length === 0) return <Text type="supporting" color="secondary">No requirement</Text>;
   return (
-    <Text type="body">
+    <Text type={supporting ? "supporting" : "body"}>
       {identifiers.map((identifier, index) => (
         <Fragment key={identifier}>
           {index > 0 && ", "}
-          <Link href={packHref(pack, identifier, undefined, null)} hasUnderline><span className="framework-mono">{identifier}</span></Link>
+          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} hasUnderline>
+            <span className="framework-mono">{identifier}</span>
+          </Link>
         </Fragment>
       ))}
     </Text>
   );
 }
 
-function ControlLink({ id, title }: { id: string; title: string }) {
-  return <Text type="body"><Link href={controlHref(id)} hasUnderline>{title}</Link></Text>;
+function ControlLink({ id, title, supporting = false }: { id: string; title: string; supporting?: boolean }) {
+  return (
+    <Text type={supporting ? "supporting" : "body"}>
+      <Link href={controlHref(id)} type={supporting ? "inherit" : undefined} hasUnderline>{title}</Link>
+    </Text>
+  );
 }
 
 type Column<T> = {
@@ -328,9 +339,13 @@ type CheckRow = Keyed<FrameworkReadiness["checks"]["missing"][number]>;
 type PolicyRow = Keyed<FrameworkReadiness["policies"]["missing"][number]>;
 type DocumentRow = Keyed<FrameworkReadiness["evidenceDocuments"]["missing"][number]>;
 
-/** Cells as the facts of one line, wrapping when the line is full. */
+/** Cells as the facts of one supporting line, wrapping when the line is full. */
 function Line({ children }: { children: ReactNode[] }) {
-  return <Text className="oc-facts-line">{children.map((child, index) => <Fact key={index}>{child}</Fact>)}</Text>;
+  return (
+    <Text type="supporting" color="secondary" className="oc-facts-line">
+      {children.map((child, index) => <Fact key={index}>{child}</Fact>)}
+    </Text>
+  );
 }
 
 /**
@@ -361,7 +376,7 @@ function pieces<T>(columns: Column<T>[], row: T): ReactNode[] {
 /** A missing list while the readiness it lists is read: its heading and rows in the same place, so nothing moves. */
 export function MissingListSkeleton({ part }: { part: MissingPart }) {
   return (
-    <Region title={MISSING_TITLES[part]} level={3} headingId="framework-missing-heading">
+    <Region title={MISSING_TITLES[part]} level={2} headingId="framework-missing-heading">
       <VStack gap={3} aria-busy="true" aria-label={`Loading ${MISSING_TITLES[part].toLowerCase()}`}>
         {[0, 1, 2].map((row) => <Skeleton key={row} height="var(--spacing-6)" width="100%" />)}
       </VStack>
@@ -383,13 +398,14 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
     controls: readiness.controls, checks: readiness.checks, policies: readiness.policies, documents: readiness.evidenceDocuments,
   }[part].total;
   const empty = counted === 0
-    ? <EmptyState title="Nothing to count yet" isCompact description={NOTHING_COUNTED[part]} />
-    : <EmptyState title="Nothing missing" isCompact description="Every item this part counts is in place." />;
+    ? <EmptyState title="Nothing to count yet" headingLevel={3} isCompact description={NOTHING_COUNTED[part]} />
+    : <EmptyState title="Nothing missing" headingLevel={3} isCompact description="Every item this part counts is in place." />;
   const table = (() => {
     switch (part) {
       case "requirements":
         return (
-          <Table data={readiness.requirements.map((row) => ({ ...row, key: row.identifier }))} idKey="key" emptyState={empty}
+          <Table aria-labelledby="framework-missing-heading" data={readiness.requirements.map((row) => ({ ...row, key: row.identifier }))}
+            idKey="key" density="compact" dividers="rows" hasHover verticalAlign="middle" emptyState={empty}
             columns={stacked<RequirementRow>([
               {
                 key: "identifier", header: "Requirement",
@@ -406,7 +422,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
         );
       case "controls":
         return (
-          <Table data={readiness.controls.missing.map((row) => ({ ...row, key: row.controlId }))} idKey="key" emptyState={empty}
+          <Table aria-labelledby="framework-missing-heading" data={readiness.controls.missing.map((row) => ({ ...row, key: row.controlId }))}
+            idKey="key" density="compact" dividers="rows" hasHover verticalAlign="middle" emptyState={empty}
             columns={stacked<ControlRow>([
               { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} /> },
               { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row) => <Person person={row.owner} inline /> },
@@ -423,54 +440,57 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                   row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} />,
                 ],
               },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={narrow} /> },
             ], narrow)} />
         );
       case "checks":
         return (
-          <Table data={readiness.checks.missing.map((row) => ({ ...row, key: `${row.controlId}:${row.checkId}` }))} idKey="key" emptyState={empty}
-            columns={stacked<CheckRow>([
-              {
-                key: "title", header: "Check",
-                renderCell: (row) => <Text type="body" dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
-              },
-              { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
-              {
-                // A passed check whose custom rule is not reported does not count as passing, and says why.
-                key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-                renderCell: (row) => (
-                  <VStack gap={0.5}>
-                    <CheckResultBadge result={row.result} />
-                    {row.notReported && <LifecycleText kind="custom_rule" state="not_reported" />}
-                  </VStack>
-                ),
-                renderPieces: (row) => [
-                  <CheckResultBadge key="result" result={row.result} />,
-                  row.notReported && <LifecycleText key="reported" kind="custom_rule" state="not_reported" />,
-                ],
-              },
-              {
-                // A check a script reported says so beside when it was checked, as a control's linked evidence does.
-                key: "checkedAt", header: "Checked", narrow: "supporting",
-                renderCell: (row) => row.selfReported ? (
-                  <Text type="body" className="oc-facts-line">
-                    <Fact><DateText value={row.checkedAt} withTime /></Fact>
-                    <Fact>{SELF_REPORTED}</Fact>
-                  </Text>
-                ) : <Text type="body"><DateText value={row.checkedAt} withTime /></Text>,
-                renderPieces: (row) => [
-                  <Text key="checked" type="body"><DateText value={row.checkedAt} withTime /></Text>,
-                  row.selfReported && SELF_REPORTED,
-                ],
-              },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
-            ], narrow)} />
+          <VStack className="oc-whole-times">
+            <Table aria-labelledby="framework-missing-heading" data={readiness.checks.missing.map((row) => ({ ...row, key: `${row.controlId}:${row.checkId}` }))}
+              idKey="key" density="compact" dividers="rows" hasHover verticalAlign="middle" emptyState={empty}
+              columns={stacked<CheckRow>([
+                {
+                  key: "title", header: "Check",
+                  renderCell: (row) => <Text type="body" dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
+                },
+                { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={narrow} /> },
+                {
+                  // A passed check whose custom rule is not reported does not count as passing, and says why.
+                  key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+                  renderCell: (row) => (
+                    <VStack gap={0.5}>
+                      <CheckResultBadge result={row.result} />
+                      {row.notReported && <LifecycleText kind="custom_rule" state="not_reported" />}
+                    </VStack>
+                  ),
+                  renderPieces: (row) => [
+                    <CheckResultBadge key="result" result={row.result} />,
+                    row.notReported && <LifecycleText key="reported" kind="custom_rule" state="not_reported" />,
+                  ],
+                },
+                {
+                  // A check a script reported says so beside when it was checked, as a control's linked evidence does.
+                  key: "checkedAt", header: "Checked", narrow: "supporting",
+                  renderCell: (row) => row.selfReported ? (
+                    <Text type="body" className="oc-facts-line">
+                      <Fact><DateText value={row.checkedAt} withTime /></Fact>
+                      <Fact>{SELF_REPORTED}</Fact>
+                    </Text>
+                  ) : <Text type="body"><DateText value={row.checkedAt} withTime /></Text>,
+                  renderPieces: (row) => [
+                    <DateText key="checked" value={row.checkedAt} withTime />,
+                    row.selfReported && SELF_REPORTED,
+                  ],
+                },
+                { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={narrow} /> },
+              ], narrow)} />
+          </VStack>
         );
       case "policies":
         return (
-          <Table data={readiness.policies.missing.map((row) => ({
+          <Table aria-labelledby="framework-missing-heading" data={readiness.policies.missing.map((row) => ({
             ...row, key: `${row.required ? "required" : "linked"}:${row.title}:${row.policy?.policyId ?? ""}`,
-          }))} idKey="key" emptyState={empty}
+          }))} idKey="key" density="compact" dividers="rows" hasHover verticalAlign="middle" emptyState={empty}
             columns={stacked<PolicyRow>([
               {
                 key: "title", header: "Policy",
@@ -487,30 +507,34 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                 renderCell: (row) => row.controls.length === 0
                   ? <Text type="supporting" color="secondary">Starter control not adopted</Text>
                   : (
-                    <Text type="body">
+                    <Text type={narrow ? "supporting" : "body"}>
                       {row.controls.map((control, index) => (
-                        <Fragment key={control.controlId}>{index > 0 && ", "}<Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link></Fragment>
+                        <Fragment key={control.controlId}>
+                          {index > 0 && ", "}
+                          <Link href={controlHref(control.controlId)} type={narrow ? "inherit" : undefined} hasUnderline>{control.title}</Link>
+                        </Fragment>
                       ))}
                     </Text>
                   ),
               },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={narrow} /> },
             ], narrow)} />
         );
       case "documents":
         return (
-          <Table data={readiness.evidenceDocuments.missing.map((row) => ({ ...row, key: row.itemId }))} idKey="key" emptyState={empty}
+          <Table aria-labelledby="framework-missing-heading" data={readiness.evidenceDocuments.missing.map((row) => ({ ...row, key: row.itemId }))}
+            idKey="key" density="compact" dividers="rows" hasHover verticalAlign="middle" emptyState={empty}
             columns={stacked<DocumentRow>([
               { key: "name", header: "Evidence item", renderCell: (row) => <Text type="body" dir="auto">{row.name}</Text> },
-              { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
+              { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={narrow} /> },
               { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} /> },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={narrow} /> },
             ], narrow)} />
         );
     }
   })();
   return (
-    <Region title={title} level={3} headingId="framework-missing-heading" actions={narrow ? undefined : close}>
+    <Region title={title} level={2} headingId="framework-missing-heading" actions={narrow ? undefined : close}>
       {narrow && close}
       {table}
     </Region>
