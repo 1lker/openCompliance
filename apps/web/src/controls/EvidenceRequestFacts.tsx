@@ -53,13 +53,27 @@ function ReviewFacts({ review }: { review: Review }) {
   );
 }
 
-/** Earlier submissions that came back, each with who reviewed it, when and why, and every reassignment with its reason. */
+type Change = { at: string } & (
+  | { kind: "reassigned"; change: NonNullable<EvidenceRequest["reassignments"]>[number] }
+  | { kind: "due"; change: NonNullable<EvidenceRequest["dueDateChanges"]>[number] }
+);
+
+/** Each change of assignee and of due date, oldest first. */
+function changesOf(request: EvidenceRequest): Change[] {
+  const changes: Change[] = [
+    ...(request.reassignments ?? []).map((change): Change => ({ kind: "reassigned", change, at: change.reassignedAt })),
+    ...(request.dueDateChanges ?? []).map((change): Change => ({ kind: "due", change, at: change.changedAt })),
+  ];
+  return changes.sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+}
+
+/** Earlier submissions that came back, each with who reviewed it, when and why, and every reassignment and due date change with its reason. */
 export function RequestHistory({ request, canDownload }: { request: EvidenceRequest; canDownload: boolean }) {
   const level = useControlSubsectionLevel();
   const headingId = useId();
   const history = request.history ?? [];
-  const reassignments = request.reassignments ?? [];
-  if (!history.length && !reassignments.length) return null;
+  const changes = changesOf(request);
+  if (!history.length && !changes.length) return null;
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Heading level={level} id={headingId}>History</Heading>
@@ -75,12 +89,22 @@ export function RequestHistory({ request, canDownload }: { request: EvidenceRequ
               </VStack>
             )} />
         ))}
-        {reassignments.map((change) => (
-          <ListItem key={`reassigned-${change.reassignedAt}`} label={`Reassigned from ${change.from.displayName} to ${change.to.displayName}`}
+        {changes.map((entry, index) => entry.kind === "reassigned" ? (
+          <ListItem key={`reassigned-${index}`}
+            label={`Reassigned from ${entry.change.from.displayName} to ${entry.change.to.displayName}`}
             description={(
               <VStack gap={1}>
-                <WrittenText as="p" type="supporting">{change.reason}</WrittenText>
-                <Person person={change.reassignedBy} secondary={`Reassigned ${formatDateTime(change.reassignedAt)}`} />
+                <WrittenText as="p" type="supporting">{entry.change.reason}</WrittenText>
+                <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} />
+              </VStack>
+            )} />
+        ) : (
+          <ListItem key={`due-${index}`}
+            label={<>Due date changed from <DateText value={entry.change.fromDueOn} /> to <DateText value={entry.change.toDueOn} /></>}
+            description={(
+              <VStack gap={1}>
+                <WrittenText as="p" type="supporting">{entry.change.reason}</WrittenText>
+                <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} />
               </VStack>
             )} />
         ))}

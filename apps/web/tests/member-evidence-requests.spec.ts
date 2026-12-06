@@ -207,6 +207,37 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   expect(reviews[0]).toMatchObject({ attempt: 2, review: { kind: "accepted", reason: "Signed and dated." } });
 });
 
+test("an operator reads each due date change beside the reassignments, with its reason and who made it", async ({ page }) => {
+  const moved: EvidenceRequest = {
+    ...open, dueOn: "2026-12-24",
+    reassignments: [{ from: jonas, to: daniel, reason: "Daniel owns the access review now.",
+      reassignedAt: "2026-12-04T09:00:00Z", reassignedBy: priya }],
+    dueDateChanges: [
+      { fromDueOn: "2026-12-10", toDueOn: "2026-12-17", reason: "The audit moved.", changedAt: "2026-12-03T09:00:00Z", changedBy: priya },
+      // A participant's answer names the person without saying whether they still belong to the workspace.
+      { fromDueOn: "2026-12-17", toDueOn: "2026-12-24", reason: "Fieldwork starts later.", changedAt: "2026-12-05T09:00:00Z",
+        changedBy: { id: daniel.id, displayName: daniel.displayName } },
+    ],
+  };
+  await routeOperator(page, moved);
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "View evidence requests", exact: true }).press("Enter");
+  const history = page.getByRole("region", { name: "Evidence requests", exact: true }).getByRole("region", { name: "History" });
+  const entries = history.getByRole("listitem");
+  await expect(entries).toHaveCount(3);
+  // Oldest first, the reassignment between the two due date changes.
+  await expect(entries.nth(0)).toContainText("The audit moved.");
+  await expect(entries.nth(0).locator('time[datetime="2026-12-10"]')).toHaveCount(1);
+  await expect(entries.nth(0).locator('time[datetime="2026-12-17"]')).toHaveCount(1);
+  await expect(entries.nth(0).getByText(priya.displayName, { exact: true })).toBeVisible();
+  await expect(entries.nth(1)).toContainText("Daniel owns the access review now.");
+  await expect(entries.nth(2)).toContainText("Fieldwork starts later.");
+  await expect(entries.nth(2).locator('time[datetime="2026-12-17"]')).toHaveCount(1);
+  await expect(entries.nth(2).locator('time[datetime="2026-12-24"]')).toHaveCount(1);
+  await expect(entries.nth(2).getByText(daniel.displayName, { exact: true })).toBeVisible();
+});
+
 test("an operator asks a participant for evidence", async ({ page }) => {
   await routeOperator(page, open);
   const roles: string[] = [];
