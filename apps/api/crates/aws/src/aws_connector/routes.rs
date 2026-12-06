@@ -189,9 +189,9 @@ async fn read_connection(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
-    let disconnected =
-        connector_inventory::collection_state(tx, workspace, Provider::Aws, true).await?
-            == CollectionState::Disconnected;
+    let disconnected = connector_inventory::collection_state(tx, workspace, Provider::Aws, true)
+        .await?
+        == CollectionState::Disconnected;
     let row = sqlx::query_as::<_, (Option<i32>, bool, Option<DateTime<Utc>>, bool)>(
         "SELECT interval_hours, enabled, next_due_at,
                 COALESCE(lease_until > statement_timestamp(), false)
