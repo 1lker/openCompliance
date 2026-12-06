@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -11,7 +10,7 @@ import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotic
 import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import { DateText } from "../ui/DateText";
-import { PageHeaderDescription } from "../ui/PageHeader";
+import { PageHeaderDescription, PageHeaderMenu } from "../ui/PageHeader";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
@@ -87,7 +86,7 @@ export default function GoogleWorkspaceConnector({
               onClick={() => setConsenting(true)}
             />
           )}
-          <MoreMenu label="More Google Workspace actions" size="lg" alignment="end"
+          <PageHeaderMenu label="More Google Workspace actions"
             items={[{ label: "Manage connectors", href: views.connectors.href }]} />
         </>
       ) : null,

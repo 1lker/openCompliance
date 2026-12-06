@@ -4,7 +4,6 @@ import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -31,7 +30,7 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { NotSetUp } from "./ui/NotSetUp";
-import { PageHeaderActions } from "./ui/PageHeader";
+import { PageHeaderActions, PageHeaderMenu } from "./ui/PageHeader";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
@@ -203,7 +202,7 @@ function ConfiguredView({
   return (
     <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
       <PageHeaderActions>
-        <MoreMenu label="More GitHub connection actions" size="lg" alignment="end"
+        <PageHeaderMenu label="More GitHub connection actions"
           items={[{ label: "Manage connectors", href: views.connectors.href }]} />
       </PageHeaderActions>
       {connector && collectionBlock(connector) && (
