@@ -234,8 +234,102 @@ pub(crate) const PUBLIC_IMAGES: RuleIdentity = identity(
     "No AMI of the account is public, and AMI block public access is on in every selected Region.",
 );
 
+pub(crate) const RDS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-rds-not-public",
+    "aws-rds-not-public@1",
+    "aws-rds-not-public",
+    &["ec2:DescribeRegions", "rds:DescribeDBInstances"],
+    "No publicly accessible RDS instance",
+    "No DB instance the RDS API lists, of any engine, is publicly accessible in any selected Region.",
+);
+
+pub(crate) const RDS_ENCRYPTED: RuleIdentity = identity(
+    "aws-rds-encrypted",
+    "aws-rds-encrypted@1",
+    "aws-rds-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBClusters",
+    ],
+    "RDS instances and clusters encrypted at rest",
+    "Every DB instance and DB cluster the RDS API lists, of any engine, is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const RDS_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-rds-snapshots-not-public",
+    "aws-rds-snapshots-not-public@1",
+    "aws-rds-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBSnapshots",
+        "rds:DescribeDBSnapshotAttributes",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public RDS or Aurora snapshots",
+    "No manual DB snapshot or DB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
+pub(crate) const RDS_SNAPSHOTS_ENCRYPTED: RuleIdentity = identity(
+    "aws-rds-snapshots-encrypted",
+    "aws-rds-snapshots-encrypted@1",
+    "aws-rds-snapshots-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBSnapshots",
+        "rds:DescribeDBClusterSnapshots",
+    ],
+    "RDS and Aurora snapshots encrypted",
+    "Every DB snapshot and DB cluster snapshot of the account, automated or manual, is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const DOCUMENTDB_ENCRYPTED: RuleIdentity = identity(
+    "aws-documentdb-cluster-encrypted-at-rest",
+    "aws-documentdb-cluster-encrypted-at-rest@1",
+    "aws-documentdb-cluster-encrypted-at-rest",
+    &["ec2:DescribeRegions", "rds:DescribeDBClusters"],
+    "DocumentDB clusters encrypted at rest",
+    "Every Amazon DocumentDB cluster is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-documentdb-manual-snapshot-not-public",
+    "aws-documentdb-manual-snapshot-not-public@1",
+    "aws-documentdb-manual-snapshot-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public DocumentDB snapshots",
+    "No manual Amazon DocumentDB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
+pub(crate) const NEPTUNE_ENCRYPTED: RuleIdentity = identity(
+    "aws-neptune-encrypted-at-rest",
+    "aws-neptune-encrypted-at-rest@1",
+    "aws-neptune-encrypted-at-rest",
+    &["ec2:DescribeRegions", "rds:DescribeDBClusters"],
+    "Neptune clusters encrypted at rest",
+    "Every Amazon Neptune DB cluster is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const NEPTUNE_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-neptune-snapshots-not-public",
+    "aws-neptune-snapshots-not-public@1",
+    "aws-neptune-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public Neptune snapshots",
+    "No manual Amazon Neptune DB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 18] = [
+pub const ALL: [RuleIdentity; 26] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -254,6 +348,14 @@ pub const ALL: [RuleIdentity; 18] = [
     VOLUMES_ENCRYPTED,
     PUBLIC_SNAPSHOTS,
     PUBLIC_IMAGES,
+    RDS_NOT_PUBLIC,
+    RDS_ENCRYPTED,
+    RDS_SNAPSHOTS_NOT_PUBLIC,
+    RDS_SNAPSHOTS_ENCRYPTED,
+    DOCUMENTDB_ENCRYPTED,
+    DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    NEPTUNE_ENCRYPTED,
+    NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -510,5 +612,118 @@ pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
         passes_when: "No AMI of the account is public, and AMI block public access is on, in every selected Region.",
         fails_when: "An AMI of the account is public, or AMI block public access is off.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
+    }],
+);
+
+/// When an RDS listing or answer cannot settle a test.
+const RDS_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report the field the test reads. The result names the call and every Region that could not be read.";
+
+pub const CATALOG_RDS_NOT_PUBLIC: CatalogRule = catalog(
+    RDS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Modify each listed DB instance so it is not publicly accessible, and keep its security group closed to the internet.",
+    &[RuleVersion {
+        version: "aws-rds-not-public@1",
+        checks: "The PubliclyAccessible setting of every DB instance RDS DescribeDBInstances lists in each selected Region, DocumentDB and Neptune instances included, as Security Hub CSPM RDS.2 does.",
+        passes_when: "No DB instance is publicly accessible, or there is none, in every selected Region.",
+        fails_when: "A DB instance is publicly accessible; the result names it and its engine.",
+        insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RDS_ENCRYPTED: CatalogRule = catalog(
+    RDS_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption cannot be turned on in place: restore the database from an encrypted copy of a snapshot and retire the plain one.",
+    &[RuleVersion {
+        version: "aws-rds-encrypted@1",
+        checks: "The encryption at rest of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included (Security Hub CSPM RDS.3 and RDS.27). StorageEncryptionType is read first, because a resource encrypted with an AWS owned key reports StorageEncrypted false; without it, StorageEncrypted decides. A DB instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, which AWS makes the owner of that encryption.",
+        passes_when: "Every DB instance and DB cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A DB instance or DB cluster is not encrypted at rest; the result names it and its engine.",
+        insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RDS_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    RDS_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-rds-snapshots-not-public@1",
+        checks: "The restore attribute of every manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.1). Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no restore attribute. The result names the call, the snapshots and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_RDS_SNAPSHOTS_ENCRYPTED: CatalogRule = catalog(
+    RDS_SNAPSHOTS_ENCRYPTED,
+    REGION_SCOPE,
+    "Copy each listed snapshot with encryption and delete the plain copy.",
+    &[RuleVersion {
+        version: "aws-rds-snapshots-encrypted@1",
+        checks: "The encryption at rest of every automated and manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.4). StorageEncryptionType is read first; without it, Encrypted or StorageEncrypted decides.",
+        passes_when: "Every snapshot is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A snapshot is not encrypted at rest; the result names it and its engine.",
+        insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+/// When the clusters of one engine cannot settle a test.
+const ENGINE_CLUSTER_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report a cluster's engine or encryption state. The result names the call and every Region that could not be read.";
+
+/// When the manual cluster snapshots of one engine cannot settle a test.
+const ENGINE_SNAPSHOT_READ_FAILURE: &str = "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no engine or no restore attribute. The result names the call, the snapshots and every Region that could not be read.";
+
+pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
+    DOCUMENTDB_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption cannot be changed after a cluster is created: restore a copy of a snapshot into a new encrypted cluster and retire the old one.",
+    &[RuleVersion {
+        version: "aws-documentdb-cluster-encrypted-at-rest@1",
+        checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter docdb in each selected Region; a cluster of another engine is dropped (Security Hub CSPM DocumentDB.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
+        passes_when: "Every DocumentDB cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A DocumentDB cluster is not encrypted at rest; the result names it.",
+        insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-documentdb-manual-snapshot-not-public@1",
+        checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is docdb, in each selected Region (Security Hub CSPM DocumentDB.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual DocumentDB cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual DocumentDB cluster snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_NEPTUNE_ENCRYPTED: CatalogRule = catalog(
+    NEPTUNE_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption can only be set when a cluster is created: create an encrypted cluster and restore the data into it.",
+    &[RuleVersion {
+        version: "aws-neptune-encrypted-at-rest@1",
+        checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter neptune in each selected Region; a cluster of another engine is dropped (Security Hub CSPM Neptune.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
+        passes_when: "Every Neptune cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A Neptune cluster is not encrypted at rest; the result names it.",
+        insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_NEPTUNE_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-neptune-snapshots-not-public@1",
+        checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is neptune, in each selected Region (Security Hub CSPM Neptune.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual Neptune cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual Neptune cluster snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
     }],
 );
