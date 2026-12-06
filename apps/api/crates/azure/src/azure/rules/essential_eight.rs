@@ -1962,30 +1962,43 @@ fn compact_xpath(filter: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Matches a positive `EventID=<id>` predicate on exact digit boundaries and rejects `!=` or
-/// `not(...)` negation.
-fn contains_positive_event_id(compact: &str, event_id: &str) -> bool {
+/// Matches a positive `EventID=<id>` predicate on exact word and digit boundaries (preserving
+/// whitespace around `and`/`or` keywords and `=`) and rejects `!=` or `not(...)` negation.
+fn contains_positive_event_id(filter: &str, event_id: &str) -> bool {
+    let compact = compact_xpath(filter);
     if compact.contains("not(") || compact.contains("!=") {
         return false;
     }
-    let needle = format!("eventid={event_id}");
+    let lower = filter.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
     let mut search = 0;
-    while let Some(pos) = compact[search..].find(&needle) {
+    while let Some(pos) = lower[search..].find("eventid") {
         let start = search + pos;
-        let end = start + needle.len();
         let before_ok = start == 0
-            || compact[..start]
-                .chars()
-                .next_back()
-                .is_some_and(|ch| !ch.is_ascii_alphanumeric() && ch != '_');
-        let after_ok = compact[end..]
-            .chars()
-            .next()
-            .is_none_or(|ch| !ch.is_ascii_digit());
-        if before_ok && after_ok {
+            || (!bytes[start - 1].is_ascii_alphanumeric() && bytes[start - 1] != b'_');
+        let mut j = start + "eventid".len();
+        search = j;
+        if !before_ok {
+            continue;
+        }
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if j >= bytes.len() || bytes[j] != b'=' {
+            continue;
+        }
+        j += 1;
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        let num_start = j;
+        while j < bytes.len() && bytes[j].is_ascii_digit() {
+            j += 1;
+        }
+        if num_start < j && &lower[num_start..j] == event_id {
             return true;
         }
-        search = end;
+        search = j;
     }
     false
 }
@@ -2224,14 +2237,14 @@ fn eval_app_control_channel(
             if (level_mask & INFO_OR_LOGALWAYS) != 0
                 && allowed_ids
                     .iter()
-                    .any(|id| contains_positive_event_id(&compact, id))
+                    .any(|id| contains_positive_event_id(filter, id))
             {
                 has_allowed = true;
             }
             if (level_mask & ERROR_WARNING) != 0
                 && blocked_ids
                     .iter()
-                    .any(|id| contains_positive_event_id(&compact, id))
+                    .any(|id| contains_positive_event_id(filter, id))
             {
                 has_blocked = true;
             }
@@ -2274,12 +2287,12 @@ fn eval_powershell_channel(routed_xpaths: &[String]) -> bool {
             0b0011_1111
         };
         if (level_mask & INFO_OR_LOGALWAYS) != 0
-            && contains_positive_event_id(&compact, constants::POWERSHELL_MODULE_EVENT_ID)
+            && contains_positive_event_id(filter, constants::POWERSHELL_MODULE_EVENT_ID)
         {
             has_module = true;
         }
         if (level_mask & WARN_INFO_OR_LOGALWAYS) != 0
-            && contains_positive_event_id(&compact, constants::POWERSHELL_SCRIPT_BLOCK_EVENT_ID)
+            && contains_positive_event_id(filter, constants::POWERSHELL_SCRIPT_BLOCK_EVENT_ID)
         {
             has_script_block = true;
         }
@@ -2298,7 +2311,7 @@ fn xpath_matches_process_creation(xpath: &str) -> bool {
         return false;
     }
     let compact = compact_xpath(filter);
-    compact == "*" || contains_positive_event_id(&compact, constants::PROCESS_CREATION_EVENT_ID)
+    compact == "*" || contains_positive_event_id(filter, constants::PROCESS_CREATION_EVENT_ID)
 }
 
 fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {

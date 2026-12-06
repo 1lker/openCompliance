@@ -149,7 +149,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     let stored = grant::read(&mut claim_tx, workspace, false).await?;
     let expected = roster::read(&mut claim_tx, workspace).await?.expected();
     let required_policy_schemas = crate::test_settings::resolve(
-        &mut *claim_tx,
+        &mut claim_tx,
         workspace,
         &crate::connector_contract::google_directory::essential_eight::PARAMETERS[0],
     )

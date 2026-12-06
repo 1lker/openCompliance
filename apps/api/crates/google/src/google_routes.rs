@@ -410,7 +410,7 @@ pub async fn complete(
             .map_err(access::unavailable)?
             .expected();
         let required_policy_schemas = crate::test_settings::resolve(
-            &mut *connection,
+            &mut connection,
             &member.workspace_id,
             &crate::connector_contract::google_directory::essential_eight::PARAMETERS[0],
         )

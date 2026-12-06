@@ -2309,7 +2309,9 @@ async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and
             "10.0.20348.2849",
             Some("windows-server:10.0.20348.2849"),
         ),
-        ("Ubuntu 22.04.4 LTS", "22.04.4", Some("linux:22.04.4")),
+        // Canonical version segments strip leading zeros (`22.04.4` -> `linux:22.4.4`) so they
+        // match `is_canonical_os_release` and `SUPPORTED_OS_RELEASES` (`linux:22.4`).
+        ("Ubuntu 22.04.4 LTS", "22.04.4", Some("linux:22.4.4")),
         ("Red Hat Enterprise Linux 9.4", "9.4", Some("linux:9.4")),
         ("Debian GNU/Linux 12", "12.8", Some("linux:12.8")),
         ("Windows Phone 8.1", "8.10", None),
@@ -2324,7 +2326,7 @@ async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and
 
     let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
     let settings = EssentialEightSettings::defaults()
-        .with_device_os_settings(30, &["windows:10.0.26300", "linux:22.04"]);
+        .with_device_os_settings(30, &["windows:10.0.26300", "linux:22.4"]);
 
     // Legacy hybrid-joined Windows 7 fails as EOL instead of degrading to missing_telemetry.
     let mut win7 = base_tenant_for_e8();
