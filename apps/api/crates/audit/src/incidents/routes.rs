@@ -559,18 +559,23 @@ pub async fn update(
         }));
     }
 
-    let (current_state, current_kind) = sqlx::query_as::<_, (IncidentState, IncidentKind)>(
-        "SELECT state, kind FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    let (current_state, current_kind, current_is_exercise) =
+        sqlx::query_as::<_, (IncidentState, IncidentKind, bool)>(
+            "SELECT state, kind, is_exercise FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
         return Err(api_error(StatusCode::CONFLICT, "incident_closed"));
+    }
+
+    if input.is_exercise != current_is_exercise {
+        return Err(api_error(StatusCode::CONFLICT, "exercise_flag_immutable"));
     }
 
     if current_kind.involves_personal_data() && !input.kind.involves_personal_data() {
@@ -1688,8 +1693,9 @@ pub async fn upsert_breach(
     .map_err(access::unavailable)?;
 
     let body = format!(
-        "Breach assessment updated (authority decision: {:?}, data subjects decision: {:?}).",
-        input.authority_notification_decision, input.data_subjects_notification_decision
+        "Breach assessment updated (authority decision: {}, data subjects decision: {}).",
+        input.authority_notification_decision.label(),
+        input.data_subjects_notification_decision.label()
     );
     append_system_timeline_entry(
         &mut tx,
@@ -1947,11 +1953,10 @@ pub async fn close(
     }
 
     let closure_body = if input.follow_up_items.is_empty() {
-        format!("Root cause: {}", input.root_cause)
+        "Incident closed with closing review recorded.".to_owned()
     } else {
         format!(
-            "Root cause: {}. Created {} follow-up item(s).",
-            input.root_cause,
+            "Incident closed with closing review and {} follow-up item(s).",
             input.follow_up_items.len()
         )
     };

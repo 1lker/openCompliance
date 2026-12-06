@@ -240,7 +240,9 @@ mod tests {
 
     #[test]
     fn normalize_ids_sorts_deduplicates_and_rejects_malformed() {
-        let ids = normalize_ids(&["5".into(), "2".into(), "5".into(), "10".into()]).unwrap();
+        let ids = normalize_ids(&["5".into(), "2".into(), "5".into(), "10".into()])
+            .ok()
+            .expect("valid ids");
         assert_eq!(ids, vec![2, 5, 10]);
         assert!(normalize_ids(&["0".into()]).is_err());
         assert!(normalize_ids(&["abc".into()]).is_err());
@@ -248,10 +250,10 @@ mod tests {
 
     #[test]
     fn validate_count_enforces_non_negative_and_upper_bound() {
-        assert_eq!(validate_count(Some(0)).unwrap(), Some(0));
+        assert_eq!(validate_count(Some(0)).ok(), Some(Some(0)));
         assert_eq!(
-            validate_count(Some(MAX_APPROXIMATE_COUNT)).unwrap(),
-            Some(MAX_APPROXIMATE_COUNT)
+            validate_count(Some(MAX_APPROXIMATE_COUNT)).ok(),
+            Some(Some(MAX_APPROXIMATE_COUNT))
         );
         assert!(validate_count(Some(-1)).is_err());
         assert!(validate_count(Some(MAX_APPROXIMATE_COUNT + 1)).is_err());
@@ -260,7 +262,9 @@ mod tests {
 
     #[test]
     fn parse_csv_filter_deduplicates_and_rejects_unknown_values() {
-        let parsed = parse_csv_filter(Some("both, security, both"), IncidentKind::parse).unwrap();
+        let parsed = parse_csv_filter(Some("both, security, both"), IncidentKind::parse)
+            .ok()
+            .expect("valid filter");
         assert_eq!(parsed, vec![IncidentKind::Security, IncidentKind::Both]);
         assert!(parse_csv_filter(Some("unknown"), IncidentKind::parse).is_err());
         assert!(parse_csv_filter(Some("security,"), IncidentKind::parse).is_err());
@@ -273,7 +277,8 @@ mod tests {
             "art33_nature_and_counts".into(),
             "art33_dpo_contact".into(),
         ])
-        .unwrap();
+        .ok()
+        .expect("valid checklist");
         assert_eq!(ids, vec!["art33_dpo_contact", "art33_nature_and_counts"]);
         assert!(normalize_art33_checklist(&["unknown_step".into()]).is_err());
     }

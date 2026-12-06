@@ -217,6 +217,16 @@ pub enum NotificationDecision {
     NotRequired,
 }
 
+impl NotificationDecision {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Notify => "notify",
+            Self::NotRequired => "not required",
+        }
+    }
+}
+
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema,
 )]

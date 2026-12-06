@@ -1256,7 +1256,7 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     assert!(rev_inc["lessonsLearned"].is_null());
     // PersonRef.active is stripped for reviewers.
     assert!(rev_inc["owner"].get("active").is_none());
-    // Breach assessment timeline body is redacted.
+    // Breach assessment timeline body is redacted, and NO sensitive text leaks anywhere in JSON.
     let breach_tl = rev_inc["timeline"]
         .as_array()
         .unwrap()
@@ -1265,6 +1265,55 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
         .unwrap();
     assert_eq!(breach_tl["redacted"], true);
     assert!(breach_tl["body"].is_null());
+
+    let rev_detail_json = rev_detail.to_string();
+    for secret in [
+        "Confidential root cause.",
+        "Confidential lessons learned.",
+        "Confidential reasoning text.",
+        "REF-SECRET-99",
+    ] {
+        assert!(
+            !rev_detail_json.contains(secret),
+            "redacted reviewer detail leaked `{secret}`: {rev_detail_json}"
+        );
+    }
+
+    // Second engagement with another reviewer must not leak via ?engagementId= or engagementCount.
+    let _other_rev = f
+        .add_member("blake", "Blake Reviewer", Role::Reviewer, &[])
+        .await;
+    let eng_id_2 = f.create_released_engagement("eng-2", "blake").await;
+    let (st, _) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/engagements"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "pin-2",
+            "engagementId": eng_id_2
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, probe_list) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}?engagementId={eng_id_2}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{probe_list}");
+    assert_eq!(probe_list["total"], 0);
+
+    let (st, rev_list_after) =
+        send_json(&f.app, Method::GET, INCIDENTS, Some(&reviewer), None).await;
+    assert_eq!(st, StatusCode::OK, "{rev_list_after}");
+    assert_eq!(rev_list_after["incidents"][0]["engagementCount"], 1);
 
     // Reviewer search cannot act as an oracle on description / redacted text.
     let (st, rev_search) = send_json(

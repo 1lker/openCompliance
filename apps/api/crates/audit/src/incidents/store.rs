@@ -703,6 +703,13 @@ fn push_list_filters<'a>(
     if let Some(engagement_id) = filters.engagement_id {
         qb.push(" AND EXISTS (SELECT 1 FROM audit_engagement_incidents pin WHERE pin.workspace_id = i.workspace_id AND pin.incident_id = i.id AND pin.engagement_id = ");
         qb.push_bind(engagement_id);
+        if reader == Reader::Reviewer {
+            qb.push(" AND EXISTS (SELECT 1 FROM audit_engagements engagement JOIN audit_engagement_reviewers reviewer ON (reviewer.workspace_id, reviewer.engagement_id) = (engagement.workspace_id, engagement.id) WHERE (engagement.workspace_id, engagement.id) = (pin.workspace_id, pin.engagement_id) AND ");
+            qb.push(team_open!(engagement));
+            qb.push(" AND reviewer.member_id = ");
+            qb.push_bind(&member.member_id);
+            qb.push(" AND reviewer.removed_at IS NULL)");
+        }
         qb.push(")");
     }
 
@@ -854,9 +861,19 @@ pub async fn list_incidents(
                 i.reporter_member_id, {reporter_sql} AS reporter,
                 (SELECT count(*) FROM incident_scope_entries s WHERE (s.workspace_id, s.incident_id) = (i.workspace_id, i.id)) AS affected_systems_count,
                 (SELECT count(*) FROM incident_timeline_entries t WHERE (t.workspace_id, t.incident_id) = (i.workspace_id, i.id)) AS timeline_count,
-                (SELECT count(*) FROM incident_follow_ups f WHERE (f.workspace_id, f.incident_id) = (i.workspace_id, i.id) AND f.status = 'open') AS open_follow_up_count,
-                (SELECT count(*) FROM audit_engagement_incidents e WHERE (e.workspace_id, e.incident_id) = (i.workspace_id, i.id)) AS engagement_count,
-                i.created_at, i.updated_at,
+                (SELECT count(*) FROM incident_follow_ups f WHERE (f.workspace_id, f.incident_id) = (i.workspace_id, i.id) AND f.status = 'open') AS open_follow_up_count, "
+    ));
+    if reader == Reader::Reviewer {
+        list_qb.push("(SELECT count(*) FROM audit_engagement_incidents e WHERE (e.workspace_id, e.incident_id) = (i.workspace_id, i.id) AND EXISTS (SELECT 1 FROM audit_engagements engagement JOIN audit_engagement_reviewers reviewer ON (reviewer.workspace_id, reviewer.engagement_id) = (engagement.workspace_id, engagement.id) WHERE (engagement.workspace_id, engagement.id) = (e.workspace_id, e.engagement_id) AND ");
+        list_qb.push(team_open!(engagement));
+        list_qb.push(" AND reviewer.member_id = ");
+        list_qb.push_bind(&member.member_id);
+        list_qb.push(" AND reviewer.removed_at IS NULL)) AS engagement_count, ");
+    } else {
+        list_qb.push("(SELECT count(*) FROM audit_engagement_incidents e WHERE (e.workspace_id, e.incident_id) = (i.workspace_id, i.id)) AS engagement_count, ");
+    }
+    list_qb.push(
+        "i.created_at, i.updated_at,
                 (b.incident_id IS NOT NULL) AS has_breach,
                 b.processing_role AS breach_processing_role,
                 b.aware_at AS breach_aware_at,
@@ -864,8 +881,8 @@ pub async fn list_incidents(
                 b.data_subjects_notification_decision AS breach_data_subjects_decision,
                 b.authority_notified_at AS breach_authority_notified_at,
                 b.data_subjects_notified_at AS breach_data_subjects_notified_at,
-                b.processor_controller_informed_at AS breach_processor_informed_at, "
-    ));
+                b.processor_controller_informed_at AS breach_processor_informed_at, ",
+    );
     if reader == Reader::Reviewer {
         list_qb.push("EXISTS (SELECT 1 FROM audit_engagement_incidents selected WHERE (selected.workspace_id, selected.incident_id) = (i.workspace_id, i.id) AND selected.redact_restricted_fields = true AND EXISTS (SELECT 1 FROM audit_engagements engagement JOIN audit_engagement_reviewers reviewer ON (reviewer.workspace_id, reviewer.engagement_id) = (engagement.workspace_id, engagement.id) WHERE (engagement.workspace_id, engagement.id) = (selected.workspace_id, selected.engagement_id) AND ");
         list_qb.push(team_open!(engagement));
@@ -995,7 +1012,11 @@ struct TimelineRow {
 
 impl TimelineRow {
     fn into_entry(self, redact: bool) -> IncidentTimelineEntry {
-        let redacted = redact && self.entry_kind == TimelineEntryKind::BreachAssessment;
+        let redacted = redact
+            && matches!(
+                self.entry_kind,
+                TimelineEntryKind::BreachAssessment | TimelineEntryKind::Notification
+            );
         IncidentTimelineEntry {
             id: self.id.to_string(),
             incident_id: self.incident_id.to_string(),
