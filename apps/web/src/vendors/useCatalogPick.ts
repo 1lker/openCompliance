@@ -8,18 +8,21 @@ export type CatalogFill = ReturnType<typeof catalogFill>;
 
 /**
  * The vendor the operator picked from the starter catalog. A pick first asks the register whether that vendor is
- * already on it: if so the register's vendor is opened, and otherwise the form is filled. A failed check fills
- * nothing and says so, so the operator can pick again or fill the form by hand; a session that ended or a member
- * the register now refuses goes to the shared sign-in and refusal path instead.
+ * already on it: if so the register's vendor is opened, and otherwise the form is filled. Until a pick has passed that
+ * check, the vendor picked before it stays chosen, with the form as that pick filled it. A failed check fills nothing
+ * and says so, so the operator can pick again or fill the form by hand; a session that ended or a member the register
+ * now refuses goes to the shared sign-in and refusal path instead.
  */
 export function useCatalogPick({ onAccessChange, onFill, onOpenExisting }: {
   onAccessChange: (error?: ApiError) => void;
   onFill: (fill: CatalogFill) => void;
   onOpenExisting: (vendor: Vendor) => void;
 }) {
+  // The vendor whose details the form was filled with.
   const [chosen, setChosen] = useState<CatalogVendor | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The vendor whose register check is running, and the one whose check failed.
+  const [pending, setPending] = useState<CatalogVendor | null>(null);
+  const [failed, setFailed] = useState<CatalogVendor | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -27,41 +30,39 @@ export function useCatalogPick({ onAccessChange, onFill, onOpenExisting }: {
     controller.current?.abort();
     const own = new AbortController();
     controller.current = own;
-    setChosen(vendor);
-    setChecking(true);
-    setFailed(false);
+    setPending(vendor);
+    setFailed(null);
     void findRegisteredVendor(vendor.name, own.signal).then(
       (existing) => {
         if (own.signal.aborted) return;
-        setChecking(false);
+        setPending(null);
         if (existing) {
-          setChosen(null);
           onOpenExisting(existing);
           return;
         }
+        setChosen(vendor);
         onFill(catalogFill(vendor));
       },
       (failure: unknown) => {
         if (own.signal.aborted) return;
-        setChecking(false);
-        setChosen(null);
+        setPending(null);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAccessChange(failure);
           return;
         }
-        setFailed(true);
+        setFailed(vendor);
       },
     );
   }
 
   function clear() {
     controller.current?.abort();
-    setChecking(false);
+    setPending(null);
     setChosen(null);
-    setFailed(false);
+    setFailed(null);
   }
 
-  return { chosen, checking, failed, choose, clear };
+  return { chosen, pending, checking: pending !== null, failed, choose, clear };
 }
 
 export type CatalogPick = ReturnType<typeof useCatalogPick>;

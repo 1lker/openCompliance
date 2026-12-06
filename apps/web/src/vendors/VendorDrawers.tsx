@@ -281,7 +281,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         <TextInput key={key} label={label} isOptional type="url" value={fields[key]} onChange={set(key)} isDisabled={locked}
           status={badLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
       ))}
-      {pick.chosen && !pick.checking && <CatalogFacts access={access} vendor={pick.chosen} />}
+      {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
       {registered && (
         <AlertDialog isOpen onOpenChange={(open) => { if (!open) setRegistered(null); }}
           title="Discard changes?" description={`${registered.name} is already in the register. What you entered in Add vendor will be lost.`}

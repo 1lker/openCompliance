@@ -42,6 +42,9 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
     return { search: find, bootstrap: () => find("") };
   }, [vendors]);
 
+  // The vendor being checked shows as soon as it is picked; once the check ends the vendor chosen before it shows again unless the pick took its place.
+  const shown = pick.pending ?? pick.chosen;
+
   if (!allowed || isRefused(read.error)) return null;
   if (read.isError) {
     return (
@@ -57,7 +60,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
         description="Fills in the name, legal entity, service, country and links. You can change anything it fills in."
         placeholder={vendors ? "Search the catalog" : "Loading the catalog"}
         searchSource={source}
-        value={pick.chosen ? toItem(pick.chosen) : null}
+        value={shown ? toItem(shown) : null}
         onChange={(item) => {
           const vendor = item ? byId.get(item.id) : undefined;
           if (vendor) pick.choose(vendor);
@@ -69,7 +72,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
         startIcon="search"
         isDisabled={isDisabled || !vendors || pick.checking}
         emptySearchText="No catalog vendor matches this search"
-        status={pick.failed ? { type: "error", message: "The register could not be checked. Pick the vendor again." } : undefined}
+        status={pick.failed ? { type: "error", message: `The register could not be checked for ${pick.failed.name}. Pick it again.` } : undefined}
         renderItem={(item) => {
           const vendor = byId.get(item.id);
           return <TypeaheadItem item={item} description={vendor ? categoryLabels[vendor.category] : undefined} />;
