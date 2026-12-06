@@ -11,6 +11,7 @@ import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
 import type { ProtectedView } from "./workspace-session/types";
+import { oidcReturnTo } from "./workspace-session/useSignInLanding";
 import "./login.css";
 
 const signInHeadings: Record<ProtectedView, string> = {
@@ -76,13 +77,13 @@ export default function WorkspaceSignIn({
         {appearanceMenu}
       </header>
       <main className="workspace-sign-in-main">
-        <VStack className="workspace-sign-in-panel" gap={4}>
+        <VStack className="workspace-sign-in-panel" gap={6}>
           <Heading level={1}>{signInHeadings[view]}</Heading>
           {accessEnded
             ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
             : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
           <ExampleRoleChooser requested={requested} />
-          <EvidenceSignIn onSuccess={signedIn} showHeading={false} />
+          <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested)} />
         </VStack>
       </main>
     </div>

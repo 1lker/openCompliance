@@ -183,9 +183,12 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
 
     // Switch to Dark mode + Blue accent and verify contrast & persistence across navigation
     const navForTheme = await openNavigation(page);
-    await navForTheme.getByRole("button", { name: /Appearance/ }).click();
+    const accountTrigger = navForTheme.getByRole("button", { name: "Operator", exact: true });
+    await accountTrigger.click();
+    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Dark" }).click();
-    await navForTheme.getByRole("button", { name: /Appearance/ }).click();
+    await accountTrigger.click();
+    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
     await navForTheme.getByRole("link", { name: "Audit engagements", exact: true }).click();
     await expect(page).toHaveURL("/audit-engagements");

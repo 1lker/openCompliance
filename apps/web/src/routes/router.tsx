@@ -267,7 +267,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const notificationsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.notifications,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("status", "after"),
     ...screenOptions("notifications", () => import("./screens/NotificationsScreen")),
   });
   const testsRoute = createRoute({

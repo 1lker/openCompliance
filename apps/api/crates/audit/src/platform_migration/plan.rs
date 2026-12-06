@@ -241,7 +241,7 @@ pub fn match_shipped_framework(
     None
 }
 
-fn framework_candidates(
+pub(crate) fn framework_candidates(
     urn: Option<&str>,
     ref_id: Option<&str>,
     name: Option<&str>,
@@ -287,7 +287,7 @@ fn pack_identifiers(pack: &ValidPack) -> Vec<String> {
     ids
 }
 
-fn normalize_token(raw: &str) -> String {
+pub(crate) fn normalize_token(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut prev_dash = false;
     for ch in raw.trim().chars() {
@@ -307,11 +307,11 @@ fn normalize_token(raw: &str) -> String {
 }
 
 #[derive(FromRow)]
-struct ExistingLinkRow {
-    source_entity_type: String,
-    source_id: String,
-    source_version: String,
-    target_id: String,
+pub(crate) struct ExistingLinkRow {
+    pub(crate) source_entity_type: String,
+    pub(crate) source_id: String,
+    pub(crate) source_version: String,
+    pub(crate) target_id: String,
 }
 
 #[derive(FromRow)]
@@ -333,28 +333,45 @@ struct WorkspaceRequirementRow {
 }
 
 #[derive(Clone)]
-struct PackRequirementLookup {
+pub(crate) struct PackRequirementLookup {
     /// Map from uppercase normalized identifier -> `(canonical_identifier, is_section, db_requirement_id)`.
-    requirements: HashMap<String, (String, bool, Option<i64>)>,
+    pub(crate) requirements: HashMap<String, (String, bool, Option<i64>)>,
 }
 
-struct WorkspaceSnapshot {
-    existing_import_id: Option<i64>,
-    owner_emails: HashMap<String, String>,
-    source_links: HashMap<(String, String, String), ExistingLinkRow>,
-    document_digests: HashMap<(i64, String), i32>,
-    existing_pins: HashMap<(i64, i64, String, NaiveDate), (i64, i32)>,
-    existing_req_mappings: HashMap<(i64, i64), i64>,
-    existing_policy_links: HashMap<(i64, i64), i64>,
-    pack_lookups: HashMap<PackKey, PackRequirementLookup>,
-    pack_names: HashMap<PackKey, String>,
-    active_custom_packs: Vec<(PackKey, String)>,
+pub(crate) struct WorkspaceSnapshot {
+    pub(crate) existing_import_id: Option<i64>,
+    pub(crate) owner_emails: HashMap<String, String>,
+    pub(crate) source_links: HashMap<(String, String, String), ExistingLinkRow>,
+    pub(crate) document_digests: HashMap<(i64, String), i32>,
+    pub(crate) existing_pins: HashMap<(i64, i64, String, NaiveDate), (i64, i32)>,
+    pub(crate) existing_req_mappings: HashMap<(i64, i64), i64>,
+    pub(crate) existing_policy_links: HashMap<(i64, i64), i64>,
+    pub(crate) pack_lookups: HashMap<PackKey, PackRequirementLookup>,
+    pub(crate) pack_names: HashMap<PackKey, String>,
+    pub(crate) active_custom_packs: Vec<(PackKey, String)>,
 }
 
 async fn load_workspace_snapshot(
     connection: &mut PgConnection,
     member: &Member,
     archive: &ParsedArchive,
+    options: &MigrationOptions,
+) -> Result<WorkspaceSnapshot, ApiFailure> {
+    load_workspace_snapshot_for(
+        connection,
+        member,
+        &archive.archive_digest,
+        &archive.source_workspace_id,
+        options,
+    )
+    .await
+}
+
+pub(crate) async fn load_workspace_snapshot_for(
+    connection: &mut PgConnection,
+    member: &Member,
+    archive_digest: &str,
+    source_workspace_id: &str,
     options: &MigrationOptions,
 ) -> Result<WorkspaceSnapshot, ApiFailure> {
     let (period_from, period_until, as_of_on) = options
@@ -375,7 +392,7 @@ async fn load_workspace_snapshot(
     )
     .bind(&member.workspace_id)
     .bind(options.source_platform.as_str())
-    .bind(&archive.archive_digest)
+    .bind(archive_digest)
     .bind(period_from)
     .bind(period_until)
     .bind(as_of_on)
@@ -412,7 +429,7 @@ async fn load_workspace_snapshot(
     )
     .bind(&member.workspace_id)
     .bind(options.source_platform.as_str())
-    .bind(&archive.source_workspace_id)
+    .bind(source_workspace_id)
     .fetch_all(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -2669,7 +2686,7 @@ fn emit_skipped_policy_links(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn convert_and_plan_policy(
+pub(crate) fn convert_and_plan_policy(
     source_id: &str,
     source_version: &str,
     title: &str,
@@ -2933,7 +2950,7 @@ fn resolve_owner(
     Ok(fallback_member_id.to_owned())
 }
 
-fn normalize_policy_title(
+pub(crate) fn normalize_policy_title(
     raw: &str,
     source_id: &str,
     unsupported_items: &mut Vec<MigrationFindingItem>,
@@ -2964,7 +2981,7 @@ fn normalize_policy_title(
     Ok(clean)
 }
 
-fn match_custom_pack(
+pub(crate) fn match_custom_pack(
     custom_packs: &[(PackKey, String)],
     urn: Option<&str>,
     ref_id: Option<&str>,
@@ -3009,7 +3026,7 @@ fn requirement_code_from_node(node: &DjangoObject) -> String {
     requirement_display_code(node).unwrap_or_else(|| node.pk.clone())
 }
 
-fn resolve_code_in_pack(
+pub(crate) fn resolve_code_in_pack(
     lookup: &PackRequirementLookup,
     raw_code: &str,
 ) -> Option<(String, bool, Option<i64>)> {
@@ -3053,7 +3070,7 @@ fn parse_governing_date(
         .or_else(|| str_field(&evidence.fields, "created_at").and_then(parse_date_utc))
 }
 
-fn parse_date_utc(raw: &str) -> Option<NaiveDate> {
+pub(crate) fn parse_date_utc(raw: &str) -> Option<NaiveDate> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -3254,7 +3271,7 @@ fn humanize_status(status: &str) -> String {
     sanitize_single_line(status).replace('_', " ")
 }
 
-fn format_bytes(bytes: u64) -> String {
+pub(crate) fn format_bytes(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
     const MIB: f64 = 1024.0 * 1024.0;
     if bytes >= 1024 * 1024 {
@@ -3268,7 +3285,7 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn format_oversized_detail(size: u64, limit: u64) -> String {
+pub(crate) fn format_oversized_detail(size: u64, limit: u64) -> String {
     let size_text = format_bytes(size);
     let limit_text = format_bytes(limit);
     if size > limit && size_text == limit_text {
@@ -3281,7 +3298,7 @@ fn format_oversized_detail(size: u64, limit: u64) -> String {
     }
 }
 
-fn format_count(count: usize) -> String {
+pub(crate) fn format_count(count: usize) -> String {
     let digits = count.to_string();
     let len = digits.len();
     let mut out = String::with_capacity(len + len / 3);
@@ -3294,7 +3311,7 @@ fn format_count(count: usize) -> String {
     out
 }
 
-fn plural(count: usize, singular: &str, plural: &str) -> String {
+pub(crate) fn plural(count: usize, singular: &str, plural: &str) -> String {
     if count == 1 {
         format!("1 {singular}")
     } else {
@@ -3302,18 +3319,18 @@ fn plural(count: usize, singular: &str, plural: &str) -> String {
     }
 }
 
-fn format_human_date(date: NaiveDate) -> String {
+pub(crate) fn format_human_date(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
 }
 
-fn file_extension(file_name: &str) -> Option<String> {
+pub(crate) fn file_extension(file_name: &str) -> Option<String> {
     let (_, ext) = file_name.rsplit_once('.')?;
     let clean = ext.trim().to_ascii_lowercase();
     (!clean.is_empty() && clean.len() <= 16 && clean.chars().all(|c| c.is_ascii_alphanumeric()))
         .then_some(clean)
 }
 
-fn clamp_source_id(value: &str) -> String {
+pub(crate) fn clamp_source_id(value: &str) -> String {
     let clean = sanitize_single_line(value);
     if clean.is_empty() {
         "unknown".to_owned()
@@ -3322,7 +3339,7 @@ fn clamp_source_id(value: &str) -> String {
     }
 }
 
-fn push_finding(
+pub(crate) fn push_finding(
     target: &mut Vec<MigrationFindingItem>,
     counter: &mut i64,
     item: MigrationFindingItem,

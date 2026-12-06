@@ -17319,7 +17319,7 @@
           {
             "name": "sourcePlatform",
             "in": "query",
-            "description": "Source compliance platform (ciso_assistant)",
+            "description": "Source compliance platform (ciso_assistant or drata)",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/MigrationSourcePlatform"
@@ -17329,6 +17329,15 @@
             "name": "fileName",
             "in": "query",
             "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "query",
+            "description": "Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body",
             "required": false,
             "schema": {
               "type": "string"
@@ -17403,20 +17412,25 @@
           }
         ],
         "requestBody": {
-          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "description": "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17470,7 +17484,7 @@
             }
           },
           "404": {
-            "description": "Workspace or migrations unavailable in this scope",
+            "description": "Workspace or migrations unavailable in this scope, or staged uploadId not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -17533,7 +17547,7 @@
           {
             "name": "sourcePlatform",
             "in": "query",
-            "description": "Source compliance platform (ciso_assistant)",
+            "description": "Source compliance platform (ciso_assistant or drata)",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/MigrationSourcePlatform"
@@ -17543,6 +17557,15 @@
             "name": "fileName",
             "in": "query",
             "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "query",
+            "description": "Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body",
             "required": false,
             "schema": {
               "type": "string"
@@ -17608,20 +17631,25 @@
           }
         ],
         "requestBody": {
-          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "description": "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17635,7 +17663,98 @@
             }
           },
           "400": {
-            "description": "Invalid options, empty archive, or malformed/unsafe CISO Assistant archive",
+            "description": "Invalid options, empty archive, or malformed/unsafe source archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Migrations unavailable in this scope, or staged uploadId not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Archive exceeds the upload or bounded decompression size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads": {
+      "post": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "createMigrationUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMigrationUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Staged chunked upload session opened for a migration archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid platform or file name",
             "content": {
               "application/json": {
                 "schema": {
@@ -17674,8 +17793,73 @@
               }
             }
           },
-          "413": {
-            "description": "Archive exceeds the upload or bounded decompression size limit",
+          "500": {
+            "description": "Upload session could not be opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads/{uploadId}": {
+      "delete": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "deleteMigrationUpload",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "description": "Upload session ID to discard",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Staged upload session and temporary file discarded"
+          },
+          "400": {
+            "description": "Invalid upload ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Upload session not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -17685,7 +17869,136 @@
             }
           },
           "500": {
-            "description": "Preview could not be computed",
+            "description": "Upload session could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads/{uploadId}/chunks": {
+      "put": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "appendMigrationUploadChunk",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "description": "Upload session ID returned by POST /api/migrations/uploads",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Exact byte offset matching the session's current uploadedBytes",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Next raw byte chunk (1 byte up to maxChunkBytes)",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Chunk appended to the staged migration archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid upload ID, missing offset, or empty chunk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Upload session not found or expired in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Chunk offset does not match the session's current uploadedBytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Chunk exceeds maxChunkBytes or total exceeds configured maxStagedArchiveBytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Chunk could not be staged",
             "content": {
               "application/json": {
                 "schema": {
@@ -18141,7 +18454,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -35425,6 +35738,25 @@
           }
         ]
       },
+      "CreateMigrationUploadRequest": {
+        "type": "object",
+        "description": "Request body to open a staged chunked upload session (`POST /api/migrations/uploads`).",
+        "required": [
+          "sourcePlatform"
+        ],
+        "properties": {
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreatePolicy": {
         "type": "object",
         "required": [
@@ -44119,6 +44451,8 @@
           "access",
           "documentStorageAvailable",
           "maxArchiveBytes",
+          "maxChunkBytes",
+          "maxStagedArchiveBytes",
           "maxEvidenceFileBytes",
           "allowedEvidenceTypes",
           "imports",
@@ -44147,8 +44481,20 @@
             "type": "integer",
             "minimum": 0
           },
+          "maxChunkBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
           "maxEvidenceFileBytes": {
             "type": "integer",
+            "minimum": 0
+          },
+          "maxStagedArchiveBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
             "minimum": 0
           },
           "nextBefore": {
@@ -44630,7 +44976,8 @@
         "type": "string",
         "description": "Supported source platform for migration imports.",
         "enum": [
-          "ciso_assistant"
+          "ciso_assistant",
+          "drata"
         ]
       },
       "MigrationUnresolvedItem": {
@@ -44681,6 +45028,58 @@
           },
           "sourceLabel": {
             "type": "string"
+          }
+        }
+      },
+      "MigrationUploadSession": {
+        "type": "object",
+        "description": "State of a staged chunked migration upload (`POST /api/migrations/uploads` and\n`PUT /api/migrations/uploads/{uploadId}/chunks`).",
+        "required": [
+          "access",
+          "uploadId",
+          "sourcePlatform",
+          "fileName",
+          "uploadedBytes",
+          "chunkCount",
+          "maxChunkBytes",
+          "maxStagedArchiveBytes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "chunkCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxChunkBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxStagedArchiveBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "uploadedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -54252,6 +54651,13 @@
           "workspaceId"
         ],
         "properties": {
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen."
+          },
           "workspaceId": {
             "type": "string"
           }
