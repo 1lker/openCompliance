@@ -362,11 +362,11 @@ async fn select_repositories(
 async fn verify_connection_works_without_legacy_repository_and_records_health() {
     let (pool, router, source, workspace, member, operator, server) =
         setup_without_legacy_repository().await;
-    let auditor_code =
-        crate::members::codes::issue_code(&pool, &workspace, "auditor", Role::Auditor, None)
+    let reviewer_code =
+        crate::members::codes::issue_code(&pool, &workspace, "reviewer", Role::Reviewer, None)
             .await
             .unwrap();
-    let auditor = sign_in_fixture(&router, &auditor_code).await;
+    let reviewer = sign_in_fixture(&router, &reviewer_code).await;
 
     assert_health(&router, &operator, "unchecked", None).await;
 
@@ -381,9 +381,9 @@ async fn verify_connection_works_without_legacy_repository_and_records_health() 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _) = post_fixture(
         &router,
-        &auditor,
+        &reviewer,
         "/api/connectors/github/verify",
-        json!({"workspaceId": workspace, "memberId": "auditor"}),
+        json!({"workspaceId": workspace, "memberId": "reviewer"}),
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
