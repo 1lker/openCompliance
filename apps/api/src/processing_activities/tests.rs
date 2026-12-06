@@ -300,7 +300,10 @@ async fn acceptance_1_processor_activity_appears_only_in_art_30_2_export_with_ar
     assert_eq!(ctrl_items.len(), 1);
     assert_eq!(ctrl_items[0]["id"], ctrl_id);
     assert_eq!(ctrl_items[0]["legalBasis"], "contract");
-    assert_eq!(ctrl_items[0]["retentionPeriod"], "3 years after contract end");
+    assert_eq!(
+        ctrl_items[0]["retentionPeriod"],
+        "3 years after contract end"
+    );
 
     // Processor Art. 30(2) JSON export: contains ONLY processor activity and ONLY Art. 30(2) fields.
     let (status, _, bytes) = raw_request(
@@ -368,8 +371,7 @@ async fn acceptance_1_processor_activity_appears_only_in_art_30_2_export_with_ar
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn acceptance_2_editing_retention_creates_revision_2_and_earlier_as_of_export_returns_revision_1()
-{
+async fn acceptance_2_editing_retention_creates_rev_2_and_earlier_as_of_shows_rev_1() {
     let f = fixture(None).await;
     let body = f.activity_body("rev-create-1", "Payroll records", "controller");
     let (status, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
@@ -429,9 +431,15 @@ async fn acceptance_2_editing_retention_creates_revision_2_and_earlier_as_of_exp
     let revisions = hist["revisions"].as_array().unwrap();
     assert_eq!(revisions.len(), 2);
     assert_eq!(revisions[0]["revision"], 2);
-    assert_eq!(revisions[0]["retentionPeriod"], "7 years per statutory tax law");
+    assert_eq!(
+        revisions[0]["retentionPeriod"],
+        "7 years per statutory tax law"
+    );
     assert_eq!(revisions[1]["revision"], 1);
-    assert_eq!(revisions[1]["retentionPeriod"], "3 years after contract end");
+    assert_eq!(
+        revisions[1]["retentionPeriod"],
+        "3 years after contract end"
+    );
 
     // Export at rev 1 timestamp returns revision 1!
     let (status, _, early_bytes) = raw_request(
@@ -708,7 +716,10 @@ async fn acceptance_4_overdue_review_cadence_and_single_fact_updates() {
     assert_eq!(status, StatusCode::OK);
     assert!(after_list["activities"].as_array().unwrap().is_empty());
     assert_eq!(after_list["summary"]["overdueReview"], 0);
-    assert_eq!(after_list["summary"]["allActiveReviewedWithinInterval"], true);
+    assert_eq!(
+        after_list["summary"]["allActiveReviewedWithinInterval"],
+        true
+    );
 
     // Single-fact change review interval -> revision 3.
     let (status, interval) = call(
@@ -728,7 +739,26 @@ async fn acceptance_4_overdue_review_cadence_and_single_fact_updates() {
     assert_eq!(interval["activity"]["revision"], 3);
     assert_eq!(interval["activity"]["reviewIntervalDays"], 180);
 
-    // Single-fact retire -> revision 4 (`not_scheduled`).
+    // Single-fact change owner -> revision 4.
+    let _omar = sign_in(&f.pool, &f.app, &f.workspace, "omar", Role::Operator).await;
+    let (status, owned) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{id}/owner"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "own-1",
+            "expectedRevision": 3,
+            "ownerMemberId": "omar"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{owned}");
+    assert_eq!(owned["activity"]["revision"], 4);
+    assert_eq!(owned["activity"]["ownerMemberId"], "omar");
+
+    // Single-fact retire -> revision 5 (`not_scheduled`).
     let (status, retired) = call(
         &f.app,
         &format!("{ACTIVITIES}/{id}/status"),
@@ -737,13 +767,13 @@ async fn acceptance_4_overdue_review_cadence_and_single_fact_updates() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "ret-1",
-            "expectedRevision": 3,
+            "expectedRevision": 4,
             "status": "retired"
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{retired}");
-    assert_eq!(retired["activity"]["revision"], 4);
+    assert_eq!(retired["activity"]["revision"], 5);
     assert_eq!(retired["activity"]["status"], "retired");
     assert_eq!(retired["activity"]["reviewState"], "not_scheduled");
 }
@@ -764,7 +794,10 @@ async fn acceptance_5_export_bytes_are_stable_for_same_register_state() {
         let (s2, h2, b2) = raw_request(&f.app, Method::GET, &path, Some(&f.operator), None).await;
         assert_eq!(s1, StatusCode::OK);
         assert_eq!(s2, StatusCode::OK);
-        assert_eq!(b1, b2, "direct {format} export bytes drifted for identical state");
+        assert_eq!(
+            b1, b2,
+            "direct {format} export bytes drifted for identical state"
+        );
         assert_eq!(h1.get("x-content-digest"), h2.get("x-content-digest"));
 
         let (c1, e1) = call(
@@ -906,6 +939,38 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     assert_eq!(dpia["activity"]["dpiaStatus"], "completed");
     assert_eq!(dpia["record"]["risks"][0]["id"], risk_id);
 
+    // Detail and DPIA list endpoints return the recorded screening and DPIA.
+    let (st, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{a1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail}");
+    assert_eq!(detail["latestScreening"]["outcome"], "required");
+    assert_eq!(detail["latestDpia"]["decision"], "approved_with_measures");
+
+    let (st, scrs) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{a1_id}/dpia/screenings"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{scrs}");
+    assert_eq!(scrs["screenings"].as_array().unwrap().len(), 1);
+
+    let (st, recs) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{a1_id}/dpia/records"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{recs}");
+    assert_eq!(recs["records"].as_array().unwrap().len(), 1);
+
     // 3. Export the register (two snapshots: select only the first in a GDPR review engagement).
     let (st, exp1) = call(
         &f.app,
@@ -1002,7 +1067,9 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     let (s_missing, _, b_missing) = raw_request(
         &f.app,
         Method::GET,
-        &format!("/api/audit-engagements/{engagement_id}/processing-activity-exports/9999999/download"),
+        &format!(
+            "/api/audit-engagements/{engagement_id}/processing-activity-exports/9999999/download"
+        ),
         Some(&reviewer_cookie),
         None,
     )
@@ -1010,6 +1077,28 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     assert_eq!(s_unselected, StatusCode::NOT_FOUND);
     assert_eq!(s_missing, StatusCode::NOT_FOUND);
     assert_eq!(b_unselected, b_missing);
+
+    // Removing the export selection withdraws reviewer access immediately.
+    let (st_del, _, _) = raw_request(
+        &f.app,
+        Method::DELETE,
+        &format!("/api/audit-engagements/{engagement_id}/processing-activity-exports/{exp1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st_del, StatusCode::NO_CONTENT);
+    let (st_after, _, _) = raw_request(
+        &f.app,
+        Method::GET,
+        &format!(
+            "/api/audit-engagements/{engagement_id}/processing-activity-exports/{exp1_id}/download"
+        ),
+        Some(&reviewer_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(st_after, StatusCode::NOT_FOUND);
 
     // Activity events were written through the existing access_events path.
     let kinds: Vec<String> = sqlx::query_scalar(
@@ -1092,7 +1181,10 @@ async fn permission_and_cross_workspace_boundaries() {
 
     // 3. Cross-workspace operator gets 404 with byte-identical body to missing record.
     for (cross_path, missing_path) in [
-        (format!("{ACTIVITIES}/{act_id}"), format!("{ACTIVITIES}/9999999")),
+        (
+            format!("{ACTIVITIES}/{act_id}"),
+            format!("{ACTIVITIES}/9999999"),
+        ),
         (
             format!("{ACTIVITIES}/{act_id}/revisions"),
             format!("{ACTIVITIES}/9999999/revisions"),
@@ -1102,13 +1194,28 @@ async fn permission_and_cross_workspace_boundaries() {
             "/api/processing-activities/exports/9999999/download".to_owned(),
         ),
     ] {
-        let (s_cross, _, b_cross) =
-            raw_request(&other.app, Method::GET, &cross_path, Some(&other.operator), None).await;
-        let (s_miss, _, b_miss) =
-            raw_request(&other.app, Method::GET, &missing_path, Some(&other.operator), None).await;
+        let (s_cross, _, b_cross) = raw_request(
+            &other.app,
+            Method::GET,
+            &cross_path,
+            Some(&other.operator),
+            None,
+        )
+        .await;
+        let (s_miss, _, b_miss) = raw_request(
+            &other.app,
+            Method::GET,
+            &missing_path,
+            Some(&other.operator),
+            None,
+        )
+        .await;
         assert_eq!(s_cross, StatusCode::NOT_FOUND, "{cross_path}");
         assert_eq!(s_miss, StatusCode::NOT_FOUND, "{missing_path}");
-        assert_eq!(b_cross, b_miss, "cross-workspace 404 body differed on {cross_path}");
+        assert_eq!(
+            b_cross, b_miss,
+            "cross-workspace 404 body differed on {cross_path}"
+        );
     }
 
     // 4. Draft (unreleased) engagement is invisible to reviewer (404), and closed engagement
@@ -1132,7 +1239,9 @@ async fn permission_and_cross_workspace_boundaries() {
     let (st_draft, _, b_draft) = raw_request(
         &f.app,
         Method::GET,
-        &format!("/api/audit-engagements/{draft_eng}/processing-activity-exports/{exp_id}/download"),
+        &format!(
+            "/api/audit-engagements/{draft_eng}/processing-activity-exports/{exp_id}/download"
+        ),
         Some(&reviewer),
         None,
     )
@@ -1140,7 +1249,9 @@ async fn permission_and_cross_workspace_boundaries() {
     let (st_miss, _, b_miss) = raw_request(
         &f.app,
         Method::GET,
-        &format!("/api/audit-engagements/missing-eng/processing-activity-exports/{exp_id}/download"),
+        &format!(
+            "/api/audit-engagements/missing-eng/processing-activity-exports/{exp_id}/download"
+        ),
         Some(&reviewer),
         None,
     )

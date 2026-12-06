@@ -458,7 +458,11 @@ async fn lock_activity(
     activity_id: i64,
     for_update: bool,
 ) -> Result<(), ApiFailure> {
-    let lock = if for_update { "FOR UPDATE" } else { "FOR SHARE" };
+    let lock = if for_update {
+        "FOR UPDATE"
+    } else {
+        "FOR SHARE"
+    };
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT true FROM processing_activities WHERE workspace_id = $1 AND id = $2 {lock}"
     ))
@@ -713,7 +717,14 @@ pub async fn list_activities(
     before: Option<i64>,
     limit: usize,
     due_soon_days: Option<i32>,
-) -> Result<(ProcessingRegisterSummary, Vec<ProcessingActivity>, Option<String>), ApiFailure> {
+) -> Result<
+    (
+        ProcessingRegisterSummary,
+        Vec<ProcessingActivity>,
+        Option<String>,
+    ),
+    ApiFailure,
+> {
     let summary = register_summary(&mut *connection, workspace_id, due_soon_days).await?;
     let search = query
         .q
@@ -1126,7 +1137,8 @@ pub async fn revise_activity(
     let review_interval_days = validate_review_interval(input.review_interval_days)?;
 
     lock_activity(&mut *connection, &member.workspace_id, activity_id, true).await?;
-    let (head, _, _, _) = load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
+    let (head, _, _, _) =
+        load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
     let next_status = input.status.unwrap_or(head.status);
 
     let normalized = NormalizedRevision {
@@ -2211,7 +2223,8 @@ pub async fn create_saved_export(
         if stored_digest.as_slice() != digest.as_slice() {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
-        let summary = read_export_summary(&mut *connection, &member.workspace_id, existing_id).await?;
+        let summary =
+            read_export_summary(&mut *connection, &member.workspace_id, existing_id).await?;
         return Ok((StatusCode::OK, summary));
     }
 

@@ -44,8 +44,7 @@ impl AsOfCutoff {
                 return Err(invalid());
             }
             let next_day = date.succ_opt().ok_or_else(invalid)?;
-            let bound = Utc
-                .from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).ok_or_else(invalid)?);
+            let bound = Utc.from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).ok_or_else(invalid)?);
             return Ok(Self {
                 label: date.format("%Y-%m-%d").to_string(),
                 bound,
@@ -549,7 +548,10 @@ mod tests {
             legal_basis: Some(ProcessingLegalBasis::Contract),
             legal_basis_notes: None,
             controller_details: Some("Acme Corp (DPO: privacy@acme.example)".to_owned()),
-            categories_of_data_subjects: vec!["Customers".to_owned(), "Billing contacts".to_owned()],
+            categories_of_data_subjects: vec![
+                "Customers".to_owned(),
+                "Billing contacts".to_owned(),
+            ],
             categories_of_personal_data: vec!["Email".to_owned(), "Address".to_owned()],
             special_categories: false,
             large_scale: false,
