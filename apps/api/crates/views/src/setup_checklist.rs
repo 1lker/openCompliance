@@ -248,6 +248,18 @@ fn judged(pack: ActivePack, parts: Option<((i64, i64), (i64, i64))>) -> Option<J
     })
 }
 
+/// Keeps only the packs whose readiness still reads, and counts those as the active packs so
+/// `frameworks_active` and the per-framework steps never disagree when a pack is skipped mid-read.
+fn judge_packs(
+    rows: impl IntoIterator<Item = (ActivePack, Option<((i64, i64), (i64, i64))>)>,
+) -> (i64, Vec<JudgedPack>) {
+    let packs: Vec<JudgedPack> = rows
+        .into_iter()
+        .filter_map(|(pack, parts)| judged(pack, parts))
+        .collect();
+    (packs.len() as i64, packs)
+}
+
 fn count(done: i64, total: i64) -> Count {
     Count {
         framework: None,
@@ -503,8 +515,7 @@ async fn count_records(
         .await
         .map_err(access::unavailable)?,
     };
-    let active_packs = active.len() as i64;
-    let mut packs = Vec::with_capacity(active.len());
+    let mut judged_rows = Vec::with_capacity(active.len());
     for row in active {
         let pack = row.pack;
         let report = readiness::of_pack(
@@ -516,11 +527,12 @@ async fn count_records(
             window,
         )
         .await?;
-        packs.extend(judged(
+        judged_rows.push((
             pack,
             report.map(|report| (report.policies_in_force(), report.documents_collected())),
         ));
     }
+    let (active_packs, packs) = judge_packs(judged_rows);
     let scope_kinds: i64 = sqlx::query_scalar(
         "SELECT count(DISTINCT entry.kind) FROM program_scope_entries entry
          WHERE entry.workspace_id = $1 AND program_scope_entry_active(entry.workspace_id, entry.id)",
@@ -920,6 +932,36 @@ mod tests {
         assert!(judged(soc2(), None).is_none());
         let kept = judged(soc2(), Some(((0, 8), (0, 34)))).unwrap();
         assert_eq!((kept.policies, kept.documents), ((0, 8), (0, 34)));
+
+        // When the sole active pack is deactivated mid-read, frameworks_active agrees with the
+        // empty framework steps instead of counting the skipped pack as active.
+        let (active_packs, packs) = judge_packs([(soc2(), None)]);
+        assert_eq!(active_packs, 0);
+        assert!(packs.is_empty());
+        let counted = Counted {
+            available_packs: 12,
+            active_packs,
+            packs,
+            ..Counted::default()
+        };
+        assert_eq!(
+            state_of(&counted, StepKey::FrameworksActive),
+            StepState::ToDo
+        );
+        let frameworks = stages(&counted)
+            .into_iter()
+            .flat_map(|stage| stage.steps)
+            .find(|step| step.key == StepKey::FrameworksActive)
+            .unwrap();
+        assert_eq!((frameworks.counts[0].done, frameworks.counts[0].total), (0, 12));
+
+        // When one of two active packs is skipped, only the pack that still reads counts as active.
+        let (active_packs, packs) = judge_packs([
+            (soc2(), None),
+            (custom(), Some(((1, 1), (1, 1)))),
+        ]);
+        assert_eq!(active_packs, 1);
+        assert_eq!(packs.len(), 1);
     }
 
     #[test]
