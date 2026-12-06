@@ -46,7 +46,7 @@ function PolicyRecordPending() {
         <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
           <Skeleton width="min(100%, 22rem)" height="var(--spacing-6)" radius={1} />
           <HStack gap={2} vAlign="center">
-            <Skeleton width="min(100%, 9rem)" height="var(--spacing-8)" radius={1} />
+            <Skeleton width="9rem" height="var(--spacing-8)" radius={1} />
             <Skeleton width="var(--spacing-8)" height="var(--spacing-8)" radius={1} />
           </HStack>
         </HStack>
