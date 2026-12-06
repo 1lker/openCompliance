@@ -22,6 +22,7 @@ export const viewPaths = {
   github: "/github",
   "my-work": "/my-work",
   vendors: "/vendors",
+  changes: "/changes",
   frameworks: "/frameworks",
   "google-workspace": "/google-workspace",
   "google-cloud": "/google-cloud",
@@ -54,10 +55,25 @@ function trimTrailingSlash(pathname: string) {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+const changeDetailPrefix = `${viewPaths.changes}/`;
+
+function changeDetailSegment(path: string): string | undefined {
+  if (!path.startsWith(changeDetailPrefix)) return undefined;
+  const segment = path.slice(changeDetailPrefix.length);
+  if (segment.length === 0 || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
-  return path === homePath ? "overview" : viewByPath.get(path);
+  if (path === homePath) return "overview";
+  if (path === `${changeDetailPrefix}$changeId` || changeDetailSegment(path) !== undefined) return "changes";
+  return viewByPath.get(path);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -80,6 +96,11 @@ export function hrefForViewSearch(search: string): string {
   const requested = params.get(viewSearchKey);
   const view = isWorkspaceView(requested) ? requested : "overview";
   params.delete(viewSearchKey);
+  if (view === "changes" && params.has("changeId")) {
+    const changeId = params.get("changeId");
+    params.delete("changeId");
+    if (changeId) return withQuery(`${changeDetailPrefix}${encodeURIComponent(changeId)}`, params);
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -89,12 +110,17 @@ export function hrefForViewSearch(search: string): string {
  */
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
-  const view = trimTrailingSlash(pathname) === homePath ? undefined : viewForPath(pathname);
+  const trimmed = trimTrailingSlash(pathname);
+  const view = trimmed === homePath ? undefined : viewForPath(trimmed);
   if (view === undefined) {
     const query = params.toString();
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  if (view === "changes") {
+    const changeId = changeDetailSegment(trimmed);
+    if (changeId !== undefined && changeId !== "$changeId") params.set("changeId", changeId);
+  }
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;
 }

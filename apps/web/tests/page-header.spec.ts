@@ -131,6 +131,13 @@ const operatorViews: ViewCase[] = [
     },
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
+  {
+    name: "Changes",
+    path: viewPaths.changes,
+    primary: "New change",
+    actions: ["Import CSV", "New change", "More change register actions"],
+    described: true,
+  },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
 ];

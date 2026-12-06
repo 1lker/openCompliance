@@ -177,6 +177,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("list", "q", "vendor", "tab", "item"),
     ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
   });
+  const changesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.changes,
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "after", "page", "peek"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
+  });
+  const changeDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.changes}/$changeId`,
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "after", "page"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
+  });
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
@@ -300,6 +312,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       githubRoute,
       myWorkRoute,
       vendorsRoute,
+      changesRoute,
+      changeDetailRoute,
       frameworksRoute,
       googleWorkspaceRoute,
       googleCloudRoute,

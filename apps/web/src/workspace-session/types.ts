@@ -21,6 +21,7 @@ export type WorkspaceView =
   | "program-scope"
   | "risk-register"
   | "vendors"
+  | "changes"
   | "applicability-statements"
   | "policies"
   | "assigned-policies"

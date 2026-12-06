@@ -285,6 +285,10 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/test-catalog\/custom-rules(?:\?|$)/, { rules: [], nextAfter: null, total: 0 }],
     [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
+    [/\/api\/changes(?:\?|$)/, {
+      changes: [], total: 0, nextAfter: null,
+      settings: { emergencyApprovalWindowHours: 48, isDefault: true, updatedAt: null, updatedBy: null },
+    }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
     [/\/api\/migrations(?:\?|$)/, {
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,

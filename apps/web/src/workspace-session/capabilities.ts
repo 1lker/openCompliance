@@ -39,6 +39,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "program_management:workspace" },
   vendors: { route: "GET /api/vendors", requires: "program_management:workspace | reviewer" },
+  changes: { route: "GET /api/changes", requires: "program_management:workspace | participant | reviewer" },
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },

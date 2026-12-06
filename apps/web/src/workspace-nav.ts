@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -31,6 +31,7 @@ export const views = {
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
+  changes: { label: "Changes", href: workspaceHref("changes") },
   "applicability-statements": { label: "Statement of Applicability", href: workspaceHref("applicability-statements") },
   policies: { label: "Policies", href: workspaceHref("policies") },
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
@@ -70,6 +71,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   evidence: "Check results from your connected sources, newest first.",
   controls: "The controls you operate, with their owners, evidence and review dates.",
   "risk-register": "Risks to the program, with their owners, ratings and treatment.",
+  changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   members: "People who can sign in to this workspace, and their roles.",
@@ -110,6 +112,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "program-scope",
     "risk-register",
     "vendors",
+    "changes",
     "applicability-statements",
     "policies",
     "members",
@@ -123,9 +126,9 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "changes", "tests"],
   tester: ["my-work", "findings"],
-  participant: ["my-work", "assigned-policies"],
+  participant: ["my-work", "assigned-policies", "changes"],
 };
 
 /**
@@ -151,6 +154,7 @@ export const workflowNavGroups = [
       "program-scope",
       "risk-register",
       "vendors",
+      "changes",
       "applicability-statements",
       "policies",
       "assigned-policies",
@@ -175,6 +179,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   "program-scope": "funnel",
   "risk-register": "warning",
   vendors: VendorsIcon,
+  changes: ChangesIcon,
   "applicability-statements": ApplicabilityIcon,
   policies: PoliciesIcon,
   "assigned-policies": "check",
