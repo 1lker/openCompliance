@@ -179,11 +179,15 @@ async fn call_json(
     )
 }
 
+struct UploadActor<'a> {
+    app: &'a Router,
+    workspace: &'a str,
+    member: &'a str,
+    cookie: &'a str,
+}
+
 async fn upload_pdf(
-    app: &Router,
-    workspace: &str,
-    member: &str,
-    cookie: &str,
+    actor: &UploadActor<'_>,
     request_id: &str,
     title: &str,
     file_name: &str,
@@ -192,21 +196,22 @@ async fn upload_pdf(
     let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query
-        .append_pair("workspaceId", workspace)
-        .append_pair("memberId", member)
+        .append_pair("workspaceId", actor.workspace)
+        .append_pair("memberId", actor.member)
         .append_pair("requestId", request_id)
         .append_pair("title", title)
         .append_pair("classification", "confidential")
-        .append_pair("ownerMemberId", member)
+        .append_pair("ownerMemberId", actor.member)
         .append_pair("fileName", file_name)
         .append_pair("sha256", &sha256);
     let uri = format!("/api/documents?{}", query.finish());
-    let response = app
+    let response = actor
+        .app
         .clone()
         .oneshot(
             Request::post(&uri)
                 .header(header::ORIGIN, ORIGIN)
-                .header(header::COOKIE, cookie)
+                .header(header::COOKIE, actor.cookie)
                 .header(header::CONTENT_TYPE, "application/pdf")
                 .body(Body::from(bytes.to_vec()))
                 .unwrap(),
@@ -223,10 +228,7 @@ async fn upload_pdf(
 }
 
 async fn upload_pdf_version(
-    app: &Router,
-    workspace: &str,
-    member: &str,
-    cookie: &str,
+    actor: &UploadActor<'_>,
     document_id: &str,
     request_id: &str,
     file_name: &str,
@@ -235,18 +237,19 @@ async fn upload_pdf_version(
     let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query
-        .append_pair("workspaceId", workspace)
-        .append_pair("memberId", member)
+        .append_pair("workspaceId", actor.workspace)
+        .append_pair("memberId", actor.member)
         .append_pair("requestId", request_id)
         .append_pair("fileName", file_name)
         .append_pair("sha256", &sha256);
     let uri = format!("/api/documents/{document_id}/versions?{}", query.finish());
-    let response = app
+    let response = actor
+        .app
         .clone()
         .oneshot(
             Request::post(&uri)
                 .header(header::ORIGIN, ORIGIN)
-                .header(header::COOKIE, cookie)
+                .header(header::COOKIE, actor.cookie)
                 .header(header::CONTENT_TYPE, "application/pdf")
                 .body(Body::from(bytes.to_vec()))
                 .unwrap(),
@@ -383,11 +386,15 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     let v2_bytes = b"%PDF-1.7 synthetic DRAFT SOC 2 report v2";
     let secret_bytes = b"%PDF-1.7 unpublished internal security audit";
 
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+
     let published_doc = upload_pdf(
-        &fx.app,
-        &fx.workspace,
-        "priya",
-        &fx.operator,
+        &actor,
         "upload-soc2",
         "SOC 2 Type II Report",
         "soc2-2026.pdf",
@@ -397,10 +404,7 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     let published_doc_id = published_doc["document"]["id"].as_str().unwrap().to_owned();
 
     let unpublished_doc = upload_pdf(
-        &fx.app,
-        &fx.workspace,
-        "priya",
-        &fx.operator,
+        &actor,
         "upload-secret",
         "Internal Risk Memo",
         "internal-memo.pdf",
@@ -506,10 +510,7 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
 
     // Uploading a newer draft v2 into Evidence Documents must NOT change the published v1 bytes.
     upload_pdf_version(
-        &fx.app,
-        &fx.workspace,
-        "priya",
-        &fx.operator,
+        &actor,
         &published_doc_id,
         "upload-soc2-v2",
         "soc2-2026-draft-v2.pdf",
@@ -674,11 +675,14 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     let operator_b =
         sign_in_as(&fx_a.pool, &fx_a.app, &workspace_b, "noor", Role::Operator, &[]).await;
 
+    let actor_b = UploadActor {
+        app: &fx_a.app,
+        workspace: &workspace_b,
+        member: "noor",
+        cookie: &operator_b,
+    };
     let doc_b = upload_pdf(
-        &fx_a.app,
-        &workspace_b,
-        "noor",
-        &operator_b,
+        &actor_b,
         "ws-b-upload",
         "Workspace B Secret Policy",
         "ws-b-policy.pdf",
