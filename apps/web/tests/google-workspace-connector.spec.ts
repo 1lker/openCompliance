@@ -992,11 +992,11 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
-    // 6. Latest 403 -> Workspace access unavailable (clears loaded evidence)
+    // 6. Latest 403 -> the shared refusal, the session kept (clears loaded evidence)
     latestMode = 403;
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: "Workspace access unavailable", exact: true }),
+      page.getByRole("heading", { name: "View unavailable", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
     await expectZeroAxeViolations(page);

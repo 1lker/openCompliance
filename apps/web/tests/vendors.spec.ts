@@ -198,6 +198,59 @@ test("testers and participants never request vendors", async ({ page }) => {
   }
 });
 
+test("a vendor read the server refuses shows the one refusal with the session kept, and nothing to retry", async ({ page }) => {
+  await routeSession(page, operator);
+  await page.route(listPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+  await page.route("**/api/vendors/9", (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+  const refusal = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
+  for (const path of ["/vendors", "/vendors?vendor=9"]) {
+    await page.goto(path);
+    await expect(refusal).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(0);
+  }
+});
+
+test("Vendors keeps its one heading while its screen code loads and after that load fails", async ({ page }) => {
+  await routeSession(page, operator);
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let offline = false;
+  await page.route(/\/assets\/VendorsScreen-[^/]*\.js$/, async (route) => {
+    if (offline) return route.abort("internetdisconnected");
+    await held;
+    return route.fallback();
+  });
+  const headings = page.getByRole("heading", { level: 1 });
+
+  await page.goto("/vendors");
+  await expect(headings).toHaveText(["Vendors"]);
+  release();
+  await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
+  await expect(headings).toHaveText(["Vendors"]);
+
+  offline = true;
+  await page.reload();
+  await expect(page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "Could not load this view" }) }))
+    .toBeVisible();
+  await expect(headings).toHaveText(["Vendors"]);
+});
+
+test("an open vendor names itself in the browser tab before the screen", async ({ page }) => {
+  await routeSession(page, operator);
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
+  await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
+
+  await page.goto("/vendors");
+  await expect(page).toHaveTitle(/^Vendors · /);
+  await page.getByRole("link", { name: "Ledger Payroll" }).click();
+  await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle(/^Ledger Payroll · Vendors · /);
+  await page.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: "Vendors" }).click();
+  await expect(page).toHaveTitle(/^Vendors · /);
+});
+
 const helpdesk: Vendor = {
   ...payroll, id: "21", name: "Atlas Support Desk", service: "Customer support tooling", dataShared: "internal",
   dpaReference: null, dpaSignedOn: null, reviewState: "upcoming", nextReviewOn: "2027-06-01", certificateState: "no_certificate",

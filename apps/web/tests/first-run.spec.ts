@@ -188,6 +188,21 @@ test("with a framework already active the path from empty Controls to the list i
   expect(counter.clicks).toBe(5);
 });
 
+test("the starter link reads the session and the controls once each, and cancels neither", async ({ page }) => {
+  await mockWorkspace(page);
+  const reads: string[] = [];
+  const cancelled: string[] = [];
+  const counted = (url: string) => ["/api/session", "/api/controls"].includes(new URL(url).pathname);
+  page.on("request", (request) => { if (counted(request.url())) reads.push(new URL(request.url()).pathname); });
+  page.on("requestfailed", (request) => { if (counted(request.url())) cancelled.push(new URL(request.url()).pathname); });
+
+  await page.goto("/controls?starter=frameworks");
+  await expect(drawerOf(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect([...reads].sort()).toEqual(["/api/controls", "/api/session"]);
+  expect(cancelled).toEqual([]);
+});
+
 test("closing the review keeps a link to the new controls", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/controls?starter=frameworks");
@@ -518,7 +533,7 @@ const activationRoute = /\/api\/framework-packs\/shipped\/[^/]+\/[^/]+\/activati
 /** What the shell shows once an access failure reaches it: 403 ends the access, 404 marks the workspace data stale. */
 function accessPathShown(page: Page, status: number) {
   return status === 403
-    ? page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Workspace access unavailable" }) })
+    ? page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "View unavailable" }) })
     : page.getByRole("region", { name: "Workspace refresh status" });
 }
 

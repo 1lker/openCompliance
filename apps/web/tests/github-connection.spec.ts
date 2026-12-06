@@ -76,7 +76,7 @@ test("clears the capture form when workspace permissions change", async ({ page 
   await page.goto("/?view=github");
   await page.getByLabel("Pull request number").fill("42");
   await page.getByRole("button", { name: "Record pull request" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expect(page.getByText("example/dispatch")).toHaveCount(0);
   await expect(page.getByLabel("Pull request number")).toHaveCount(0);
 });
@@ -126,7 +126,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
     const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/capture"));
     allowed = false;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(page.getByRole("heading", { level: 2, name: "Workspace access unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
     await expect(page.getByText("example/dispatch")).toHaveCount(0);
     await expect(number).toHaveCount(0);
     await canceled;
@@ -134,7 +134,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
     releaseCapture();
     await completedCapture;
     await expect(page).toHaveURL(/\/github$/);
-    await expect(page.getByRole("heading", { level: 2, name: "Workspace access unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   } finally {
     releaseCapture();
   }
@@ -218,7 +218,7 @@ test("sends a refused verification through the workspace's own sign-in and refus
   status = 403;
   await page.reload();
   await page.getByRole("button", { name: "Verify connection" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expect(page.getByText(configuredConnection.repository)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 });

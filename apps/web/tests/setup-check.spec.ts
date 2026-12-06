@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { observeLayoutShift } from "./support/layoutShift";
 
 type SetupCheck = components["schemas"]["SetupCheck"];
 type Probe = components["schemas"]["Probe"];
@@ -135,6 +136,25 @@ test("asks for the certificate to be renewed instead of saying everything works 
   await expect(nextStep).not.toContainText("working");
   await expect(nextStep.getByRole("link")).toHaveCount(0);
   await expectAccessible(page);
+});
+
+test("the first check arriving moves nothing already on screen", { tag: "@matrix" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium reports layout shifts.");
+  await mockSession(page, operator);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(setupCheckPath, async (route) => {
+    await held;
+    return route.fulfill({ json: report(working, "open_evidence") });
+  });
+  const keysRead = page.waitForResponse("**/api/handoff-signing-keys");
+  await page.goto("/setup-check");
+  await keysRead;
+  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  const layoutShift = await observeLayoutShift(page);
+  release();
+  await expect(page.getByRole("list", { name: "Connectors items" })).toBeVisible();
+  expect(await layoutShift()).toBe(0);
 });
 
 test("lists the setup check last in the operator navigation", { tag: "@matrix" }, async ({ page }) => {

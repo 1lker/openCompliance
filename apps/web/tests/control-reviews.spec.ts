@@ -702,7 +702,7 @@ const unloadable: { name: string; reply: Parameters<Route["fulfill"]>[0]; ends: 
   { name: "401", reply: { status: 401, json: { error: "sign_in_required" } },
     ends: (page) => page.getByRole("heading", { name: "Sign in to view controls" }) },
   { name: "403", reply: { status: 403, json: { error: "role_not_allowed" } },
-    ends: (page) => page.getByRole("alert").filter({ hasText: "Workspace access unavailable" }) },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
   { name: "404", reply: { status: 404, json: { error: "not_found" } },
     ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable." }) },
   { name: "a history that is not valid", reply: { json: { access: operator, revisions: [{ id: "12" }], nextBefore: null } },

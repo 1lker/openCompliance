@@ -114,6 +114,28 @@ test("shows each repository's results, names the permission to accept and lists 
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("opening a repository's tests holds the screen while the session is checked again", async ({ page }) => {
+  let held: Promise<void> | undefined;
+  let release = () => {};
+  await page.route("**/api/session", async (route) => {
+    await held;
+    return route.fulfill({ json: { ...scope, role: "operator" } });
+  });
+  await openConfigured(page, () => report({ accepted: true }));
+  const dispatch = testsRegion(page).getByRole("row").filter({ hasText: "northwind/dispatch" });
+  await expect(dispatch).toBeVisible();
+
+  held = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    await dispatch.getByRole("button", { name: "View tests for northwind/dispatch" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Loading GitHub connection" })).toBeAttached();
+    await expect(testsRegion(page)).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("dialog", { name: "northwind/dispatch" })).toBeVisible();
+});
+
 test("runs every test now for the operator and shows the new results", async ({ page }) => {
   let accepted = false;
   const writes: unknown[] = [];
