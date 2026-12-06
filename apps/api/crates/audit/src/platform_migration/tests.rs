@@ -515,7 +515,7 @@ fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_s
 #[test]
 fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed() {
     use super::{
-        archive::parse_ciso_backup_file,
+        archive::{parse_ciso_backup_file, parse_ciso_backup_reader},
         constants::{MAX_ARCHIVE_TAR_BYTES, MAX_ARCHIVE_UPLOAD_BYTES},
         test_support::{build_tar_gz, incompressible_pdf_bytes},
     };
@@ -557,8 +557,14 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
     std::fs::write(&path, &archive).unwrap();
 
     let from_file = parse_ciso_backup_file(&path).unwrap();
-    let from_mem = parse_ciso_backup_archive(&archive).unwrap();
-    assert_eq!(from_file.archive_digest, from_mem.archive_digest);
+    let from_reader =
+        parse_ciso_backup_reader(std::io::Cursor::new(&archive), archive.len() as u64).unwrap();
+    assert_eq!(from_file.archive_digest, from_reader.archive_digest);
+    // Single-request parser keeps main's `MAX_ARCHIVE_TAR_BYTES` (16 MiB) cap.
+    assert_eq!(
+        parse_ciso_backup_archive(&archive).unwrap_err(),
+        ArchiveError::TooLarge
+    );
     assert_eq!(
         from_file.archive_digest,
         crate::evidence_store::sha256(&archive)
@@ -887,5 +893,171 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     assert_eq!(
         parse_drata_snapshot_file(&raw_bomb_path).unwrap_err(),
         ArchiveError::TooLarge
+    );
+}
+
+#[test]
+fn staged_file_parser_bounds_read_and_digest_to_expected_bytes_when_trailing_bytes_appended() {
+    use std::fs::{File, OpenOptions};
+
+    use super::{
+        drata_snapshot::DRATA_SNAPSHOT_JSON_NAME, routes::parse_staged_file,
+        test_support::build_tar_gz, types::MigrationSourcePlatform,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let trailing = b"\xde\xad\xbe\xefconcurrently-appended-trailing-chunk";
+
+    // 1. CISO Assistant `.tar.gz`: trailing bytes appended after open must not be hashed.
+    let dump = gzip_bytes(
+        &serde_json::to_vec(&json!([
+            {
+                "model": "core.folder",
+                "pk": "aaaaaaaa-0000-4000-8000-000000000306",
+                "fields": { "name": "Bounded Staged Read" }
+            }
+        ]))
+        .unwrap(),
+    );
+    let ciso_archive = build_tar_gz(&[("backup.json.gz", &dump)]);
+    let ciso_path = dir.path().join("staged-ciso.part");
+    std::fs::write(&ciso_path, &ciso_archive).unwrap();
+    let ciso_file = File::open(&ciso_path).unwrap();
+    OpenOptions::new()
+        .append(true)
+        .open(&ciso_path)
+        .unwrap()
+        .write_all(trailing)
+        .unwrap();
+    let parsed_ciso = parse_staged_file(
+        ciso_file,
+        ciso_archive.len() as u64,
+        MigrationSourcePlatform::CisoAssistant,
+    )
+    .unwrap();
+    assert_eq!(
+        parsed_ciso.archive_digest(),
+        crate::evidence_store::sha256(&ciso_archive).as_str()
+    );
+
+    // 2. Drata `.tar.gz`: trailing bytes appended after open must not be hashed.
+    let drata_json = serde_json::to_vec(&json!({
+        "schemaVersion": 1,
+        "sourcePlatform": "drata",
+        "apiVersion": "v2",
+        "workspace": { "id": 101, "name": "Bounded Drata" }
+    }))
+    .unwrap();
+    let drata_archive = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &drata_json)]);
+    let drata_tar_path = dir.path().join("staged-drata-tar.part");
+    std::fs::write(&drata_tar_path, &drata_archive).unwrap();
+    let drata_tar_file = File::open(&drata_tar_path).unwrap();
+    OpenOptions::new()
+        .append(true)
+        .open(&drata_tar_path)
+        .unwrap()
+        .write_all(trailing)
+        .unwrap();
+    let parsed_drata_tar = parse_staged_file(
+        drata_tar_file,
+        drata_archive.len() as u64,
+        MigrationSourcePlatform::Drata,
+    )
+    .unwrap();
+    assert_eq!(
+        parsed_drata_tar.archive_digest(),
+        crate::evidence_store::sha256(&drata_archive).as_str()
+    );
+
+    // 3. Drata standalone `.json`: trailing garbage appended after open must not break JSON parse
+    // or alter `archiveDigest`.
+    let drata_json_path = dir.path().join("staged-drata-json.part");
+    std::fs::write(&drata_json_path, &drata_json).unwrap();
+    let drata_json_file = File::open(&drata_json_path).unwrap();
+    OpenOptions::new()
+        .append(true)
+        .open(&drata_json_path)
+        .unwrap()
+        .write_all(trailing)
+        .unwrap();
+    let parsed_drata_json = parse_staged_file(
+        drata_json_file,
+        drata_json.len() as u64,
+        MigrationSourcePlatform::Drata,
+    )
+    .unwrap();
+    assert_eq!(
+        parsed_drata_json.archive_digest(),
+        crate::evidence_store::sha256(&drata_json).as_str()
+    );
+}
+
+#[test]
+fn drata_reader_retries_interrupted_reads_via_shared_archive_helpers() {
+    use std::io::{self, Read};
+
+    use super::{
+        drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_reader},
+        test_support::build_tar_gz,
+    };
+
+    struct InterruptingReader<'a> {
+        bytes: &'a [u8],
+        pos: usize,
+        interrupt_next: bool,
+    }
+
+    impl Read for InterruptingReader<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.interrupt_next {
+                self.interrupt_next = false;
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "interrupted"));
+            }
+            if self.pos >= self.bytes.len() {
+                return Ok(0);
+            }
+            self.interrupt_next = true;
+            let n = buf.len().min(self.bytes.len() - self.pos).min(1);
+            buf[..n].copy_from_slice(&self.bytes[self.pos..self.pos + n]);
+            self.pos += n;
+            Ok(n)
+        }
+    }
+
+    let drata_json = serde_json::to_vec(&json!({
+        "schemaVersion": 1,
+        "sourcePlatform": "drata",
+        "apiVersion": "v2",
+        "workspace": { "id": 101, "name": "Interrupted Read Test" }
+    }))
+    .unwrap();
+    let drata_bundle = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &drata_json)]);
+
+    let parsed_tar = parse_drata_snapshot_reader(
+        InterruptingReader {
+            bytes: &drata_bundle,
+            pos: 0,
+            interrupt_next: true,
+        },
+        drata_bundle.len() as u64,
+    )
+    .unwrap();
+    assert_eq!(
+        parsed_tar.archive_digest,
+        crate::evidence_store::sha256(&drata_bundle)
+    );
+
+    let parsed_json = parse_drata_snapshot_reader(
+        InterruptingReader {
+            bytes: &drata_json,
+            pos: 0,
+            interrupt_next: true,
+        },
+        drata_json.len() as u64,
+    )
+    .unwrap();
+    assert_eq!(
+        parsed_json.archive_digest,
+        crate::evidence_store::sha256(&drata_json)
     );
 }

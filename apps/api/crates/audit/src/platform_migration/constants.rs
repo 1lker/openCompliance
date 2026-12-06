@@ -18,24 +18,12 @@ pub const SOURCE_PLATFORM_DRATA: &str = "drata";
 /// `client_max_body_size 8388608`.
 pub const MAX_ARCHIVE_UPLOAD_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
 
-/// Largest decompressed tar stream accepted from a single-request migration archive, in bytes.
+/// Largest decompressed tar stream accepted from a single-request migration archive (and maximum
+/// per-entry tar read guard for staged multi-part uploads), in bytes.
 /// Matches `portable_bundle::MAX_ARCHIVE_BYTES` (16 MiB) in `apps/api/crates/github/src/portable_bundle.rs`,
 /// allowing an oversized (> 8 MiB) evidence attachment test entry to be inspected and reported
 /// rather than crashing decompression, while refusing gzip bombs.
 pub const MAX_ARCHIVE_TAR_BYTES: usize = 16 * 1024 * 1024;
-
-/// Maximum tar decompression expansion factor derived from the existing single-request ratio
-/// (`MAX_ARCHIVE_TAR_BYTES / MAX_ARCHIVE_UPLOAD_BYTES` = 2), so streamed chunked archives larger
-/// than 8 MiB compressed can also exceed 16 MiB decompressed while gzip bombs are still refused.
-pub const TAR_EXPANSION_FACTOR: u64 = (MAX_ARCHIVE_TAR_BYTES / MAX_ARCHIVE_UPLOAD_BYTES) as u64;
-
-/// Maximum decompressed tar stream size allowed for a compressed archive of `compressed_bytes`.
-/// Returns `None` on arithmetic overflow.
-pub fn max_tar_bytes_for_compressed(compressed_bytes: u64) -> Option<u64> {
-    compressed_bytes
-        .checked_mul(TAR_EXPANSION_FACTOR)
-        .map(|scaled| scaled.max(MAX_ARCHIVE_TAR_BYTES as u64))
-}
 
 /// Lifetime of an idle staged chunked upload session before automatic cleanup, in seconds.
 /// Reuses `access::SESSION_MAX_AGE_SECONDS` (8 hours).

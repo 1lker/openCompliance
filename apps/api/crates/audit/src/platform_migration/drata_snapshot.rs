@@ -21,27 +21,22 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
-    io::{self, BufReader, Cursor, Read},
-    path::{Component, Path},
+    io::{BufReader, Cursor, Read},
+    path::Path,
 };
 
-use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use url::Url;
-
-use crate::evidence_store;
 
 use super::{
     archive::{
-        ArchiveError, AttachmentPayload, sanitize_json_value, sanitize_multiline,
-        sanitize_single_line, truncate_chars,
+        ArchiveError, AttachmentPayload, GZIP_MAGIC, HashingReader, common_single_root_prefix,
+        normalize_tar_path, read_gzipped_tar_members, read_up_to, sanitize_json_value,
+        sanitize_multiline, sanitize_single_line, truncate_chars,
     },
-    constants::{MAX_BACKUP_JSON_BYTES, max_tar_bytes_for_compressed},
+    constants::{MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES},
 };
-
-const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 
 /// Canonical snapshot JSON file name inside a `.tar.gz` bundle.
 pub const DRATA_SNAPSHOT_JSON_NAME: &str = "drata-snapshot.json";
@@ -585,94 +580,18 @@ pub struct DrataUnsupportedEntity {
     pub detail: Option<String>,
 }
 
-struct RawTarMember {
-    segments: Vec<String>,
-    payload: AttachmentPayload,
-}
-
-struct BoundedReader<R> {
-    inner: R,
-    bytes_read: u64,
-    limit: u64,
-    exceeded: bool,
-}
-
-impl<R: Read> BoundedReader<R> {
-    fn new(inner: R, limit: u64) -> Self {
-        Self {
-            inner,
-            bytes_read: 0,
-            limit,
-            exceeded: false,
-        }
-    }
-}
-
-impl<R: Read> Read for BoundedReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.exceeded {
-            return Err(io::Error::other("archive_too_large"));
-        }
-        let n = self.inner.read(buf)?;
-        if n == 0 {
-            return Ok(0);
-        }
-        let next = self
-            .bytes_read
-            .checked_add(u64::try_from(n).unwrap_or(u64::MAX))
-            .ok_or_else(|| {
-                self.exceeded = true;
-                io::Error::other("archive_too_large")
-            })?;
-        if next > self.limit {
-            self.exceeded = true;
-            return Err(io::Error::other("archive_too_large"));
-        }
-        self.bytes_read = next;
-        Ok(n)
-    }
-}
-
-struct Sha256Reader<R> {
-    inner: R,
-    hasher: Sha256,
-}
-
-impl<R: Read> Sha256Reader<R> {
-    fn new(inner: R, prefix: &[u8]) -> Self {
-        let mut hasher = Sha256::new();
-        hasher.update(prefix);
-        Self { inner, hasher }
-    }
-
-    fn finish_hex(mut self) -> Result<String, ArchiveError> {
-        // Drain any remaining unread bytes (e.g. trailing gzip padding) so the digest matches
-        // the exact uploaded file bytes.
-        io::copy(&mut self, &mut io::sink())
-            .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;
-        Ok(format!("{:x}", self.hasher.finalize()))
-    }
-}
-
-impl<R: Read> Read for Sha256Reader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        if n > 0 {
-            self.hasher.update(&buf[..n]);
-        }
-        Ok(n)
-    }
-}
-
 /// Parses an in-memory Drata API v2 snapshot (either `.tar.gz` bundle or standalone `.json`).
-/// Enforces bounded decompression using [`max_tar_bytes_for_compressed`] and
-/// [`MAX_BACKUP_JSON_BYTES`].
+/// Enforces bounded decompression using [`MAX_ARCHIVE_TAR_BYTES`] and [`MAX_BACKUP_JSON_BYTES`].
 pub fn parse_drata_snapshot(bytes: &[u8]) -> Result<ParsedDrataSnapshot, ArchiveError> {
     if bytes.is_empty() {
         return Err(ArchiveError::Empty);
     }
     let total_bytes = u64::try_from(bytes.len()).map_err(|_| ArchiveError::TooLarge)?;
-    parse_drata_snapshot_reader(Cursor::new(bytes), total_bytes)
+    parse_drata_snapshot_reader_with_limit(
+        Cursor::new(bytes),
+        total_bytes,
+        Some(MAX_ARCHIVE_TAR_BYTES as u64),
+    )
 }
 
 /// Parses a Drata API v2 snapshot stored on disk (used for chunked/large uploads), streaming
@@ -690,35 +609,32 @@ pub fn parse_drata_snapshot_file(path: &Path) -> Result<ParsedDrataSnapshot, Arc
     parse_drata_snapshot_reader(BufReader::new(file), total_bytes)
 }
 
-/// Parses a Drata API v2 snapshot from any `Read` stream (either `.tar.gz` bundle or plain `.json`),
-/// hashing raw input bytes while streaming.
+/// Parses a staged Drata API v2 snapshot from any `Read` stream (either `.tar.gz` bundle or plain
+/// `.json`), hashing raw input bytes while streaming under per-entry bounds.
 pub fn parse_drata_snapshot_reader<R: Read>(
-    mut reader: R,
+    reader: R,
     total_bytes: u64,
+) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    parse_drata_snapshot_reader_with_limit(reader, total_bytes, None)
+}
+
+fn parse_drata_snapshot_reader_with_limit<R: Read>(
+    reader: R,
+    total_bytes: u64,
+    max_total_tar_bytes: Option<u64>,
 ) -> Result<ParsedDrataSnapshot, ArchiveError> {
     if total_bytes == 0 {
         return Err(ArchiveError::Empty);
     }
+    let mut hashing = HashingReader::new(reader);
     let mut magic = [0_u8; 2];
-    let mut magic_len = 0;
-    while magic_len < magic.len() {
-        let n = reader
-            .read(&mut magic[magic_len..])
-            .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;
-        if n == 0 {
-            break;
-        }
-        magic_len += n;
-    }
+    let magic_len = read_up_to(&mut hashing, &mut magic)?;
     if magic_len == 0 {
         return Err(ArchiveError::Empty);
     }
 
-    let hashing = Sha256Reader::new(reader, &magic[..magic_len]);
     if magic_len == 2 && magic == GZIP_MAGIC {
-        let max_tar_bytes =
-            max_tar_bytes_for_compressed(total_bytes).ok_or(ArchiveError::TooLarge)?;
-        parse_drata_tar_gz(magic, hashing, max_tar_bytes)
+        parse_drata_tar_gz(magic, hashing, max_total_tar_bytes)
     } else {
         parse_drata_plain_json(&magic[..magic_len], hashing)
     }
@@ -726,7 +642,7 @@ pub fn parse_drata_snapshot_reader<R: Read>(
 
 fn parse_drata_plain_json<R: Read>(
     prefix: &[u8],
-    mut hashing: Sha256Reader<R>,
+    mut hashing: HashingReader<R>,
 ) -> Result<ParsedDrataSnapshot, ArchiveError> {
     let remaining_limit = MAX_BACKUP_JSON_BYTES
         .saturating_sub(prefix.len())
@@ -742,7 +658,9 @@ fn parse_drata_plain_json<R: Read>(
     if bytes.len() > MAX_BACKUP_JSON_BYTES {
         return Err(ArchiveError::TooLarge);
     }
-    let archive_digest = hashing.finish_hex()?;
+    let archive_digest = hashing
+        .finish_digest()
+        .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;
     let trimmed_start = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
     if trimmed_start != Some(b'{') {
         return Err(ArchiveError::Invalid(
@@ -755,16 +673,14 @@ fn parse_drata_plain_json<R: Read>(
 
 fn parse_drata_tar_gz<R: Read>(
     magic: [u8; 2],
-    mut hashing: Sha256Reader<R>,
-    max_tar_bytes: u64,
+    mut hashing: HashingReader<R>,
+    max_total_tar_bytes: Option<u64>,
 ) -> Result<ParsedDrataSnapshot, ArchiveError> {
-    let raw_members = {
-        let chained = Cursor::new(magic).chain(&mut hashing);
-        let decoder = GzDecoder::new(chained);
-        let bounded = BoundedReader::new(decoder, max_tar_bytes);
-        read_tar_members_streaming(bounded)?
-    };
-    let archive_digest = hashing.finish_hex()?;
+    let raw_members =
+        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_total_tar_bytes)?;
+    let archive_digest = hashing
+        .finish_digest()
+        .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;
     if raw_members.is_empty() {
         return Err(ArchiveError::Invalid("archive contains no files"));
     }
@@ -826,78 +742,6 @@ fn parse_drata_tar_gz<R: Read>(
     ))?;
     let snapshot = parse_and_sanitize_snapshot_json(&json_bytes)?;
     build_parsed_snapshot(archive_digest, snapshot, bundled_files)
-}
-
-fn read_tar_members_streaming<R: Read>(
-    bounded: BoundedReader<R>,
-) -> Result<Vec<RawTarMember>, ArchiveError> {
-    let mut archive = tar::Archive::new(bounded);
-    let mut members = Vec::new();
-    let read_result: Result<(), ArchiveError> = (|| {
-        let entries = archive
-            .entries()
-            .map_err(|_| ArchiveError::Invalid("corrupt tar archive"))?;
-        for entry_result in entries {
-            let mut entry = entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
-            let entry_type = entry.header().entry_type();
-            if entry_type.is_dir() {
-                continue;
-            }
-            if !entry_type.is_file() {
-                return Err(ArchiveError::Invalid(
-                    "archive contains a symlink, hardlink, or non-regular entry",
-                ));
-            }
-            let path_bytes = entry.path_bytes().into_owned();
-            let raw_path = std::str::from_utf8(&path_bytes)
-                .map_err(|_| ArchiveError::Invalid("archive entry path is not valid UTF-8"))?;
-            let segments = normalize_relative_path(raw_path)?;
-            let declared_size = entry
-                .header()
-                .size()
-                .map_err(|_| ArchiveError::Invalid("invalid tar entry size"))?;
-
-            let payload = if declared_size > evidence_store::MAX_OBJECT_BYTES as u64 {
-                let mut sink = io::sink();
-                io::copy(&mut entry, &mut sink)
-                    .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
-                AttachmentPayload::Oversized { declared_size }
-            } else {
-                let capacity =
-                    usize::try_from(declared_size).map_err(|_| ArchiveError::TooLarge)?;
-                let mut bytes = Vec::with_capacity(capacity);
-                entry
-                    .read_to_end(&mut bytes)
-                    .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
-                if bytes.len() as u64 != declared_size {
-                    return Err(ArchiveError::Invalid("tar entry truncated"));
-                }
-                AttachmentPayload::Bytes(bytes)
-            };
-            members.push(RawTarMember { segments, payload });
-        }
-        Ok(())
-    })();
-
-    let mut inner = archive.into_inner();
-    if inner.exceeded {
-        return Err(ArchiveError::TooLarge);
-    }
-    read_result?;
-
-    // Drain any trailing gzip bytes through the bounded reader to refuse trailing gzip bombs.
-    if io::copy(&mut inner, &mut io::sink()).is_err() {
-        return Err(if inner.exceeded {
-            ArchiveError::TooLarge
-        } else {
-            ArchiveError::Invalid("corrupt gzip stream")
-        });
-    }
-    if inner.exceeded {
-        return Err(ArchiveError::TooLarge);
-    }
-
-    Ok(members)
 }
 
 fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocument, ArchiveError> {
@@ -1212,44 +1056,8 @@ fn sanitize_opt_multiline(slot: &mut Option<String>) {
         .filter(|s| !s.is_empty());
 }
 
-fn normalize_relative_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
-    if raw_path.is_empty()
-        || raw_path.contains('\0')
-        || raw_path.contains('\\')
-        || raw_path.starts_with('/')
-    {
-        return Err(ArchiveError::Invalid("archive contains an unsafe path"));
-    }
-    let mut segments = Vec::new();
-    for component in Path::new(raw_path).components() {
-        match component {
-            Component::CurDir => {}
-            Component::Normal(part) => {
-                let text = part
-                    .to_str()
-                    .ok_or(ArchiveError::Invalid("archive path is not valid UTF-8"))?;
-                if text.is_empty() {
-                    return Err(ArchiveError::Invalid(
-                        "archive contains an empty path segment",
-                    ));
-                }
-                segments.push(text.to_owned());
-            }
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(ArchiveError::Invalid(
-                    "archive contains a path traversal or absolute path",
-                ));
-            }
-        }
-    }
-    if segments.is_empty() {
-        return Err(ArchiveError::Invalid("archive contains an empty file path"));
-    }
-    Ok(segments)
-}
-
 fn normalize_bundle_path(raw_path: &str) -> Result<String, ArchiveError> {
-    let segments = normalize_relative_path(raw_path)
+    let segments = normalize_tar_path(raw_path)
         .map_err(|_| ArchiveError::Invalid("snapshot contains an unsafe bundlePath"))?;
     let joined = segments.join("/");
     if !joined.starts_with(DRATA_BUNDLE_FILES_PREFIX) {
@@ -1258,22 +1066,6 @@ fn normalize_bundle_path(raw_path: &str) -> Result<String, ArchiveError> {
         ));
     }
     Ok(joined)
-}
-
-fn common_single_root_prefix(members: &[RawTarMember]) -> bool {
-    let Some(first) = members.first() else {
-        return false;
-    };
-    if first.segments.len() < 2 {
-        return false;
-    }
-    let root = &first.segments[0];
-    if root == "files" {
-        return false;
-    }
-    members
-        .iter()
-        .all(|member| member.segments.len() >= 2 && member.segments[0] == *root)
 }
 
 /// Deterministic recorded Drata Public API v2 snapshot builders for unit, router, and DB tests.

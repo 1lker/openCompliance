@@ -8,6 +8,7 @@
 //! SHA-256 hashing without buffering the compressed archive or raw tar stream in RAM.
 
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     fs::File,
     io::{self, BufReader, Cursor, Read},
@@ -22,8 +23,7 @@ use sha2::{Digest, Sha256};
 use crate::{evidence_documents::unsafe_file_name_char, evidence_store};
 
 use super::constants::{
-    DEFAULT_SOURCE_WORKSPACE_ID, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
-    max_tar_bytes_for_compressed,
+    DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
 };
 
 pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -149,60 +149,57 @@ impl<R: Read> Read for HashingReader<R> {
 }
 
 /// Streaming reader enforcing a strict maximum number of decompressed bytes.
-struct BoundedReader<R> {
+struct BoundedReader<'a, R> {
     inner: R,
-    remaining: u64,
-    exceeded: bool,
+    remaining: &'a Cell<u64>,
+    exceeded: &'a Cell<bool>,
 }
 
-impl<R: Read> BoundedReader<R> {
-    fn new(inner: R, max_bytes: u64) -> Self {
-        Self {
-            inner,
-            remaining: max_bytes,
-            exceeded: false,
-        }
-    }
-
+impl<R: Read> BoundedReader<'_, R> {
     fn drain_remaining(&mut self) -> Result<(), ArchiveError> {
         let mut buf = [0_u8; 8192];
         loop {
             match self.read(&mut buf) {
                 Ok(0) => return Ok(()),
                 Ok(_) => {}
-                Err(_) if self.exceeded => return Err(ArchiveError::TooLarge),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) if self.exceeded.get() => return Err(ArchiveError::TooLarge),
                 Err(_) => return Err(ArchiveError::Invalid("corrupt gzip stream")),
             }
         }
     }
 }
 
-impl<R: Read> Read for BoundedReader<R> {
+impl<R: Read> Read for BoundedReader<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.remaining == 0 {
+        let rem = self.remaining.get();
+        if rem == 0 {
             let mut probe = [0_u8; 1];
             match self.inner.read(&mut probe) {
                 Ok(0) => return Ok(0),
                 Ok(_) => {
-                    self.exceeded = true;
+                    self.exceeded.set(true);
                     return Err(io::Error::other("decompressed_limit_exceeded"));
                 }
                 Err(error) => return Err(error),
             }
         }
-        let max_len = usize::try_from(self.remaining)
-            .unwrap_or(usize::MAX)
-            .min(buf.len());
+        let max_len = usize::try_from(rem).unwrap_or(usize::MAX).min(buf.len());
         let count = self.inner.read(&mut buf[..max_len])?;
-        self.remaining = self.remaining.saturating_sub(count as u64);
+        self.remaining.set(rem.saturating_sub(count as u64));
         Ok(count)
     }
 }
 
 /// Parses an in-memory gzipped tar archive containing a CISO Assistant `backup-full` export.
-/// Enforces strict decompression caps to refuse gzip/tar bombs and rejects unsafe paths or links.
+/// Enforces the single-request `MAX_ARCHIVE_TAR_BYTES` decompression cap and rejects unsafe paths
+/// or links.
 pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, ArchiveError> {
-    parse_ciso_backup_reader(Cursor::new(archive_bytes), archive_bytes.len() as u64)
+    parse_ciso_backup_reader_with_limit(
+        Cursor::new(archive_bytes),
+        archive_bytes.len() as u64,
+        Some(MAX_ARCHIVE_TAR_BYTES as u64),
+    )
 }
 
 /// Parses a staged CISO Assistant `.tar.gz` archive directly from disk without buffering the
@@ -216,11 +213,19 @@ pub fn parse_ciso_backup_file(path: &Path) -> Result<ParsedArchive, ArchiveError
     parse_ciso_backup_reader(BufReader::new(file), compressed_bytes)
 }
 
-/// Streams a CISO Assistant `.tar.gz` archive from any `Read`, hashing the exact compressed byte
-/// stream while decompressing and extracting tar entries under the bounded tar stream cap.
+/// Streams a staged CISO Assistant `.tar.gz` archive from any `Read`, hashing the exact compressed
+/// byte stream while decompressing and extracting tar entries under per-entry bounds.
 pub fn parse_ciso_backup_reader<R: Read>(
     reader: R,
     compressed_bytes: u64,
+) -> Result<ParsedArchive, ArchiveError> {
+    parse_ciso_backup_reader_with_limit(reader, compressed_bytes, None)
+}
+
+fn parse_ciso_backup_reader_with_limit<R: Read>(
+    reader: R,
+    compressed_bytes: u64,
+    max_total_tar_bytes: Option<u64>,
 ) -> Result<ParsedArchive, ArchiveError> {
     if compressed_bytes == 0 {
         return Err(ArchiveError::Empty);
@@ -237,10 +242,8 @@ pub fn parse_ciso_backup_reader<R: Read>(
         ));
     }
 
-    let max_tar_bytes =
-        max_tar_bytes_for_compressed(compressed_bytes).ok_or(ArchiveError::TooLarge)?;
     let raw_members =
-        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_tar_bytes)?;
+        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_total_tar_bytes)?;
     let archive_digest = hashing
         .finish_digest()
         .map_err(|_| ArchiveError::Invalid("archive stream could not be read"))?;
@@ -274,12 +277,22 @@ pub fn parse_ciso_backup_reader<R: Read>(
 
         if path == "backup.json.gz" {
             match member.payload {
-                AttachmentPayload::Bytes(bytes) => backup_json_gz = Some(bytes),
+                AttachmentPayload::Bytes(bytes) => {
+                    if bytes.len() > MAX_BACKUP_JSON_BYTES {
+                        return Err(ArchiveError::TooLarge);
+                    }
+                    backup_json_gz = Some(bytes);
+                }
                 AttachmentPayload::Oversized { .. } => return Err(ArchiveError::TooLarge),
             }
         } else if path == "backup-manifest.jsonl" {
             match member.payload {
-                AttachmentPayload::Bytes(bytes) => manifest_bytes = Some(bytes),
+                AttachmentPayload::Bytes(bytes) => {
+                    if bytes.len() > MAX_MANIFEST_BYTES {
+                        return Err(ArchiveError::TooLarge);
+                    }
+                    manifest_bytes = Some(bytes);
+                }
                 AttachmentPayload::Oversized { .. } => return Err(ArchiveError::TooLarge),
             }
         } else if let Some(rest) = path.strip_prefix(ATTACHMENTS_PREFIX) {
@@ -383,15 +396,27 @@ pub(crate) fn decompress_gzip_bounded(
     Ok(output)
 }
 
-/// Streams regular file entries directly out of a gzipped tar stream, enforcing `max_tar_bytes`
-/// on the total decompressed tar byte stream (including trailing padding after tar EOF) and
-/// draining individual entries above `evidence_store::MAX_OBJECT_BYTES` without buffering them.
+/// Streams regular file entries directly out of a gzipped tar stream.
+///
+/// When `max_total_tar_bytes` is `Some(limit)` (single-request uploads), the total decompressed
+/// tar stream (including trailing padding after tar EOF) is capped at `limit`. When `None`
+/// (staged multi-part uploads), there is no total stream decompression cap; each individual tar
+/// entry and trailing EOF section is bounded by `MAX_ARCHIVE_TAR_BYTES`, and entries above
+/// `evidence_store::MAX_OBJECT_BYTES` are drained without buffering them in RAM.
 pub(crate) fn read_gzipped_tar_members<R: Read>(
     reader: R,
-    max_tar_bytes: u64,
+    max_total_tar_bytes: Option<u64>,
 ) -> Result<Vec<RawTarMember>, ArchiveError> {
+    let per_entry_limit = MAX_ARCHIVE_TAR_BYTES as u64;
+    let initial_limit = max_total_tar_bytes.unwrap_or(per_entry_limit);
+    let remaining = Cell::new(initial_limit);
+    let exceeded = Cell::new(false);
     let decoder = GzDecoder::new(reader);
-    let mut bounded = BoundedReader::new(decoder, max_tar_bytes);
+    let mut bounded = BoundedReader {
+        inner: decoder,
+        remaining: &remaining,
+        exceeded: &exceeded,
+    };
     let members = (|| -> Result<Vec<RawTarMember>, ArchiveError> {
         let mut archive = tar::Archive::new(&mut bounded);
         let mut members = Vec::new();
@@ -402,6 +427,9 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
             let mut entry = entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
             let entry_type = entry.header().entry_type();
             if entry_type.is_dir() {
+                if max_total_tar_bytes.is_none() {
+                    remaining.set(per_entry_limit);
+                }
                 continue;
             }
             if !entry_type.is_file() {
@@ -417,6 +445,9 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
                 .header()
                 .size()
                 .map_err(|_| ArchiveError::Invalid("invalid tar entry size"))?;
+            if declared_size > per_entry_limit {
+                return Err(ArchiveError::TooLarge);
+            }
 
             let payload = if declared_size > evidence_store::MAX_OBJECT_BYTES as u64 {
                 // Drain entry inside tar reader without buffering > 8 MiB into RAM.
@@ -438,11 +469,14 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
             };
 
             members.push(RawTarMember { segments, payload });
+            if max_total_tar_bytes.is_none() {
+                remaining.set(per_entry_limit);
+            }
         }
         Ok(members)
     })();
 
-    if bounded.exceeded {
+    if exceeded.get() {
         return Err(ArchiveError::TooLarge);
     }
     let members = members?;
@@ -451,7 +485,7 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
     Ok(members)
 }
 
-fn normalize_tar_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
+pub(crate) fn normalize_tar_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
     if raw_path.is_empty()
         || raw_path.contains('\0')
         || raw_path.contains('\\')

@@ -6,8 +6,9 @@
 //! writes). All queries are scoped strictly to `member.workspace_id`.
 
 use std::{
+    fs::File,
     future::poll_fn,
-    io::{BufReader, ErrorKind},
+    io::{BufReader, ErrorKind, Read},
     pin::Pin,
 };
 
@@ -788,23 +789,26 @@ async fn parse_staged_source(
                     api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed")
                 }
             })?;
-        match platform {
-            MigrationSourcePlatform::CisoAssistant => {
-                parse_ciso_backup_reader(BufReader::new(file), expected_bytes)
-                    .map(Box::new)
-                    .map(ParsedMigrationSource::CisoAssistant)
-                    .map_err(map_archive_error)
-            }
-            MigrationSourcePlatform::Drata => {
-                parse_drata_snapshot_reader(BufReader::new(file), expected_bytes)
-                    .map(Box::new)
-                    .map(ParsedMigrationSource::Drata)
-                    .map_err(map_archive_error)
-            }
-        }
+        parse_staged_file(file, expected_bytes, platform).map_err(map_archive_error)
     })
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?
+}
+
+pub(crate) fn parse_staged_file(
+    file: File,
+    expected_bytes: u64,
+    platform: MigrationSourcePlatform,
+) -> Result<ParsedMigrationSource, ArchiveError> {
+    let reader = BufReader::new(file.take(expected_bytes));
+    match platform {
+        MigrationSourcePlatform::CisoAssistant => parse_ciso_backup_reader(reader, expected_bytes)
+            .map(Box::new)
+            .map(ParsedMigrationSource::CisoAssistant),
+        MigrationSourcePlatform::Drata => parse_drata_snapshot_reader(reader, expected_bytes)
+            .map(Box::new)
+            .map(ParsedMigrationSource::Drata),
+    }
 }
 
 fn map_archive_error(error: ArchiveError) -> ApiFailure {
