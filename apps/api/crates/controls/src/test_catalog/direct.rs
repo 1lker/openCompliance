@@ -359,7 +359,8 @@ mod tests {
             direct_codes(rule.rule.id),
             codes(&[
                 ("aicpa-soc2-security", "CC8.1"),
-                ("iso-iec-27001", "A.8.29")
+                ("iso-iec-27001", "A.8.29"),
+                ("tr-big-rehberi", "3.2.6.7")
             ])
         );
 
@@ -369,7 +370,8 @@ mod tests {
             direct_codes("email-domain-spf-record-published"),
             codes(&[
                 ("aicpa-soc2-security", "CC6.7"),
-                ("iso-iec-27001", "A.5.14")
+                ("iso-iec-27001", "A.5.14"),
+                ("tr-big-rehberi", "3.1.4.8")
             ])
         );
     }
@@ -432,6 +434,8 @@ mod tests {
                 ("iso-iec-27001", "A.5.17"),
                 ("iso-iec-27001", "A.8.12"),
                 ("eu-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("tr-big-rehberi", "3.2.1.7"),
             ]
             .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
         );
