@@ -73,6 +73,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::ALL_USERS_2SV_CATALOG,
     google_directory::SUPER_ADMIN_COUNT_CATALOG,
     google_directory::ENFORCEMENT_POLICY_CATALOG,
+    google_directory::LEAVERS_SUSPENDED_CATALOG,
     CatalogRule {
         rule: gcp::BASIC_ROLES,
         resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
@@ -303,6 +304,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::CATALOG,
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
+    rippling::leavers::END_DATE_CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -317,6 +319,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::SUPER_ADMIN_COUNT_V1,
         google_directory::ENFORCEMENT_POLICY,
         google_directory::ENFORCEMENT_POLICY_V1,
+        google_directory::LEAVERS_SUSPENDED,
     ]
     .into_iter()
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
@@ -325,6 +328,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
     .chain([crate::rippling::rules::RULE])
+    .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
@@ -334,6 +338,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
 pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
     google_directory::PARAMETERS
         .into_iter()
+        .chain([google_directory::LEAVERS_PARAMETERS])
         .chain(github_tests::rules::PARAMETERS)
 }
 
@@ -346,6 +351,7 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn replay_judges() -> Vec<Judge> {
     google_directory::JUDGES
         .into_iter()
+        .chain([google_directory::LEAVERS_JUDGE])
         .chain(github_tests::rules::JUDGES)
         .collect()
 }
