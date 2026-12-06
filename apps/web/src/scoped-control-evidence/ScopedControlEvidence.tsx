@@ -1,29 +1,42 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
+import { Fragment, type ReactNode } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
-import { Fact } from "../ui/Fact";
+import { workspaceHref } from "../routes/paths";
 import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { FreshnessText } from "../ui/status/FreshnessText";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
   scopedControlHref,
+  scopedTotal,
   type FreshnessCounts,
   type ScopeCheckOutcomes,
   type ScopeEvidenceControl,
 } from "./transport";
-import { useScopedControlEvidence } from "./useScopedControlEvidence";
-import { workspaceHref } from "../routes/paths";
+import { SCOPED_EVIDENCE_HEADING_ID, useScopedControlEvidence } from "./useScopedControlEvidence";
+
+const SKELETON_FACTS = [0, 1, 2, 3];
+const SKELETON_ROWS = [0, 1, 2];
 
 /** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", counts with their denominator. */
 export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, evidenced, checkNotPassing }: FreshnessCounts) {
@@ -33,28 +46,174 @@ export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, e
   return parts.join(" · ");
 }
 
-/** Each count of pinned check outcomes as one fact, so a narrow line never splits a count from its outcome. */
-function checkOutcomeFacts({ passed, failed, insufficientEvidence, notApplicable, notReported }: ScopeCheckOutcomes) {
-  const facts = [`${passed} passed`, `${failed} failed`, `${insufficientEvidence} insufficient evidence`];
-  if (notReported) facts.push(`${notReported} not reported`);
-  if (notApplicable) facts.push(`${notApplicable} not applicable`);
-  return facts;
+/**
+ * Scope-level pinned check outcomes through the shared result components: only Failed and
+ * Insufficient evidence draw a badge, and only while their count is above zero.
+ */
+function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes }) {
+  const { passed, failed, insufficientEvidence, notApplicable = 0, notReported = 0 } = outcomes;
+  const items: Array<{ key: string; node: ReactNode }> = [];
+  if (failed > 0) {
+    items.push({
+      key: "failed",
+      node: (
+        <HStack as="span" gap={1.5} vAlign="center">
+          <CheckResultBadge result="failed" />
+          <Text as="span" type="body" hasTabularNumbers>{failed}</Text>
+        </HStack>
+      ),
+    });
+  }
+  if (insufficientEvidence > 0) {
+    items.push({
+      key: "insufficient_evidence",
+      node: (
+        <HStack as="span" gap={1.5} vAlign="center">
+          <CheckResultBadge result="insufficient_evidence" />
+          <Text as="span" type="body" hasTabularNumbers>{insufficientEvidence}</Text>
+        </HStack>
+      ),
+    });
+  }
+  if (notReported > 0) {
+    items.push({
+      key: "not_reported",
+      node: (
+        <HStack as="span" gap={1.5} vAlign="center">
+          <LifecycleText kind="custom_rule" state="not_reported" />
+          <Text as="span" type="body" hasTabularNumbers>{notReported}</Text>
+        </HStack>
+      ),
+    });
+  }
+  if (passed > 0) {
+    items.push({
+      key: "passed",
+      node: (
+        <HStack as="span" gap={1.5} vAlign="center">
+          <CheckResultBadge result="passed" />
+          <Text as="span" type="body" hasTabularNumbers>{passed}</Text>
+        </HStack>
+      ),
+    });
+  }
+  if (notApplicable > 0) {
+    items.push({
+      key: "not_applicable",
+      node: (
+        <HStack as="span" gap={1.5} vAlign="center">
+          <CheckResultBadge result="not_applicable" />
+          <Text as="span" type="body" hasTabularNumbers>{notApplicable}</Text>
+        </HStack>
+      ),
+    });
+  }
+  if (items.length === 0) {
+    return <Text as="span" color="secondary">No pinned checks</Text>;
+  }
+  return (
+    <HStack as="span" gap={3} wrap="wrap" vAlign="center">
+      {items.map((item) => <Fragment key={item.key}>{item.node}</Fragment>)}
+    </HStack>
+  );
 }
 
-function evidenceDetail(control: ScopeEvidenceControl): string {
-  if (control.hasCurrentManualEvidence || control.hasCurrentCheckEvidence) {
-    if (control.hasCurrentManualEvidence && control.hasCurrentCheckEvidence) {
-      return `Manual custody and linked check evidence on revision ${control.revision}`;
-    }
-    if (control.hasCurrentManualEvidence) {
-      return `Manual custody evidence on revision ${control.revision}`;
-    }
-    return `Linked check evidence on revision ${control.revision}`;
+/** Per-control pinned check summary through the shared status components. */
+function ControlCheckOutcomes({ outcomes }: { outcomes: ScopeCheckOutcomes }) {
+  const { passed, failed, insufficientEvidence, notApplicable = 0, notReported = 0 } = outcomes;
+  if (passed + failed + insufficientEvidence + notReported > 0) {
+    return (
+      <PinnedChecksText
+        passed={passed}
+        failed={failed}
+        insufficientEvidence={insufficientEvidence}
+        notReported={notReported}
+      />
+    );
+  }
+  if (notApplicable > 0) {
+    return (
+      <HStack as="span" gap={1.5} vAlign="center">
+        <CheckResultBadge result="not_applicable" />
+        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+          {notApplicable}
+        </Text>
+      </HStack>
+    );
+  }
+  return null;
+}
+
+/** Concise evidence status note for the row's status layer, without repeating revision or freshness. */
+function evidenceNote(control: ScopeEvidenceControl): string | null {
+  if (
+    control.evidenced === false
+    && (control.freshness?.state === "current" || control.freshness?.state === "due_soon")
+  ) {
+    return "Not counted as evidenced";
+  }
+  if (control.hasCurrentManualEvidence && control.hasCurrentCheckEvidence) {
+    return "Manual and check evidence";
+  }
+  if (control.hasCurrentManualEvidence) {
+    return "Manual evidence";
+  }
+  if (control.hasCurrentCheckEvidence) {
+    return "Check evidence";
   }
   if (control.evidenceStatus === "earlier_only") {
-    return `No evidence on current revision ${control.revision}; recorded evidence exists only on an earlier scoped revision`;
+    return "Evidence on earlier revision only";
   }
-  return `No manual custody or linked check evidence recorded on revision ${control.revision} or earlier scoped revisions`;
+  return control.freshness ? null : "No recorded evidence";
+}
+
+/** First-load placeholder matching the selector, facts strip, and three-layer control rows. */
+function ScopedEvidenceSkeleton({
+  label,
+  includeSelector,
+  narrow,
+}: {
+  label: string;
+  includeSelector: boolean;
+  narrow: boolean;
+}) {
+  const facts = SKELETON_FACTS.map((fact) => (
+    <VStack key={fact} gap={1}>
+      <Skeleton width={narrow ? "35%" : "6rem"} height="var(--spacing-3)" radius={1} />
+      <Skeleton width={narrow ? "70%" : "9rem"} height="var(--spacing-4)" radius={1} />
+    </VStack>
+  ));
+  const content = (
+    <VStack gap={3} aria-busy="true">
+      <VisuallyHidden role="status">{label}</VisuallyHidden>
+      <VStack gap={3} aria-hidden="true">
+        {includeSelector && (
+          <VStack gap={1} maxWidth="42rem">
+            <Skeleton width="25%" height="var(--spacing-3)" radius={1} />
+            <Skeleton width="100%" height="var(--spacing-10)" radius={1} />
+          </VStack>
+        )}
+        {narrow ? (
+          <VStack gap={2}>{facts}</VStack>
+        ) : (
+          <HStack gap={4} wrap="wrap">{facts}</HStack>
+        )}
+        <VStack gap={0}>
+          {SKELETON_ROWS.map((row) => (
+            <VStack key={row} gap={0}>
+              {row > 0 && <Divider />}
+              <VStack gap={1} paddingBlock={3}>
+                <Skeleton width={row % 2 === 0 ? "65%" : "50%"} height="var(--spacing-4)" radius={1} />
+                <Skeleton width={row % 2 === 0 ? "45%" : "40%"} height="var(--spacing-3)" radius={1} />
+                <Skeleton width={row % 2 === 0 ? "75%" : "60%"} height="var(--spacing-4)" radius={1} />
+              </VStack>
+            </VStack>
+          ))}
+        </VStack>
+      </VStack>
+    </VStack>
+  );
+  return includeSelector ? <Panel>{content}</Panel> : content;
 }
 
 /** Displays recorded control evidence readiness grouped by saved program scope entry. */
@@ -65,6 +224,7 @@ export default function ScopedControlEvidence({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const narrow = useIsNarrow();
   const {
     scopeStatus,
     scopePaging,
@@ -76,11 +236,11 @@ export default function ScopedControlEvidence({
     readinessStatus,
     readinessErrorKind,
     shown,
+    loadedAt,
     refreshReadiness,
     retryReadiness,
     loadMoreControls,
     recordControlDrillDown,
-    headingRef,
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
@@ -90,47 +250,84 @@ export default function ScopedControlEvidence({
   // With no program scope recorded there is no evidence to show by scope; Program scope says how to record one.
   if (scopePage && scopePage.items.length === 0) return null;
 
+  const programScopeLink = (
+    <Link href={workspaceHref("program-scope")} hasUnderline>
+      Program scope
+    </Link>
+  );
+  const refreshButton = selectedScopeId && scopeStatus === "ready" ? (
+    <Button
+      label="Refresh scoped evidence"
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      isLoading={readinessStatus === "loading" && Boolean(shown)}
+      isDisabled={readinessStatus === "loading"}
+      onClick={() => refreshReadiness()}
+    />
+  ) : undefined;
+  const openControlsAction = lacksViewCapability(access, "controls")
+    ? undefined
+    : <Link href={workspaceHref("controls")} hasUnderline>Open Controls</Link>;
+
+  const readinessFacts = shown && (
+    <>
+      <MetadataListItem label={shown.counts.freshness ? "Evidence freshness" : "Current evidence"}>
+        <Text as="span" hasTabularNumbers>
+          {shown.counts.freshness
+            ? freshnessCountsLabel(shown.counts.freshness)
+            : `${shown.counts.currentEvidence} of ${scopedTotal(shown.counts)}`}
+        </Text>
+      </MetadataListItem>
+      {shown.counts.currentCheckOutcomes && (
+        <MetadataListItem label="Pinned check outcomes">
+          <ScopeCheckOutcomesSummary outcomes={shown.counts.currentCheckOutcomes} />
+        </MetadataListItem>
+      )}
+      <MetadataListItem label="Earlier-revision evidence only">
+        <Text as="span" hasTabularNumbers>
+          {shown.counts.earlierEvidenceOnly}
+        </Text>
+      </MetadataListItem>
+      <MetadataListItem label="Missing evidence">
+        <Text as="span" hasTabularNumbers>
+          {shown.counts.noEvidence}
+        </Text>
+      </MetadataListItem>
+      <MetadataListItem label="Scope links on older revisions only">
+        <Text as="span" hasTabularNumbers>
+          {shown.counts.earlierScopeOnly}
+        </Text>
+      </MetadataListItem>
+    </>
+  );
+
   return (
-    <VStack
-      as="section"
-      aria-labelledby="scoped-control-evidence-heading"
-      gap={2}
+    <Region
+      title="Control evidence by program scope"
+      headingId={SCOPED_EVIDENCE_HEADING_ID}
+      isFocusTarget
+      meta={shown ? <>As of <CheckTimestamp value={shown.asOf} /></> : undefined}
+      description="Recorded manual custody or linked check evidence by control revision. Check results and review decisions are recorded separately."
+      actions={narrow ? programScopeLink : <>{programScopeLink}{refreshButton}</>}
       className="overview-workflow-section"
     >
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-        <Heading level={2} id="scoped-control-evidence-heading" ref={headingRef} tabIndex={-1}>
-          Control evidence by program scope
-        </Heading>
-        <HStack gap={3} wrap="wrap" vAlign="center">
-          <Link href={workspaceHref("program-scope")} hasUnderline>
-            Program scope
-          </Link>
-          {selectedScopeId && scopeStatus === "ready" && (
-            <Button
-              label="Refresh scoped evidence"
-              variant="ghost"
-              size="sm"
-              isLoading={readinessStatus === "loading" && Boolean(shown)}
-              isDisabled={readinessStatus === "loading"}
-              onClick={() => refreshReadiness()}
-            />
-          )}
-        </HStack>
-      </HStack>
+      {narrow && refreshButton && <VStack gap={2}>{refreshButton}</VStack>}
 
-      <Text as="p" type="supporting" color="secondary">
-        Recorded manual custody or linked check evidence by control revision. Check results and review decisions are recorded separately.
-      </Text>
-
-      {scopeStatus === "loading" && !scopePage && <Spinner label="Loading program scope entries" />}
+      {scopeStatus === "loading" && !scopePage && (
+        <ScopedEvidenceSkeleton label="Loading program scope entries" includeSelector narrow={narrow} />
+      )}
       {scopeStatus === "unavailable" && (
-        <Banner role="alert" status="warning" title="Scoped control evidence is unavailable." />
+        <Banner
+          role="alert"
+          status="warning"
+          title={<Heading level={3}>Scoped control evidence unavailable</Heading>}
+        />
       )}
       {scopeStatus === "error" && !scopePage && (
         <Banner
           role="alert"
           status="error"
-          title="Could not load program scope entries."
+          title={<Heading level={3}>Could not load program scope entries</Heading>}
           endContent={
             <Button
               label="Retry"
@@ -143,205 +340,196 @@ export default function ScopedControlEvidence({
       {scopePage && scopePage.items.length > 0 && (
         <Panel>
           <VStack gap={3}>
-          <VStack gap={2} maxWidth="38rem">
-            <Selector
-              ref={selectorRef}
-              label="Program scope"
-              value={selectedScopeId}
-              onChange={(value) => {
-                if (value) selectScope(value);
-              }}
-              width="100%"
-              options={scopePage.items.map((entry) => ({
-                value: entry.id,
-                label: entry.name,
-                description: scopeKinds[entry.kind],
-              }))}
-              renderValue={(option) =>
-                typeof option.description === "string"
-                  ? `${option.label ?? option.value} (${option.description})`
-                  : (option.label ?? option.value)
-              }
-            />
-            {scopePaging === "error" && (
-              <Banner
-                role="alert"
-                status="error"
-                title="Could not load older scope entries."
-                endContent={
-                  <Button
-                    label="Retry"
-                    variant="secondary"
-                    onClick={() => loadOlderScopes(loadOlderScopesRef.current)}
-                  />
+            <VStack gap={2} maxWidth="42rem">
+              <Selector
+                ref={selectorRef}
+                label="Program scope"
+                value={selectedScopeId}
+                onChange={(value) => {
+                  if (value) selectScope(value);
+                }}
+                width="100%"
+                options={scopePage.items.map((entry) => ({
+                  value: entry.id,
+                  label: entry.name,
+                  description: scopeKinds[entry.kind],
+                }))}
+                renderValue={(option) =>
+                  typeof option.description === "string"
+                    ? `${option.label ?? option.value} · ${option.description}`
+                    : (option.label ?? option.value)
                 }
               />
-            )}
-            {scopePage.nextBefore !== null && scopePaging !== "error" && (
-              <VStack hAlign="start">
-                <Button
-                  ref={loadOlderScopesRef}
-                  label="Load older scope entries"
-                  variant="secondary"
-                  size="sm"
-                  isLoading={scopePaging === "loading"}
-                  onClick={() => loadOlderScopes(loadOlderScopesRef.current)}
-                />
-              </VStack>
-            )}
-          </VStack>
-
-          {selectedScopeId && scopeStatus !== "unavailable" && (
-            <>
-              {readinessStatus === "loading" && !shown && (
-                <Spinner label="Loading scoped control evidence" />
-              )}
-              {readinessStatus === "unavailable" && (
-                <Banner role="alert" status="warning" title="Scoped control evidence is unavailable." />
-              )}
-              {readinessStatus === "error" && (
+              {scopePaging === "error" && (
                 <Banner
                   role="alert"
                   status="error"
-                  title={
-                    readinessErrorKind === "more"
-                      ? "Could not load more scoped controls."
-                      : "Could not load scoped control evidence."
-                  }
+                  title={<Heading level={3}>Could not load older scope entries</Heading>}
                   endContent={
                     <Button
                       label="Retry"
                       variant="secondary"
-                      onClick={() => retryReadiness()}
+                      onClick={() => loadOlderScopes(loadOlderScopesRef.current)}
                     />
                   }
                 />
               )}
-              {shown && (
-                <VStack gap={3}>
-                  <MetadataList label={{ position: "top" }} columns="multi">
-                    <MetadataListItem label="Selected scope">
-                      <Text as="span">
-                        {shown.scopeEntry.name} · {scopeKinds[shown.scopeEntry.kind]}
-                      </Text>
-                    </MetadataListItem>
-                    {shown.counts.freshness && (
-                      <MetadataListItem label="Evidence freshness">
-                        <Text as="span" hasTabularNumbers>
-                          {freshnessCountsLabel(shown.counts.freshness)}
-                        </Text>
-                      </MetadataListItem>
-                    )}
-                    {shown.counts.currentCheckOutcomes && (
-                      <MetadataListItem label="Pinned check outcomes">
-                        <Text as="span" hasTabularNumbers className="oc-facts-line">
-                          {checkOutcomeFacts(shown.counts.currentCheckOutcomes).map((fact) => <Fact key={fact}>{fact}</Fact>)}
-                        </Text>
-                      </MetadataListItem>
-                    )}
-                    <MetadataListItem label="Earlier-revision evidence only">
-                      <Text as="span" hasTabularNumbers>
-                        {shown.counts.earlierEvidenceOnly}
-                      </Text>
-                    </MetadataListItem>
-                    <MetadataListItem label="Missing evidence">
-                      <Text as="span" hasTabularNumbers>
-                        {shown.counts.noEvidence}
-                      </Text>
-                    </MetadataListItem>
-                    <MetadataListItem label="Scope links on older revisions only">
-                      <Text as="span" hasTabularNumbers>
-                        {shown.counts.earlierScopeOnly}
-                      </Text>
-                    </MetadataListItem>
-                    <MetadataListItem label="As of">
-                      <CheckTimestamp value={shown.asOf} />
-                    </MetadataListItem>
-                  </MetadataList>
-
-                  {shown.controls.length > 0 ? (
-                    <List aria-label="Scoped controls" density="compact" hasDividers edge="flush">
-                      {shown.controls.map((control) => (
-                        <ListItem
-                          key={control.id}
-                          label={
-                            <Link
-                              href={scopedControlHref(control.id, control.revision)}
-                              hasUnderline
-                              className="overview-prewrap-link"
-                              onClick={(event) => recordControlDrillDown(event, control.id)}
-                              ref={(element) => {
-                                if (element) controlLinks.current.set(control.id, element);
-                                else controlLinks.current.delete(control.id);
-                              }}
-                            >
-                              {control.title}
-                            </Link>
-                          }
-                          description={
-                            <VStack gap={0.5}>
-                              {control.freshness && (
-                                <FreshnessText state={control.freshness.state} date={control.freshness.date} />
-                              )}
-                              {control.evidenced === false
-                                && (control.freshness?.state === "current" || control.freshness?.state === "due_soon") && (
-                                <Text type="supporting" color="secondary">
-                                  Not counted as evidenced while a pinned check failed, lacks evidence or is not reported
-                                </Text>
-                              )}
-                              <Text type="supporting" color="secondary">
-                                {evidenceDetail(control)}
-                              </Text>
-                              {control.currentCheckOutcomes
-                                && (control.hasCurrentCheckEvidence || Boolean(control.currentCheckOutcomes.notApplicable)) && (
-                                <Text type="supporting" color="secondary" className="oc-facts-line">
-                                  {checkOutcomeFacts(control.currentCheckOutcomes).map((fact, index) => (
-                                    <Fact key={fact}>{index === 0 ? `Pinned checks: ${fact}` : fact}</Fact>
-                                  ))}
-                                </Text>
-                              )}
-                              <MemberPerson
-                                person={control.owner}
-                                operator={control.ownerActive}
-                                secondary={`Owner · Revision ${control.revision}`}
-                              />
-                            </VStack>
-                          }
-                        />
-                      ))}
-                    </List>
-                  ) : shown.counts.earlierScopeOnly > 0 ? (
-                    <Text as="p" color="secondary">
-                      No current applicable control revisions are assigned to this scope.{" "}
-                      {shown.counts.earlierScopeOnly} applicable{" "}
-                      {shown.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope
-                      links only on earlier revisions.
-                    </Text>
-                  ) : (
-                    <Text as="p" color="secondary">
-                      No current applicable controls are assigned to this scope.
-                    </Text>
-                  )}
-
-                  {shown.nextBefore && readinessStatus !== "error" && (
-                    <VStack hAlign="start">
-                      <Button
-                        label="Load more scoped controls"
-                        variant="secondary"
-                        size="sm"
-                        ref={loadMoreRef}
-                        isLoading={readinessStatus === "loading"}
-                        onClick={() => loadMoreControls(loadMoreRef.current)}
-                      />
-                    </VStack>
-                  )}
+              {scopePage.nextBefore !== null && scopePaging !== "error" && (
+                <VStack hAlign={narrow ? "stretch" : "start"}>
+                  <Button
+                    ref={loadOlderScopesRef}
+                    label="Load older scope entries"
+                    variant="secondary"
+                    width={narrow ? "100%" : undefined}
+                    isLoading={scopePaging === "loading"}
+                    onClick={() => loadOlderScopes(loadOlderScopesRef.current)}
+                  />
                 </VStack>
               )}
-            </>
-          )}
+            </VStack>
+
+            {selectedScopeId && scopeStatus !== "unavailable" && (
+              <>
+                {readinessStatus === "loading" && !shown && (
+                  <ScopedEvidenceSkeleton label="Loading scoped control evidence" includeSelector={false} narrow={narrow} />
+                )}
+                {readinessStatus === "unavailable" && (
+                  <Banner
+                    role="alert"
+                    status="warning"
+                    title={<Heading level={3}>Scoped control evidence unavailable</Heading>}
+                  />
+                )}
+                {readinessStatus === "error" && (
+                  readinessErrorKind === "load" && shown ? (
+                    <Banner
+                      role="alert"
+                      status="warning"
+                      title={<Heading level={3}>Could not refresh scoped control evidence</Heading>}
+                      description={loadedAt ? <>Showing earlier results loaded <CheckTimestamp value={loadedAt} />.</> : undefined}
+                      endContent={
+                        <Button
+                          label="Retry"
+                          variant="secondary"
+                          onClick={() => retryReadiness()}
+                        />
+                      }
+                    />
+                  ) : (
+                    <Banner
+                      role="alert"
+                      status="error"
+                      title={
+                        <Heading level={3}>
+                          {readinessErrorKind === "more"
+                            ? "Could not load more scoped controls"
+                            : "Could not load scoped control evidence"}
+                        </Heading>
+                      }
+                      endContent={
+                        <Button
+                          label="Retry"
+                          variant="secondary"
+                          onClick={() => retryReadiness()}
+                        />
+                      }
+                    />
+                  )
+                )}
+                {shown && (
+                  <VStack gap={3}>
+                    {narrow ? (
+                      <MetadataList label={{ position: "top" }}>{readinessFacts}</MetadataList>
+                    ) : (
+                      <MetadataList orientation="horizontal">{readinessFacts}</MetadataList>
+                    )}
+
+                    {shown.controls.length > 0 ? (
+                      <List aria-label="Scoped controls" hasDividers edge="flush">
+                        {shown.controls.map((control) => {
+                          const note = evidenceNote(control);
+                          const outcomes = control.currentCheckOutcomes ? (
+                            <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
+                          ) : null;
+                          return (
+                            <ListItem
+                              key={control.id}
+                              label={
+                                <Link
+                                  href={scopedControlHref(control.id, control.revision)}
+                                  hasUnderline
+                                  className="overview-prewrap-link"
+                                  onClick={(event) => recordControlDrillDown(event, control.id)}
+                                  ref={(element) => {
+                                    if (element) controlLinks.current.set(control.id, element);
+                                    else controlLinks.current.delete(control.id);
+                                  }}
+                                >
+                                  {control.title}
+                                </Link>
+                              }
+                              description={
+                                <VStack gap={1}>
+                                  <MemberPerson
+                                    person={control.owner}
+                                    operator={control.ownerActive}
+                                    secondary={`Owner · Revision ${control.revision}`}
+                                    inline
+                                  />
+                                  <HStack as="span" gap={3} wrap="wrap" vAlign="center">
+                                    {control.freshness && (
+                                      <FreshnessText state={control.freshness.state} date={control.freshness.date} />
+                                    )}
+                                    {outcomes}
+                                    {note && (
+                                      <Text as="span" type="supporting" color="secondary">
+                                        {note}
+                                      </Text>
+                                    )}
+                                  </HStack>
+                                </VStack>
+                              }
+                            />
+                          );
+                        })}
+                      </List>
+                    ) : shown.counts.earlierScopeOnly > 0 ? (
+                      <EmptyState
+                        isCompact
+                        headingLevel={3}
+                        title="No current applicable controls in this scope"
+                        description={`${shown.counts.earlierScopeOnly} applicable ${shown.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links only on earlier revisions. Update their current revisions on Controls to include them here.`}
+                        actions={openControlsAction}
+                      />
+                    ) : (
+                      <EmptyState
+                        isCompact
+                        headingLevel={3}
+                        title="No controls assigned to this scope"
+                        description="Link applicable controls to this scope entry on Controls to track their evidence here."
+                        actions={openControlsAction}
+                      />
+                    )}
+
+                    {shown.nextBefore && readinessStatus !== "error" && (
+                      <VStack hAlign={narrow ? "stretch" : "start"}>
+                        <Button
+                          label="Load more scoped controls"
+                          variant="secondary"
+                          width={narrow ? "100%" : undefined}
+                          ref={loadMoreRef}
+                          isLoading={readinessStatus === "loading"}
+                          onClick={() => loadMoreControls(loadMoreRef.current)}
+                        />
+                      </VStack>
+                    )}
+                  </VStack>
+                )}
+              </>
+            )}
           </VStack>
         </Panel>
       )}
-    </VStack>
+    </Region>
   );
 }
