@@ -1,28 +1,37 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { VStack } from "@astryxdesign/core/VStack";
 import GitHubConnection from "../../GitHubConnection";
-import { PageHeaderDescription } from "../../ui/PageHeader";
+import { PageWithHeader } from "../../ui/PageHeader";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
-import { useWorkspaceRoute } from "../workspaceRouteContext";
+import { useOwnPageHeader, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
+
+const GITHUB_DESCRIPTION = "What Open Compliance reads from GitHub, when it runs and how its tests ran.";
 
 export default function GitHubScreen() {
   const { access, sessionKey, verifyingNavigation, overview } = useWorkspaceRoute();
-  if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
+  const admitted = access?.role === "operator";
+  useOwnPageHeader(admitted && !verifyingNavigation);
+  if (!admitted) return <OverviewFallback overview={overview} />;
+  if (verifyingNavigation) return <WorkspacePending view="github" />;
   return (
-    <>
-      <PageHeaderDescription>
-        What Open Compliance reads from GitHub, when it runs and how its tests ran.
-      </PageHeaderDescription>
+    <VStack gap={2}>
       <Breadcrumbs label="Connector navigation">
         <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
         <BreadcrumbItem isCurrent>GitHub connection</BreadcrumbItem>
       </Breadcrumbs>
-      {verifyingNavigation ? (
-        <WorkspacePending view="github" />
-      ) : (
-        <GitHubConnection key={sessionKey} />
-      )}
-    </>
+      <VStack gap={5}>
+        <PageWithHeader
+          header={{
+            title: "GitHub connection",
+            mark: { kind: "connector", id: "github" },
+            description: GITHUB_DESCRIPTION,
+          }}
+        >
+          <GitHubConnection key={sessionKey} />
+        </PageWithHeader>
+      </VStack>
+    </VStack>
   );
 }

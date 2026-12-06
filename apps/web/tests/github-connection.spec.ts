@@ -445,6 +445,11 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   const breadcrumb = page.getByRole("navigation", { name: "Connector navigation" });
   const connectorsCrumb = breadcrumb.getByRole("link", { name: "Connectors", exact: true });
   await expect(connectorsCrumb).toHaveAttribute("href", "/connectors");
+  const precedesHeading = await breadcrumb.evaluate((nav) => {
+    const h1 = document.querySelector("h1");
+    return h1 !== null && Boolean(nav.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(precedesHeading).toBe(true);
 
   const notSetUp = page.getByRole("group", { name: "GitHub connection" });
   await expectNotSetUp(notSetUp, { isOperator: true });

@@ -171,7 +171,7 @@ export function RepositoryTable({ repositories, onDecide }: {
         {
           key: "repository",
           header: "Repository",
-          width: proportional(1.5),
+          width: proportional(1.4),
           renderCell: (repository) => (
             <VStack gap={1}>
               <RepositoryName repository={repository} />
@@ -182,13 +182,13 @@ export function RepositoryTable({ repositories, onDecide }: {
         {
           key: "decision",
           header: "Decision",
-          width: proportional(1.3),
+          width: proportional(1.2),
           renderCell: (repository) => <DecisionCell repository={repository} />,
         },
         {
           key: "coverage",
           header: "Coverage",
-          width: proportional(1.1),
+          width: proportional(1.15),
           renderCell: (repository) => (
             <VStack gap={1}>
               <CoverageCell repository={repository} />
@@ -199,7 +199,7 @@ export function RepositoryTable({ repositories, onDecide }: {
         {
           key: "actions",
           header: "Actions",
-          width: proportional(0.9),
+          width: proportional(1.25),
           align: "end",
           renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} />,
         },
