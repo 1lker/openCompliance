@@ -593,18 +593,14 @@ mod tests {
                     )
                 };
                 assert_eq!(
-                    mapping.requirements,
-                    item.requirements,
+                    mapping.requirements, item.requirements,
                     "{} in {}",
-                    item.policy,
-                    pack.file.framework
+                    item.policy, pack.file.framework
                 );
                 assert_eq!(
-                    mapping.basis,
-                    basis,
+                    mapping.basis, basis,
                     "{} in {}",
-                    item.policy,
-                    pack.file.framework
+                    item.policy, pack.file.framework
                 );
                 checked += 1;
             }

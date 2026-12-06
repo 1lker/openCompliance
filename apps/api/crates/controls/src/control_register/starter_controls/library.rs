@@ -335,7 +335,11 @@ mod tests {
     /// control's own text, or the policy it asks for, does not meet what the requirement asks
     /// of its maker, importer, distributor or deployer, so the requirement stays a visible gap.
     const TEXT_DOES_NOT_MEET: [(&str, &str, &str); 21] = [
-        ("logging-and-monitoring-policy", "eu-ai-act", "ART-12(1)-(2)"),
+        (
+            "logging-and-monitoring-policy",
+            "eu-ai-act",
+            "ART-12(1)-(2)",
+        ),
         ("supplier-security-policy", "eu-ai-act", "ART-23(1)"),
         ("supplier-security-policy", "eu-ai-act", "ART-24(1)"),
         ("data-protection-policy", "eu-ai-act", "ART-27(3)"),

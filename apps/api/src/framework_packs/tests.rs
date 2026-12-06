@@ -1100,8 +1100,10 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
         &app,
         &format!("{PACKS}/imports"),
         Some(&operator),
-        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"import-own",
-            "format":"json","content":custom.to_string()})),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"import-own",
+            "format":"json","content":custom.to_string()}),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
