@@ -4,7 +4,9 @@
 pub mod google_routes;
 pub mod google_schedule;
 
-use open_compliance_connectors::{connector_contract, connector_inventory, hr_roster};
+use open_compliance_connectors::{
+    connector_contract, connector_inventory, hr_roster, test_settings,
+};
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, config, limits, oidc_store, people,
     server_secret, valid_id,

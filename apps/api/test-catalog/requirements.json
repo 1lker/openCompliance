@@ -2016,6 +2016,30 @@
       ]
     },
     {
+      "rule": "github.code-scanning-critical-high-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-code-scanning-critical-high-within-sla"
+      },
+      "review": "Evidences that every code scanning alert of critical or high security severity, a weakness found in the code, is closed within the days the operator set for its severity.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.code-scanning-enabled",
       "source": {
         "file": "tests-github.json",
@@ -2053,6 +2077,78 @@
         "test": "github-dependabot-alerts-enabled"
       },
       "review": "Evidences that Dependabot detects known vulnerabilities in the dependencies of every in-scope repository.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-critical-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-critical-within-sla"
+      },
+      "review": "Evidences that every critical Dependabot alert, a known vulnerability in a dependency, is closed within the days the operator set, with Dependabot alerts on.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-high-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-high-within-sla"
+      },
+      "review": "Evidences that every high severity Dependabot alert, a known vulnerability in a dependency, is closed within the days the operator set, with Dependabot alerts on.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-medium-low-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-medium-low-within-sla"
+      },
+      "review": "Evidences that every medium and low severity Dependabot alert, a known vulnerability in a dependency, is closed within the days the operator set for its severity, with Dependabot alerts on.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2212,6 +2308,45 @@
       ]
     },
     {
+      "rule": "github.repository-visibility-approved",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-repository-visibility-approved"
+      },
+      "review": "Evidences that no repository's source code is public unless the operator approved that repository to be public.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.4",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.required-approving-reviews",
       "source": {
         "file": "tests-github.json",
@@ -2256,6 +2391,37 @@
           "edition": "2022",
           "requirements": [
             "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.secret-alerts-resolved",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-secret-alerts-resolved"
+      },
+      "review": "Evidences that every credential secret scanning finds committed to a repository has its alert closed within the days the operator set.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.7"
           ]
         }
       ]
@@ -2696,7 +2862,7 @@
         "file": "tests-google-workspace.json",
         "test": "google-workspace-leavers-suspended"
       },
-      "review": "Evidences that the account of every person the HR roster records as having left can no longer sign in once the grace days after their end date have passed, so their access is removed when it is no longer authorised. Returning equipment and duties after leaving are not read.",
+      "review": "Evidences that the account of every person the HR roster records as having left can no longer sign in once the grace days after their end date have passed, so their access rights are updated when they leave. Returning equipment and duties after leaving are not read.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2711,6 +2877,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
           ]
         }
       ]
@@ -2954,7 +3127,7 @@
         "file": "tests-rippling.json",
         "test": "rippling-leavers-have-end-date"
       },
-      "review": "Evidences only that every worker Rippling records as terminated has an end date, the date the offboarding tests count from; no requirement of the three packs asks for exactly that.",
+      "review": "Evidences only that every worker Rippling records as terminated has an end date, the date the offboarding tests count from; no requirement of the shipped packs asks for exactly that.",
       "mappings": []
     },
     {

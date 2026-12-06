@@ -173,6 +173,8 @@ pub const ADMINISTER: Admits =
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
 /// Approval: publishing policies, approving vendors and deciding check exceptions.
 pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
+/// Test settings: the parameters each test judges with.
+pub const SET_TEST_SETTINGS: Admits = Admits::holding(Capability::TestSettings, Reach::Workspace);
 /// Contribution that reads every control and changes the member's own.
 pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach::OwnControls);
 /// Contribution to the work assigned to the member.
@@ -186,6 +188,15 @@ pub const ADMINISTER_OR_MANAGE_PROGRAM: Admits = Admits {
         (Capability::ProgramManagement, Reach::Workspace),
     ]),
     external: &[],
+};
+/// Reads of the test catalogue and each test's page: contribution that reads every control, test
+/// settings, whose holders change a test's settings on its page, and external reviewers.
+pub const READ_TESTS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::Contribution, Reach::OwnControls),
+        (Capability::TestSettings, Reach::Workspace),
+    ]),
+    external: &[Role::Reviewer],
 };
 /// Every member, each reading only their own.
 pub const ANY_MEMBER: Admits = Admits {

@@ -31,6 +31,8 @@ pub(super) struct User {
     pub(super) suspended: bool,
     pub(super) archived: bool,
     pub(super) org_unit: &'static str,
+    /// The addresses an administrator gave the account besides its primary email.
+    pub(super) aliases: &'static [&'static str],
 }
 
 impl Default for User {
@@ -41,6 +43,7 @@ impl Default for User {
             suspended: false,
             archived: false,
             org_unit: "/",
+            aliases: &[],
         }
     }
 }
@@ -311,10 +314,32 @@ fn user_resource(directory: &Directory, id: &str, user: &User) -> Value {
         "isEnrolledIn2Sv": user.enrolled,
         "isEnforcedIn2Sv": user.enforced,
         "primaryEmail": format!("admin-{id}@northwind.example"),
+        "aliases": user.aliases,
         "name": { "fullName": format!("Administrator {id}") },
         "orgUnitPath": user.org_unit,
         "lastLoginTime": "2026-12-01T09:30:00.000Z",
     })
+}
+
+/// `resource` with only the fields a partial response asks for, as Google returns it: `fields`
+/// such as `users(id,name/fullName),nextPageToken` keeps `id` and `name`. Without `fields`, every
+/// field.
+fn requested_fields(mut resource: Value, fields: Option<&String>) -> Value {
+    let Some(inner) = fields
+        .and_then(|fields| fields.strip_prefix("users("))
+        .and_then(|rest| rest.split_once(')'))
+        .map(|(inner, _)| inner)
+    else {
+        return resource;
+    };
+    let wanted: Vec<&str> = inner
+        .split(',')
+        .map(|field| field.split('/').next().unwrap_or(field))
+        .collect();
+    if let Some(object) = resource.as_object_mut() {
+        object.retain(|key, _| wanted.contains(&key.as_str()));
+    }
+    resource
 }
 
 /// Every user over pages of ten, with an empty page that still carries a token before the last.
@@ -337,7 +362,9 @@ async fn list_users(
     let all: Vec<Value> = directory
         .users
         .iter()
-        .map(|(id, user)| user_resource(&directory, id, user))
+        .map(|(id, user)| {
+            requested_fields(user_resource(&directory, id, user), query.get("fields"))
+        })
         .collect();
     let start: usize = match page.as_deref() {
         None => 0,

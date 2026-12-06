@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
     AccountObservation, Reading, SCOPES, SourceError,
     admins::{self, Administrator, Difference, Part},
-    users::Parameters,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,7 +20,7 @@ use crate::{
         health::{self, HealthChange},
         store,
     },
-    hr_roster,
+    hr_roster, test_settings,
 };
 
 pub(crate) const COLLECTED: &str = "google_workspace_collected";
@@ -222,24 +221,35 @@ pub(crate) async fn record_tests(
     workspace: &str,
     customer: &str,
     reading: &Reading,
-    parameters: &Parameters,
     granted: &[String],
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
     let roster = hr_roster::latest(connection, workspace).await?;
     let run = google_directory::Run {
+        workspace,
         customer,
         granted,
         started_at,
         finished_at: Utc::now(),
     };
-    let results = [
-        google_directory::all_users_result(&run, reading, parameters),
-        google_directory::super_admin_count_result(&run, reading, parameters),
-        google_directory::enforcement_result(&run, reading, parameters),
-        google_directory::leavers_result(workspace, &run, reading, roster.as_ref(), parameters),
-    ];
-    for result in &results {
+    // The settings as they stand now; each result records them, so a later change applies from
+    // the next run only.
+    let [enrollment, super_admins, enforcement] = google_directory::PARAMETERS;
+    let settings = google_directory::UserTestSettings {
+        enrollment: test_settings::resolve(&mut *connection, workspace, &enrollment).await?,
+        super_admins: test_settings::resolve(&mut *connection, workspace, &super_admins).await?,
+        enforcement: test_settings::resolve(&mut *connection, workspace, &enforcement).await?,
+    };
+    let leavers = test_settings::resolve(
+        &mut *connection,
+        workspace,
+        &google_directory::LEAVERS_PARAMETERS,
+    )
+    .await?;
+    let [enrollment, super_admins, enforcement] =
+        google_directory::user_list_results(&run, reading, &settings);
+    let leavers = google_directory::leavers_result(&run, reading, roster.as_ref(), &leavers);
+    for result in [&enrollment, &super_admins, &enforcement, &leavers] {
         store::record(connection, workspace, result)
             .await
             .map_err(|_| RecordError::Check)?;

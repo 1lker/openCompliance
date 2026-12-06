@@ -1,11 +1,10 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use open_compliance_google_workspace::{
-    Reading, SCOPES, SourceError,
-    users::{Parameters, User},
-};
+use open_compliance_google_workspace::{Reading, SCOPES, SourceError, users::User};
 use serde_json::json;
 
-use super::{GRACE_DAYS_PARAMETER, LEAVERS_SUSPENDED, leavers_result};
+use super::{
+    LEAVER_GRACE_DAYS, LEAVERS_JUDGE, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED, leavers_result,
+};
 use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome, Provider,
@@ -13,6 +12,7 @@ use crate::{
         portable::{self, Bundle, FORMAT},
     },
     hr_roster::{Person, Recorded, Roster, Status},
+    test_settings::{Settings, State, Value},
 };
 
 const WORKSPACE: &str = "northwind";
@@ -39,6 +39,7 @@ fn granted() -> Vec<String> {
 
 fn run(granted: &[String]) -> Run<'_> {
     Run {
+        workspace: WORKSPACE,
         customer: "Cfixture",
         granted,
         started_at: at("2026-12-06T10:00:00Z"),
@@ -96,18 +97,22 @@ fn roster(people: Vec<Person>) -> Recorded {
     }
 }
 
-fn grace(days: Option<u32>) -> Parameters {
-    Parameters::default().with_leaver_grace_days(days)
+/// The test's settings with the grace days set to `days`, or unset.
+fn grace(days: Option<u16>) -> Settings {
+    let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters);
+    match days {
+        Some(days) => settings.with(LEAVER_GRACE_DAYS.key, Value::Days { days }),
+        None => settings,
+    }
 }
 
-fn check(users: Vec<User>, people: Vec<Person>, days: Option<u32>) -> CheckResult {
+fn check(users: Vec<User>, people: Vec<Person>, days: Option<u16>) -> CheckResult {
     let granted = granted();
     let reading = Reading {
         users: Ok(users),
         policies: Ok(Vec::new()),
     };
     leavers_result(
-        WORKSPACE,
         &run(&granted),
         &reading,
         Some(&roster(people)),
@@ -123,7 +128,13 @@ fn fact<'a>(result: &'a CheckResult, key: &str) -> Option<(&'a str, &'a str)> {
         .map(|fact| (fact.label.as_str(), fact.detail.as_str()))
 }
 
-/// The exported record of `result`, replayed offline as a reader of the file would.
+/// The observation of the person `id` who left.
+fn person<'a>(result: &'a CheckResult, id: &str) -> Option<(&'a str, &'a str)> {
+    (0..4).find_map(|rank| fact(result, &format!("who-left-{rank}-{id}")))
+}
+
+/// The exported record of `result`, replayed offline as a reader of the file would, judged again
+/// with the grace days it recorded.
 fn replayed(result: &CheckResult) -> Outcome {
     let bundle = Bundle {
         format: FORMAT.to_owned(),
@@ -131,7 +142,10 @@ fn replayed(result: &CheckResult) -> Outcome {
         check_id: result.check_id().unwrap(),
         record: result.document().unwrap(),
     };
-    bundle.replay([LEAVERS_SUSPENDED]).unwrap().outcome
+    bundle
+        .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+        .unwrap()
+        .outcome
 }
 
 #[test]
@@ -153,14 +167,11 @@ fn a_leaver_with_no_account_or_one_that_cannot_sign_in_passes_and_one_still_acti
         passed.collection().coverage.state(),
         CoverageState::Complete
     );
-    assert_eq!(
-        fact(&passed, "leaver-w-cleo").unwrap().0,
-        "Account suspended"
-    );
-    assert_eq!(fact(&passed, "leaver-w-dev").unwrap().0, "Account archived");
-    assert_eq!(fact(&passed, "leaver-w-gone").unwrap().0, "No account");
+    assert_eq!(person(&passed, "w-cleo").unwrap().0, "Account suspended");
+    assert_eq!(person(&passed, "w-dev").unwrap().0, "Account archived");
+    assert_eq!(person(&passed, "w-gone").unwrap().0, "No account");
     assert!(
-        fact(&passed, "leaver-w-ana").is_none(),
+        person(&passed, "w-ana").is_none(),
         "a person still employed is not judged"
     );
     assert_eq!(replayed(&passed), Outcome::Passed);
@@ -170,7 +181,7 @@ fn a_leaver_with_no_account_or_one_that_cannot_sign_in_passes_and_one_still_acti
     people[3] = leaver("w-ana", Some("ana@northwind.example"), Some(ago(30)));
     let failed = check(users, people, Some(14));
     assert_eq!(failed.outcome(), Outcome::Failed);
-    let (label, detail) = fact(&failed, "leaver-w-ana").unwrap();
+    let (label, detail) = person(&failed, "w-ana").unwrap();
     assert_eq!(label, "Account still active");
     assert!(
         detail.contains("ana@northwind.example") && detail.contains("User 3"),
@@ -198,14 +209,21 @@ fn unset_grace_days_leave_only_an_account_still_active_after_the_end_date_undeci
         None,
     );
     assert_eq!(undecided.outcome(), Outcome::InsufficientEvidence);
+    // Ana was not judged: coverage is not complete, and an evidence gap says why.
     assert_eq!(
         undecided.collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
     );
-    let (label, detail) = fact(&undecided, &format!("parameter-{GRACE_DAYS_PARAMETER}")).unwrap();
-    assert_eq!(label, "Parameter not set");
-    assert!(detail.contains(GRACE_DAYS_PARAMETER), "{detail}");
-    assert_eq!(fact(&undecided, "leaver-w-ana").unwrap().0, "Undecided");
+    assert_eq!(
+        undecided.collection().coverage.reasons(),
+        [CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(
+        fact(&undecided, "evidence-gap-grace-days").unwrap().0,
+        "Evidence gap"
+    );
+    assert_eq!(undecided.settings()[0].state, State::Unset);
+    assert_eq!(person(&undecided, "w-ana").unwrap().0, "Undecided");
     assert_eq!(replayed(&undecided), Outcome::InsufficientEvidence);
 
     // Every account that matters is suspended: no grace days would change that.
@@ -219,6 +237,12 @@ fn unset_grace_days_leave_only_an_account_still_active_after_the_end_date_undeci
         None,
     );
     assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_eq!(
+        passed.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(fact(&passed, "evidence-gap-grace-days").is_none());
+    assert_eq!(replayed(&passed), Outcome::Passed);
 
     // Ana's last day is today: she is not due whatever the grace days.
     let not_due = check(
@@ -227,7 +251,7 @@ fn unset_grace_days_leave_only_an_account_still_active_after_the_end_date_undeci
         None,
     );
     assert_eq!(not_due.outcome(), Outcome::NotApplicable);
-    assert_eq!(fact(&not_due, "leaver-w-ana").unwrap().0, "Not due yet");
+    assert_eq!(person(&not_due, "w-ana").unwrap().0, "Not due yet");
     assert_eq!(replayed(&not_due), Outcome::NotApplicable);
 }
 
@@ -242,8 +266,8 @@ fn an_account_is_due_the_day_after_the_end_date_plus_the_grace_days() {
         // With no grace days, the end date itself is not due, the day after it is.
         (ago(0), 0, Outcome::NotApplicable),
         (ago(1), 0, Outcome::Failed),
-        // A sum past the last date the calendar holds is never due, and does not overflow.
-        (ago(1), u32::MAX, Outcome::NotApplicable),
+        // The longest grace days a setting holds.
+        (ago(1), u16::MAX, Outcome::NotApplicable),
     ] {
         assert_eq!(
             check(users.clone(), ana(end), Some(days)).outcome(),
@@ -285,19 +309,13 @@ fn a_work_email_that_is_an_alias_of_an_account_is_matched_to_that_account() {
         )];
         let failed = check(vec![active.clone()], people.clone(), Some(14));
         assert_eq!(failed.outcome(), Outcome::Failed);
-        assert_eq!(
-            fact(&failed, "leaver-w-dana").unwrap().0,
-            "Account still active"
-        );
+        assert_eq!(person(&failed, "w-dana").unwrap().0, "Account still active");
 
         let mut suspended = active;
         suspended.suspended = true;
         let passed = check(vec![suspended], people, Some(14));
         assert_eq!(passed.outcome(), Outcome::Passed);
-        assert_eq!(
-            fact(&passed, "leaver-w-dana").unwrap().0,
-            "Account suspended"
-        );
+        assert_eq!(person(&passed, "w-dana").unwrap().0, "Account suspended");
     }
 }
 
@@ -313,7 +331,7 @@ fn an_account_another_person_on_the_roster_reaches_is_not_the_leavers_alone() {
     ];
     let result = check(vec![rehired], people, Some(14));
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(fact(&result, "leaver-w-dana-old").unwrap().0, "Undecided");
+    assert_eq!(person(&result, "w-dana-old").unwrap().0, "Undecided");
 }
 
 #[test]
@@ -334,8 +352,8 @@ fn a_person_who_cannot_be_matched_to_one_account_is_undecided_and_a_failure_stil
     ];
     let undecided = check(users.clone(), people.clone(), Some(14));
     assert_eq!(undecided.outcome(), Outcome::InsufficientEvidence);
-    for key in ["leaver-w-nomail", "leaver-w-ben", "leaver-w-fen-old"] {
-        assert_eq!(fact(&undecided, key).unwrap().0, "Undecided", "{key}");
+    for id in ["w-nomail", "w-ben", "w-fen-old"] {
+        assert_eq!(person(&undecided, id).unwrap().0, "Undecided", "{id}");
     }
 
     // One person still active after the grace days fails the test whatever else is undecided.
@@ -347,10 +365,7 @@ fn a_person_who_cannot_be_matched_to_one_account_is_undecided_and_a_failure_stil
     ));
     let failed = check(users, people, Some(14));
     assert_eq!(failed.outcome(), Outcome::Failed);
-    assert_eq!(
-        fact(&failed, "leaver-w-ana").unwrap().0,
-        "Account still active"
-    );
+    assert_eq!(person(&failed, "w-ana").unwrap().0, "Account still active");
 }
 
 #[test]
@@ -370,13 +385,7 @@ fn no_roster_or_one_not_read_in_full_is_insufficient_evidence_never_a_pass() {
         (None, "No HR connector"),
         (Some(&partial), "not read in full"),
     ] {
-        let result = leavers_result(
-            WORKSPACE,
-            &run(&granted),
-            &reading,
-            recorded,
-            &grace(Some(14)),
-        );
+        let result = leavers_result(&run(&granted), &reading, recorded, &grace(Some(14)));
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
         assert_eq!(
@@ -385,7 +394,7 @@ fn no_roster_or_one_not_read_in_full_is_insufficient_evidence_never_a_pass() {
         );
         let (_, detail) = fact(&result, "evidence-gap-roster").unwrap();
         assert!(detail.contains(said), "{detail}");
-        assert!(fact(&result, "leaver-w-cleo").is_none());
+        assert!(person(&result, "w-cleo").is_none());
         assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
     }
 }
@@ -403,7 +412,6 @@ fn a_user_list_not_read_in_full_or_empty_is_insufficient_evidence() {
         Some(ago(30)),
     )];
     let result = leavers_result(
-        WORKSPACE,
         &run(&granted[1..]),
         &unread,
         Some(&roster(people.clone())),
@@ -420,11 +428,28 @@ fn a_user_list_not_read_in_full_or_empty_is_insufficient_evidence() {
         "{detail}"
     );
 
-    // An empty directory is no evidence that the person has no account.
+    assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
+
+    // An empty directory is no evidence that the person has no account: nobody is judged, the
+    // coverage is not complete and an evidence gap says why.
+    let empty = check(Vec::new(), people, Some(14));
+    assert_eq!(empty.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(empty.collection().coverage.state(), CoverageState::Unknown);
     assert_eq!(
-        check(Vec::new(), people, Some(14)).outcome(),
-        Outcome::InsufficientEvidence
+        empty.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
     );
+    assert_eq!(
+        fact(&empty, "evidence-gap-directory").unwrap().0,
+        "Evidence gap"
+    );
+    assert!(person(&empty, "w-gone").is_none(), "nobody is judged");
+    assert!(fact(&empty, "summary").is_none());
+    assert!(
+        fact(&empty, "roster").is_some(),
+        "the result names the roster"
+    );
+    assert_eq!(replayed(&empty), Outcome::InsufficientEvidence);
 }
 
 #[test]
@@ -435,7 +460,8 @@ fn a_roster_with_nobody_who_left_is_not_applicable() {
         Some(14),
     );
     assert_eq!(result.outcome(), Outcome::NotApplicable);
-    assert!(fact(&result, "none-leavers").is_some());
+    assert!(fact(&result, "summary-nobody-left").is_some());
+    assert_eq!(replayed(&result), Outcome::NotApplicable);
 }
 
 #[test]
@@ -468,16 +494,76 @@ fn a_roster_with_many_leavers_records_a_result_that_still_exports() {
     let result = check(users, people, Some(14));
     assert_eq!(result.outcome(), Outcome::Failed);
     assert!(portable::fits(WORKSPACE, &result));
-    assert!(
-        fact(&result, "leaver-w-ana").is_some(),
-        "the failure is listed"
-    );
-    let (_, rest) = fact(&result, "leavers-not-listed").unwrap();
+    assert!(person(&result, "w-ana").is_some(), "the failure is listed");
+    let (_, rest) = fact(&result, "unlisted-leavers").unwrap();
     assert!(rest.contains("more people who left"), "{rest}");
     assert!(
         fact(&result, "summary")
             .unwrap()
             .1
             .starts_with("1501 of 1501")
+    );
+    assert_eq!(replayed(&result), Outcome::Failed);
+}
+
+/// Two accounts reach Gil's work email, one suspended and one that can still sign in, through a
+/// primary email and an alias: neither is Gil's alone, so the test decides nothing for him.
+#[test]
+fn a_work_email_two_accounts_hold_decides_nothing() {
+    for suspended in ["1", "2"] {
+        let first = account("1", "gil@northwind.example", suspended == "1", false);
+        let mut second = account("2", "gil.new@northwind.example", suspended == "2", false);
+        second.aliases = vec!["Gil@Northwind.example".to_owned()];
+        let result = check(
+            vec![first, second],
+            vec![leaver(
+                "w-gil",
+                Some("gil@northwind.example"),
+                Some(ago(30)),
+            )],
+            Some(14),
+        );
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{suspended}"
+        );
+        assert_eq!(person(&result, "w-gil").unwrap().0, "Undecided");
+        assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
+    }
+}
+
+/// The roster, the setting and the summary come before any person who left, and the people who
+/// fail before those who pass, whatever their IDs.
+#[test]
+fn the_summary_comes_before_the_people_and_failures_before_passes() {
+    let users = vec![
+        account("1", "aaron@northwind.example", true, false),
+        account("2", "zed@northwind.example", false, false),
+    ];
+    let result = check(
+        users,
+        vec![
+            leaver("a-aaron", Some("aaron@northwind.example"), Some(ago(30))),
+            leaver("z-zed", Some("zed@northwind.example"), Some(ago(30))),
+        ],
+        Some(14),
+    );
+    let keys: Vec<&str> = result
+        .observations()
+        .iter()
+        .map(|fact| fact.key.as_str())
+        .collect();
+    let at = |key: &str| keys.iter().position(|found| *found == key).unwrap();
+    let first_person = keys
+        .iter()
+        .position(|key| key.starts_with("who-left-"))
+        .unwrap();
+    for key in ["roster", "setting-leaver_grace_days", "summary"] {
+        assert!(at(key) < first_person, "{key} in {keys:?}");
+    }
+    assert!(
+        at("who-left-0-z-zed") < at("who-left-3-a-aaron"),
+        "{keys:?}"
     );
 }

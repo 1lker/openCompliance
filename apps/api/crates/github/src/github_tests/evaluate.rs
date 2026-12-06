@@ -19,6 +19,8 @@ pub struct Gap {
     pub reason: CoverageReason,
     /// The GitHub App permission the read needs, when that is why it was not read.
     pub permission: Option<&'static str>,
+    /// What GitHub documents its answer to mean, when it answered with one it documents.
+    pub answer: Option<&'static str>,
 }
 
 impl Gap {
@@ -26,6 +28,7 @@ impl Gap {
         Self {
             reason: CoverageReason::MissingPermission,
             permission: Some(permission),
+            answer: None,
         }
     }
 
@@ -33,6 +36,16 @@ impl Gap {
         Self {
             reason,
             permission: None,
+            answer: None,
+        }
+    }
+
+    /// GitHub answered with a status it documents as `answer`.
+    pub fn answered(reason: CoverageReason, answer: &'static str) -> Self {
+        Self {
+            reason,
+            permission: None,
+            answer: Some(answer),
         }
     }
 }
@@ -56,6 +69,13 @@ pub struct RepositoryFacts {
     pub secret_scanning: Source<(Option<String>, Option<String>)>,
     /// Code scanning on the default branch.
     pub code_scanning: CodeScanning,
+    /// The open Dependabot, code scanning and secret scanning alerts.
+    pub alerts: super::alerts::OpenAlerts,
+    /// The repository's `owner/name` as GitHub shows it now, which a rename or a transfer
+    /// changes while its ID stays.
+    pub full_name: String,
+    /// `public`, `private` or `internal`, as GitHub shows it; `None` when it does not.
+    pub visibility: Option<String>,
 }
 
 /// What was read about code scanning on a repository's default branch.
