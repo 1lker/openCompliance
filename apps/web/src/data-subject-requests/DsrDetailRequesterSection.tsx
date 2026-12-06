@@ -50,7 +50,7 @@ export function DsrDetailRequesterSection({
       : "Pseudonymised view";
 
   const verificationDetail = request.identityVerifiedOn
-    ? <>Verified <DateText value={request.identityVerifiedOn} /></>
+    ? <DateText value={request.identityVerifiedOn} />
     : request.identityVerificationMethod ?? undefined;
 
   const actions = canManage && !closed ? (

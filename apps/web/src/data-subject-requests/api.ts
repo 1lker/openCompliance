@@ -3,9 +3,11 @@ import { sessionScopeKey } from "../data/queryClient";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
+import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 import { meets } from "../workspace-session/capabilities";
 import {
+  art19StatusLabel,
   DSR_ART19_STATUSES,
   DSR_INTAKE_CHANNELS,
   DSR_OUTCOMES,
@@ -15,6 +17,9 @@ import {
   DSR_RIGHT_TYPES,
   DSR_SYSTEM_EXECUTION_STATUSES,
   DSR_VERIFICATION_STATUSES,
+  formatRightTypes,
+  outcomeLabel,
+  verificationStatusLabel,
 } from "./format";
 import { dsrApiQuery } from "./route";
 import type {
@@ -248,26 +253,132 @@ function decodeAffectedSystem(value: unknown): DsrAffectedSystem {
   };
 }
 
-function decodeAuditDetail(value: unknown): string | null {
+function formatDateField(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? formatDate(value) : null;
+}
+
+function formatRightArray(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  const rights = value.filter(
+    (item): item is DsrRightType => typeof item === "string" && (DSR_RIGHT_TYPES as readonly string[]).includes(item),
+  );
+  return rights.length > 0 ? formatRightTypes(rights) : null;
+}
+
+/**
+ * Turns structured `dsr_events.detail` JSON objects into plain human-readable prose:
+ * never prints raw member IDs, engagement IDs, ISO dates, camelCase keys, or JSON brackets.
+ */
+function decodeAuditDetail(kind: string, value: unknown): string | null {
   if (value === undefined || value === null) return null;
-  if (typeof value === "string") return value;
-  if (isRecord(value)) {
-    const parts = Object.entries(value)
-      .filter(([, entry]) => entry !== null && entry !== undefined && entry !== "")
-      .map(([key, entry]) => `${key}: ${typeof entry === "object" ? JSON.stringify(entry) : String(entry)}`);
-    return parts.length > 0 ? parts.join(" · ") : null;
+  if (typeof value === "string") return value.trim() || null;
+  if (!isRecord(value)) return null;
+
+  switch (kind) {
+    case "dsr_created": {
+      const received = formatDateField(value.receivedOn);
+      const due = formatDateField(value.initialDueOn);
+      const rights = formatRightArray(value.requestTypes);
+      const parts = [
+        received ? `Received ${received}` : null,
+        due ? `initial deadline ${due}` : null,
+        rights ? `rights: ${rights}` : null,
+      ].filter(Boolean);
+      return parts.length > 0 ? `${parts.join("; ")}.` : null;
+    }
+    case "dsr_updated": {
+      const rights = formatRightArray(value.requestTypes);
+      return rights ? `Rights: ${rights}.` : null;
+    }
+    case "dsr_owner_changed":
+    case "dsr_engagement_selected":
+    case "dsr_engagement_removed":
+      return null;
+    case "dsr_identity_updated": {
+      const status =
+        typeof value.status === "string" && (DSR_VERIFICATION_STATUSES as readonly string[]).includes(value.status)
+          ? verificationStatusLabel(value.status as (typeof DSR_VERIFICATION_STATUSES)[number])
+          : null;
+      const verifiedOn = formatDateField(value.verifiedOn);
+      if (status && verifiedOn) return `Status set to ${status} (verified ${verifiedOn}).`;
+      if (status) return `Status set to ${status}.`;
+      return null;
+    }
+    case "dsr_clock_paused": {
+      const pausedOn = formatDateField(value.pausedOn);
+      return pausedOn
+        ? `Paused on ${pausedOn} while awaiting identity verification.`
+        : "Paused while awaiting identity verification.";
+    }
+    case "dsr_clock_resumed": {
+      const resumedOn = formatDateField(value.resumedOn);
+      const days = isNonNegativeSafeInteger(value.pausedDays)
+        ? value.pausedDays === 1
+          ? "1 day paused"
+          : `${value.pausedDays} days paused`
+        : null;
+      if (resumedOn && days) return `Resumed on ${resumedOn} (${days}).`;
+      if (resumedOn) return `Resumed on ${resumedOn}.`;
+      return days ? `${days}.` : null;
+    }
+    case "dsr_deadline_extended": {
+      const months = isNonNegativeSafeInteger(value.additionalMonths)
+        ? value.additionalMonths === 1
+          ? "1 month"
+          : `${value.additionalMonths} months`
+        : null;
+      const fromDue = formatDateField(value.fromDueOn);
+      const toDue = formatDateField(value.toDueOn);
+      const notified = formatDateField(value.notifiedOn);
+      const lead = months ? `Extended by ${months}` : "Deadline extended";
+      const range = fromDue && toDue ? ` from ${fromDue} to ${toDue}` : toDue ? ` to ${toDue}` : "";
+      const notice = notified ? ` (requester notified ${notified})` : "";
+      return `${lead}${range}${notice}.`;
+    }
+    case "dsr_workflow_updated": {
+      const status =
+        typeof value.art19NoticeStatus === "string"
+        && (DSR_ART19_STATUSES as readonly string[]).includes(value.art19NoticeStatus)
+          ? art19StatusLabel(value.art19NoticeStatus as (typeof DSR_ART19_STATUSES)[number])
+          : null;
+      return status ? `Article 19 recipient notice set to ${status}.` : null;
+    }
+    case "dsr_responded": {
+      const outcome =
+        typeof value.outcome === "string" && (DSR_OUTCOMES as readonly string[]).includes(value.outcome)
+          ? outcomeLabel(value.outcome as (typeof DSR_OUTCOMES)[number])
+          : "Response recorded";
+      const respondedOn = formatDateField(value.respondedOn);
+      const due = formatDateField(value.effectiveDueOn);
+      const late = value.answeredLate === true ? "answered late" : "on time";
+      const when = respondedOn ? ` on ${respondedOn}` : "";
+      const clock = due ? ` (deadline ${due}, ${late})` : ` (${late})`;
+      return `${outcome}${when}${clock}.`;
+    }
+    case "dsr_anonymised": {
+      if (value.reason === "retention_policy") {
+        const days = isNonNegativeSafeInteger(value.retentionDays) ? `${value.retentionDays}-day ` : "";
+        const cutoff = formatDateField(value.cutoffDate);
+        return cutoff
+          ? `Anonymised under ${days}retention policy (cutoff ${cutoff}).`
+          : `Anonymised under ${days}retention policy.`;
+      }
+      return "Anonymised manually; deadline audit trail retained.";
+    }
+    default:
+      return null;
   }
-  return String(value);
 }
 
 function decodeAuditEvent(value: unknown): DsrAuditEvent {
   const row = requireRecord(value, "audit event");
+  const kind = requireString(row.kind, "event.kind");
   return {
     id: requireString(row.id, "event.id"),
-    kind: requireString(row.kind, "event.kind"),
+    kind,
     actor: decodePerson(row.actor),
     occurredAt: requireString(row.occurredAt, "event.occurredAt"),
-    detail: decodeAuditDetail(row.detail),
+    detail: decodeAuditDetail(kind, row.detail),
   };
 }
 

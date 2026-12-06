@@ -20,6 +20,13 @@ const privacyOperator: WorkspaceAccess = {
   workspaceId: "northwind",
   memberId: priya.id,
   role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "privacy", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
 };
 
 const nonPrivacyAdmin: WorkspaceAccess = {

@@ -363,7 +363,7 @@ export function DataSubjectRequestsPage({
       {
         key: "request",
         header: "Request",
-        width: proportional(3, { minWidth: 220 }),
+        width: proportional(3, { minWidth: 180 }),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Link
@@ -391,26 +391,26 @@ export function DataSubjectRequestsPage({
       {
         key: "owner",
         header: "Owner",
-        width: proportional(2, { minWidth: 150 }),
+        width: proportional(2, { minWidth: 120 }),
         renderCell: (row) => <Person person={row.owner} />,
       },
       {
         key: "queueState",
         header: "Status",
-        width: pixel(156),
+        width: pixel(wide ? 152 : 132),
         renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
       },
       {
         key: "deadline",
         header: "Statutory deadline",
-        width: pixel(168),
+        width: pixel(wide ? 160 : 132),
         renderCell: (row) => <DsrDeadlineText request={row} />,
       },
       ...(wide
         ? [{
           key: "verification",
           header: "Verification",
-          width: pixel(148),
+          width: pixel(140),
           renderCell: (row: DataSubjectRequestSummary) => (
             <DsrVerificationText status={row.identityVerificationStatus} />
           ),
@@ -419,7 +419,7 @@ export function DataSubjectRequestsPage({
       {
         key: "actions",
         header: "Actions",
-        width: pixel(64),
+        width: pixel(84),
         renderCell: (row) => (
           <MoreMenu
             label={`Actions for ${row.requesterRef}`}
