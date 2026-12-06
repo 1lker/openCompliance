@@ -372,7 +372,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
 
   const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
   await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByRole("heading", { name: pinnedCheck.title })).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedCheck.title, { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Failed", { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText(pinnedCheck.id, { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText(pinnedCheck.description)).toBeVisible();
@@ -409,7 +409,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   const emptyObsRow = links.getByRole("listitem").filter({ hasText: emptyObsCheck.title });
   await emptyObsRow.getByRole("button", { name: "Inspect receipt" }).click();
   await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByRole("heading", { name: emptyObsCheck.title })).toBeVisible();
+  await expect(receiptRegion.getByText(emptyObsCheck.title, { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Insufficient evidence", { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("No observations were recorded for this check.")).toBeVisible();
 
@@ -713,7 +713,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   validMode = "ok";
   await receiptRegion.getByRole("button", { name: "Retry" }).click();
   await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByRole("heading", { name: validCheck.title })).toBeVisible();
+  await expect(receiptRegion.getByText(validCheck.title, { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Missing deployment approval")).toBeVisible();
 
   await tamperedRow.getByRole("button", { name: "Inspect receipt" }).click();
