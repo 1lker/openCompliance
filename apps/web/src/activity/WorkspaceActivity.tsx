@@ -93,6 +93,8 @@ const labels = new Map([
   ["okta_collected", "Okta check run"],
   ["okta_roster_changed", "Okta roster decision recorded"],
   ["okta_schedule_configured", "Okta schedule updated"],
+  ["rippling_collected", "Rippling check run"],
+  ["rippling_schedule_configured", "Rippling schedule updated"],
   ["review_disposition_recorded", "Review disposition recorded"],
   ["review_follow_up_opened", "Review follow-up opened"],
   ["review_follow_up_responded", "Review follow-up response recorded"],

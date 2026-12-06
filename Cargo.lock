@@ -2598,6 +2598,7 @@ dependencies = [
  "open-compliance-google",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
+ "open-compliance-hr",
  "open-compliance-identity",
  "open-compliance-migrations",
  "open-compliance-okta",
@@ -2746,6 +2747,7 @@ dependencies = [
  "open-compliance-github-client",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
+ "open-compliance-hr",
  "open-compliance-okta",
  "open-compliance-slack",
  "reqwest",
@@ -2919,6 +2921,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-hr"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-identity"
 version = "0.1.0"
 dependencies = [
@@ -3013,6 +3035,7 @@ dependencies = [
  "open-compliance-github",
  "open-compliance-google",
  "open-compliance-google-cloud",
+ "open-compliance-hr",
  "open-compliance-okta",
  "open-compliance-remediation",
  "reqwest",

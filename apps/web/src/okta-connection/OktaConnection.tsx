@@ -14,6 +14,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { REASON_LIMIT } from "../google-workspace/GoogleWorkspaceDrawers";
@@ -31,7 +32,6 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import OktaScheduleDialog from "./OktaScheduleDialog";
 import { oktaConnectionKeys, oktaRunRefetchInterval } from "./queries";
 import {
   decideOktaRoster,
@@ -211,10 +211,6 @@ function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: Okta
   return entry.decision === "expected"
     ? [exclude, { label: "Remove from roster", onClick: () => decide("removed") }]
     : [add, { label: "Change exclusion", onClick: () => decide("excluded") }, { label: "End exclusion", onClick: () => decide("removed") }];
-}
-
-function intervalText(hours: number): string {
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
 }
 
 function partText(part: { satisfied: number; total: number }, word: string): string {
@@ -548,7 +544,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
                   <Text><Code size="inherit">{scope.scope}</Code></Text>
                   <Text type="supporting" color="secondary">{scope.purpose}</Text>
                 </VStack>
-                <LifecycleText kind="okta_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />
+                <LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />
               </HStack>
             </li>
           ))}
@@ -585,7 +581,8 @@ export default function OktaConnection({ access, onHeaderAction }: {
       </Region>
 
       {editingSchedule && (
-        <OktaScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
+        <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
+          subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       )}
