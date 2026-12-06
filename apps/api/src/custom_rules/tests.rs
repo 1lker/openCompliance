@@ -1135,3 +1135,41 @@ async fn a_coverage_statement_with_an_unknown_member_is_refused_before_anything_
             .unwrap();
     assert_eq!(stored, 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_observation_time_outside_the_iso_years_is_refused_before_anything_is_stored() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    for (key, observed_at) in [
+        ("year-zero", "0000-01-01T00:00:00Z"),
+        ("year-ten-thousand", "+10000-01-01T00:00:00Z"),
+    ] {
+        let mut body = result("orders-db", "passed", complete(), 1);
+        body["observedAt"] = json!(observed_at);
+        let refused = push_value(&app, &value, RULE_A, key, &body).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::BAD_REQUEST,
+            "{observed_at}: {}",
+            refused.text
+        );
+        assert_eq!(refused.error(), "invalid_result", "{observed_at}");
+    }
+    let stored: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1),
+                (SELECT count(*) FROM checks WHERE workspace_id = $1)",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, (0, 0));
+}

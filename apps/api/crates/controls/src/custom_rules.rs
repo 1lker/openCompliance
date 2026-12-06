@@ -14,7 +14,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -405,8 +405,8 @@ pub struct PushedObservation {
 pub struct PushResult {
     /// What the result is about, such as a host, an account or a backup set.
     subject: String,
-    /// When the script observed the result. A time after the server received it counts as the
-    /// time it was received.
+    /// When the script observed the result, in a year from 1 to 9999. A time after the server
+    /// received it counts as the time it was received.
     observed_at: DateTime<Utc>,
     outcome: ReportedOutcome,
     /// Without it, the result is stored as insufficient evidence.
@@ -445,6 +445,10 @@ struct ValidResult {
 
 impl PushResult {
     fn validate(self) -> Option<ValidResult> {
+        // The time is stored as an ISO 8601 timestamp, whose years run from 1 to 9999.
+        if !(1..=9999).contains(&self.observed_at.year()) {
+            return None;
+        }
         let (coverage, coverage_reason) = match self.coverage {
             None => (ResultCoverage::NotStated, None),
             Some(CoverageStatement::Complete {}) => (ResultCoverage::Complete, None),

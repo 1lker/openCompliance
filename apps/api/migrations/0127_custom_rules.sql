@@ -47,7 +47,10 @@ CREATE TABLE custom_rule_results (
     reported_outcome check_status NOT NULL,
     -- The observation time the script reported. The check's time is the earlier of it and
     -- received_at, so a time in the future cannot keep a rule reported.
-    observed_at timestamptz NOT NULL,
+    observed_at timestamptz NOT NULL CHECK (
+        observed_at >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+        AND observed_at < TIMESTAMPTZ '10000-01-01 00:00:00+00'
+    ),
     received_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     coverage text NOT NULL CHECK (coverage IN ('complete', 'incomplete', 'not_stated')),
     coverage_reason text CHECK (length(coverage_reason) BETWEEN 1 AND 2000),
