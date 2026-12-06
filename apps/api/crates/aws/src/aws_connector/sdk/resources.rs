@@ -23,7 +23,9 @@ use aws_sdk_sqs::{
 };
 use aws_sdk_ssm::{
     operation::{
-        describe_document_permission::builders::DescribeDocumentPermissionFluentBuilder,
+        describe_document_permission::{
+            DescribeDocumentPermissionOutput, builders::DescribeDocumentPermissionFluentBuilder,
+        },
         get_service_setting::GetServiceSettingOutput,
         list_documents::{ListDocumentsOutput, builders::ListDocumentsFluentBuilder},
     },
@@ -392,9 +394,28 @@ pub(super) async fn document_shares(
         .await
         .map_err(|error| classify(&error))?;
     Ok(Page {
-        items: output.account_ids().to_vec(),
+        items: shared_accounts(&output),
         next: next_page(output.next_token()),
     })
+}
+
+/// The accounts one page of DescribeDocumentPermission lists. The response names them in
+/// `AccountIds` and again, with the version shared, in `AccountSharingInfoList`. The test
+/// judges the union of both, so that an account either list names is never missed, and each
+/// account once.
+/// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeDocumentPermission.html
+fn shared_accounts(output: &DescribeDocumentPermissionOutput) -> Vec<String> {
+    let mut accounts = output.account_ids().to_vec();
+    for account in output
+        .account_sharing_info_list()
+        .iter()
+        .filter_map(|info| info.account_id())
+    {
+        if !accounts.iter().any(|known| known == account) {
+            accounts.push(account.to_owned());
+        }
+    }
+    accounts
 }
 
 /// The block public sharing setting of the Region of `config`: None when Systems Manager says
@@ -818,16 +839,16 @@ pub(super) async fn probe(
 #[cfg(test)]
 mod tests {
     use super::{
-        CallError, DescribeRepositoriesOutput, FUNCTION_URLS_PAGE, FunctionUrlAuthType,
-        GetServiceSettingOutput, KEYS_PAGE, KeyManagerType, ListDocumentsOutput,
-        ListFunctionsOutput, ListKeysOutput, ListQueuesOutput, ListTopicsOutput,
-        NO_FUNCTION_POLICY, NO_REPOSITORY_POLICY, PROBE_NAME, PROBE_PAGE, Page, PolicyRead,
-        QUEUES_PAGE, REPOSITORIES_PAGE, UrlAuth, classify, documents_listing, function_url,
-        function_urls_page, function_urls_probe, functions_listing, functions_page,
+        CallError, DescribeDocumentPermissionOutput, DescribeRepositoriesOutput,
+        FUNCTION_URLS_PAGE, FunctionUrlAuthType, GetServiceSettingOutput, KEYS_PAGE,
+        KeyManagerType, ListDocumentsOutput, ListFunctionsOutput, ListKeysOutput, ListQueuesOutput,
+        ListTopicsOutput, NO_FUNCTION_POLICY, NO_REPOSITORY_POLICY, PROBE_NAME, PROBE_PAGE, Page,
+        PolicyRead, QUEUES_PAGE, REPOSITORIES_PAGE, UrlAuth, classify, documents_listing,
+        function_url, function_urls_page, function_urls_probe, functions_listing, functions_page,
         functions_probe, granted_or_not_found, key_scope, keys_listing, keys_page, keys_probe,
         missing, named, partition, policy_error, policy_error_unless, policy_text, queue_url,
         queues_listing, queues_page, queues_probe, repositories_listing, repositories_page,
-        repositories_probe, sharing_setting, topic_arn, topics_listing,
+        repositories_probe, shared_accounts, sharing_setting, topic_arn, topics_listing,
     };
     use super::{
         DOCUMENT_SHARES_PAGE, DOCUMENTS_PAGE, DocumentKeyValuesFilter, DocumentPermissionType,
@@ -1433,6 +1454,39 @@ mod tests {
                 "{action}"
             );
         }
+    }
+
+    /// The accounts a document is shared with are the union of the two lists the response
+    /// carries, each account once: one that `AccountIds` leaves out is still read from
+    /// `AccountSharingInfoList`, and the reverse.
+    #[test]
+    fn the_accounts_of_a_document_share_are_the_union_of_both_lists() {
+        let info = |account: Option<&str>| {
+            aws_sdk_ssm::types::AccountSharingInfo::builder()
+                .set_account_id(account.map(str::to_owned))
+                .shared_document_version("1")
+                .build()
+        };
+        let shared = |ids: &[&str], listed: &[Option<&str>]| {
+            let mut output = DescribeDocumentPermissionOutput::builder();
+            for id in ids {
+                output = output.account_ids(*id);
+            }
+            for account in listed {
+                output = output.account_sharing_info_list(info(*account));
+            }
+            shared_accounts(&output.build())
+        };
+        assert!(shared(&[], &[]).is_empty());
+        assert_eq!(shared(&["111122223333"], &[]), ["111122223333"]);
+        assert_eq!(shared(&[], &[Some("all")]), ["all"]);
+        assert_eq!(
+            shared(
+                &["111122223333", "444455556666"],
+                &[Some("111122223333"), Some("all"), None]
+            ),
+            ["111122223333", "444455556666", "all"]
+        );
     }
 
     /// Only a customer managed key is judged; an AWS managed key is left out, and a key whose
