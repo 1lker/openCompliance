@@ -426,4 +426,5 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
 }
 
 mod compensating_control;
+mod internal_approval;
 mod readiness;
