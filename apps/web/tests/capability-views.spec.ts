@@ -96,6 +96,10 @@ test("a member's served capabilities decide which views they see", () => {
     expect(lacksViewCapability(manager, view), view).toBe(false);
   }
   expect(meets(manager, CREATE_CONTROL_REQUIRES)).toBe(true);
+  // Test settings are their own capability: managing the workspace does not change them.
+  expect(meets(manager, sectionRequirements.changeTestSettings.requires)).toBe(false);
+  expect(meets(controlOwner, sectionRequirements.changeTestSettings.requires)).toBe(false);
+  expect(meets(member([{ capability: "test_settings", reach: "workspace" }]), sectionRequirements.changeTestSettings.requires)).toBe(true);
   expect(changesControl(manager, { ownerMemberId: "priya" })).toBe(true);
 });
 

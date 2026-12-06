@@ -235,6 +235,32 @@ test("names the records an event is about by title, without their IDs", async ({
   await expect(list.getByRole("button", { name: /^Copy (check|control|policy|document|external finding|audit item|audit engagement)/ })).toHaveCount(0);
 });
 
+test("names the test, the setting and its value before and after a test setting changed", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const cisa = { source: "CISA SCuBA Google Workspace baseline", version: "GWS.COMMONCONTROLS.6.2v1" };
+  const setting = { testRuleId: "google-workspace.super-admin-count", testTitle: "Super admin count" };
+  const events = [
+    { ...first, id: "41", kind: "test_setting_changed", ...setting, testSetting: "super_admin_range", testSettingLabel: "Super admins allowed",
+      testSettingBefore: { state: "default", value: { kind: "range", min: 2, max: 8 }, ...cisa },
+      testSettingAfter: { state: "operator", value: { kind: "range", min: 3, max: 5 } } },
+    { ...first, id: "40", kind: "test_setting_changed", ...setting, testSetting: "break_glass_accounts", testSettingLabel: "Break-glass accounts",
+      testSettingBefore: { state: "unset" }, testSettingAfter: { state: "none" } },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const items = activityList(page).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("Super admin count");
+  await expect(items.nth(0)).toContainText("Super admins allowed");
+  await expect(items.nth(0)).toContainText(`2 to 8, default (${cisa.source}, ${cisa.version})`);
+  await expect(items.nth(0)).toContainText("3 to 5, set by operator");
+  await expect(items.nth(1)).toContainText("Break-glass accounts");
+  await expect(items.nth(1)).toContainText("Not set");
+  await expect(items.nth(1)).toContainText("None, set by operator");
+  await expect(activityList(page)).not.toContainText("super_admin_range");
+});
+
 test("names each control a policy was linked to or unlinked from", async ({ page }) => {
   await mockSession(page, () => operator);
   const policy = { policyId: "41", policyRevision: 1, policyTitle: "Change management policy" };
