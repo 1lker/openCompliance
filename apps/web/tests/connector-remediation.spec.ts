@@ -438,9 +438,9 @@ test("a check disposition remediation task with a returned history entry renders
   await page.goto(route);
 
   const remediation = section(page);
-  await expect(remediation.getByRole("alert")).toHaveCount(0);
   const historyList = remediation.getByRole("list", { name: "Task history" });
   await expect(historyList).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
   await expect(historyList).toContainText("Fix sent back");
   await expect(historyList).toContainText(verifier.displayName);
   await expect(historyList).toContainText(reason);

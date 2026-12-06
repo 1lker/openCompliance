@@ -103,7 +103,7 @@ function queueItem(primaryAction: "open_check" | "verify_fix", overrides: Partia
     evidenceRevisionDigest: null,
     title: TASK_TITLE,
     detail: null,
-    dueOn: "2026-12-20",
+    dueOn: primaryAction === "verify_fix" ? null : "2026-12-20",
     waitingSince: primaryAction === "verify_fix" ? "2026-12-06" : null,
     count: 1,
     ...overrides,
