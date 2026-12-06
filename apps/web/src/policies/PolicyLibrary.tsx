@@ -27,6 +27,7 @@ import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } fro
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import TemplateDrawer, { type TemplateDraft } from "./TemplateDrawer";
 import { listPolicyTemplates } from "./templatesTransport";
+import type { PolicyDetail } from "./transport";
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
@@ -68,7 +69,6 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   /** The control a row's flow created and the starter entry that row stood for. */
   const [createdFromRow, setCreatedFromRow] = useState<CreatedFromRow>();
   const newButton = useRef<HTMLButtonElement>(null);
-  const templateButton = useRef<HTMLButtonElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement | null>());
   const opened = useRef<string | undefined>(undefined);
   const prior = useRef(panel.kind);
@@ -135,7 +135,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         {panel.kind === "ready" && (
           <PolicyRecord key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`} detail={panel.detail} access={access} vm={vm}
             onAccessChange={onAccessChange}
-            notice={templateDraft?.revision.policyId === panel.detail.policy.id ? <TemplateDraftNotice draft={templateDraft} /> : undefined} />
+            notice={templateDraft && startsFrom(templateDraft, panel.detail) ? <TemplateDraftNotice draft={templateDraft} /> : undefined} />
         )}
       </VStack>
     );
@@ -146,7 +146,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       <PageHeaderDescription>Policy versions with their approvals, effective dates and review dates.</PageHeaderDescription>
       <PageHeaderActions>
         {canUseTemplates && (
-          <Button label="Start from template" variant="secondary" ref={templateButton} isDisabled={!vm.canChoose}
+          <Button label="Start from template" variant="secondary" isDisabled={!vm.canChoose}
             onClick={(event) => openTemplates(event.currentTarget)} />
         )}
         <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
@@ -189,6 +189,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       {canUseTemplates && (
         <TemplateDrawer access={access} isOpen={templateStart !== undefined} initialId={templateStart?.id}
           templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
+          onSaved={() => void records.load(null)}
           onCreated={(draft) => {
             setTemplateStart(undefined);
             setTemplateDraft(draft);
@@ -202,6 +203,11 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   );
 }
 
+/** Whether the policy's current revision is still the draft the template made: later revisions and later states leave it behind. */
+function startsFrom(draft: TemplateDraft, { policy, currentRevision }: PolicyDetail) {
+  return draft.revision.policyId === policy.id && draft.revision.revision === currentRevision.revision && currentRevision.state === "draft";
+}
+
 /**
  * What follows a draft started from a template: the placeholders it holds to fill in, and the controls the template
  * names that the draft is not linked to because the workspace has not added them.
@@ -213,13 +219,16 @@ function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
   return (
     <Banner status="info" collapsible={false} isDismissable
       title={count > 0 ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
-        : "This draft is not linked to every control its template names."}
+        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}
       description={count > 0
         ? "Edit the text in a new draft revision and replace each bracketed placeholder. Submitting is refused while one is left." : undefined}>
       {notLinked.length > 0 && (
         <VStack gap={2}>
-          <Text as="p">Not linked to these controls, because they are not added yet:</Text>
-          <List aria-label="Controls the draft is not linked to" density="compact">
+          <Text as="p">
+            {notLinked.length === 1 ? "Not linked to this control, because it is not added yet:"
+              : "Not linked to these controls, because they are not added yet:"}
+          </Text>
+          <List aria-label="Controls the draft is not linked to" hasDividers edge="flush">
             {notLinked.map((control) => <ListItem key={control.entryId} label={<Text dir="auto">{control.title}</Text>} />)}
           </List>
         </VStack>
