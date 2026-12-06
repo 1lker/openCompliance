@@ -20,8 +20,11 @@ export function ActionRegion({ title, meta, description, actions, menu, children
 }) {
   const narrow = useIsNarrow();
   const inRow = narrow ? menu : <>{actions}{menu}</>;
+  // A row that holds only the menu lets a long title wrap inside its own space, so the menu never drops under it.
+  const menuOnly = Boolean(menu) && (narrow || !actions);
   return (
-    <Region title={title} meta={meta} description={description} actions={actions || menu ? inRow : undefined}>
+    <Region title={title} meta={meta} description={description} actions={actions || menu ? inRow : undefined}
+      className={menuOnly ? "oc-region-menu-only" : undefined}>
       {narrow && actions && <VStack gap={2}>{actions}</VStack>}
       {children}
     </Region>
