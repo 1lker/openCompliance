@@ -534,6 +534,130 @@ mod tests {
     }
 
     #[test]
+    fn gdpr_article_32_and_kvkk_article_12_follow_one_rule_across_shipped_tests() {
+        const SECURITY_HUB: &str = "aws-securityhub-enabled";
+        let art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
+        let madde_12_1 = ("tr-kvkk".to_owned(), "MADDE-12-1".to_owned());
+        let madde_12_3 = ("tr-kvkk".to_owned(), "MADDE-12-3".to_owned());
+
+        let mut saw_security_hub = false;
+        for rule in SHIPPED {
+            let id = rule.rule.id;
+            let supported = direct_codes(id);
+            let has_art_32 = supported.contains(&art_32);
+            let has_madde_12_1 = supported.contains(&madde_12_1);
+
+            if id == SECURITY_HUB {
+                saw_security_hub = true;
+                assert!(has_art_32, "{id} must carry eu-gdpr ART-32");
+                assert!(
+                    !has_madde_12_1,
+                    "{id} is the named exception to tr-kvkk MADDE-12-1"
+                );
+                assert!(
+                    !supported.contains(&madde_12_3),
+                    "{id} must not carry tr-kvkk MADDE-12-3"
+                );
+            } else {
+                if has_art_32 {
+                    assert!(
+                        has_madde_12_1,
+                        "{id} carries eu-gdpr ART-32 without tr-kvkk MADDE-12-1"
+                    );
+                }
+                if has_madde_12_1 {
+                    assert!(
+                        has_art_32,
+                        "{id} carries tr-kvkk MADDE-12-1 without eu-gdpr ART-32"
+                    );
+                }
+            }
+        }
+        assert!(
+            saw_security_hub,
+            "{SECURITY_HUB} must be present in the shipped catalog"
+        );
+
+        let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
+
+        // Peer groups included by the rule: managed database public exposure, Lambda public
+        // endpoints, all shipped MFA / 2SV checks, and repository credential-leakage checks.
+        let required_peers = [
+            "aws-rds-not-public",
+            "azure-sql-public-network",
+            "google-cloud.sql-not-open-to-internet",
+            "aws-redshift-not-public",
+            "aws-redshift-port-not-open-to-internet",
+            "aws-redshiftserverless-not-public",
+            "aws-lambda-not-public",
+            "aws-lambda-function-url-auth",
+            "aws-root-mfa",
+            "aws-iam-admin-users-mfa",
+            "aws-iam-console-users-mfa",
+            "google-workspace.selected-super-admin-2sv",
+            "google-workspace.all-users-2sv",
+            "google-workspace.2sv-enforced-policy",
+            "slack.admins-2fa-or-sso",
+            "slack.all-users-2fa-or-sso",
+            "github.org-2fa-required",
+            "github.members-without-2fa",
+            "github.outside-collaborators-without-2fa",
+            "microsoft-entra-id-admin-mfa",
+            "okta.admin-mfa",
+            "github.secret-scanning-enabled",
+            "github.secret-alerts-resolved",
+        ];
+        let mut missing_required = Vec::new();
+        for rule in required_peers {
+            assert!(
+                shipped_ids.contains(rule),
+                "{rule} is not in the shipped catalog"
+            );
+            let supported = direct_codes(rule);
+            if !supported.contains(&art_32) || !supported.contains(&madde_12_1) {
+                missing_required.push(rule);
+            }
+        }
+        assert!(
+            missing_required.is_empty(),
+            "peer rules missing ART-32 or MADDE-12-1: {missing_required:?}"
+        );
+
+        // Peer groups excluded by the rule: generic network-perimeter firewall and default-VPC
+        // checks, and development-time GitHub SAST and Dependabot checks.
+        let excluded_peers = [
+            "aws-ec2-no-admin-ports-open",
+            "aws-ec2-no-high-risk-ports-open",
+            "azure-nsg-no-rdp-from-internet",
+            "azure-nsg-no-ssh-from-internet",
+            "google-cloud.fw-no-public-rdp",
+            "google-cloud.fw-no-public-ssh",
+            "google-cloud.no-default-network",
+            "github.code-scanning-enabled",
+            "github.code-scanning-critical-high-within-sla",
+            "github.dependabot-alerts-enabled",
+            "github.dependabot-critical-within-sla",
+            "github.dependabot-high-within-sla",
+            "github.dependabot-medium-low-within-sla",
+        ];
+        let mut unexpected_excluded = Vec::new();
+        for rule in excluded_peers {
+            assert!(
+                shipped_ids.contains(rule),
+                "{rule} is not in the shipped catalog"
+            );
+            let supported = direct_codes(rule);
+            if supported.contains(&art_32) || supported.contains(&madde_12_1) {
+                unexpected_excluded.push(rule);
+            }
+        }
+        assert!(
+            unexpected_excluded.is_empty(),
+            "excluded peer rules carrying ART-32 or MADDE-12-1: {unexpected_excluded:?}"
+        );
+    }
+
+    #[test]
     fn no_test_supports_a_requirement_of_a_pack_the_research_names_for_no_test() {
         // Neither the connector research nor the framework research names a requirement of these
         // packs for any test. Their starter controls name tests, so each pack had tests through
