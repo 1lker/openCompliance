@@ -203,6 +203,11 @@ struct Draft {
     ended_on: Option<NaiveDate>,
     data_disposition: Option<DataDisposition>,
     disposition_confirmation: Option<String>,
+    legal_entity: Option<String>,
+    website: Option<String>,
+    trust_page_url: Option<String>,
+    dpa_url: Option<String>,
+    subprocessors_url: Option<String>,
 }
 
 impl Draft {
@@ -257,7 +262,8 @@ impl Draft {
 const DRAFT_COLUMNS: &str = "name,service,owner_member_id,data_shared,processing_role,country,
     contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
-    approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation";
+    approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
+    legal_entity,website,trust_page_url,dpa_url,subprocessors_url";
 
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
 /// due-soon window in days (NULL when the deployment sets none).
@@ -270,7 +276,8 @@ fn vendor_fields(due: &str) -> String {
          {review_state} AS review_state,
          v.approved_by_member_id,{approver} AS approved_by,v.approved_on,
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
-         v.disposition_confirmation,certificate.certificate_name,certificate.certificate_expires_on,
+         v.disposition_confirmation,v.legal_entity,v.website,v.trust_page_url,v.dpa_url,
+         v.subprocessors_url,certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
          v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
          created.created_by_member_id,created.created_at",
@@ -348,6 +355,18 @@ pub(crate) struct Vendor {
     data_disposition: Option<DataDisposition>,
     #[schema(required = true)]
     disposition_confirmation: Option<String>,
+    /// The legal entity the organisation contracts with.
+    #[schema(required = true)]
+    legal_entity: Option<String>,
+    #[schema(required = true)]
+    website: Option<String>,
+    #[schema(required = true)]
+    trust_page_url: Option<String>,
+    /// Where the vendor publishes its data processing agreement.
+    #[schema(required = true)]
+    dpa_url: Option<String>,
+    #[schema(required = true)]
+    subprocessors_url: Option<String>,
     /// Certificate from the latest review that recorded one.
     #[schema(required = true)]
     certificate_name: Option<String>,
@@ -453,6 +472,19 @@ pub(crate) struct VendorFields {
     dpa_reference: Option<String>,
     #[serde(default)]
     dpa_signed_on: Option<NaiveDate>,
+    /// The legal entity the organisation contracts with, up to 160 characters.
+    #[serde(default)]
+    legal_entity: Option<String>,
+    /// Each link is an https URL with a host and no credentials, up to 2,000 characters.
+    #[serde(default)]
+    website: Option<String>,
+    #[serde(default)]
+    trust_page_url: Option<String>,
+    /// Where the vendor publishes its data processing agreement.
+    #[serde(default)]
+    dpa_url: Option<String>,
+    #[serde(default)]
+    subprocessors_url: Option<String>,
 }
 
 impl VendorFields {
@@ -462,6 +494,21 @@ impl VendorFields {
         self.country = text(&self.country, TITLE_MAX)?;
         self.contract_reference = optional_text(self.contract_reference.as_deref(), TITLE_MAX)?;
         self.dpa_reference = optional_text(self.dpa_reference.as_deref(), TITLE_MAX)?;
+        self.legal_entity = optional_text(self.legal_entity.as_deref(), TITLE_MAX)?;
+        for link in [
+            &mut self.website,
+            &mut self.trust_page_url,
+            &mut self.dpa_url,
+            &mut self.subprocessors_url,
+        ] {
+            *link = optional_text(link.as_deref(), TEXT_MAX)?;
+            if link
+                .as_deref()
+                .is_some_and(|url| !catalog::is_https_link(url))
+            {
+                return Err(invalid());
+            }
+        }
         if !valid_id(&self.owner_member_id)
             || self.contract_reference.is_some() != self.contract_signed_on.is_some()
             || self.dpa_reference.is_some() != self.dpa_signed_on.is_some()
@@ -486,6 +533,11 @@ impl VendorFields {
         draft.contract_signed_on = self.contract_signed_on;
         draft.dpa_reference.clone_from(&self.dpa_reference);
         draft.dpa_signed_on = self.dpa_signed_on;
+        draft.legal_entity.clone_from(&self.legal_entity);
+        draft.website.clone_from(&self.website);
+        draft.trust_page_url.clone_from(&self.trust_page_url);
+        draft.dpa_url.clone_from(&self.dpa_url);
+        draft.subprocessors_url.clone_from(&self.subprocessors_url);
     }
 }
 
@@ -1014,6 +1066,11 @@ pub async fn create(
         ended_on: None,
         data_disposition: None,
         disposition_confirmation: None,
+        legal_entity: None,
+        website: None,
+        trust_page_url: None,
+        dpa_url: None,
+        subprocessors_url: None,
     };
     input.fields.apply(&mut draft);
     let draft = draft.settle(None, today(&mut tx).await?)?;
@@ -1054,7 +1111,7 @@ async fn insert_revision(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              revised_by_member_id,request_id,request_digest)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
-                 $23,$24,$25,$26,$27,$28,$29,$30)"
+                 $23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35)"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1083,6 +1140,11 @@ async fn insert_revision(
     .bind(draft.ended_on)
     .bind(draft.data_disposition)
     .bind(&draft.disposition_confirmation)
+    .bind(&draft.legal_entity)
+    .bind(&draft.website)
+    .bind(&draft.trust_page_url)
+    .bind(&draft.dpa_url)
+    .bind(&draft.subprocessors_url)
     .bind(&member.member_id)
     .bind(request_id)
     .bind(digest.as_slice())
