@@ -26,6 +26,8 @@ pub const PAGE_SIZE: usize = 30;
 pub const TITLE_MAX: usize = 160;
 /// Longest control objective, scope or rationale, in characters.
 pub const TEXT_MAX: usize = 2000;
+/// Longest optional external control code (e.g. migrated CISO Assistant `ref_id`), in characters.
+pub const EXTERNAL_CODE_MAX: usize = 64;
 /// Largest JSON body a control write accepts.
 pub const BODY_LIMIT: usize = 32 * 1024;
 /// Members who may own a control: those who may change it, as the revision route admits them. An
@@ -37,7 +39,7 @@ pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 fn control_fields(due_soon: &str) -> String {
     let review_state = date_state("review_schedule.due_on", due_soon);
     [
-        "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
+        "SELECT c.id::text AS id, c.created_by_member_id, c.created_at, c.external_code,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
                SELECT 1 FROM workspace_members owner
@@ -387,6 +389,9 @@ impl CreateControl {
 #[serde(rename_all = "camelCase")]
 struct Control {
     id: String,
+    /// Optional external control code preserved from a platform migration.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external_code: Option<String>,
     #[serde(flatten)]
     #[sqlx(json)]
     definition: ControlDefinition,

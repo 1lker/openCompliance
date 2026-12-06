@@ -286,6 +286,10 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
+    [/\/api\/migrations(?:\?|$)/, {
+      documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,
+      allowedEvidenceTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"], imports: [], nextBefore: null,
+    }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
   ];
   for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));

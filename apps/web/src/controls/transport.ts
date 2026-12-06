@@ -40,6 +40,7 @@ export type Control = Omit<
   OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">,
   "reviewState" | "freshness"
 > & {
+  externalCode?: string | null;
   reviewState?: ReviewState | null;
   freshness?: ControlFreshness | null;
 };
@@ -180,6 +181,7 @@ function isControl(value: unknown): value is Control {
       || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))
     && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
     && (value.automatedRule == null || typeof value.automatedRule === "string")
+    && (value.externalCode == null || typeof value.externalCode === "string")
     && (value.reviewDueOn == null || isControlDate(value.reviewDueOn))
     && (value.reviewIntervalMonths == null
       || (typeof value.reviewIntervalMonths === "number" && Number.isSafeInteger(value.reviewIntervalMonths)

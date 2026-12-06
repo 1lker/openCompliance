@@ -588,6 +588,7 @@ mod tests {
             .map(|id| sample_person(id, id));
         Control {
             id: "1".to_owned(),
+            external_code: None,
             definition,
             created_by_member_id: "operator".to_owned(),
             created_at: now,

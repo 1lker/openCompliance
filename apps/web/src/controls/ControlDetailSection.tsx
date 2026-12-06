@@ -128,6 +128,11 @@ function ControlDefinitionDetails({ control, narrow }: { control: Control; narro
           </VStack>
         )}
         <MetadataList orientation={narrow ? "vertical" : "horizontal"} aria-label="Definition metadata">
+          {control.externalCode && (
+            <MetadataListItem label="External code">
+              <Text as="span" className="oc-machine-text">{control.externalCode}</Text>
+            </MetadataListItem>
+          )}
           <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
           {control.evidenceCadence === "periodic_manual" && control.evidenceAssignee && (
             <MetadataListItem label="Evidence assignee">
