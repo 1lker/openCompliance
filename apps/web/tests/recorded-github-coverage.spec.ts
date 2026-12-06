@@ -362,6 +362,7 @@ test("disables Refresh recorded coverage during the first-load skeleton, then en
   const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
   try {
     await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(1);
     await expect(refresh).toBeDisabled();
   } finally {
     firstLoad.release();
@@ -377,7 +378,7 @@ test("disables Refresh recorded coverage during the first-load skeleton, then en
     await expect(refresh).toBeDisabled();
     await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
     await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
-    await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(0);
+    await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(0);
   } finally {
     refreshLoad.release();
   }
