@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -6,21 +7,27 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { ActivityPersonPicker, DpiaRisksPicker, type LinkedRecordOption } from "./ProcessingActivityLinksPicker";
+import {
+  DpiaApproverPicker,
+  DpiaRisksPicker,
+  type DpiaApproverEligibility,
+  type LinkedRecordOption,
+} from "./ProcessingActivityLinksPicker";
 import { useCreateDpiaRecordMutation } from "./queries";
 import {
   DPIA_DECISIONS,
+  DpiaApproverRefusal,
+  MAX_ENGAGEMENT_SELECTIONS,
+  POLICY_CONTENT_MAX,
   ProcessingActivityApiError,
   dpiaDecisionLabels,
   processingActivityErrorMessage,
+  processingActivityErrorMessages,
   type CreateDpiaRecordInput,
   type DpiaDecision,
   type DpiaRecord,
   type ProcessingActivity,
 } from "./types";
-
-const DPIA_TEXT_MAX = 4000;
-const RISK_IDS_MAX = 50;
 
 type DpiaRecordField =
   | "description"
@@ -54,7 +61,8 @@ function charLen(value: string): number {
   return [...value].length;
 }
 
-function initialDraft(latestDpia: DpiaRecord | null | undefined): DpiaRecordDraft {
+function initialDraft(latestDpia: DpiaRecord | null | undefined, selfMemberId: string): DpiaRecordDraft {
+  const existingApprover = latestDpia?.approverMemberId ?? "";
   return {
     description: latestDpia?.description ?? "",
     necessityAndProportionality: latestDpia?.necessityAndProportionality ?? "",
@@ -62,7 +70,7 @@ function initialDraft(latestDpia: DpiaRecord | null | undefined): DpiaRecordDraf
     measures: latestDpia?.measures ?? "",
     dpoAdvice: latestDpia?.dpoAdvice ?? "",
     decision: latestDpia?.decision ?? "",
-    approverMemberId: latestDpia?.approverMemberId ?? "",
+    approverMemberId: existingApprover && existingApprover !== selfMemberId ? existingApprover : "",
   };
 }
 
@@ -86,32 +94,35 @@ function errorStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
 }
 
-function validateRecord(draft: DpiaRecordDraft): DpiaRecordErrors {
+function validateRecord(draft: DpiaRecordDraft, selfMemberId: string): DpiaRecordErrors {
   const errors: DpiaRecordErrors = {};
   const description = draft.description.trim();
-  if (!description || description.includes("\0") || charLen(description) > DPIA_TEXT_MAX) {
-    errors.description = `Enter a processing description of up to ${DPIA_TEXT_MAX.toLocaleString("en")} characters.`;
+  if (!description || description.includes("\0") || charLen(description) > POLICY_CONTENT_MAX) {
+    errors.description = `Enter a processing description of up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
   }
   const necessity = draft.necessityAndProportionality.trim();
-  if (!necessity || necessity.includes("\0") || charLen(necessity) > DPIA_TEXT_MAX) {
-    errors.necessityAndProportionality = `Assess necessity and proportionality in up to ${DPIA_TEXT_MAX.toLocaleString("en")} characters.`;
+  if (!necessity || necessity.includes("\0") || charLen(necessity) > POLICY_CONTENT_MAX) {
+    errors.necessityAndProportionality = `Assess necessity and proportionality in up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
   }
-  if (draft.riskIds.length > RISK_IDS_MAX) {
-    errors.riskIds = `Choose up to ${RISK_IDS_MAX} linked risks.`;
+  if (draft.riskIds.length > MAX_ENGAGEMENT_SELECTIONS) {
+    errors.riskIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} linked risks.`;
   }
   const measures = draft.measures.trim();
-  if (!measures || measures.includes("\0") || charLen(measures) > DPIA_TEXT_MAX) {
-    errors.measures = `Describe risk-mitigation measures in up to ${DPIA_TEXT_MAX.toLocaleString("en")} characters.`;
+  if (!measures || measures.includes("\0") || charLen(measures) > POLICY_CONTENT_MAX) {
+    errors.measures = `Describe risk-mitigation measures in up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
   }
   const dpoAdvice = draft.dpoAdvice.trim();
-  if (dpoAdvice && (dpoAdvice.includes("\0") || charLen(dpoAdvice) > DPIA_TEXT_MAX)) {
-    errors.dpoAdvice = `Keep DPO advice to ${DPIA_TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+  if (dpoAdvice && (dpoAdvice.includes("\0") || charLen(dpoAdvice) > POLICY_CONTENT_MAX)) {
+    errors.dpoAdvice = `Keep DPO advice to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters or fewer.`;
   }
   if (!draft.decision) {
     errors.decision = "Choose a DPIA decision.";
   }
-  if (!draft.approverMemberId.trim()) {
+  const approverId = draft.approverMemberId.trim();
+  if (!approverId) {
     errors.approverMemberId = "Choose an active operator as the DPIA approver.";
+  } else if (approverId === selfMemberId) {
+    errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
   }
   return errors;
 }
@@ -140,20 +151,24 @@ export function DpiaRecordDrawer({
   const toast = useActionToast();
   const recordMutation = useCreateDpiaRecordMutation(access, onAccessChange);
 
-  const [opened, setOpened] = useState<DpiaRecordDraft>(() => initialDraft(latestDpia));
+  const [opened, setOpened] = useState<DpiaRecordDraft>(() => initialDraft(latestDpia, access.memberId));
   const [draft, setDraft] = useState<DpiaRecordDraft>(opened);
   const [errors, setErrors] = useState<DpiaRecordErrors>({});
   const [serverError, setServerError] = useState("");
   const [focusInvalidCount, setFocusInvalidCount] = useState(0);
+  const [eligibility, setEligibility] = useState<DpiaApproverEligibility>({
+    ready: false,
+    hasOtherOperators: true,
+  });
 
   const formRef = useRef<HTMLFormElement>(null);
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
   const submitController = useRef<AbortController | null>(null);
 
-  const resetKey = `${activity.id}:${latestDpia?.id ?? "new"}:${latestDpia?.version ?? 0}`;
+  const resetKey = `${activity.id}:${latestDpia?.id ?? "new"}:${latestDpia?.version ?? 0}:${access.memberId}`;
   useEffect(() => {
     if (!isOpen) return;
-    const next = initialDraft(latestDpia);
+    const next = initialDraft(latestDpia, access.memberId);
     setOpened(next);
     setDraft(next);
     setErrors({});
@@ -178,6 +193,7 @@ export function DpiaRecordDrawer({
     [latestDpia],
   );
 
+  const singleOperatorBlocked = eligibility.ready && !eligibility.hasOtherOperators;
   const busy = recordMutation.isPending;
   const dirty = isDraftDirty(draft, opened);
 
@@ -192,15 +208,15 @@ export function DpiaRecordDrawer({
 
   function validateFieldOnBlur(field: DpiaRecordField, valuePresent: boolean) {
     if (!valuePresent) return;
-    const found = validateRecord(draft);
+    const found = validateRecord(draft, access.memberId);
     if (found[field]) {
       setErrors((current) => ({ ...current, [field]: found[field] }));
     }
   }
 
   async function submit() {
-    if (busy) return;
-    const found = validateRecord(draft);
+    if (busy || singleOperatorBlocked) return;
+    const found = validateRecord(draft, access.memberId);
     if (Object.keys(found).length > 0 || !draft.decision) {
       setErrors(found);
       setFocusInvalidCount((count) => count + 1);
@@ -245,6 +261,14 @@ export function DpiaRecordDrawer({
       if (failure instanceof ProcessingActivityApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
+      if (
+        failure instanceof DpiaApproverRefusal
+        || (failure instanceof ProcessingActivityApiError && failure.code === "independent_approver_required")
+      ) {
+        setErrors({ approverMemberId: processingActivityErrorMessages.independent_approver_required });
+        setFocusInvalidCount((count) => count + 1);
+        return;
+      }
       setServerError(
         processingActivityErrorMessage(failure, "Could not save the DPIA record. Try again."),
       );
@@ -261,6 +285,12 @@ export function DpiaRecordDrawer({
       onSubmit={() => void submit()}
       submitLabel="Save DPIA record"
       isSubmitting={busy}
+      isSubmitDisabled={singleOperatorBlocked}
+      disabledReason={
+        singleOperatorBlocked
+          ? "Another active operator is required to approve a DPIA record. Add one in Members before saving."
+          : undefined
+      }
       isDirty={dirty}
       error={serverError || undefined}
       onFormChange={() => {
@@ -268,7 +298,7 @@ export function DpiaRecordDrawer({
       }}
       formRef={formRef}
     >
-      <Text as="p" type="supporting" color="secondary">
+      <Text as="p" color="secondary">
         Record the GDPR Article 35(7) assessment of processing operations, necessity and proportionality, risks, safeguards, DPO advice and approval.
       </Text>
 
@@ -366,17 +396,28 @@ export function DpiaRecordDrawer({
         ))}
       </RadioList>
 
-      <ActivityPersonPicker
+      {singleOperatorBlocked && (
+        <Banner
+          status="warning"
+          collapsible={false}
+          title="Another active operator is required to approve this DPIA"
+          description="You cannot approve your own submission. Add another active operator in Members before saving."
+        />
+      )}
+
+      <DpiaApproverPicker
         access={access}
         label="Approver"
-        description="Active operator signing off on this DPIA decision."
+        description="Another active operator signing off on this DPIA decision."
         value={draft.approverMemberId}
         onChange={(memberId) => {
           setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
           clearError("approverMemberId");
         }}
         onAuthFailure={onAccessChange}
-        knownPeople={latestDpia ? [latestDpia.approver] : undefined}
+        onEligibilityChange={setEligibility}
+        knownPeople={latestDpia && latestDpia.approver.id !== access.memberId ? [latestDpia.approver] : undefined}
+        enabled={isOpen}
         isRequired
         isDisabled={busy}
         status={errorStatus(errors.approverMemberId)}

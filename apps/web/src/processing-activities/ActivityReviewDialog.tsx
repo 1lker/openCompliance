@@ -10,6 +10,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
+import { isControlDate } from "../controls/transport";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { ActivityPersonPicker } from "./ProcessingActivityLinksPicker";
@@ -19,25 +20,16 @@ import {
   useRecordActivityReviewMutation,
 } from "./queries";
 import {
+  MAX_WHOLE_NUMBER,
   ProcessingActivityApiError,
+  TEXT_MAX,
   processingActivityErrorMessage,
   processingActivityErrorMessages,
   type ProcessingActivity,
 } from "./types";
 
-const NOTE_MAX = 2000;
-const REVIEW_INTERVAL_MIN = 1;
-const REVIEW_INTERVAL_MAX = 3650;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 function todayUtc(): DateInputProps["value"] {
   return new Date().toISOString().slice(0, 10) as DateInputProps["value"];
-}
-
-function isCalendarDate(value: string): boolean {
-  if (!ISO_DATE.test(value) || value.startsWith("0000")) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(`${value}T`);
 }
 
 function errorStatus(message: string | undefined) {
@@ -109,7 +101,7 @@ export function MarkReviewedDialog({
   const busy = reviewMutation.isPending;
 
   function validateDate(value: DateInputProps["value"], rejected: boolean): string | undefined {
-    if (rejected || !value || !isCalendarDate(value)) {
+    if (rejected || !value || !isControlDate(value)) {
       return "Choose a valid review date.";
     }
     if (value > (todayUtc() as string)) {
@@ -121,8 +113,8 @@ export function MarkReviewedDialog({
   function validateNote(value: string): string | undefined {
     const trimmed = value.trim();
     if (!trimmed) return undefined;
-    if (trimmed.includes("\0") || [...trimmed].length > NOTE_MAX) {
-      return `Use ${NOTE_MAX.toLocaleString("en")} characters or fewer.`;
+    if (trimmed.includes("\0") || [...trimmed].length > TEXT_MAX) {
+      return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
     }
     return undefined;
   }
@@ -130,11 +122,13 @@ export function MarkReviewedDialog({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const nextDateError = validateDate(reviewedOn, dateRejected);
+    const currentDate = committedDate.current.value;
+    const currentDateRejected = committedDate.current.rejected || dateRejected;
+    const nextDateError = validateDate(currentDate, currentDateRejected);
     const nextNoteError = validateNote(note);
     setDateError(nextDateError);
     setNoteError(nextNoteError);
-    if (nextDateError || nextNoteError || !reviewedOn) {
+    if (nextDateError || nextNoteError || !currentDate) {
       setFocusInvalidCount((count) => count + 1);
       return;
     }
@@ -142,7 +136,7 @@ export function MarkReviewedDialog({
     setServerError("");
     const input = {
       expectedRevision: activity.revision,
-      reviewedOn,
+      reviewedOn: currentDate,
       note: note.trim() || null,
     };
     const payloadKey = JSON.stringify({ activityId: activity.id, input });
@@ -195,6 +189,9 @@ export function MarkReviewedDialog({
             <DialogHeader
               title="Mark activity reviewed"
               subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+              onOpenChange={(open) => {
+                if (!open && !busy) onClose();
+              }}
             />
           )}
           content={(
@@ -364,6 +361,9 @@ export function ChangeOwnerDialog({
             <DialogHeader
               title="Change owner"
               subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+              onOpenChange={(open) => {
+                if (!open && !busy) onClose();
+              }}
             />
           )}
           content={(
@@ -458,10 +458,10 @@ export function ChangeReviewIntervalDialog({
       isRejected
       || value === undefined
       || !Number.isSafeInteger(value)
-      || value < REVIEW_INTERVAL_MIN
-      || value > REVIEW_INTERVAL_MAX
+      || value < 1
+      || value > MAX_WHOLE_NUMBER
     ) {
-      return `Enter a whole number of days from ${REVIEW_INTERVAL_MIN} to ${REVIEW_INTERVAL_MAX.toLocaleString("en")}.`;
+      return `Enter a whole number of days from 1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")}.`;
     }
     return undefined;
   }
@@ -469,9 +469,11 @@ export function ChangeReviewIntervalDialog({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const foundError = validateDays(days, rejected);
+    const currentDays = committed.current.days;
+    const currentRejected = committed.current.rejected || rejected;
+    const foundError = validateDays(currentDays, currentRejected);
     setIntervalError(foundError);
-    if (foundError || days === undefined) {
+    if (foundError || currentDays === undefined) {
       setFocusInvalidCount((count) => count + 1);
       return;
     }
@@ -479,7 +481,7 @@ export function ChangeReviewIntervalDialog({
     setServerError("");
     const input = {
       expectedRevision: activity.revision,
-      reviewIntervalDays: days,
+      reviewIntervalDays: currentDays,
     };
     const payloadKey = JSON.stringify({ activityId: activity.id, input });
     if (requestTracker.current?.key !== payloadKey) {
@@ -526,6 +528,9 @@ export function ChangeReviewIntervalDialog({
             <DialogHeader
               title="Change review interval"
               subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+              onOpenChange={(open) => {
+                if (!open && !busy) onClose();
+              }}
             />
           )}
           content={(
@@ -536,11 +541,9 @@ export function ChangeReviewIntervalDialog({
                   label="Review interval"
                   units="days"
                   value={days}
-                  min={REVIEW_INTERVAL_MIN}
-                  max={REVIEW_INTERVAL_MAX}
                   isIntegerOnly
                   isDisabled={busy}
-                  description="How often this processing activity must be reviewed (1 to 3,650 days)."
+                  description={`How often this processing activity must be reviewed (1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")} days).`}
                   onChange={(value) => {
                     committed.current.days = value ?? undefined;
                     setDays(value ?? undefined);

@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listAuditEngagements } from "../audit-engagements/transport";
+import { isControlDate } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
@@ -101,15 +102,28 @@ export default function ProcessingActivityExportDialog({
   const [role, setRole] = useState<ProcessingRole>(initialRole);
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [asOfDate, setAsOfDate] = useState<DateValue>(undefined);
+  const [dateRejected, setDateRejected] = useState(false);
+  const [dateError, setDateError] = useState<string>();
   const [asOfTime, setAsOfTime] = useState("");
   const [engagementId, setEngagementId] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<ExportReceipt | null>(null);
+  const [focusInvalidCount, setFocusInvalidCount] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const committedDate = useRef<{ value: DateValue; rejected: boolean }>({
+    value: undefined,
+    rejected: false,
+  });
   const active = useRef<AbortController | null>(null);
 
   useEffect(() => () => active.current?.abort(), []);
+
+  useEffect(() => {
+    if (!focusInvalidCount) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusInvalidCount]);
 
   const engagementsQuery = useQuery({
     queryKey: ["processing-activities", ...sessionScopeKey(access), "engagements-for-export"] as const,
@@ -136,7 +150,24 @@ export default function ProcessingActivityExportDialog({
     event.preventDefault();
     setSubmitted(true);
     setError("");
-    if (busy || asOf.error) return;
+    if (busy) return;
+
+    const currentDate = committedDate.current.value;
+    const isDateInvalid =
+      committedDate.current.rejected
+      || dateRejected
+      || (currentDate !== undefined && !isControlDate(currentDate));
+    if (isDateInvalid) {
+      setDateError("Enter a valid calendar date.");
+      setFocusInvalidCount((count) => count + 1);
+      return;
+    }
+
+    const currentAsOf = buildAsOfParam(currentDate, asOfTime);
+    if (currentAsOf.error) {
+      setFocusInvalidCount((count) => count + 1);
+      return;
+    }
 
     active.current?.abort();
     const controller = new AbortController();
@@ -146,7 +177,7 @@ export default function ProcessingActivityExportDialog({
     try {
       if (engagementId) {
         const snapshot = await createSnapshot.mutateAsync({
-          input: { role, format, asOf: asOf.value },
+          input: { role, format, asOf: currentAsOf.value },
           requestId: crypto.randomUUID(),
           signal: controller.signal,
         });
@@ -172,7 +203,7 @@ export default function ProcessingActivityExportDialog({
         toast.done("Export saved and added to engagement.");
       } else {
         const downloaded = await exportProcessingActivitiesRegister(
-          { role, format, asOf: asOf.value },
+          { role, format, asOf: currentAsOf.value },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -182,7 +213,7 @@ export default function ProcessingActivityExportDialog({
           byteSize: downloaded.blob.size,
           contentDigest: downloaded.contentDigest,
           article: role === "controller" ? "Article 30(1)" : "Article 30(2)",
-          asOf: asOf.value,
+          asOf: currentAsOf.value,
         });
         toast.done("Export downloaded.");
       }
@@ -203,7 +234,7 @@ export default function ProcessingActivityExportDialog({
 
   return (
     <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form noValidate onSubmit={(event) => void runExport(event)}>
+      <form ref={formRef} noValidate onSubmit={(event) => void runExport(event)}>
         <Layout
           header={(
             <DialogHeader
@@ -253,7 +284,27 @@ export default function ProcessingActivityExportDialog({
                     description="Leave empty for the current register state. Earlier dates export the revisions active at that point in time."
                     isOptional
                     value={asOfDate}
-                    onChange={(value) => { setAsOfDate(value); setError(""); }}
+                    onChange={(value) => {
+                      committedDate.current.value = value;
+                      setAsOfDate(value);
+                      if (!value) setAsOfTime("");
+                      setDateError(undefined);
+                      setError("");
+                    }}
+                    onEntryErrorChange={(entry) => {
+                      committedDate.current.rejected = entry !== null;
+                      setDateRejected(entry !== null);
+                      if (entry === null) setDateError(undefined);
+                    }}
+                    onBlur={() => {
+                      const { value, rejected } = committedDate.current;
+                      if (rejected || (value !== undefined && !isControlDate(value))) {
+                        setDateError("Enter a valid calendar date.");
+                      } else {
+                        setDateError(undefined);
+                      }
+                    }}
+                    status={dateError ? { type: "error", message: dateError } : undefined}
                     isDisabled={busy}
                   />
 

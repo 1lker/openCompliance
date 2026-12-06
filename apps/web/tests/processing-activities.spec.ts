@@ -688,3 +688,163 @@ test("DPIA tab prompts for a new DPIA and marks an earlier DPIA as superseded af
   await page.getByRole("button", { name: /superseded DPIA/i }).click();
   await expect(page.getByText(earlierDpia.description)).toBeVisible();
 });
+
+test("shows workspace overdue count only when unfiltered and omits it when filtered", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const retiredActivity = makeActivity({
+    id: "103",
+    name: "Legacy marketing newsletter",
+    role: "controller",
+    status: "retired",
+    overdue: false,
+    reviewState: "not_scheduled",
+    nextReviewDueOn: null,
+  });
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const status = params.get("status") ?? "active";
+    const role = params.get("role");
+    const pool = status === "retired"
+      ? [retiredActivity]
+      : status === "all"
+        ? [billingActivity, telemetryActivity, retiredActivity]
+        : [billingActivity, telemetryActivity];
+    const matches = pool.filter((item) => !role || item.role === role);
+    return route.fulfill({
+      json: {
+        access: operator,
+        summary: {
+          ...emptySummary,
+          totalActive: 2,
+          controllerCount: 1,
+          processorCount: 1,
+          overdueReview: 1,
+        },
+        activities: matches,
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/processing-activities");
+  const countLine = page.getByRole("status").filter({ hasText: /newest first/i });
+  await expect(countLine).toContainText(/overdue/i);
+
+  // Filter to Controller (billingActivity is not overdue): workspace-wide overdue count must not be shown.
+  await page.getByRole("radio", { name: "Controller", exact: true }).click();
+  await expect(page).toHaveURL(/role=controller/);
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toHaveCount(0);
+  await expect(countLine).not.toContainText(/overdue/i);
+
+  // Filter to Retired status: workspace-wide overdue count must not be shown.
+  await page.goto("/processing-activities?status=retired");
+  await expect(page.getByRole("link", { name: retiredActivity.name })).toBeVisible();
+  await expect(countLine).not.toContainText(/overdue/i);
+});
+
+test("pages revision history with Astryx Pagination instead of a Show earlier revisions button", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const revisions: ProcessingActivity[] = Array.from({ length: 35 }, (_, idx) => {
+    const rev = 35 - idx;
+    const day = String(Math.max(1, 28 - Math.floor(idx / 2))).padStart(2, "0");
+    const hour = String(23 - (idx % 24)).padStart(2, "0");
+    return makeActivity({
+      id: "105",
+      revision: rev,
+      change: rev === 1 ? "created" : "edited",
+      name: "Global payroll ledger",
+      retentionPeriod: `Retention rule v${rev}`,
+      revisedAt: `2026-11-${day}T${hour}:00:00Z`,
+    });
+  });
+  const latest = revisions[0]!;
+  const firstPage = revisions.slice(0, 30);
+  const secondPage = revisions.slice(30);
+
+  await page.route("**/api/processing-activities/105", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: latest, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/105/revisions*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "6") {
+      return route.fulfill({ json: { access: operator, revisions: secondPage, nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: firstPage, nextBefore: "6" } });
+  });
+
+  await page.goto("/processing-activities/105?tab=revisions");
+  await expect(page.getByText(/Revision 35/)).toBeVisible();
+  await expect(page.getByText(/Revision 1\b/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Show earlier revisions/i })).toHaveCount(0);
+
+  const pagination = page.getByRole("navigation", { name: "Revision history pages" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: "Go to next page" }).click();
+
+  await expect(page.getByText(/Revision 5\b/)).toBeVisible();
+  await expect(page.getByText(/Revision 1\b/)).toBeVisible();
+  await expect(page.getByText(/Revision 35\b/)).toHaveCount(0);
+
+  await pagination.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(page.getByText(/Revision 35\b/)).toBeVisible();
+});
+
+test("pages the Activity tab across multiple server pages without silently truncating at 30 events", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const revisions: ProcessingActivity[] = Array.from({ length: 35 }, (_, idx) => {
+    const rev = 35 - idx;
+    const day = String(Math.max(1, 28 - Math.floor(idx / 2))).padStart(2, "0");
+    const hour = String(23 - (idx % 24)).padStart(2, "0");
+    return makeActivity({
+      id: "106",
+      revision: rev,
+      change: rev === 1 ? "created" : "reviewed",
+      name: "Employee access logs",
+      reviewNote: rev === 1 ? "Initial activity baseline recorded." : `Review checkpoint ${rev}`,
+      revisedAt: `2026-11-${day}T${hour}:00:00Z`,
+    });
+  });
+  const latest = revisions[0]!;
+  const firstPage = revisions.slice(0, 30);
+  const secondPage = revisions.slice(30);
+
+  await page.route("**/api/processing-activities/106", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: latest, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/106/revisions*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "6") {
+      return route.fulfill({ json: { access: operator, revisions: secondPage, nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: firstPage, nextBefore: "6" } });
+  });
+  await page.route("**/api/processing-activities/106/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/106/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/106?tab=activity");
+  await expect(page.getByText("Review checkpoint 35")).toBeVisible();
+  await expect(page.getByText("Initial activity baseline recorded.")).toHaveCount(0);
+
+  const pagination = page.getByRole("navigation", { name: "Activity pages" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: "Go to next page" }).click();
+
+  // Event #35 (Revision 1) is rendered on page 2 with zero silent truncation.
+  await expect(page.getByText("Initial activity baseline recorded.")).toBeVisible();
+  await expect(pagination.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await pagination.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(page.getByText("Review checkpoint 35")).toBeVisible();
+});

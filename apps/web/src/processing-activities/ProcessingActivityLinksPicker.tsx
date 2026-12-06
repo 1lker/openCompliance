@@ -3,18 +3,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SelectorOption } from "@astryxdesign/core/Selector";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import type { AssignmentRole } from "../assignment-members/transport";
-import { listControls, type Control } from "../controls/transport";
+import { listAssignmentMembers, type AssignmentRole } from "../assignment-members/transport";
+import { ControlScopeError, listControls, type Control } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
-import type { PersonRecord } from "../ui/Person";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { listVendors, processingRoleLabels, type Vendor } from "../vendors/transport";
+import { roleLabels } from "../workspace-nav";
 
 /** A linked record option shown by title even before its register page loads. */
 export interface LinkedRecordOption {
@@ -39,7 +40,68 @@ export const processingActivityLinkKeys = {
   controls: (access: WorkspaceAccess) => ["processing-activities", ...sessionScopeKey(access), "link-choices", "controls"] as const,
   scopeEntries: (access: WorkspaceAccess) => ["processing-activities", ...sessionScopeKey(access), "link-choices", "scope-entries"] as const,
   risks: (access: WorkspaceAccess) => ["processing-activities", ...sessionScopeKey(access), "link-choices", "risks"] as const,
+  dpiaApprovers: (access: WorkspaceAccess) => ["processing-activities", ...sessionScopeKey(access), "link-choices", "dpia-approvers"] as const,
 };
+
+async function loadAllPages<T>(
+  fetchPage: (before: string | null, signal: AbortSignal) => Promise<LinkPickerPage<T>>,
+  signal: AbortSignal,
+): Promise<T[]> {
+  const all: T[] = [];
+  const seenCursors = new Set<string>();
+  let before: string | null = null;
+  for (;;) {
+    const page = await fetchPage(before, bounded(signal));
+    all.push(...page.items);
+    if (!page.nextBefore || seenCursors.has(page.nextBefore)) break;
+    seenCursors.add(page.nextBefore);
+    before = page.nextBefore;
+  }
+  return all;
+}
+
+async function loadAllActiveOperators(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<PickerPerson[]> {
+  const byId = new Map<string, PickerPerson>();
+  const seenCursors = new Set<string>();
+  let after: string | undefined;
+  for (;;) {
+    const page = await listAssignmentMembers(
+      {
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        role: "operator",
+        ...(after ? { after } : {}),
+      },
+      bounded(signal),
+    );
+    if (
+      page.access.workspaceId !== access.workspaceId
+      || page.access.memberId !== access.memberId
+      || page.access.role !== access.role
+    ) {
+      throw new ControlScopeError();
+    }
+    const members = new Map((page.members ?? []).map((member) => [member.memberId, member]));
+    for (const memberId of page.memberIds) {
+      if (byId.has(memberId)) continue;
+      const member = members.get(memberId);
+      const detail = [roleLabels.operator, member?.contactEmail].filter(Boolean).join(" · ") || undefined;
+      byId.set(memberId, {
+        memberId,
+        displayName: member ? member.displayName : UNKNOWN_MEMBER_LABEL,
+        detail,
+        disabledReason: memberId === access.memberId ? "Cannot approve your own submission" : undefined,
+      });
+    }
+    if (!page.nextAfter || seenCursors.has(page.nextAfter)) break;
+    seenCursors.add(page.nextAfter);
+    after = page.nextAfter;
+  }
+  return [...byId.values()];
+}
 
 function mergeOptions(
   known: readonly LinkedRecordOption[] | undefined,
@@ -106,11 +168,9 @@ function MultiRecordLinkField<T>({
     setUnavailable(false);
   }, [keyHash]);
 
-  const query = useInfiniteQuery({
+  const query = useQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => fetchPage(pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
+    queryFn: ({ signal }) => loadAllPages(fetchPage, signal),
     enabled: enabled && !unavailable,
   });
 
@@ -125,7 +185,7 @@ function MultiRecordLinkField<T>({
   }, [failure, queryClient, unavailable]);
 
   const loadedOptions = useMemo(
-    () => (outOfScope ? [] : (query.data?.pages ?? []).flatMap((page) => page.items.map(toOption))),
+    () => (outOfScope ? [] : (query.data ?? []).map(toOption)),
     [outOfScope, query.data, toOption],
   );
   const options = useMemo(
@@ -145,7 +205,7 @@ function MultiRecordLinkField<T>({
     );
   }
 
-  const loadError = query.isError && !query.isFetchNextPageError;
+  const loadError = query.isError;
   const loading = enabled && !query.data && !query.isError;
   const nothingToPick = !loading && options.length === 0 && value.length === 0;
 
@@ -162,7 +222,7 @@ function MultiRecordLinkField<T>({
               label="Retry"
               aria-label={`Retry loading ${noun}`}
               variant="secondary"
-              isLoading={query.isFetching && !query.isFetchingNextPage}
+              isLoading={query.isFetching}
               isDisabled={isDisabled}
               onClick={() => void query.refetch()}
             />
@@ -189,35 +249,6 @@ function MultiRecordLinkField<T>({
         status={status}
         width="100%"
       />
-      {query.isFetchNextPageError && (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
-          title={`Could not load more ${noun}.`}
-          endContent={(
-            <Button
-              label="Retry"
-              aria-label={`Retry loading more ${noun}`}
-              variant="secondary"
-              isLoading={query.isFetchingNextPage}
-              isDisabled={isDisabled}
-              onClick={() => void query.fetchNextPage()}
-            />
-          )}
-        />
-      )}
-      {query.hasNextPage && !query.isFetchNextPageError && (
-        <VStack hAlign="start">
-          <Button
-            label={`Load more ${noun}`}
-            variant="ghost"
-            isLoading={query.isFetchingNextPage}
-            isDisabled={isDisabled || query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          />
-        </VStack>
-      )}
     </VStack>
   );
 }
@@ -308,7 +339,7 @@ export function SecurityMeasureControlsPicker({
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.controls(access)}
       fetchPage={async (before, signal) => {
-        const page = await listControls(access, before, bounded(signal));
+        const page = await listControls(access, before, signal);
         return { items: page.controls, nextBefore: page.nextBefore };
       }}
       toOption={controlOption}
@@ -353,7 +384,7 @@ export function SystemScopePicker({
   return (
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.scopeEntries(access)}
-      fetchPage={(before, signal) => listScopeEntries(access, before, bounded(signal))}
+      fetchPage={(before, signal) => listScopeEntries(access, before, signal)}
       toOption={scopeOption}
       label="Systems"
       noun="program scope entries"
@@ -400,7 +431,7 @@ export function DpiaRisksPicker({
   return (
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.risks(access)}
-      fetchPage={(before, signal) => listRisks(access, before, bounded(signal))}
+      fetchPage={(before, signal) => listRisks(access, before, signal)}
       toOption={riskOption}
       label="Linked risks"
       noun="risks"
@@ -470,5 +501,142 @@ export function ActivityPersonPicker({
       status={status}
       width="100%"
     />
+  );
+}
+
+export interface DpiaApproverEligibility {
+  ready: boolean;
+  hasOtherOperators: boolean;
+}
+
+/**
+ * Independent DPIA approver picker backed by `PersonPicker` in `ListSource` mode.
+ * Pages through all active workspace operators, disables the signed-in operator so they
+ * cannot select themselves, and notifies the parent once operator eligibility is known.
+ */
+export function DpiaApproverPicker({
+  access,
+  label = "Approver",
+  description,
+  placeholder,
+  value,
+  onChange,
+  onAuthFailure,
+  onEligibilityChange,
+  knownPeople,
+  enabled = true,
+  isRequired = false,
+  isOptional = false,
+  isDisabled = false,
+  status,
+}: {
+  access: WorkspaceAccess;
+  label?: string;
+  description?: string;
+  placeholder?: string;
+  value: string;
+  onChange: (memberId: string) => void;
+  onAuthFailure: (error?: ApiError) => void;
+  onEligibilityChange?: (state: DpiaApproverEligibility) => void;
+  knownPeople?: readonly PersonRecord[];
+  enabled?: boolean;
+  isRequired?: boolean;
+  isOptional?: boolean;
+  isDisabled?: boolean;
+  status?: LinkFieldStatus;
+}) {
+  const queryClient = useQueryClient();
+  const queryKey = processingActivityLinkKeys.dpiaApprovers(access);
+  const keyHash = JSON.stringify(queryKey);
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const onEligibilityChangeRef = useRef(onEligibilityChange);
+  onEligibilityChangeRef.current = onEligibilityChange;
+  const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    setUnavailable(false);
+  }, [keyHash]);
+
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => loadAllActiveOperators(access, signal),
+    enabled: enabled && !unavailable,
+  });
+
+  const failure = query.error;
+  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
+  useLayoutEffect(() => {
+    if (unavailable || !failure || !isScopeFailure(failure)) return;
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
+  }, [failure, queryClient, unavailable]);
+
+  const options = useMemo(
+    () => (outOfScope ? [] : (query.data ?? [])),
+    [outOfScope, query.data],
+  );
+
+  const ready = !outOfScope && query.data !== undefined && !query.isError;
+  const hasOtherOperators = ready && options.some((person) => person.memberId !== access.memberId);
+
+  useEffect(() => {
+    if (!enabled) return;
+    onEligibilityChangeRef.current?.({ ready, hasOtherOperators });
+  }, [enabled, ready, hasOtherOperators]);
+
+  if (outOfScope) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        collapsible={false}
+        title="Operators could not be verified."
+        description="Reload the page to read workspace operators again."
+      />
+    );
+  }
+
+  const loading = enabled && !query.data && !query.isError;
+
+  return (
+    <VStack gap={2} hAlign="stretch" width="100%">
+      {query.isError && (
+        <Banner
+          status="error"
+          role="alert"
+          collapsible={false}
+          title="Could not load operators."
+          endContent={(
+            <Button
+              label="Retry"
+              aria-label="Retry loading operators"
+              variant="secondary"
+              isLoading={query.isFetching}
+              isDisabled={isDisabled}
+              onClick={() => void query.refetch()}
+            />
+          )}
+        />
+      )}
+      <PersonPicker
+        people={options}
+        label={label}
+        description={description}
+        placeholder={loading ? "Loading operators" : placeholder}
+        value={value}
+        onChange={onChange}
+        knownPeople={knownPeople}
+        isRequired={isRequired}
+        isOptional={isOptional}
+        isDisabled={isDisabled}
+        status={status}
+        width="100%"
+      />
+    </VStack>
   );
 }

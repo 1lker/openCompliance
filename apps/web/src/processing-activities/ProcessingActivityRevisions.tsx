@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,11 +14,10 @@ import type { ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
-import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { ActivityLifecycleText } from "./ProcessingActivityStatus";
-import { useProcessingActivityRevisionsQuery } from "./queries";
+import { useProcessingActivityRevisionsPageQuery } from "./queries";
 import {
   formatReviewInterval,
   legalBasisLabels,
@@ -215,10 +215,23 @@ export default function ProcessingActivityRevisions({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const { revisions, hasMore, isLoading, isFetchingNextPage, isError, refetch, loadMore } =
-    useProcessingActivityRevisionsQuery(access, activityId, onAccessChange);
+  const { revisions, hasLoaded, status, isFetching, page, hasMore, settled, goTo, retry } =
+    useProcessingActivityRevisionsPageQuery(access, activityId, onAccessChange);
 
-  if (isLoading && revisions.length === 0) {
+  if (status === "unavailable") {
+    return (
+      <Banner
+        status="warning"
+        role="alert"
+        collapsible={false}
+        title="Revision history unavailable"
+        description="Could not confirm access to revision history in this workspace."
+        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+      />
+    );
+  }
+
+  if (status === "loading" && !hasLoaded) {
     return (
       <VStack gap={3} role="status" aria-busy="true" aria-label="Loading revisions">
         {[0, 1, 2].map((index) => (
@@ -228,50 +241,61 @@ export default function ProcessingActivityRevisions({
     );
   }
 
+  const showPagination = page > 1 || hasMore;
+
   return (
     <VStack gap={3}>
-      {isError && (
+      {status === "error" && (
         <Banner
           status="error"
           role="alert"
           collapsible={false}
           title="Revision history could not be loaded."
-          description={revisions.length > 0 ? "Showing the revisions already loaded." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
+          description={hasLoaded ? "Showing the last loaded page." : undefined}
+          endContent={
+            <Button label="Retry" variant="secondary" isLoading={isFetching} onClick={retry} />
+          }
         />
       )}
 
-      {revisions.length === 0 && !isError ? (
+      {revisions.length === 0 && status !== "error" ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No revisions recorded"
-          description="Revisions appear here whenever this activity is created or updated."
+          title={page === 1 ? "No revisions recorded" : "No earlier revisions on this page"}
+          description={
+            page === 1
+              ? "Revisions appear here whenever this activity is created or updated."
+              : "Return to the previous page to see newer revisions."
+          }
         />
       ) : revisions.length > 0 ? (
-        <Panel layout="padded">
-          <List aria-label="Revision history" hasDividers edge="flush">
-            {revisions.map((revision) => (
+        <List aria-label="Revision history" hasDividers edge="flush">
+          {revisions.map((revision, index) => {
+            const nextOlder = revisions[index + 1];
+            const previous =
+              nextOlder && nextOlder.revision === revision.revision - 1 ? nextOlder : undefined;
+            return (
               <RevisionEntry
                 key={revision.revision}
                 revision={revision}
-                previous={revisions.find((candidate) => candidate.revision === revision.revision - 1)}
+                previous={previous}
                 narrow={narrow}
               />
-            ))}
-          </List>
-        </Panel>
+            );
+          })}
+        </List>
       ) : null}
 
-      {hasMore && (
-        <HStack>
-          <Button
-            label="Show earlier revisions"
-            variant="secondary"
-            isLoading={isFetchingNextPage}
-            onClick={loadMore}
-          />
-        </HStack>
+      {showPagination && (
+        <Pagination
+          variant="none"
+          label="Revision history pages"
+          page={page}
+          hasMore={hasMore}
+          isDisabled={!settled}
+          onChange={goTo}
+        />
       )}
     </VStack>
   );

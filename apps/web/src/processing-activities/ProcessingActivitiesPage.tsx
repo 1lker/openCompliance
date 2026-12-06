@@ -53,6 +53,7 @@ import {
   type DpiaStatus,
   type ProcessingActivity,
   type ProcessingActivityStatusFilter,
+  type ProcessingActivitySummary,
   type ProcessingRole,
   type ReviewState,
 } from "./types";
@@ -78,10 +79,21 @@ function isDrawerOverlay(overlay: ActiveOverlay): boolean {
   );
 }
 
-function activityCountText(count: number, overdueCount: number | undefined): string {
-  const base = count === 1 ? "Showing 1 activity" : `Showing ${count} activities`;
-  if (overdueCount && overdueCount > 0) {
-    return `${base} · ${overdueCount} overdue · newest first`;
+function activityCountText(
+  count: number,
+  summary: ProcessingActivitySummary | null,
+  filtered: boolean,
+): string {
+  const noun = count === 1 ? "activity" : "activities";
+  if (filtered) {
+    return `Showing ${count} ${noun} · newest first`;
+  }
+  const base =
+    summary && summary.totalActive > count
+      ? `Showing ${count} of ${summary.totalActive} activities`
+      : `Showing ${count} ${noun}`;
+  if (summary && summary.overdueReview > 0) {
+    return `${base} · ${summary.overdueReview} overdue · newest first`;
   }
   return `${base} · newest first`;
 }
@@ -237,21 +249,23 @@ export default function ProcessingActivitiesPage({
   }
 
   function rowMenuItems(activity: ProcessingActivity): MoreMenuProps["items"] {
+    if (activity.status !== "active") {
+      return [{ label: "Reactivate activity", onClick: () => handleAction("reactivate", activity) }];
+    }
     return [
       { label: "Edit activity", onClick: () => handleAction("edit", activity) },
-      ...(activity.status === "active"
-        ? [
-            { label: "Mark reviewed", onClick: () => handleAction("review", activity) },
-            { label: "Change owner", onClick: () => handleAction("owner", activity) },
-            { label: "Change review interval", onClick: () => handleAction("interval", activity) },
-            { label: "Screen for DPIA", onClick: () => handleAction("screen", activity) },
-            ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
-              ? [{ label: "Record DPIA", onClick: () => handleAction("dpia", activity) }]
-              : []),
-            { type: "divider" as const },
-            { label: "Retire activity", variant: "destructive" as const, onClick: () => handleAction("retire", activity) },
-          ]
-        : [{ label: "Reactivate activity", onClick: () => handleAction("reactivate", activity) }]),
+      { label: "Mark reviewed", onClick: () => handleAction("review", activity) },
+      { label: "Change owner", onClick: () => handleAction("owner", activity) },
+      { label: "Change review interval", onClick: () => handleAction("interval", activity) },
+      { label: "Screen for DPIA", onClick: () => handleAction("screen", activity) },
+      ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
+        ? [{
+            label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+            onClick: () => handleAction("dpia", activity),
+          }]
+        : []),
+      { type: "divider" as const },
+      { label: "Retire activity", variant: "destructive" as const, onClick: () => handleAction("retire", activity) },
     ];
   }
 
@@ -260,7 +274,7 @@ export default function ProcessingActivitiesPage({
         {
           key: "activity",
           header: "Activity",
-          width: proportional(1),
+          width: proportional(1, { minWidth: 0 }),
           renderCell: (activity) => (
             <VStack gap={1}>
               <Link href={buildRecordHref(activity.id, { from: returnQuery || undefined })}>
@@ -285,7 +299,7 @@ export default function ProcessingActivitiesPage({
         {
           key: "activity",
           header: "Activity",
-          width: proportional(3, { minWidth: 220 }),
+          width: proportional(2.8, { minWidth: 0 }),
           renderCell: (activity) => {
             const href = processingActivitiesHref({ ...route, peekId: activity.id });
             const supporting = activitySupportingLine(activity);
@@ -314,19 +328,19 @@ export default function ProcessingActivitiesPage({
         {
           key: "role",
           header: "Role",
-          width: pixel(110),
+          width: proportional(1, { minWidth: 0 }),
           renderCell: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
         },
         {
           key: "owner",
           header: "Owner",
-          width: proportional(2, { minWidth: 150 }),
+          width: proportional(1.4, { minWidth: 0 }),
           renderCell: (activity) => <Person person={activity.ownerActive ? activity.owner : null} />,
         },
         {
           key: "dpia",
           header: "DPIA",
-          width: proportional(2, { minWidth: 150 }),
+          width: proportional(1.5, { minWidth: 0 }),
           renderCell: (activity) => (
             <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
           ),
@@ -334,7 +348,7 @@ export default function ProcessingActivitiesPage({
         {
           key: "review",
           header: "Next review",
-          width: proportional(2, { minWidth: 170 }),
+          width: proportional(1.7, { minWidth: 0 }),
           renderCell: (activity) => <ActivityReviewText activity={activity} />,
         },
         {
@@ -372,6 +386,8 @@ export default function ProcessingActivitiesPage({
             isLabelHidden
             placeholder="Search activities"
             type="search"
+            startIcon="search"
+            hasClear
             value={route.q}
             onChange={(value) => navigateRoute({ q: value, before: null, page: 1 })}
           />
@@ -440,7 +456,7 @@ export default function ProcessingActivitiesPage({
 
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
           {hasLoaded
-            ? activityCountText(activities.length, query.summary?.overdueReview)
+            ? activityCountText(activities.length, query.summary, isFiltered)
             : query.status === "error"
               ? "Processing activities unavailable"
               : "Loading processing activities"}
@@ -461,7 +477,7 @@ export default function ProcessingActivitiesPage({
       {!hasLoaded && query.status === "loading" ? (
         <RegisterSkeleton />
       ) : hasLoaded && activities.length > 0 ? (
-        <VStack gap={3}>
+        <VStack gap={3} className="oc-whole-times">
           <Table
             aria-label="Processing activities"
             aria-busy={query.busy}

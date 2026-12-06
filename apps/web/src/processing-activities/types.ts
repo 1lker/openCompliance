@@ -1,6 +1,12 @@
 import { ApiError } from "../api";
 import type { components } from "../generated/schema";
 
+export { TITLE_MAX, TEXT_MAX } from "../vendors/catalog";
+export { POLICY_CONTENT_MAX } from "../policies/transport";
+export { MAX_WHOLE_NUMBER } from "../test-catalog/settings";
+export { MAX_ENGAGEMENT_SELECTIONS } from "../audit-engagements/types";
+export { CATALOG_PAGE_SIZE } from "../test-catalog/route";
+
 export const PROCESSING_ROLES = [
   "controller",
   "processor",
@@ -203,6 +209,21 @@ export class ProcessingActivityApiError extends ApiError {
   }
 }
 
+/**
+ * Domain 403 refusal when an operator attempts to approve their own DPIA screening override
+ * or DPIA record. Extends `Error` (not `ApiError`) so `useQuerySessionScope` does not mistake
+ * this domain refusal for a revoked session or workspace role.
+ */
+export class DpiaApproverRefusal extends Error {
+  readonly status = 403;
+  readonly code = "independent_approver_required" as const;
+
+  constructor() {
+    super("independent_approver_required");
+    this.name = "DpiaApproverRefusal";
+  }
+}
+
 export const processingRoleLabels: Record<ProcessingRole, string> = {
   controller: "Controller",
   processor: "Processor",
@@ -295,12 +316,16 @@ export const processingActivityErrorMessages: Record<string, string> = {
   dpia_not_required: "Complete DPIA screening with an outcome of DPIA required before recording a DPIA.",
   dpia_override_requires_reason_and_approver:
     "Activities flagged as special category and large scale require both a recorded reason and an approver to mark no DPIA needed.",
+  independent_approver_required: "Choose another active operator; you cannot approve your own submission.",
   engagement_closed: "This audit engagement is closed and can no longer be changed.",
   role_not_allowed: "Your role does not permit this action.",
   not_found: "The record or linked item could not be found in this workspace.",
 };
 
 export function processingActivityErrorMessage(failure: unknown, fallback: string): string {
+  if (failure instanceof DpiaApproverRefusal) {
+    return processingActivityErrorMessages.independent_approver_required!;
+  }
   if (failure instanceof ProcessingActivityApiError && failure.code && Object.hasOwn(processingActivityErrorMessages, failure.code)) {
     return processingActivityErrorMessages[failure.code]!;
   }
@@ -308,10 +333,5 @@ export function processingActivityErrorMessage(failure: unknown, fallback: strin
 }
 
 export function formatReviewInterval(days: number): string {
-  if (days === 1) return "Every day";
-  if (days === 30) return "Every 30 days";
-  if (days === 90) return "Every 90 days";
-  if (days === 180) return "Every 180 days";
-  if (days === 365) return "Every 365 days";
-  return `Every ${days} days`;
+  return days === 1 ? "Every day" : `Every ${days.toLocaleString("en")} days`;
 }

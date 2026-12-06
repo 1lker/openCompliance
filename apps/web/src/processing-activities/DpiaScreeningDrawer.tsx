@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -9,23 +10,24 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { ActivityPersonPicker } from "./ProcessingActivityLinksPicker";
+import { DpiaApproverPicker, type DpiaApproverEligibility } from "./ProcessingActivityLinksPicker";
 import { useCreateDpiaScreeningMutation } from "./queries";
 import {
   DPIA_SCREENING_OUTCOMES,
   DPIA_SCREENING_QUESTION_KEYS,
+  DpiaApproverRefusal,
   ProcessingActivityApiError,
+  TEXT_MAX,
   dpiaScreeningOutcomeLabels,
   dpiaScreeningQuestionLabels,
   processingActivityErrorMessage,
+  processingActivityErrorMessages,
   type CreateDpiaScreeningInput,
   type DpiaScreening,
   type DpiaScreeningAnswers,
   type DpiaScreeningOutcome,
   type ProcessingActivity,
 } from "./types";
-
-const REASON_MAX = 2000;
 
 type ScreeningField = "outcome" | "reason" | "approverMemberId";
 type ScreeningErrors = Partial<Record<ScreeningField, string>>;
@@ -59,12 +61,17 @@ function initialAnswers(activity: ProcessingActivity, latestScreening: DpiaScree
   };
 }
 
-function initialDraft(activity: ProcessingActivity, latestScreening: DpiaScreening | null | undefined): ScreeningDraft {
+function initialDraft(
+  activity: ProcessingActivity,
+  latestScreening: DpiaScreening | null | undefined,
+  selfMemberId: string,
+): ScreeningDraft {
+  const existingApprover = latestScreening?.approverMemberId ?? "";
   return {
     answers: initialAnswers(activity, latestScreening),
     outcome: latestScreening?.outcome ?? "",
     reason: latestScreening?.reason ?? "",
-    approverMemberId: latestScreening?.approverMemberId ?? "",
+    approverMemberId: existingApprover && existingApprover !== selfMemberId ? existingApprover : "",
   };
 }
 
@@ -83,20 +90,28 @@ function errorStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
 }
 
-function validateScreening(draft: ScreeningDraft, requiresOverride: boolean): ScreeningErrors {
+function validateScreening(
+  draft: ScreeningDraft,
+  requiresOverride: boolean,
+  selfMemberId: string,
+): ScreeningErrors {
   const errors: ScreeningErrors = {};
   if (!draft.outcome) {
     errors.outcome = "Choose whether a DPIA is required or not needed.";
   }
   const trimmedReason = draft.reason.trim();
-  if (trimmedReason && (trimmedReason.includes("\0") || [...trimmedReason].length > REASON_MAX)) {
-    errors.reason = `Use ${REASON_MAX.toLocaleString("en")} characters or fewer.`;
+  if (trimmedReason && (trimmedReason.includes("\0") || [...trimmedReason].length > TEXT_MAX)) {
+    errors.reason = `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+  }
+  const approverId = draft.approverMemberId.trim();
+  if (approverId && approverId === selfMemberId) {
+    errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
   }
   if (requiresOverride && draft.outcome === "not_required") {
     if (!trimmedReason) {
       errors.reason = "Record the reason no DPIA is needed for large-scale special-category processing.";
     }
-    if (!draft.approverMemberId.trim()) {
+    if (!approverId) {
       errors.approverMemberId = "Choose an approver for marking no DPIA needed on large-scale special-category processing.";
     }
   }
@@ -128,20 +143,26 @@ export function DpiaScreeningDrawer({
   const toast = useActionToast();
   const screeningMutation = useCreateDpiaScreeningMutation(access, onAccessChange);
 
-  const [opened, setOpened] = useState<ScreeningDraft>(() => initialDraft(activity, latestScreening));
+  const [opened, setOpened] = useState<ScreeningDraft>(() =>
+    initialDraft(activity, latestScreening, access.memberId),
+  );
   const [draft, setDraft] = useState<ScreeningDraft>(opened);
   const [errors, setErrors] = useState<ScreeningErrors>({});
   const [serverError, setServerError] = useState("");
   const [focusInvalidCount, setFocusInvalidCount] = useState(0);
+  const [eligibility, setEligibility] = useState<DpiaApproverEligibility>({
+    ready: false,
+    hasOtherOperators: true,
+  });
 
   const formRef = useRef<HTMLFormElement>(null);
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
   const submitController = useRef<AbortController | null>(null);
 
-  const resetKey = `${activity.id}:${activity.revision}:${latestScreening?.id ?? "none"}`;
+  const resetKey = `${activity.id}:${activity.revision}:${latestScreening?.id ?? "none"}:${access.memberId}`;
   useEffect(() => {
     if (!isOpen) return;
-    const next = initialDraft(activity, latestScreening);
+    const next = initialDraft(activity, latestScreening, access.memberId);
     setOpened(next);
     setDraft(next);
     setErrors({});
@@ -163,6 +184,8 @@ export function DpiaScreeningDrawer({
 
   const requiresOverride = activity.specialCategories && activity.largeScale;
   const overrideNeededNow = requiresOverride && draft.outcome === "not_required";
+  const singleOperatorWorkspace = eligibility.ready && !eligibility.hasOtherOperators;
+  const singleOperatorOverrideBlocked = overrideNeededNow && singleOperatorWorkspace;
   const busy = screeningMutation.isPending;
   const dirty = isDraftDirty(draft, opened);
 
@@ -176,8 +199,8 @@ export function DpiaScreeningDrawer({
   }
 
   async function submit() {
-    if (busy) return;
-    const found = validateScreening(draft, requiresOverride);
+    if (busy || singleOperatorOverrideBlocked) return;
+    const found = validateScreening(draft, requiresOverride, access.memberId);
     if (Object.keys(found).length > 0 || !draft.outcome) {
       setErrors(found);
       setFocusInvalidCount((count) => count + 1);
@@ -219,6 +242,14 @@ export function DpiaScreeningDrawer({
       if (failure instanceof ProcessingActivityApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
+      if (
+        failure instanceof DpiaApproverRefusal
+        || (failure instanceof ProcessingActivityApiError && failure.code === "independent_approver_required")
+      ) {
+        setErrors({ approverMemberId: processingActivityErrorMessages.independent_approver_required });
+        setFocusInvalidCount((count) => count + 1);
+        return;
+      }
       setServerError(
         processingActivityErrorMessage(failure, "Could not save the DPIA screening. Try again."),
       );
@@ -235,6 +266,12 @@ export function DpiaScreeningDrawer({
       onSubmit={() => void submit()}
       submitLabel="Save DPIA screening"
       isSubmitting={busy}
+      isSubmitDisabled={singleOperatorOverrideBlocked}
+      disabledReason={
+        singleOperatorOverrideBlocked
+          ? "Another active operator is required to approve marking no DPIA needed on large-scale special-category processing. Add an operator in Members or choose DPIA required."
+          : undefined
+      }
       isDirty={dirty}
       error={serverError || undefined}
       onFormChange={() => {
@@ -242,7 +279,7 @@ export function DpiaScreeningDrawer({
       }}
       formRef={formRef}
     >
-      <Text as="p" type="supporting" color="secondary">
+      <Text as="p" color="secondary">
         Assess whether this processing activity meets GDPR Article 35 criteria for likely high risk to individuals.
         {requiresOverride
           ? " This activity is flagged for both special categories of personal data and large-scale processing: marking No DPIA needed requires both a recorded reason and an approver."
@@ -313,20 +350,31 @@ export function DpiaScreeningDrawer({
         }}
         onBlur={() => {
           if (draft.reason.trim() || overrideNeededNow) {
-            const found = validateScreening(draft, requiresOverride);
+            const found = validateScreening(draft, requiresOverride, access.memberId);
             if (found.reason) setErrors((current) => ({ ...current, reason: found.reason }));
           }
         }}
         status={errorStatus(errors.reason)}
       />
 
-      <ActivityPersonPicker
+      {singleOperatorOverrideBlocked && (
+        <Banner
+          status="warning"
+          collapsible={false}
+          title="Another active operator is required for approval"
+          description="You cannot approve your own submission. Add another active operator in Members to mark no DPIA needed, or choose DPIA required."
+        />
+      )}
+
+      <DpiaApproverPicker
         access={access}
         label="Approver"
         description={
           overrideNeededNow
-            ? "Required operator approval to record that no DPIA is needed."
-            : "Optional operator who reviewed or approved this screening decision."
+            ? "Required approval from another active operator to record that no DPIA is needed."
+            : singleOperatorWorkspace
+              ? "Optional. No other active operator is in this workspace yet; you cannot approve your own submission."
+              : "Optional active operator who reviewed or approved this screening decision."
         }
         value={draft.approverMemberId}
         onChange={(memberId) => {
@@ -334,7 +382,13 @@ export function DpiaScreeningDrawer({
           clearError("approverMemberId");
         }}
         onAuthFailure={onAccessChange}
-        knownPeople={latestScreening?.approver ? [latestScreening.approver] : undefined}
+        onEligibilityChange={setEligibility}
+        knownPeople={
+          latestScreening?.approver && latestScreening.approver.id !== access.memberId
+            ? [latestScreening.approver]
+            : undefined
+        }
+        enabled={isOpen}
         isRequired={overrideNeededNow}
         isOptional={!overrideNeededNow}
         isDisabled={busy}

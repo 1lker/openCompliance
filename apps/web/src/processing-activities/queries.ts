@@ -8,6 +8,7 @@ import {
 import { useCallback, useLayoutEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
+import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
@@ -29,22 +30,24 @@ import {
   reviseProcessingActivity,
   selectProcessingExportForEngagement,
 } from "./transport";
-import type {
-  ChangeActivityOwnerInput,
-  ChangeActivityReviewIntervalInput,
-  ChangeActivityStatusInput,
-  CreateDpiaRecordInput,
-  CreateDpiaScreeningInput,
-  CreateProcessingActivityInput,
-  CreateProcessingExportInput,
-  DpiaRecord,
-  DpiaScreening,
-  ProcessingActivitiesListFilters,
-  ProcessingActivity,
-  ProcessingActivityDetail,
-  ProcessingActivitySummary,
-  RecordActivityReviewInput,
-  ReviseProcessingActivityInput,
+import {
+  ProcessingActivityApiError,
+  type ChangeActivityOwnerInput,
+  type ChangeActivityReviewIntervalInput,
+  type ChangeActivityStatusInput,
+  type CreateDpiaRecordInput,
+  type CreateDpiaScreeningInput,
+  type CreateProcessingActivityInput,
+  type CreateProcessingExportInput,
+  type DpiaRecord,
+  type DpiaScreening,
+  type ProcessingActivitiesListFilters,
+  type ProcessingActivity,
+  type ProcessingActivityDetail,
+  type ProcessingActivityRevisionsPage,
+  type ProcessingActivitySummary,
+  type RecordActivityReviewInput,
+  type ReviseProcessingActivityInput,
 } from "./types";
 
 function filterKey(filters: ProcessingActivitiesListFilters): string {
@@ -74,6 +77,10 @@ export const processingActivityKeys = {
     [...processingActivityKeys.details(access), activityId] as const,
   revisions: (access: WorkspaceAccess, activityId: string) =>
     [...processingActivityKeys.detail(access, activityId), "revisions"] as const,
+  revisionsStream: (access: WorkspaceAccess, activityId: string) =>
+    [...processingActivityKeys.revisions(access, activityId), "stream"] as const,
+  revisionsPage: (access: WorkspaceAccess, activityId: string, before: string | null) =>
+    [...processingActivityKeys.revisions(access, activityId), "page", before ?? ""] as const,
   dpiaScreenings: (access: WorkspaceAccess, activityId: string) =>
     [...processingActivityKeys.detail(access, activityId), "dpia-screenings"] as const,
   dpiaRecords: (access: WorkspaceAccess, activityId: string) =>
@@ -82,9 +89,22 @@ export const processingActivityKeys = {
 };
 
 function notifySessionAuthError(failure: unknown, onAccessError: (error?: ApiError) => void): void {
+  if (
+    failure instanceof ProcessingActivityApiError
+    && failure.code === "independent_approver_required"
+  ) {
+    return;
+  }
   if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
     onAccessError(failure);
   }
+}
+
+function nextUniqueCursor<T extends { nextBefore: string | null }>(last: T, allPages: readonly T[]): string | undefined {
+  if (!last.nextBefore) return undefined;
+  return allPages.slice(0, -1).some((page) => page.nextBefore === last.nextBefore)
+    ? undefined
+    : last.nextBefore;
 }
 
 type LastGoodRegisterSnapshot = {
@@ -196,17 +216,60 @@ export function useProcessingActivityDetailQuery(
   };
 }
 
-/** Loads cursor-paged append-only revision history for a processing activity. */
+/** Loads one cursor-addressed page of append-only revision history for Pagination. */
+export function useProcessingActivityRevisionsPageQuery(
+  access: WorkspaceAccess,
+  activityId: string,
+  onAccessError: (error?: ApiError) => void,
+) {
+  const family = useMemo(
+    () => processingActivityKeys.revisions(access, activityId),
+    [access, activityId],
+  );
+
+  const paged = useCursorPagedQuery<ProcessingActivityRevisionsPage>({
+    family,
+    pageKey: (before) => processingActivityKeys.revisionsPage(access, activityId, before),
+    read: (before, signal) => listProcessingActivityRevisions(access, activityId, before, signal),
+    getNextCursor: (page) => page.nextBefore,
+  });
+
+  const authFailure = paged.failure;
+  useLayoutEffect(() => {
+    if (authFailure && isAuthFailure(authFailure)) {
+      onAccessError(authFailure);
+    }
+  }, [authFailure, onAccessError]);
+
+  const revisions = useMemo(
+    () => [...(paged.data?.revisions ?? [])].sort((left, right) => right.revision - left.revision),
+    [paged.data],
+  );
+
+  return {
+    revisions,
+    hasLoaded: paged.data !== undefined,
+    status: paged.status,
+    isFetching: paged.isFetching,
+    page: paged.page,
+    hasMore: paged.hasMore,
+    settled: paged.settled,
+    goTo: paged.goTo,
+    retry: paged.retry,
+  };
+}
+
+/** Loads cursor-paged append-only revision history stream for merged activity timeline paging. */
 export function useProcessingActivityRevisionsQuery(
   access: WorkspaceAccess,
   activityId: string | null,
   onAccessError: (error?: ApiError) => void,
 ) {
   const query = useInfiniteQuery({
-    queryKey: processingActivityKeys.revisions(access, activityId ?? ""),
+    queryKey: processingActivityKeys.revisionsStream(access, activityId ?? ""),
     queryFn: ({ pageParam, signal }) => listProcessingActivityRevisions(access, activityId!, pageParam, bounded(signal)),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
+    getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
   });
 
@@ -230,7 +293,7 @@ export function useProcessingActivityRevisionsQuery(
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
-    refetch: () => void query.refetch(),
+    refetch: () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()),
     loadMore: () => void query.fetchNextPage(),
   };
 }
@@ -245,7 +308,7 @@ export function useDpiaScreeningsQuery(
     queryKey: processingActivityKeys.dpiaScreenings(access, activityId ?? ""),
     queryFn: ({ pageParam, signal }) => listDpiaScreenings(access, activityId!, pageParam, bounded(signal)),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
+    getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
   });
 
@@ -276,7 +339,7 @@ export function useDpiaScreeningsQuery(
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
-    refetch: () => void query.refetch(),
+    refetch: () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()),
     loadMore: () => void query.fetchNextPage(),
   };
 }
@@ -291,7 +354,7 @@ export function useDpiaRecordsQuery(
     queryKey: processingActivityKeys.dpiaRecords(access, activityId ?? ""),
     queryFn: ({ pageParam, signal }) => listDpiaRecords(access, activityId!, pageParam, bounded(signal)),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
+    getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
   });
 
@@ -322,7 +385,7 @@ export function useDpiaRecordsQuery(
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
-    refetch: () => void query.refetch(),
+    refetch: () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()),
     loadMore: () => void query.fetchNextPage(),
   };
 }
@@ -472,9 +535,7 @@ export function useReviseProcessingActivityMutation(
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -500,9 +561,7 @@ export function useRecordActivityReviewMutation(
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -528,9 +587,7 @@ export function useChangeActivityOwnerMutation(
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -556,9 +613,7 @@ export function useChangeActivityReviewIntervalMutation(
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -584,9 +639,7 @@ export function useChangeActivityStatusMutation(
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -611,13 +664,13 @@ export function useCreateDpiaScreeningMutation(
     onSuccess: ({ activity, screening }) => {
       syncActivityCaches(queryClient, access, activity, {
         latestScreening: screening,
+        latestDpia: null,
         invalidateScreenings: true,
+        invalidateDpias: true,
       });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -646,9 +699,7 @@ export function useCreateDpiaRecordMutation(
       });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -672,9 +723,7 @@ export function useCreateProcessingExportMutation(
       void queryClient.invalidateQueries({ queryKey: processingActivityKeys.exports(access) });
     },
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }
@@ -694,9 +743,7 @@ export function useSelectEngagementExportMutation(
       signal?: AbortSignal;
     }) => selectProcessingExportForEngagement(access, engagementId, exportId, signal ?? new AbortController().signal),
     onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessError(failure);
-      }
+      notifySessionAuthError(failure, onAccessError);
     },
   });
 }

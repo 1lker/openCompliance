@@ -802,7 +802,7 @@ test("DPIA drawers refuse self-approval and block approval in a single-operator 
     id: "scr-81",
     activityId: "81",
     activityRevision: 1,
-    answers: { ...emptyAnswers, specialCategories: true, largeScale: true },
+    answers: { ...emptyAnswers, sensitiveOrSpecialCategoryData: true, largeScaleProcessing: true },
     outcome: "required",
     reason: "Large-scale biometric screening.",
     approverMemberId: null,
@@ -943,4 +943,104 @@ test("export dialog blocks submission and fires zero export requests when As-of 
 
   await expect(dateInput).toHaveAttribute("aria-invalid", "true");
   expect(exportCalls).toBe(0);
+});
+
+test("link pickers auto-load subsequent pages so page-2 records are searchable and selectable with no Load more button", async ({ page }) => {
+  await routeCommon(page);
+  const secondPageVendor: Vendor = {
+    ...sampleVendor,
+    id: "12",
+    name: "Zeta Cloud Archive",
+    country: "Germany",
+  };
+  const secondPageControl: Control = {
+    ...sampleControl,
+    id: "22",
+    title: "Zero-trust key vault",
+    externalCode: "SEC-02",
+  };
+  const createBodies: Array<Record<string, unknown>> = [];
+  const activities: ProcessingActivity[] = [];
+
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "11") {
+      return route.fulfill({
+        json: { access: operator, tiering, vendors: [secondPageVendor], total: 2, nextBefore: null },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, tiering, vendors: [sampleVendor], total: 2, nextBefore: "11" },
+    });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "21") {
+      return route.fulfill({
+        json: { access: operator, controls: [secondPageControl], nextBefore: null },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, controls: [sampleControl], nextBefore: "21" },
+    });
+  });
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: { access: operator, summary: makeSummary(activities), activities, nextBefore: null },
+      });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    createBodies.push(body);
+    const created = makeActivity({
+      id: "84",
+      name: String(body.name),
+      purpose: String(body.purpose),
+      processors: [{ id: secondPageVendor.id, name: secondPageVendor.name, country: secondPageVendor.country }],
+      securityMeasures: [{ id: secondPageControl.id, title: secondPageControl.title }],
+    });
+    activities.unshift(created);
+    return route.fulfill({ status: 201, json: { access: operator, activity: created } });
+  });
+  await page.route("**/api/processing-activities/84", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: activities[0], latestScreening: null, latestDpia: null },
+    }),
+  );
+
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "New processing activity" });
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  await expect(drawer.getByRole("button", { name: /Load more/i })).toHaveCount(0);
+
+  await drawer.getByRole("textbox", { name: /^Name/ }).fill("Archive sync");
+  await drawer.getByRole("textbox", { name: /^Purpose/ }).fill("Maintain long-term encrypted archive.");
+  await drawer.getByRole("radio", { name: /Controller \(Art\. 30\(1\)\)/ }).check();
+
+  const processors = drawer.getByRole("button", { name: /^Processors/ });
+  await expect(processors).toBeEnabled();
+  await processors.click();
+  await page.getByPlaceholder("Search vendors").fill("Zeta");
+  await page.getByRole("option", { name: /Zeta Cloud Archive/ }).click();
+  await page.keyboard.press("Escape");
+
+  const controls = drawer.getByRole("button", { name: /^Security measures/ });
+  await expect(controls).toBeEnabled();
+  await controls.click();
+  await page.getByPlaceholder("Search controls").fill("Zero-trust");
+  await page.getByRole("option", { name: /Zero-trust key vault/ }).click();
+  await page.keyboard.press("Escape");
+
+  await drawer.getByRole("spinbutton", { name: /^Review interval/ }).fill("90");
+  await drawer.getByRole("button", { name: "Add processing activity", exact: true }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({
+    processorVendorIds: ["12"],
+    securityControlIds: ["22"],
+  });
 });

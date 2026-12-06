@@ -7,8 +7,10 @@ import {
   DPIA_SCREENING_OUTCOMES,
   DPIA_SCREENING_QUESTION_KEYS,
   DPIA_STATUSES,
+  DpiaApproverRefusal,
   EXPORT_FORMATS,
   LEGAL_BASES,
+  MAX_WHOLE_NUMBER,
   PROCESSING_ACTIVITY_CHANGES,
   PROCESSING_ACTIVITY_STATUSES,
   PROCESSING_ROLES,
@@ -189,7 +191,10 @@ export function decodeProcessingActivity(value: unknown): ProcessingActivity {
     || !isOptionalString(value.retentionPeriod)
     || !isNonEmptyString(value.ownerMemberId)
     || typeof value.ownerActive !== "boolean"
-    || typeof value.reviewIntervalDays !== "number" || !Number.isInteger(value.reviewIntervalDays) || value.reviewIntervalDays < 1
+    || typeof value.reviewIntervalDays !== "number"
+    || !Number.isInteger(value.reviewIntervalDays)
+    || value.reviewIntervalDays < 1
+    || value.reviewIntervalDays > MAX_WHOLE_NUMBER
     || !isOptionalString(value.lastReviewedOn)
     || (value.lastReviewedAt !== null && !isTimestamp(value.lastReviewedAt))
     || !isOptionalString(value.reviewNote)
@@ -395,13 +400,16 @@ function decodeNextBefore(value: unknown): string | null {
   return value;
 }
 
-async function parseError(response: Response): Promise<ProcessingActivityApiError> {
+async function parseError(response: Response): Promise<ProcessingActivityApiError | DpiaApproverRefusal> {
   let code: string | undefined;
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") code = body.error;
   } catch {
     code = undefined;
+  }
+  if (response.status === 403 && code === "independent_approver_required") {
+    return new DpiaApproverRefusal();
   }
   return new ProcessingActivityApiError(response.status, code);
 }

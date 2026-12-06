@@ -8,6 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
+import { isControlDate } from "../controls/transport";
 import { scopeKinds } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
@@ -22,8 +23,12 @@ import {
 import { useCreateProcessingActivityMutation, useReviseProcessingActivityMutation } from "./queries";
 import {
   LEGAL_BASES,
+  MAX_ENGAGEMENT_SELECTIONS,
+  MAX_WHOLE_NUMBER,
   PROCESSING_ROLES,
   ProcessingActivityApiError,
+  TEXT_MAX,
+  TITLE_MAX,
   legalBasisLabels,
   processingActivityErrorMessage,
   processingActivityErrorMessages,
@@ -34,17 +39,6 @@ import {
   type ProcessingRole,
   type ReviseProcessingActivityInput,
 } from "./types";
-
-const NAME_MAX = 160;
-const PURPOSE_MAX = 2000;
-const TEXT_MAX = 2000;
-const RETENTION_MAX = 500;
-const LIST_ITEM_MAX = 160;
-const LIST_MAX_ITEMS = 50;
-const LINKED_IDS_MAX = 50;
-const REVIEW_INTERVAL_MIN = 1;
-const REVIEW_INTERVAL_MAX = 3650;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type FormField =
   | "name"
@@ -110,12 +104,6 @@ function parseLines(text: string): string[] {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-}
-
-function isCalendarDate(value: string): boolean {
-  if (!ISO_DATE.test(value) || value.startsWith("0000")) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(`${value}T`);
 }
 
 function initialDraft(access: WorkspaceAccess, activity: ProcessingActivity | null): ActivityDraft {
@@ -204,9 +192,9 @@ function errorStatus(message: string | undefined) {
 
 function validateLineList(text: string): string | undefined {
   const items = parseLines(text);
-  if (items.length > LIST_MAX_ITEMS) return `List up to ${LIST_MAX_ITEMS} items.`;
-  if (items.some((item) => charLen(item) > LIST_ITEM_MAX || item.includes("\0"))) {
-    return `Keep each item to ${LIST_ITEM_MAX} characters or fewer.`;
+  if (items.length > MAX_ENGAGEMENT_SELECTIONS) return `List up to ${MAX_ENGAGEMENT_SELECTIONS} items.`;
+  if (items.some((item) => charLen(item) > TITLE_MAX || item.includes("\0"))) {
+    return `Keep each item to ${TITLE_MAX} characters or fewer.`;
   }
   return undefined;
 }
@@ -225,10 +213,10 @@ function validateInterval(days: number | undefined, rejected: boolean): string |
     rejected
     || days === undefined
     || !Number.isSafeInteger(days)
-    || days < REVIEW_INTERVAL_MIN
-    || days > REVIEW_INTERVAL_MAX
+    || days < 1
+    || days > MAX_WHOLE_NUMBER
   ) {
-    return `Enter a whole number of days from ${REVIEW_INTERVAL_MIN} to ${REVIEW_INTERVAL_MAX.toLocaleString("en")}.`;
+    return `Enter a whole number of days from 1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")}.`;
   }
   return undefined;
 }
@@ -236,7 +224,7 @@ function validateInterval(days: number | undefined, rejected: boolean): string |
 function validateLastReviewedOn(value: DateInputProps["value"], rejected: boolean): string | undefined {
   if (rejected) return "Enter a valid calendar date.";
   if (!value) return undefined;
-  if (!isCalendarDate(value)) return "Enter a valid calendar date.";
+  if (!isControlDate(value)) return "Enter a valid calendar date.";
   if (value > todayUtc()) return processingActivityErrorMessages.reviewed_on_in_future;
   return undefined;
 }
@@ -249,12 +237,12 @@ function validateAll(
 ): FieldErrors {
   const errors: FieldErrors = {};
   const name = draft.name.trim();
-  if (!name || name.includes("\0") || charLen(name) > NAME_MAX) {
-    errors.name = `Enter a name of up to ${NAME_MAX} characters.`;
+  if (!name || name.includes("\0") || charLen(name) > TITLE_MAX) {
+    errors.name = `Enter a name of up to ${TITLE_MAX} characters.`;
   }
   const purpose = draft.purpose.trim();
-  if (!purpose || purpose.includes("\0") || charLen(purpose) > PURPOSE_MAX) {
-    errors.purpose = `Describe the processing purpose in up to ${PURPOSE_MAX.toLocaleString("en")} characters.`;
+  if (!purpose || purpose.includes("\0") || charLen(purpose) > TEXT_MAX) {
+    errors.purpose = `Describe the processing purpose in up to ${TEXT_MAX.toLocaleString("en")} characters.`;
   }
   if (!draft.role) {
     errors.role = "Choose whether the organisation acts as controller or processor.";
@@ -274,8 +262,8 @@ function validateAll(
   const recipientsError = validateLineList(draft.recipientsText);
   if (recipientsError) errors.recipients = recipientsError;
 
-  if (draft.processorVendorIds.length > LINKED_IDS_MAX) {
-    errors.processorVendorIds = `Choose up to ${LINKED_IDS_MAX} processors.`;
+  if (draft.processorVendorIds.length > MAX_ENGAGEMENT_SELECTIONS) {
+    errors.processorVendorIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} processors.`;
   }
 
   const transfersError = validateOptionalText(draft.thirdCountryTransfers, TEXT_MAX);
@@ -288,14 +276,14 @@ function validateAll(
     errors.transferSafeguard = processingActivityErrorMessages.transfer_safeguard_requires_transfers;
   }
 
-  const retentionError = validateOptionalText(draft.retentionPeriod, RETENTION_MAX);
+  const retentionError = validateOptionalText(draft.retentionPeriod, TEXT_MAX);
   if (retentionError) errors.retentionPeriod = retentionError;
 
-  if (draft.securityControlIds.length > LINKED_IDS_MAX) {
-    errors.securityControlIds = `Choose up to ${LINKED_IDS_MAX} controls.`;
+  if (draft.securityControlIds.length > MAX_ENGAGEMENT_SELECTIONS) {
+    errors.securityControlIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} controls.`;
   }
-  if (draft.systemScopeEntryIds.length > LINKED_IDS_MAX) {
-    errors.systemScopeEntryIds = `Choose up to ${LINKED_IDS_MAX} systems.`;
+  if (draft.systemScopeEntryIds.length > MAX_ENGAGEMENT_SELECTIONS) {
+    errors.systemScopeEntryIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} systems.`;
   }
   if (!draft.ownerMemberId.trim()) {
     errors.ownerMemberId = "Choose an active operator as the activity owner.";
@@ -430,8 +418,17 @@ export function ProcessingActivityFormDrawer({
 
   async function submit() {
     if (busy) return;
-    const found = validateAll(draft, activity !== null, intervalRejected, dateRejected);
-    if (Object.keys(found).length > 0 || !draft.role || draft.reviewIntervalDays === undefined) {
+    const currentDays = committedInterval.current.days;
+    const currentIntervalRejected = committedInterval.current.rejected || intervalRejected;
+    const currentDate = committedDate.current.value;
+    const currentDateRejected = committedDate.current.rejected || dateRejected;
+    const currentDraft: ActivityDraft = {
+      ...draft,
+      reviewIntervalDays: currentDays,
+      lastReviewedOn: currentDate,
+    };
+    const found = validateAll(currentDraft, activity !== null, currentIntervalRejected, currentDateRejected);
+    if (Object.keys(found).length > 0 || !currentDraft.role || currentDays === undefined) {
       setErrors(found);
       setFocusInvalidCount((count) => count + 1);
       return;
@@ -441,32 +438,32 @@ export function ProcessingActivityFormDrawer({
     setServerError("");
 
     const sharedFields = {
-      name: draft.name.trim(),
-      purpose: draft.purpose.trim(),
-      role: draft.role,
-      legalBasis: draft.legalBasis,
-      legalBasisNotes: draft.legalBasisNotes.trim() || null,
-      controllerDetails: draft.controllerDetails.trim() || null,
-      categoriesOfDataSubjects: parseLines(draft.categoriesOfDataSubjectsText),
-      categoriesOfPersonalData: parseLines(draft.categoriesOfPersonalDataText),
-      specialCategories: draft.specialCategories,
-      largeScale: draft.largeScale,
-      recipients: parseLines(draft.recipientsText),
-      processorVendorIds: draft.processorVendorIds,
-      thirdCountryTransfers: draft.thirdCountryTransfers.trim() || null,
-      transferSafeguard: draft.transferSafeguard.trim() || null,
-      retentionPeriod: draft.retentionPeriod.trim() || null,
-      securityControlIds: draft.securityControlIds,
-      systemScopeEntryIds: draft.systemScopeEntryIds,
-      ownerMemberId: draft.ownerMemberId.trim(),
-      reviewIntervalDays: draft.reviewIntervalDays,
+      name: currentDraft.name.trim(),
+      purpose: currentDraft.purpose.trim(),
+      role: currentDraft.role,
+      legalBasis: currentDraft.legalBasis,
+      legalBasisNotes: currentDraft.legalBasisNotes.trim() || null,
+      controllerDetails: currentDraft.controllerDetails.trim() || null,
+      categoriesOfDataSubjects: parseLines(currentDraft.categoriesOfDataSubjectsText),
+      categoriesOfPersonalData: parseLines(currentDraft.categoriesOfPersonalDataText),
+      specialCategories: currentDraft.specialCategories,
+      largeScale: currentDraft.largeScale,
+      recipients: parseLines(currentDraft.recipientsText),
+      processorVendorIds: currentDraft.processorVendorIds,
+      thirdCountryTransfers: currentDraft.thirdCountryTransfers.trim() || null,
+      transferSafeguard: currentDraft.transferSafeguard.trim() || null,
+      retentionPeriod: currentDraft.retentionPeriod.trim() || null,
+      securityControlIds: currentDraft.securityControlIds,
+      systemScopeEntryIds: currentDraft.systemScopeEntryIds,
+      ownerMemberId: currentDraft.ownerMemberId.trim(),
+      reviewIntervalDays: currentDays,
     };
 
     const payloadKey = JSON.stringify({
       activityId: activity?.id ?? "new",
       expectedRevision: activity?.revision ?? null,
       sharedFields,
-      lastReviewedOn: activity ? null : (draft.lastReviewedOn ?? null),
+      lastReviewedOn: activity ? null : (currentDate ?? null),
     });
     if (requestTracker.current?.key !== payloadKey) {
       requestTracker.current = { key: payloadKey, id: createRequestId("ropa") };
@@ -491,7 +488,7 @@ export function ProcessingActivityFormDrawer({
       } else {
         const input: CreateProcessingActivityInput = {
           ...sharedFields,
-          lastReviewedOn: draft.lastReviewedOn ?? null,
+          lastReviewedOn: currentDate ?? null,
         };
         saved = await createMutation.mutateAsync({
           input,
@@ -550,7 +547,7 @@ export function ProcessingActivityFormDrawer({
         isDisabled={busy}
         width="100%"
         hasAutoFocus
-        description="Short name for this processing activity, up to 160 characters."
+        description={`Short name for this processing activity, up to ${TITLE_MAX} characters.`}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, name: value }));
           clearError("name");
@@ -812,11 +809,9 @@ export function ProcessingActivityFormDrawer({
         label="Review interval"
         units="days"
         value={draft.reviewIntervalDays}
-        min={REVIEW_INTERVAL_MIN}
-        max={REVIEW_INTERVAL_MAX}
         isIntegerOnly
         isDisabled={busy}
-        description="How often this activity must be reviewed (1 to 3,650 days)."
+        description={`How often this activity must be reviewed (1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")} days).`}
         onChange={(value) => {
           committedInterval.current.days = value ?? undefined;
           setDraft((prev) => ({ ...prev, reviewIntervalDays: value ?? undefined }));

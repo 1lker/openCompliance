@@ -23,6 +23,7 @@ import { ActivityLifecycleText, ActivityReviewText, DpiaStatusText } from "./Pro
 import { useProcessingActivityDetailQuery } from "./queries";
 import { buildRecordHref } from "./route";
 import {
+  dpiaStatusLabels,
   formatReviewInterval,
   legalBasisLabels,
   processingRoleArticleLabels,
@@ -119,7 +120,10 @@ export default function ProcessingActivityPeek({
               { label: "Change review interval", onClick: () => onAction("interval", activity) },
               { label: "Screen for DPIA", onClick: () => onAction("screen", activity) },
               ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
-                ? [{ label: "Record DPIA", onClick: () => onAction("dpia", activity) }]
+                ? [{
+                    label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+                    onClick: () => onAction("dpia", activity),
+                  }]
                 : []),
               { type: "divider" as const },
               { label: "Retire activity", variant: "destructive" as const, onClick: () => onAction("retire", activity) },
@@ -250,7 +254,9 @@ export default function ProcessingActivityPeek({
                   label={<Link href={dpiaTabHref}>DPIA</Link>}
                   endContent={(
                     <Text type="supporting" color="secondary">
-                      {detail?.latestDpia ? `Version ${detail.latestDpia.version}` : detail?.latestScreening ? "Screened" : "Not screened"}
+                      {detail?.latestDpia && detail?.latestScreening && detail.latestDpia.screeningId === detail.latestScreening.id
+                        ? `Version ${detail.latestDpia.version}`
+                        : dpiaStatusLabels[activity.dpiaStatus]}
                     </Text>
                   )}
                 />
