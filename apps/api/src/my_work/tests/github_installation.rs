@@ -325,7 +325,8 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     .await;
     sqlx::query(
         "UPDATE check_exception_proposals
-         SET expires_at = statement_timestamp() - interval '2 days'
+         SET proposed_at = statement_timestamp() - interval '5 days',
+             expires_at = statement_timestamp() - interval '2 days'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&workspace)
@@ -406,7 +407,7 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["code"], "remediation_not_eligible");
+    assert_eq!(body["error"], "remediation_not_eligible");
     let (status, check_history) =
         call(&app_a, "/api/checks/org-pre-link", Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{check_history}");
@@ -458,7 +459,7 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["code"], "remediation_not_eligible");
+    assert_eq!(body["error"], "remediation_not_eligible");
     let (status, body) = call(
         &app_b,
         REMEDIATIONS,
@@ -475,7 +476,7 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["code"], "remediation_not_eligible");
+    assert_eq!(body["error"], "remediation_not_eligible");
 
     // All earlier installation checks and the earlier remediation task remain in record history.
     for check_id in [
