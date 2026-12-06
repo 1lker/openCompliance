@@ -44,6 +44,7 @@ export type ShellActions = {
   onEmailDomainsHeaderAction: (action: ReactNode) => void;
   onAwsHeaderAction: (action: ReactNode) => void;
   onOktaHeaderAction: (action: ReactNode) => void;
+  onRipplingHeaderAction: (action: ReactNode) => void;
   /** Whether the screen on show renders its own page header; the shell's header stands in until it does. */
   onOwnPageHeader: (owns: boolean) => void;
 };

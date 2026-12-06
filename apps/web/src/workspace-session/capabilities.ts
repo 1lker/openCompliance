@@ -27,6 +27,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
   entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },
   okta: { route: "GET /api/connectors/okta", requires: "workspace_administration:workspace" },
+  rippling: { route: "GET /api/connectors/rippling", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
@@ -95,6 +96,7 @@ export const sectionRequirements = {
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
+  decideException: { route: "POST /api/checks/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",

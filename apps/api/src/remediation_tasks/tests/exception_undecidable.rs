@@ -80,6 +80,7 @@ async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_i
         .google_run("C03northwind", now - Duration::hours(10), &[false], None)
         .await;
     let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&moved)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let risk: i64 = sqlx::query_scalar(
         "INSERT INTO program_risks (workspace_id, title, risk_statement, owner_member_id,
                                     created_by_member_id, request_id)
@@ -106,7 +107,7 @@ async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_i
 
     // As proposed, it waits for a decision everywhere it is counted or listed.
     assert_eq!(
-        f.exceptions_to_decide(&reviewer).await,
+        f.exceptions_to_decide(&approver).await,
         std::slice::from_ref(&undecided)
     );
     let waiting = f.readiness("open", &operator).await;
@@ -126,22 +127,19 @@ async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_i
     .unwrap();
     let moved_digest = f.digest(&moved, &operator).await;
     assert_ne!(moved_digest, proposed_on);
-    // A proposal made after the move is on the current evidence, so a reviewer can decide it.
+    // A proposal made after the move is on the current evidence, so an approver can decide it.
     let steady = f
         .google_run("C04contoso", now - Duration::hours(1), &[false], None)
         .await;
-    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&steady))
-        .await
-        .unwrap();
-    let decidable = f.exception(&steady, &operator, &reviewer, None, 0).await;
+    let decidable = f.exception(&steady, &operator, &approver, None, 0).await;
 
     let decision = format!("/api/checks/{moved}/exceptions/{undecided}/decision");
     for digest in [&proposed_on, &moved_digest] {
         let (status, refused) = f
             .call(
                 &decision,
-                &reviewer,
-                Some(json!({"workspaceId":w,"memberId":"reviewer",
+                &approver,
+                Some(json!({"workspaceId":w,"memberId":"approver",
                     "requestId":format!("decide-{}", &digest[7..15]),"evidenceRevisionDigest":digest,
                     "decision":"rejected","reason":"Not enough."})),
             )
@@ -188,7 +186,7 @@ async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_i
 
     // It is no longer counted or queued as pending: only the proposal that can be decided is.
     assert_eq!(
-        f.exceptions_to_decide(&reviewer).await,
+        f.exceptions_to_decide(&approver).await,
         std::slice::from_ref(&decidable)
     );
     let open = f.readiness("open", &operator).await;
@@ -222,18 +220,11 @@ async fn earlier_exceptions_page_by_cursor_with_no_repeats_and_no_gaps() {
     let current = f
         .google_run("C03northwind", now - Duration::minutes(30), &[false], None)
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&runs[0]))
-        .await;
-    for run in runs.iter().skip(1).chain([&current]) {
-        crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(run))
-            .await
-            .unwrap();
-    }
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let mut ids = Vec::new();
     for run in &runs {
         ids.push(
-            f.exception(run, &operator, &reviewer, Some("rejected"), 1)
+            f.exception(run, &operator, &approver, Some("rejected"), 1)
                 .await,
         );
     }
@@ -363,12 +354,7 @@ async fn evidence_that_cannot_be_read_on_one_check_leaves_every_list_working_and
     let unreadable = f
         .google_run("C04contoso", now - Duration::hours(2), &[false], None)
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&readable))
-        .await;
-    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&unreadable))
-        .await
-        .unwrap();
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let risk: i64 = sqlx::query_scalar(
         "INSERT INTO program_risks (workspace_id, title, risk_statement, owner_member_id,
                                     created_by_member_id, request_id)
@@ -379,7 +365,7 @@ async fn evidence_that_cannot_be_read_on_one_check_leaves_every_list_working_and
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    let steady = f.exception(&readable, &operator, &reviewer, None, 0).await;
+    let steady = f.exception(&readable, &operator, &approver, None, 0).await;
     let digest = f.digest(&unreadable, &operator).await;
     let (status, proposed) = f
         .call(
@@ -401,7 +387,7 @@ async fn evidence_that_cannot_be_read_on_one_check_leaves_every_list_working_and
     f.evidence_unreadable(&unreadable, true).await;
     // Every list that reads the evidence of many checks still answers, and the proposal whose
     // evidence cannot be read now is still waiting for a decision.
-    let mut queued = f.exceptions_to_decide(&reviewer).await;
+    let mut queued = f.exceptions_to_decide(&approver).await;
     queued.sort();
     assert_eq!(queued, both);
     let open = f.readiness("open", &operator).await;
@@ -430,12 +416,13 @@ async fn a_proposal_whose_evidence_cannot_be_read_for_now_stays_pending_and_is_d
         )
         .await;
     let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&check)).await;
-    let id = f.exception(&check, &operator, &reviewer, None, 0).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
+    let id = f.exception(&check, &operator, &approver, None, 0).await;
     let digest = f.digest(&check, &operator).await;
     let read = format!("/api/checks/{check}/exceptions?evidenceRevisionDigest={digest}");
     let decision = format!("/api/checks/{check}/exceptions/{id}/decision");
     let decide = |request: &str| {
-        json!({"workspaceId":w,"memberId":"reviewer","requestId":request,
+        json!({"workspaceId":w,"memberId":"approver","requestId":request,
             "evidenceRevisionDigest":digest,"decision":"rejected","reason":"Not enough."})
     };
 
@@ -447,7 +434,7 @@ async fn a_proposal_whose_evidence_cannot_be_read_for_now_stays_pending_and_is_d
     }
     // Deciding fails as the service does, not as a refusal of this proposal.
     let (status, failed) = f
-        .call(&decision, &reviewer, Some(decide("decide-unreadable")))
+        .call(&decision, &approver, Some(decide("decide-unreadable")))
         .await;
     assert_eq!(
         (status, failed["error"].as_str()),
@@ -462,7 +449,7 @@ async fn a_proposal_whose_evidence_cannot_be_read_for_now_stays_pending_and_is_d
     assert_eq!(status, StatusCode::OK, "{read}");
     assert_eq!(read["exception"]["state"], "pending");
     let (status, decided) = f
-        .call(&decision, &reviewer, Some(decide("decide-readable")))
+        .call(&decision, &approver, Some(decide("decide-readable")))
         .await;
     assert_eq!(status, StatusCode::OK, "{decided}");
     assert_eq!(decided["exception"]["state"], "rejected");

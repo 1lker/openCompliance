@@ -1,6 +1,6 @@
 # Framework packs
 
-A framework pack is a versioned list of requirements. An operator activates a pack in a workspace, maps controls to its requirements, and the Frameworks view shows each requirement with its mapped controls or a plain `No control` state. The view shows counts per state and never a percentage or a single score.
+A framework pack is a versioned list of requirements. An operator activates a pack in a workspace, maps controls to its requirements, and the Frameworks view shows each requirement with its mapped controls or a plain `No control` state. The view shows counts per state. The one percentage is each active framework's readiness, always beside its count (see Readiness); there is no score across frameworks.
 
 ## Shipped packs
 
@@ -113,6 +113,21 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - Under **Supports**, **Tests** lists only a test's direct mappings. A requirement's detail lists its automated tests, then, under **Tests of mapped controls**, the tests of the controls mapped to it that do not map to it directly. Those check a control, not the requirement, and count in neither number. Whoever may open the requirement detail (program management) sees both sections, so Connector coverage is readable with workspace administration or program management.
 - Why the figures dropped: a test used to count for every requirement that a starter control naming it maps to, so a starter control with broad mappings made every one of its tests count for each of them. For example, the email domain DNS checks counted for ISO/IEC 27001 A.8.19 (software installation on production systems) and SOC 2 CC6.8 (preventing unauthorised software) because the configuration management starter control names them. Now a test counts only for what its check evidences. With this release's packs, **With an automated test** drops from 14 to 7 for SOC 2, from 31 to 17 for ISO/IEC 27001, and stays at 1 for GDPR. A starter control that maps to more requirements no longer raises either number.
 
+## Readiness
+
+Each active framework has one readiness figure, computed by the API and shown the same on the frameworks list, the framework page and Home. It is judged today (UTC) from records the workspace already keeps; it adds no threshold of its own.
+
+- Every requirement that is not a section counts. It is **not applicable** when controls are mapped to it and every one is excluded from the Statement of Applicability; it then leaves the denominator.
+- A requirement is **met** when at least one applicable control is mapped to it and every applicable mapped control has current evidence, no check pinned to its current revision failed or lacked evidence, and every policy the requirement needs is in force.
+- A control has **current evidence** when its evidence schedule says current or due soon and none of its active required evidence documents is missing or stale. Evidence that is stale, never provided, or a required document missing or stale, keeps it from current evidence, whatever other records it holds.
+- The **policies a requirement needs** are, first, the framework's required policies that list it (shipped packs only). Each is judged as the Policies screen judges it: by the policies linked to the starter control that carries it, in force when one of them has a revision in force. A required policy whose starter control is not adopted, or that has no linked policy, is not in force. All four needs count (`required`, `required_when_applicable`, `expected_by_auditors`, `required_when_proportionate`); a `required_when_applicable` policy drops out only while the control that carries it is excluded in the Statement of Applicability. Second, every policy linked to any other applicable mapped control must have a revision in force.
+- It is **due soon** when it is met and some of its evidence, or a required document, is due soon (a document is due soon when it is due again within the deployment's due-soon window, `OPEN_COMPLIANCE_DUE_SOON_DAYS`). A due soon requirement counts as met and is also counted on its own (`77% ready · 24 of 31 requirements met · 5 due soon`).
+- It is **not met** otherwise: no control, evidence never provided or stale, a required document missing or stale, a pinned check failed or lacked evidence, or a policy it needs not in force.
+- The figure is `met of applicable`, and the percentage is that fraction rounded down. With no applicable requirement there is no percentage.
+- The parts count the same records: applicable mapped controls with current evidence, pinned checks passing, policies in force (the framework's required policies and each policy linked to another applicable mapped control, each once) and required evidence documents collected. Each part lists what it is missing with the requirements it holds back.
+
+`GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` returns the figure, its parts and what each part is missing for an active pack (`409 pack_inactive` otherwise). The pack list carries the figure on each active pack, and the gap view carries each requirement's readiness and each mapped control's owner and evidence. Other code reads the same figure through `framework_packs::readiness::of_pack(connection, member, origin, framework, edition, window)`, which returns the report with `figure()` and `as_of()`, the time it was judged; a surface that shows the figure states that date beside it.
+
 ## API
 
 Every route admits internal members whose capability its registration names: program management for all of them except the requirements mapped to one control, which contribution reaching the member's own controls also reads. A signed-in member the route does not admit (a reviewer, a tester, a participant, or an internal member without that capability) gets `403 role_not_allowed`. Another workspace's pack, requirement or control answers `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
@@ -124,6 +139,7 @@ Every route admits internal members whose capability its registration names: pro
 | `POST /api/framework-packs/imports` | Import a custom pack (`201`), or return the identical one (`200`) |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/activation` | Activate or deactivate |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` | Readiness figure, its parts and what each is missing |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |

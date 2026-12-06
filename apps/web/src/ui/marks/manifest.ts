@@ -344,6 +344,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Okta's terms restrict use to unaltered assets and give no clear grant for integration logos.",
     checkedOn: "2026-12-04",
   },
+  rippling: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "rippling",
+    researchDecision: "name-only",
+    owner: "People Center, Inc. (Rippling)",
+    sourceUrl: "https://www.rippling.com/en-GB/company/press",
+    guidelinesUrl: "not_found",
+    rule: "The press page offers logo files for media but states no rule for who may use them, so the name is shown in plain text.",
+    checkedOn: "2026-12-04",
+  },
 };
 
 const github = connectorMarks.github;

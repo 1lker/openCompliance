@@ -11,6 +11,9 @@ export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type ImportPack = components["schemas"]["ImportPack"];
 export type RequirementControlTest = components["schemas"]["RequirementControlTest"];
+export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
+export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
+export type MappedControl = components["schemas"]["MappedControl"];
 type ImportSource =
   | { format: "json"; content: string }
   | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
@@ -45,7 +48,7 @@ function isPack(value: unknown): value is PackSummary {
   return isRecord(value) && (value.origin === "shipped" || value.origin === "custom")
     && typeof value.framework === "string" && typeof value.edition === "string" && typeof value.name === "string"
     && typeof value.requirementCount === "number" && typeof value.mappedRequirementCount === "number"
-    && typeof value.active === "boolean";
+    && typeof value.active === "boolean" && (value.readiness == null || isReadinessFigure(value.readiness));
 }
 
 export async function listPacks(access: WorkspaceAccess, signal: AbortSignal): Promise<PackSummary[]> {
@@ -89,6 +92,68 @@ export async function readControlTests(access: WorkspaceAccess, pack: PackKey, i
   const tests = payload.tests;
   if (status !== 200 || !Array.isArray(tests) || !tests.every(isControlTest)) throw new Error("Invalid control tests");
   return tests;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** The readiness figure: how many requirements are met of those that apply, and the percentage, `null` when none apply. */
+function isReadinessFigure(value: unknown) {
+  return isRecord(value) && isCount(value.met) && isCount(value.applicable) && isCount(value.dueSoon)
+    && isCount(value.notMet) && isCount(value.notApplicable) && (value.percent === null || isCount(value.percent));
+}
+
+/** One readiness part: how many of its items are in place of how many it counts, and the ones that are not. */
+function isReadinessPart(value: unknown, isItem: (item: unknown) => boolean) {
+  return isRecord(value) && isCount(value.met) && isCount(value.total) && Array.isArray(value.missing) && value.missing.every(isItem);
+}
+
+// A state or a result is any text: a value this client does not know reads as "Not available", it never fails the read.
+const isText = (value: unknown): value is string => typeof value === "string";
+const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
+const isTextOrNone = (value: unknown) => value == null || isText(value);
+const isPerson = (value: unknown) => isRecord(value) && isText(value.id) && isText(value.displayName);
+const isControlName = (value: unknown) => isRecord(value) && isText(value.controlId) && isText(value.title);
+
+function isControlGap(value: unknown) {
+  return isRecord(value) && isText(value.controlId) && isText(value.title) && isCount(value.documentsNotCollected)
+    && isRecord(value.freshness) && isText(value.freshness.state) && isTextOrNone(value.freshness.date)
+    && (value.owner == null || isPerson(value.owner)) && isTexts(value.requirements);
+}
+
+function isCheckGap(value: unknown) {
+  return isRecord(value) && isText(value.checkId) && isText(value.title) && isText(value.checkedAt) && isText(value.result)
+    && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements);
+}
+
+function isPolicyGap(value: unknown) {
+  return isRecord(value) && isText(value.title) && typeof value.required === "boolean" && isText(value.state)
+    && (value.policy == null || (isRecord(value.policy) && isText(value.policy.policyId) && isText(value.policy.title)
+      && isText(value.policy.state) && isCount(value.policy.currentRevision)))
+    && Array.isArray(value.controls) && value.controls.every(isControlName) && isTexts(value.requirements);
+}
+
+function isDocumentGap(value: unknown) {
+  return isRecord(value) && isText(value.itemId) && isText(value.name) && isText(value.state) && isTextOrNone(value.evidenceOn)
+    && isTextOrNone(value.dueOn) && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements);
+}
+
+function isRequirementGap(value: unknown) {
+  return isRecord(value) && isText(value.identifier) && isText(value.title) && isText(value.state);
+}
+
+/** An active framework's readiness: the figure, its parts and what each part is missing. */
+export async function readReadiness(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal): Promise<FrameworkReadiness> {
+  const { payload, status } = await requestControlResponse(packPath(pack, "readiness"), access, { signal });
+  const readiness = payload.readiness;
+  if (status !== 200 || !isRecord(readiness) || typeof readiness.asOf !== "string" || !isReadinessFigure(readiness.figure)
+    || !isReadinessPart(readiness.controls, isControlGap) || !isReadinessPart(readiness.checks, isCheckGap)
+    || !isReadinessPart(readiness.policies, isPolicyGap) || !isReadinessPart(readiness.evidenceDocuments, isDocumentGap)
+    || !Array.isArray(readiness.requirements) || !readiness.requirements.every(isRequirementGap)) {
+    throw new ControlScopeError();
+  }
+  return readiness as unknown as FrameworkReadiness;
 }
 
 export async function mapControl(

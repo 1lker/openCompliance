@@ -49,6 +49,7 @@ aws-sdk-sts = { version = "1.130.0", default-features = false, features = ["rt-t
 aws-sdk-s3control = { version = "1.143.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-cloudtrail = { version = "1.134.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-iam = { version = "1.141.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-rds = { version = "1.167.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-guardduty = { version = "1.159.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-ec2 = { version = "1.286.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-accessanalyzer = { version = "1.132.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
@@ -75,6 +76,7 @@ open-compliance-views = { path = "apps/api/crates/views" }
 open-compliance-aws = { path = "apps/api/crates/aws" }
 open-compliance-entra = { path = "apps/api/crates/entra" }
 open-compliance-okta = { path = "apps/api/crates/okta" }
+open-compliance-hr = { path = "apps/api/crates/hr" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

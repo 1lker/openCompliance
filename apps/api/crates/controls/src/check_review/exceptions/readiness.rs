@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member},
+    access::{self, Member, Role},
     api_error,
     control_register::positive_id,
     people::{PersonRef, person_json},
@@ -71,12 +71,19 @@ struct ExceptionReadinessRow {
     state: ExceptionState,
     #[schema(required = true)]
     recorded_decision: Option<ExceptionDecisionKind>,
+    /// The role the decider held when deciding: `operator` for an internal approver, `reviewer`
+    /// for a decision an external reviewer recorded before exceptions were approved internally.
+    /// Null until decided.
+    #[schema(required = true)]
+    decided_as: Option<Role>,
+    /// The proposer or an owner approved it without an independent approver.
+    single_operator: bool,
     has_verified_retest: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 struct ExceptionReadinessCounts {
-    /// Waiting for a decision a reviewer can still make.
+    /// Waiting for a decision an approver can still make.
     pending: i64,
     approved: i64,
     rejected: i64,
@@ -163,7 +170,7 @@ pub async fn list(
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH classified AS MATERIALIZED (
              SELECT p.workspace_id,p.check_id,p.id,p.evidence_revision_digest,p.owner_member_id,p.expires_at,
-                    d.decision,{state_sql} AS state
+                    d.decision,d.decided_as,d.single_operator,{state_sql} AS state
              FROM check_exception_proposals p
              LEFT JOIN check_exception_decisions d
                ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
@@ -186,7 +193,8 @@ pub async fn list(
                     'exceptionId',page.id::text,'checkId',page.check_id,
                     'checkTitle',receipt.evidence->'title','pinnedCheckResult',receipt.evidence->'status',
                     'evidenceRevisionDigest',page.evidence_revision_digest,'expiresAt',page.expires_at,
-                    'state',page.state,'recordedDecision',page.decision,'ownerMemberId',page.owner_member_id,
+                    'state',page.state,'recordedDecision',page.decision,'decidedAs',page.decided_as,
+                    'singleOperator',COALESCE(page.single_operator,false),'ownerMemberId',page.owner_member_id,
                     'owner',{owner},
                     'ownerActive',EXISTS (
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id

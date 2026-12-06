@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 27] {
+fn writers() -> [Writer; 29] {
     [
         Writer {
             name: "capture one change",
@@ -218,6 +218,20 @@ fn writers() -> [Writer; 27] {
             path: "/api/connectors/okta/roster/00upriya0shah0000001",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "change": "expected"}),
             event: Some("okta_roster_changed"),
+        },
+        Writer {
+            name: "run the Rippling check",
+            method: Method::POST,
+            path: "/api/connectors/rippling/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("rippling_collected"),
+        },
+        Writer {
+            name: "configure the Rippling schedule",
+            method: Method::POST,
+            path: "/api/connectors/rippling/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("rippling_schedule_configured"),
         },
         Writer {
             name: "record a control review",

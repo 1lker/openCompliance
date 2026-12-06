@@ -11,7 +11,7 @@ use crate::{
     github_routes,
     test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, sources,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig, sources,
     },
 };
 
@@ -36,6 +36,7 @@ pub async fn read(
     okta: OktaConfig,
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
+    rippling: RipplingConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -48,6 +49,7 @@ pub async fn read(
         &aws,
         entra.clone(),
         &okta,
+        &rippling,
         &mut tx,
         &member.workspace_id,
     )
@@ -65,6 +67,7 @@ pub async fn read(
         &okta,
         &google_workspace,
         &entra,
+        &rippling,
     )
     .await
     .map_err(access::unavailable)?;

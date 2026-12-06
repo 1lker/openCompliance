@@ -199,6 +199,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         for (member, role) in [
             ("op", Role::Operator),
             ("owner", Role::Operator),
+            ("apr", Role::Operator),
             ("tst", Role::Tester),
             ("rev", Role::Reviewer),
             ("chk", Role::Reviewer),
@@ -463,9 +464,9 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             "{exceptions}/{}/decision",
             proposed["exception"]["id"].as_str().unwrap()
         ),
-        Some(chk),
+        Some(&cookies["apr"]),
         Some(with(
-            binding("chk", "names-decision"),
+            binding("apr", "names-decision"),
             json!({
                 "evidenceRevisionDigest": digest, "decision": "approved",
                 "reason": "Compensating review is in place."
@@ -474,7 +475,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{decided}");
-    assert_names_session_workspace_only("check reviewer", "decide exception", &decided, &here);
+    assert_names_session_workspace_only("operator", "decide exception", &decided, &here);
     let exception_read = format!("{exceptions}?evidenceRevisionDigest={digest}");
 
     let report_path = format!(
