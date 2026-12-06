@@ -502,7 +502,7 @@ async function routeDocuments(page: Page, documents: EvidenceDocument[], limits:
   return detailReads;
 }
 
-test("a document link with a malformed ID reads as not found beside the list", async ({ page }) => {
+test("a document link with a malformed ID replaces the list with Document unavailable and links back to documents", async ({ page }) => {
   await signedIn(page);
   const detailReads = await routeDocuments(page, [evidenceDocument], null);
 

@@ -71,10 +71,6 @@ function subscribeUploadAction(notify: () => void) {
   return () => uploadActionListeners.delete(notify);
 }
 
-export function useDocumentStorageSetUp(): boolean | null {
-  return useSyncExternalStore(subscribeUploadAction, () => storageSetUp);
-}
-
 /** True while the header may offer `Upload document`: storage is not known absent and no document is missing. */
 export function useDocumentUploadAvailable(): boolean {
   return useSyncExternalStore(
