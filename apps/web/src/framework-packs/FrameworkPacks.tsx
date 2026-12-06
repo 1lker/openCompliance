@@ -211,11 +211,12 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const readiness = { key: "readiness", header: "Readiness", renderCell: (pack: PackSummary) => <ReadinessCell pack={pack} /> };
   const coverage = { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> };
   const action = { key: "action", header: "Action", renderCell: (pack: PackSummary) => actionButton(pack) };
-  // Below 768 px the action sits in the name's cell. From 768 to 1023 px the edition and size join the name's supporting line.
+  // Below 768 px the action sits in the name's cell. From 768 to 1023 px the edition and size join the name's supporting
+  // line, and the name keeps the double share of the row it has at full width, so every mark stays beside its name.
   const columns = narrow
     ? [{ key: "name", header: "Framework", renderCell: nameCell }]
     : belowWide
-      ? [{ key: "name", header: "Framework", renderCell: nameCell }, status, readiness, coverage, action]
+      ? [{ key: "name", header: "Framework", width: proportional(2), renderCell: nameCell }, status, readiness, coverage, action]
       : [
         { key: "name", header: "Framework", width: proportional(2), renderCell: nameCell },
         { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
