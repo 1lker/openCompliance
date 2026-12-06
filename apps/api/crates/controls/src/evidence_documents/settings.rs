@@ -40,6 +40,10 @@ impl DocumentLimits {
         self.max_bytes
     }
 
+    pub fn content_types(&self) -> &[String] {
+        &self.content_types
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_max_bytes(self, max_bytes: usize) -> Self {
         Self { max_bytes, ..self }
