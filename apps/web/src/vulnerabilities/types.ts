@@ -201,7 +201,7 @@ export interface VulnerabilityListFilters {
 export interface CreateVulnerabilityInput {
   source: VulnerabilitySource;
   title: string;
-  description?: string | null;
+  description?: string;
   affectedScopeId?: string | null;
   severity: VulnerabilitySeverity;
   severityScale?: VulnerabilitySeverityScale;
@@ -216,7 +216,7 @@ export interface CreateVulnerabilityInput {
 
 export interface UpdateVulnerabilityInput {
   title: string;
-  description: string | null;
+  description: string;
   affectedScopeId: string | null;
   ownerMemberId: string;
   severityScale: VulnerabilitySeverityScale;
