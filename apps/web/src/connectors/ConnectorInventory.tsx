@@ -48,7 +48,12 @@ function ValidationResult({ result }: { result: Result }) {
       <Mark kind="connector" id={result.provider} size="lg">
         <Heading level={2} id="connector-validation">{providerDisplay[result.provider].label} validation</Heading>
       </Mark>
-      <VStack gap={1} as="ul">
+      {result.resources.length === 0 && (
+        <Text type="supporting">
+          No repository is selected yet, so the App&apos;s installation was checked instead. The table shows what it answered.
+        </Text>
+      )}
+      {result.resources.length > 0 && <VStack gap={1} as="ul">
         {result.resources.map((check) => (
           <li key={check.resource}>
             <HStack gap={1.5} vAlign="center" wrap="wrap">
@@ -61,7 +66,7 @@ function ValidationResult({ result }: { result: Result }) {
             </HStack>
           </li>
         ))}
-      </VStack>
+      </VStack>}
     </VStack>
   );
 }
