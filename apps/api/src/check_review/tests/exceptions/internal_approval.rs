@@ -1265,9 +1265,11 @@ async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_c
 
     // An engagement that selects the covered run shows the covering exception with its mark to
     // the auditor, and the handoff carries it without membership status.
+    let today = Utc::now().date_naive();
     let (status, engagement) = call(&app, "/api/audit-engagements", &operator, Some(json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"audit","title":"Admin audit",
-        "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "reviewerMemberId":"auditor","periodFrom":(today - Duration::days(1)).to_string(),
+        "periodUntil":(today + Duration::days(1)).to_string(),
         "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
         "selections":[{"kind":"check","checkId":covered,"evidenceRevisionDigest":covered_digest}]
     }))).await;
