@@ -3008,7 +3008,9 @@ async fn rds_snapshot_encryption_judges_db_cluster_snapshots() {
     let evaluation = evaluated(&fake, rules::RDS_SNAPSHOTS_ENCRYPTED).await;
     let us = region_fact(&evaluation, US);
     assert!(
-        us.contains(&format!("DB cluster snapshot {automated} (aurora-postgresql)")),
+        us.contains(&format!(
+            "DB cluster snapshot {automated} (aurora-postgresql)"
+        )),
         "{us}"
     );
     assert!(us.contains("RDS DescribeDBSnapshots was denied"), "{us}");

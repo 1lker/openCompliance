@@ -522,7 +522,13 @@ fn granted_by_not_found<T, E: ProvideErrorMetadata>(
 ) -> Result<(), CallError> {
     match answer {
         Ok(_) => Ok(()),
-        Err(error) if probe.not_found().is_some_and(|found| error.code() == Some(found)) => Ok(()),
+        Err(error)
+            if probe
+                .not_found()
+                .is_some_and(|found| error.code() == Some(found)) =>
+        {
+            Ok(())
+        }
         Err(error) => Err(classify(&error)),
     }
 }
@@ -1705,9 +1711,9 @@ mod tests {
         cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
         db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
         db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
-        granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule, images_dry_run,
-        last_status, listed_cluster, listed_cluster_snapshot, listed_instance, listed_snapshot,
-        listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
+        granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
+        images_dry_run, last_status, listed_cluster, listed_cluster_snapshot, listed_instance,
+        listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
         security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
         snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
     };
@@ -1849,7 +1855,9 @@ mod tests {
     fn an_rds_probe_is_granted_only_by_its_not_found_answer() {
         use aws_sdk_rds::{
             error::ErrorMetadata,
-            operation::describe_db_instances::{DescribeDBInstancesError, DescribeDbInstancesOutput},
+            operation::describe_db_instances::{
+                DescribeDBInstancesError, DescribeDbInstancesOutput,
+            },
         };
         let answer = |code: &str| {
             Err::<DescribeDbInstancesOutput, _>(DescribeDBInstancesError::generic(

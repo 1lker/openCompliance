@@ -120,11 +120,7 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
         .await;
         let mut restores = HashMap::new();
         for snapshot in manual_snapshots.iter().flatten() {
-            let answer = by(
-                deadline,
-                source.db_snapshot_restore(region, &snapshot.id),
-            )
-            .await;
+            let answer = by(deadline, source.db_snapshot_restore(region, &snapshot.id)).await;
             restores.insert((SnapshotKind::Db, snapshot.id.clone()), answer);
         }
         for snapshot in manual_cluster_snapshots.iter().flatten() {
@@ -279,7 +275,10 @@ fn instance_state<'a>(
         return (name, Ok(&instance.at_rest));
     };
     match clusters.iter().find(|candidate| candidate.id == cluster) {
-        Some(found) => (format!("{name} of DB cluster {cluster}"), Ok(&found.at_rest)),
+        Some(found) => (
+            format!("{name} of DB cluster {cluster}"),
+            Ok(&found.at_rest),
+        ),
         None => (
             name,
             Err(format!(
