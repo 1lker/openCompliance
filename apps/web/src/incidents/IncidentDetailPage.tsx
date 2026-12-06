@@ -1117,6 +1117,7 @@ export default function IncidentDetailPage({
       </Panel>
 
       <TabList
+        role="tablist"
         value={activeTab}
         onChange={(value) => selectTab(value as IncidentTab)}
         hasDivider
@@ -1125,52 +1126,61 @@ export default function IncidentDetailPage({
         <Tab
           value="timeline"
           label="Timeline"
+          panelId="incident-panel-timeline"
           endContent={<Text type="supporting">{incident.timelineCount}</Text>}
         />
-        {hasBreach && <Tab value="breach" label="Breach assessment" />}
-        <Tab value="details" label="Details" />
-        <Tab value="activity" label="Activity" />
+        {hasBreach && <Tab value="breach" label="Breach assessment" panelId="incident-panel-breach" />}
+        <Tab value="details" label="Details" panelId="incident-panel-details" />
+        <Tab value="activity" label="Activity" panelId="incident-panel-activity" />
       </TabList>
 
       {activeTab === "timeline" && (
-        <TimelineTab
-          access={access}
-          incident={incident}
-          canManage={canManage}
-          onAddEntry={() => setDrawer("timeline")}
-          onAccessChange={onAccessChange}
-        />
+        <VStack id="incident-panel-timeline" role="tabpanel" aria-label="Timeline">
+          <TimelineTab
+            access={access}
+            incident={incident}
+            canManage={canManage}
+            onAddEntry={() => setDrawer("timeline")}
+            onAccessChange={onAccessChange}
+          />
+        </VStack>
       )}
 
       {activeTab === "breach" && hasBreach && (
-        <BreachAssessmentTab
-          assessment={incident.breachAssessment}
-          settings={settings}
-          canManage={canManage && incident.state !== "closed"}
-          narrow={narrow}
-          onUpdate={() => setDrawer("breach")}
-        />
+        <VStack id="incident-panel-breach" role="tabpanel" aria-label="Breach assessment">
+          <BreachAssessmentTab
+            assessment={incident.breachAssessment}
+            settings={settings}
+            canManage={canManage && incident.state !== "closed"}
+            narrow={narrow}
+            onUpdate={() => setDrawer("breach")}
+          />
+        </VStack>
       )}
 
       {activeTab === "details" && (
-        <DetailsTab
-          incident={incident}
-          canManage={canManage}
-          redacted={recordRedacted}
-          narrow={narrow}
-          unpinningId={unpinningId}
-          onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}
-          onCompleteFollowUp={setCompletingFollowUp}
-        />
+        <VStack id="incident-panel-details" role="tabpanel" aria-label="Details">
+          <DetailsTab
+            incident={incident}
+            canManage={canManage}
+            redacted={recordRedacted}
+            narrow={narrow}
+            unpinningId={unpinningId}
+            onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}
+            onCompleteFollowUp={setCompletingFollowUp}
+          />
+        </VStack>
       )}
 
       {activeTab === "activity" && (
-        <ActivityTab
-          access={access}
-          incidentId={incident.id}
-          narrow={narrow}
-          onAccessChange={onAccessChange}
-        />
+        <VStack id="incident-panel-activity" role="tabpanel" aria-label="Activity">
+          <ActivityTab
+            access={access}
+            incidentId={incident.id}
+            narrow={narrow}
+            onAccessChange={onAccessChange}
+          />
+        </VStack>
       )}
 
       {canManage && drawer === "edit" && (

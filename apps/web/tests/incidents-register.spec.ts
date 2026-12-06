@@ -460,10 +460,10 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   await page.goto("/incidents");
   await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
 
-  // Navigate to page 2 -> fails with 500 -> error banner with Retry appears while page 1 row remains visible.
+  // Navigate to page 2 -> fails with 500 -> warning banner with Retry appears while page 1 row remains visible.
   await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
   await expect(page).toHaveURL(/before=cursor-page-2/);
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("region", { name: "Recorded incidents" }).getByRole("alert");
   await expect(alert).toBeVisible();
   await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
   expect(secondPageAttempts).toBe(1);
@@ -609,7 +609,7 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
   await page.goto("/incidents/102?tab=breach");
   await expect(page.getByRole("heading", { name: securityDetail.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Breach assessment", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Timeline", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /^Timeline/ })).toHaveAttribute("aria-selected", "true");
 
   // Missing / cross-workspace incident renders not-found empty state with link back.
   await page.goto("/incidents/999");
