@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/activity/WorkspaceActivity.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "src/appearance.tsx": {
     "no-restricted-syntax": {
       "count": 1
@@ -60,21 +55,6 @@
     }
   },
   "src/evidence/FocusedCheckException.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/members/MemberTable.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/members/MembersView.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/members/OneTimeCodeDialog.tsx": {
     "no-restricted-syntax": {
       "count": 1
     }
