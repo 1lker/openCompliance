@@ -359,7 +359,7 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(published).toContainText("No acknowledgements assigned for this revision.");
   await published.getByRole("button", { name: "Hide acknowledgements" }).press("Enter");
   await page.getByRole("button", { name: "History", exact: true }).click();
-  await page.getByRole("button", { name: "View revision 1", exact: true }).press("Enter");
+  await page.getByRole("region", { name: "Revision history", exact: true }).getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
   const historic = page.getByRole("region", { name: "Policy revision 1", exact: true });
   await historic.getByRole("button", { name: "View acknowledgements" }).press("Enter");
   await expect(historic).toContainText("Revoked · Acknowledged");

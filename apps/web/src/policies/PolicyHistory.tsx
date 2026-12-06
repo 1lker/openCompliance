@@ -1,14 +1,16 @@
-import { Button } from "@astryxdesign/core/Button";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { personInSentence } from "../program-scope/ScopeRecords";
+import { ScopePageActions, personInSentence } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
 import { listPolicyRevisions } from "./transport";
@@ -19,43 +21,47 @@ export default function PolicyHistory({ access, policyId, latestPublishedRevisio
   latestPublishedRevision?: number;
   onAccessError: (failure: unknown) => void;
 }) {
-  const selectedHeading = useRef<HTMLHeadingElement>(null);
-  const [selectedId, setSelected] = useState<string>();
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listPolicyRevisions(access, policyId, before, signal), [access, policyId]);
   const records = useScopeRecords(read, onAccessError);
-  const selected = records.page?.items.find(({ id }) => id === selectedId);
   const cursor = records.page?.nextBefore ?? null;
-  useLayoutEffect(() => { if (selectedId) selectedHeading.current?.focus(); }, [selectedId]);
 
   return (
-    <VStack gap={3}>
+    <Region title="Revision history" headingId="policy-history-heading">
       {records.page?.items.length ? (
-        <List aria-label="Policy revisions" density="compact" hasDividers>
+        <Panel as="ul" layout="rows" aria-label="Policy revisions">
           {records.page.items.map((revision) => (
-            <ListItem key={revision.id} label={`Revision ${revision.revision}`} description={(
-              <VStack gap={2} hAlign="start">
-                <PolicyStatus state={revision.state} />
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  Drafted by <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi> · <DateText value={revision.createdAt} withTime />
-                </Text>
-                <Button label={`View revision ${revision.revision}`} variant="secondary"
-                  aria-current={selectedId === revision.id ? "true" : undefined} onClick={() => setSelected(revision.id)} />
-              </VStack>
-            )} />
+            <li key={revision.id}>
+              <Collapsible
+                defaultIsOpen={false}
+                trigger={(
+                  <VStack as="span" gap={1} hAlign="start">
+                    <HStack as="span" gap={2} wrap="wrap" vAlign="center">
+                      <Text as="span" weight="semibold" hasTabularNumbers>Revision {revision.revision}</Text>
+                      <PolicyStatus state={revision.state} />
+                    </HStack>
+                    <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+                      Drafted by <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi> · <DateText value={revision.createdAt} withTime />
+                    </Text>
+                  </VStack>
+                )}
+              >
+                <VStack as="section" aria-label={`Policy revision ${revision.revision}`} gap={3}>
+                  <PolicyRevisionView revision={revision} headingLevel={3} headingText={revision.title} showStatus={false} showDraftLine={false} />
+                  {revision.publication && revision.revision !== latestPublishedRevision && (
+                    <PolicyAcknowledgements key={revision.revision} access={access} revision={revision} onScopeError={onAccessError} />
+                  )}
+                </VStack>
+              </Collapsible>
+            </li>
           ))}
-        </List>
-      ) : records.page && <Text as="p" color="secondary">No saved revisions in this page.</Text>}
+        </Panel>
+      ) : records.page && (
+        <EmptyState title="No saved revisions" headingLevel={3} isCompact
+          description="Revisions appear here once this policy has been saved." />
+      )}
       <ScopePageActions label="policy revisions" status={records.status} hasOlder={cursor !== null}
         load={() => void records.load(cursor)} />
-      {selected && (
-        <VStack as="section" aria-label={`Policy revision ${selected.revision}`} gap={3}>
-          <PolicyRevisionView revision={selected} headingRef={selectedHeading} />
-          {selected.publication && selected.revision !== latestPublishedRevision && (
-            <PolicyAcknowledgements key={selected.revision} access={access} revision={selected} onScopeError={onAccessError} />
-          )}
-        </VStack>
-      )}
-    </VStack>
+    </Region>
   );
 }

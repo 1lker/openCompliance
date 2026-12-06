@@ -3020,15 +3020,18 @@ dependencies = [
  "chrono",
  "csv",
  "getrandom 0.4.3",
+ "hmac 0.12.1",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-migrations",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
  "tokio",
  "tracing",
+ "url",
  "utoipa",
 ]
 
