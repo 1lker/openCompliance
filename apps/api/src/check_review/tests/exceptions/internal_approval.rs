@@ -487,11 +487,12 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
         .await
         .unwrap();
     let full = &open_compliance_migrations::MIGRATOR;
+    // Every migration but 0123, so the app finds each table it reads; `full` then runs 0123.
     let mut earlier = sqlx::migrate::Migrator::DEFAULT;
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()
-            .filter(|migration| migration.version < 123)
+            .filter(|migration| migration.version != 123)
             .cloned()
             .collect(),
     );

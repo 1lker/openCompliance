@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
-  engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, reviewerEngagements,
+  check, digest, engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { changePolicy, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
 
@@ -455,4 +455,114 @@ test("the engagement names an entry that never held a day once, with its newest 
   await expect(scope).toHaveCount(2);
   await expect(scope.nth(0)).toHaveText(/^Twice added\s*Never in scope \(retired 10 Feb 2026\)$/);
   await expect(scope.nth(1)).toHaveText(/^Added again later\s*Never in scope \(retired 1 Mar 2026\)$/);
+});
+
+test("an engagement without an audit type offers the operator to set one, from the types that fit its dates", async ({ page }) => {
+  const world = northwindWorld();
+  const engagement = world.engagements[0]!;
+  Object.assign(engagement, {
+    assuranceType: "unspecified", state: "released", releasedAt: "2026-12-02T09:00:00Z", auditorFirm: "Halden & Partners LLP",
+    frameworkPack: { origin: socPack.origin, framework: socPack.framework, edition: socPack.edition, name: socPack.name },
+    scopeEntries: [{ id: "12", kind: "system", name: "Payments API" }],
+  });
+  await mockOperatorWorld(page, world);
+  await page.route("**/api/audit-engagements/*/assurance", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    world.writes.push({ path: "assurance", body });
+    Object.assign(engagement, { assuranceType: body.assuranceType });
+    return route.fulfill({ json: engagement });
+  });
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const detail = page.locator(".engagements-detail-sheet");
+  const row = page.getByRole("button", { name: new RegExp(`^${engagement.title as string},`) });
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await expect(row).not.toContainText("SOC 2 Type 2");
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Set audit type" }).click();
+  const dialog = page.getByRole("dialog", { name: "Set audit type" });
+  await dialog.getByRole("combobox", { name: /^Audit type/ }).click();
+  // The engagement has a period, so a point-in-time type is not offered.
+  await expect(page.getByRole("option", { name: /^SOC 2 Type 1/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /^SOC 2 Type 2/ }).click();
+  const submit = dialog.getByRole("button", { name: "Set audit type", exact: true });
+  await submit.click();
+  // Released to its audit team, the change needs a reason.
+  expect(world.writes.filter(({ path }) => path === "assurance")).toHaveLength(0);
+  await dialog.getByLabel("Reason").fill("The engagement letter names a Type 2.");
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  expect(world.writes.find(({ path }) => path === "assurance")!.body).toMatchObject({
+    assuranceType: "soc2_type2", frameworkPack: { origin: socPack.origin, framework: socPack.framework, edition: socPack.edition },
+    scopeEntryIds: ["12"], auditorFirm: "Halden & Partners LLP", reason: "The engagement letter names a Type 2.",
+  });
+  await expect(detail.getByText("SOC 2 Type 2", { exact: true })).toBeVisible();
+  // The engagement's row in the list reads the type too.
+  await expect(row).toContainText("SOC 2 Type 2");
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Set audit type" })).toHaveCount(0);
+});
+
+test("an engagement whose access has no end offers no Extend access, and one with a last day does", async ({ page }) => {
+  const world = northwindWorld();
+  const engagement = world.engagements[0]!;
+  Object.assign(engagement, {
+    state: "released", releasedAt: "2026-12-02T09:00:00Z", accessStartsOn: "2026-01-01", accessEndsOn: "9999-12-31",
+  });
+  await mockOperatorWorld(page, world);
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const menu = page.locator(".engagements-detail-sheet").getByRole("button", { name: "More engagement actions" });
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Complete engagement" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Extend access" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  engagement.accessEndsOn = "2027-03-31";
+  await page.reload();
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Extend access" })).toBeVisible();
+});
+
+test("an audit team whose access has no end shows no year 9999 in the list or on the engagement", { tag: "@matrix" }, async ({ page }) => {
+  const world = northwindWorld();
+  Object.assign(world.engagements[0]!, {
+    state: "released", releasedAt: "2026-12-02T09:00:00Z", accessStartsOn: "2026-01-01", accessEndsOn: "9999-12-31",
+  });
+  await mockOperatorWorld(page, world);
+  await page.goto("/?view=engagements&engagement=eng-1");
+  await expect(page.getByRole("heading", { name: "Audit team", exact: true })).toBeVisible();
+  await expect(page.locator(".engagements-detail-sheet").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("9999");
+});
+
+test("the review summary counts change when the reviewer accepts an item", { tag: "@matrix" }, async ({ page }) => {
+  const [engagement] = reviewerEngagements(1);
+  await mockReviewerWorld(page, [engagement!]);
+  let summary = { accepted: 0, flagged: 0, waitingForReview: 1 };
+  await page.route(/\/api\/audit-engagements\/eng-1$/, (route) => route.fulfill({
+    json: {
+      access: priya, engagement, reviewers: [],
+      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
+      reviewSummary: summary,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/feedback", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    summary = { accepted: 1, flagged: 0, waitingForReview: 0 };
+    return route.fulfill({
+      status: 201,
+      json: {
+        id: "21", kind: "disposition", selection: body.selection, followUpId: null, disposition: body.disposition,
+        message: body.rationale, authorMemberId: priya.memberId, authorRole: "reviewer", recordedAt: "2026-12-04T10:00:00Z",
+      },
+    });
+  });
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const review = page.getByLabel("Review of checks and reports");
+  await expect(review).toContainText(/Accepted\s*0/);
+  await expect(review).toContainText(/Waiting for review\s*1/);
+  await page.getByRole("radio", { name: "Accepted" }).check();
+  await page.getByLabel("Disposition rationale").fill("Reviewed the pinned evidence.");
+  await page.getByRole("button", { name: "Record disposition" }).click();
+  await expect(review).toContainText(/Accepted\s*1/);
+  await expect(review).toContainText(/Waiting for review\s*0/);
 });

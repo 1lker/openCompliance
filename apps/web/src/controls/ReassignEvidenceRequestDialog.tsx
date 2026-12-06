@@ -15,10 +15,15 @@ import type { EvidenceRequest } from "./evidenceRequestTransport";
 
 const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
 
-/** Moves a request that waits for a submission to another member; the reason is kept with the request and in Activity. */
+/**
+ * Moves a request that waits for a submission to another member; the reason is kept with the request and in Activity.
+ * The register moves several at once: it names them in `controlTitle` and passes each one's active assignee (an empty
+ * string for one with none). A member who already holds every one of them is refused; one who holds some of them is not,
+ * and the API leaves those as they were.
+ */
 export default function ReassignEvidenceRequestDialog({ access, request, busy, error, onCancel, onConfirm, onAuthFailure }: {
   access: WorkspaceAccess;
-  request: EvidenceRequest;
+  request: Pick<EvidenceRequest, "controlTitle" | "assigneeMemberId"> & { assigneeMemberIds?: readonly string[] };
   busy: boolean;
   error: string;
   onCancel: () => void;
@@ -31,9 +36,14 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const trimmed = trimProgramText(reason);
+  const current = request.assigneeMemberIds ?? [request.assigneeMemberId];
+  const several = current.length > 1;
   const assigneeError = !returned.has(assigneeMemberId) ? `Select an active ${role}.`
-    : assigneeMemberId === request.assigneeMemberId ? "Select someone other than the current assignee." : "";
-  const reasonError = !trimmed || trimmed.includes("\0") ? "Enter the reason for reassigning this request."
+    : current.length > 0 && current.every((held) => held === assigneeMemberId)
+      ? several ? "Select someone other than the member who holds them all." : "Select someone other than the current assignee."
+      : "";
+  const reasonError = !trimmed || trimmed.includes("\0")
+    ? several ? "Enter the reason for reassigning these requests." : "Enter the reason for reassigning this request."
     : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -46,7 +56,8 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
     <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onCancel(); }} purpose="form">
       <form noValidate onSubmit={submit}>
         <Layout
-          header={<DialogHeader title="Reassign evidence request" subtitle={request.controlTitle} />}
+          header={<DialogHeader title={several ? "Reassign evidence requests" : "Reassign evidence request"}
+            subtitle={request.controlTitle} />}
           content={(
             <LayoutContent>
               <FormLayout defaultOptionality="required">
@@ -67,7 +78,8 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
             <LayoutFooter hasDivider>
               <HStack gap={2} justify="end" wrap="wrap">
                 <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-                <Button type="submit" label="Reassign request" variant="primary" isLoading={busy} />
+                <Button type="submit" label={several ? `Reassign ${current.length} requests` : "Reassign request"}
+                  variant="primary" isLoading={busy} />
               </HStack>
             </LayoutFooter>
           )}

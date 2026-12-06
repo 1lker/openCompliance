@@ -154,6 +154,12 @@ mod rippling {
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
     #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_controls::custom_rules`, with the custom rule tests that drive the router.
+mod custom_rules {
+    pub(crate) use open_compliance_controls::custom_rules::*;
+    #[cfg(test)]
     mod tests;
 }
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
@@ -436,6 +442,11 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         api_tokens::create,
         api_tokens::revoke,
         open_compliance_views::api_status::read,
+        custom_rules::list,
+        custom_rules::create,
+        open_compliance_views::custom_rule_view::catalog,
+        open_compliance_views::custom_rule_view::read,
+        custom_rules::push,
         workspace_activity::list,
         control_register::list,
         control_register::policies::list,
@@ -498,6 +509,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::prowler::attach,
         control_register::evidence_requests::list,
         control_register::evidence_requests::readiness::list,
+        control_register::evidence_requests::register::list,
+        control_register::evidence_requests::register::reassign,
+        control_register::evidence_requests::register::change_due_date,
         control_register::readiness::list,
         needs_attention::list,
         control_register::evidence_requests::create,
@@ -589,6 +603,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::team::complete,
         audit_engagement::team::reopen,
         audit_engagement::assurance::set,
+        audit_engagement::added_evidence::add,
         audit_engagement::continuity::read,
         audit_engagement::read_check,
         audit_engagement::read_report,
@@ -1884,6 +1899,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
+            "/audit-engagements/{id}/evidence",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::added_evidence::add,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
             "/audit-engagements/{id}/continuity",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
@@ -2373,6 +2396,29 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
+            "/workspace/evidence-requests",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::evidence_requests::register::list,
+            ),
+        )
+        .route(
+            "/workspace/evidence-requests/reassign",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::evidence_requests::register::reassign,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/workspace/evidence-requests/due-date",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::evidence_requests::register::change_due_date,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
             "/workspace/readiness/evidence-requests",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -2436,6 +2482,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Token(Scope::ReadStatus),
                 open_compliance_views::api_status::read,
             ),
+        )
+        .route(
+            "/custom-rules",
+            route_guard::get(Members(ADMINISTER_OR_MANAGE_PROGRAM), custom_rules::list)
+                .post(Members(MANAGE_PROGRAM), custom_rules::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-rules/{ruleId}",
+            route_guard::get(
+                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                open_compliance_views::custom_rule_view::read,
+            ),
+        )
+        .route(
+            "/v1/custom-rules/{ruleId}/results",
+            route_guard::post(Token(Scope::PushResults), custom_rules::push)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/workspace/activity",
@@ -2630,6 +2694,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(OWN_CONTROLS.or(&[Role::Reviewer])),
                 test_catalog_routes::list,
+            ),
+        )
+        .route(
+            "/test-catalog/custom-rules",
+            route_guard::get(
+                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                open_compliance_views::custom_rule_view::catalog,
             ),
         )
         .route(

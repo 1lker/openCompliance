@@ -6,6 +6,7 @@
 pub mod api_status;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
+pub mod custom_rule_view;
 pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;

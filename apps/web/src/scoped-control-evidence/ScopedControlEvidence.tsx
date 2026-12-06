@@ -12,6 +12,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
+import { Fact } from "../ui/Fact";
 import { Panel } from "../ui/Panel";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -32,8 +33,10 @@ export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, e
   return parts.join(" · ");
 }
 
-function checkOutcomesLabel({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes) {
-  return `${passed} passed · ${failed} failed · ${insufficientEvidence} insufficient evidence`;
+/** Each count of pinned check outcomes as one fact, so a narrow line never splits a count from its outcome. */
+function checkOutcomeFacts({ passed, failed, insufficientEvidence, notApplicable }: ScopeCheckOutcomes) {
+  const facts = [`${passed} passed`, `${failed} failed`, `${insufficientEvidence} insufficient evidence`];
+  return notApplicable ? [...facts, `${notApplicable} not applicable`] : facts;
 }
 
 function evidenceDetail(control: ScopeEvidenceControl): string {
@@ -229,8 +232,8 @@ export default function ScopedControlEvidence({
                     )}
                     {shown.counts.currentCheckOutcomes && (
                       <MetadataListItem label="Pinned check outcomes">
-                        <Text as="span" hasTabularNumbers>
-                          {checkOutcomesLabel(shown.counts.currentCheckOutcomes)}
+                        <Text as="span" hasTabularNumbers className="oc-facts-line">
+                          {checkOutcomeFacts(shown.counts.currentCheckOutcomes).map((fact) => <Fact key={fact}>{fact}</Fact>)}
                         </Text>
                       </MetadataListItem>
                     )}
@@ -287,9 +290,12 @@ export default function ScopedControlEvidence({
                               <Text type="supporting" color="secondary">
                                 {evidenceDetail(control)}
                               </Text>
-                              {control.hasCurrentCheckEvidence && control.currentCheckOutcomes && (
-                                <Text type="supporting" color="secondary">
-                                  Pinned checks: {checkOutcomesLabel(control.currentCheckOutcomes)}
+                              {control.currentCheckOutcomes
+                                && (control.hasCurrentCheckEvidence || Boolean(control.currentCheckOutcomes.notApplicable)) && (
+                                <Text type="supporting" color="secondary" className="oc-facts-line">
+                                  {checkOutcomeFacts(control.currentCheckOutcomes).map((fact, index) => (
+                                    <Fact key={fact}>{index === 0 ? `Pinned checks: ${fact}` : fact}</Fact>
+                                  ))}
                                 </Text>
                               )}
                               <MemberPerson

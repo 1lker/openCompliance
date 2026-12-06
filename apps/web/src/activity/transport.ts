@@ -2,14 +2,15 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
-import { controlEventLabels } from "./controlEventLabels";
+import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
+type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 export type ActivityEvent = Omit<
-  components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle
+  components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle | DueDateChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -46,6 +47,13 @@ export type ActivityEvent = Omit<
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The custom rule the event is about, by title. */
+  customRuleTitle: string | null;
+  /** A due date change: the request by its prompt, its earlier and new due dates, and the reason given. */
+  evidenceRequestPrompt: string | null;
+  previousDueOn: string | null;
+  dueOn: string | null;
+  dueChangeReason: string | null;
   /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
   exceptionDecision: ExceptionDecisionDetail | null;
 };
@@ -227,9 +235,12 @@ function decodeEvent(value: unknown): ActivityEvent {
   const actorMemberId = decodeActor(value);
   const reportFileId = decodeReportFile(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
-  if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
+  // A due date change also names the recorded change, as its audit item.
+  const controlTargets = kind === dueDateChanged ? [checkId, externalFindingId, auditEngagementId] : otherTargets;
+  if (control.controlId !== null && controlTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
+  if (kind === dueDateChanged && !isPositiveId(auditItemId)) throw new Error("Invalid activity due date change");
   if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
@@ -265,15 +276,32 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
+    ...decodeDueDateChange(value),
     exceptionDecision,
   };
 }
 
+/** The request, the two due dates and the reason the server adds to a due date change. */
+function decodeDueDateChange({ evidenceRequestPrompt, previousDueOn, dueOn, dueChangeReason }: Record<string, unknown>) {
+  const dates = [optionalText(previousDueOn), optionalText(dueOn)];
+  if (dates.some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date))) throw new Error("Invalid activity detail");
+  return {
+    evidenceRequestPrompt: optionalText(evidenceRequestPrompt),
+    previousDueOn: dates[0] ?? null,
+    dueOn: dates[1] ?? null,
+    dueChangeReason: optionalText(dueChangeReason),
+  };
+}
+
 /** The token name and the refusal reason the server adds to an API token event. */
-function decodeApiToken({ apiTokenName, apiTokenRefusal }: Record<string, unknown>) {
+function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleTitle }: Record<string, unknown>) {
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
-  return { apiTokenName: optionalText(apiTokenName), apiTokenRefusal: refusal as ApiTokenRefusal | null };
+  return {
+    apiTokenName: optionalText(apiTokenName),
+    apiTokenRefusal: refusal as ApiTokenRefusal | null,
+    customRuleTitle: optionalText(customRuleTitle),
+  };
 }
 
 /** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */

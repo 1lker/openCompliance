@@ -20,6 +20,7 @@ import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { parsePinnedCheckEvidence } from "./helpers";
 import { PinnedException } from "./PinnedException";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
@@ -110,9 +111,13 @@ export function PinnedEvidencePanel({
 
         <div className="evidence-metadata-panel">
           <MetadataList label={{ position: "top" }} orientation="horizontal">
-            <MetadataListItem label="Repository">
-              <Code className="engagements-code"><bdi>{parsedCheck.repository}</bdi></Code>
-            </MetadataListItem>
+            {parsedCheck.selfReported ? (
+              <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
+            ) : (
+              <MetadataListItem label="Repository">
+                <Code className="engagements-code"><bdi>{parsedCheck.repository}</bdi></Code>
+              </MetadataListItem>
+            )}
             <MetadataListItem label="Checked">
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>

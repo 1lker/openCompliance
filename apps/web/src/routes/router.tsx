@@ -11,6 +11,7 @@ import {
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -26,9 +27,13 @@ export type WorkspaceRouterContext = { session: { access?: WorkspaceAccess } };
 function guardView(view: WorkspaceView) {
   return ({ context, location }: { context: WorkspaceRouterContext; location: ParsedLocation }) => {
     const search = viewSearchForLocation(location.pathname, location.searchStr);
+    const { access } = context.session;
+    const requests = view === "evidence" && isEvidenceRequestsRoute(search);
     const evidenceSessionRoute = view === "evidence"
-      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search));
-    if (isRouteRestricted(context.session.access, view, evidenceSessionRoute)) throw new ViewRestrictedError(view);
+      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || requests);
+    if (isRouteRestricted(access, view, evidenceSessionRoute, requests)) {
+      throw new ViewRestrictedError(view);
+    }
   };
 }
 
@@ -83,7 +88,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const evidenceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
-    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document"),
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
+      "state", "owner", "framework", "control", "afterDueOn", "afterControlId"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const engagementsRoute = createRoute({
@@ -251,7 +257,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule"),
+    validateSearch: searchParams("rule", "custom"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const connectorCoverageRoute = createRoute({
