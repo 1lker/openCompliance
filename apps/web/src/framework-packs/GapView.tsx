@@ -293,7 +293,15 @@ export default function GapView({ access, pack, requirement, missing, period, on
 
   const readinessFailed = readiness.isError && !periodUnavailable;
   // Another period's reading stands in only for its period list while this one is read; its figure is never shown.
-  const reading = readiness.isPlaceholderData ? undefined : readiness.data;
+  // A period that is not available withdraws the last reading of it, its periods and its lists.
+  const reading = readiness.isPlaceholderData || periodUnavailable ? undefined : readiness.data;
+  const periods = periodUnavailable ? [] : readiness.data?.periods ?? [];
+  // The requirements and a requirement's detail are judged today, also while a closed audit period is read above.
+  const judgedToday = reading?.period ? (
+    <Text type="supporting" color="secondary">
+      Judged today, not as of <DateText value={reading.readiness.judgedOn} />.
+    </Text>
+  ) : undefined;
   // Refreshes that failed while the last result stays on screen share the page's one banner (DESIGN.md 4.5).
   const staleRequirements = gaps.status === "error";
   const staleReadiness = readinessFailed && reading !== undefined;
@@ -301,12 +309,14 @@ export default function GapView({ access, pack, requirement, missing, period, on
     <>
       {staleRequirements && <>results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} /></>}
       {staleRequirements && staleReadiness && " and "}
-      {staleReadiness && reading && <>readiness as of <DateText value={reading.readiness.asOf} withTime /></>}
+      {staleReadiness && reading && (reading.period
+        ? <>readiness as of <DateText value={reading.readiness.judgedOn} />, loaded <DateText value={reading.readiness.asOf} withTime /></>
+        : <>readiness as of <DateText value={reading.readiness.asOf} withTime /></>)}
     </>
   );
   // A missing list waits for the readiness it lists in its own skeleton; if the readiness cannot be read, the tree shows.
   const missingList = !missing ? undefined
-    : reading ? <MissingList pack={pack} period={period} part={missing} readiness={reading.readiness} narrow={narrow} onClose={() => open(null)} />
+    : reading ? <MissingList pack={pack} part={missing} readiness={reading.readiness} narrow={narrow} onClose={() => open(null)} />
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
@@ -346,7 +356,7 @@ export default function GapView({ access, pack, requirement, missing, period, on
             if (staleReadiness) void readiness.refetch();
           }} />} />
       )}
-      <ReadinessSummary pack={pack} reading={reading} periods={readiness.data?.periods ?? []} period={period}
+      <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
         periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
         narrow={narrow} onRetry={() => void readiness.refetch()} onReadOn={readOn} />
       {reading?.period?.startsOn && (
@@ -355,7 +365,10 @@ export default function GapView({ access, pack, requirement, missing, period, on
       {missingList ?? (<>
       <HStack gap={4} className="framework-gap-layout">
         <VStack as="section" gap={2} aria-labelledby="framework-requirements-heading" className="framework-requirements">
-          <Heading id="framework-requirements-heading" level={3}>Requirements</Heading>
+          <VStack gap={1}>
+            <Heading id="framework-requirements-heading" level={3}>Requirements</Heading>
+            {judgedToday}
+          </VStack>
           <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
             <TextInput label="Search requirements" value={query} onChange={setQuery} />
             <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
@@ -385,6 +398,7 @@ export default function GapView({ access, pack, requirement, missing, period, on
                 </Text>
               )}
               {selected.readiness && <ReadinessText state={selected.readiness} />}
+              {judgedToday}
               {selected.description && <Text as="p">{selected.description}</Text>}
             </VStack>
             {selected.state === "section"

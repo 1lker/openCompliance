@@ -50,8 +50,9 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 
 /** The one rule, as the page states it under its readiness heading. */
 export const READINESS_RULE = "A requirement is met when at least one applicable control is mapped to it, each one has "
-  + "current evidence and its required evidence documents collected, no pinned check failed or lacked evidence, and every "
-  + "policy it needs is in force: the policies this framework requires for it and those linked to its controls. "
+  + "current evidence and its required evidence documents collected, every pinned check passed, and every policy it needs "
+  + "is in force: the policies this framework requires for it and those linked to its controls. A passed check of a "
+  + "custom rule counts only while the rule has a result within its cadence. "
   + "Evidence or a document due soon still counts as met and is counted as due soon; stale evidence is not met. "
   + "A policy required only while its control applies drops out when that control is excluded. "
   + "A requirement whose mapped controls are all excluded is not applicable and is not counted.";
@@ -117,8 +118,8 @@ function PartLink({ pack, period, part, active, met, total, label }: {
   );
 }
 
-/** The selector's value for today's figure. */
-const TODAY = "today";
+/** The selector's value for today's figure: never an audit period's ID, which is letters, digits, `-` and `_`. */
+const TODAY = "@today";
 
 /**
  * Reads the figure today or as of one closed audit period's last day. Each period is named with that day: the
@@ -166,13 +167,14 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
 }) {
   const orientation = narrow ? "vertical" : "horizontal";
   const readiness = reading?.readiness;
-  const selector = periods.length > 0 || period !== null
+  // The selector waits for the closed periods, and a period that is not one of them offers today's figure instead.
+  const selector = periods.length > 0 && !periodUnavailable
     ? <PeriodSelector periods={periods} period={period} narrow={narrow} onReadOn={onReadOn} />
     : undefined;
   const body = (): ReactNode => {
     if (periodUnavailable) {
       return (
-        <EmptyState title="Audit period not available" isCompact
+        <EmptyState title="Audit period not available" isCompact headingLevel={4}
           description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
           actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
       );
@@ -274,7 +276,7 @@ export function EvidencePeriods({ period, controls, narrow }: {
   return (
     <Region title="Evidence by period" level={3} headingId="framework-evidence-periods-heading" meta={range}>
       <Table data={controls.map((row) => ({ ...row, key: row.controlId }))} idKey="key" verticalAlign="top"
-        emptyState={<EmptyState title="No recurring evidence" isCompact
+        emptyState={<EmptyState title="No recurring evidence" isCompact headingLevel={4}
           description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
         columns={narrow ? [{
           key: "control", header: "Control",
@@ -287,15 +289,18 @@ export function EvidencePeriods({ period, controls, narrow }: {
   );
 }
 
-/** Requirement identifiers, each linked to its requirement in the tree. */
-function RequirementCodes({ pack, period, identifiers }: { pack: PackKey; period: string | null; identifiers: string[] }) {
+/**
+ * Requirement identifiers, each linked to its requirement in the tree. The tree and a requirement's detail are judged
+ * today, so the link leaves an audit period's reading.
+ */
+function RequirementCodes({ pack, identifiers }: { pack: PackKey; identifiers: string[] }) {
   if (identifiers.length === 0) return <Text type="supporting" color="secondary">No requirement</Text>;
   return (
     <Text type="body">
       {identifiers.map((identifier, index) => (
         <Fragment key={identifier}>
           {index > 0 && ", "}
-          <Link href={packHref(pack, identifier, undefined, period)} hasUnderline><span className="framework-mono">{identifier}</span></Link>
+          <Link href={packHref(pack, identifier, undefined, null)} hasUnderline><span className="framework-mono">{identifier}</span></Link>
         </Fragment>
       ))}
     </Text>
@@ -365,9 +370,8 @@ export function MissingListSkeleton({ part }: { part: MissingPart }) {
 }
 
 /** Exactly the items one readiness part is missing, from the same answer as the figure above it. */
-export function MissingList({ pack, period, part, readiness, narrow, onClose }: {
+export function MissingList({ pack, part, readiness, narrow, onClose }: {
   pack: PackKey;
-  period: string | null;
   part: MissingPart;
   readiness: FrameworkReadiness;
   narrow: boolean;
@@ -391,7 +395,7 @@ export function MissingList({ pack, period, part, readiness, narrow, onClose }: 
                 key: "identifier", header: "Requirement",
                 renderCell: (row) => (
                   <Text type="body">
-                    <Link href={packHref(pack, row.identifier, undefined, period)} hasUnderline>
+                    <Link href={packHref(pack, row.identifier, undefined, null)} hasUnderline>
                       <span className="framework-mono">{row.identifier}</span> {row.title}
                     </Link>
                   </Text>
@@ -419,7 +423,7 @@ export function MissingList({ pack, period, part, readiness, narrow, onClose }: 
                   row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} />,
                 ],
               },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} period={period} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );
       case "checks":
@@ -459,7 +463,7 @@ export function MissingList({ pack, period, part, readiness, narrow, onClose }: 
                   row.selfReported && SELF_REPORTED,
                 ],
               },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} period={period} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );
       case "policies":
@@ -490,7 +494,7 @@ export function MissingList({ pack, period, part, readiness, narrow, onClose }: 
                     </Text>
                   ),
               },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} period={period} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );
       case "documents":
@@ -500,7 +504,7 @@ export function MissingList({ pack, period, part, readiness, narrow, onClose }: 
               { key: "name", header: "Evidence item", renderCell: (row) => <Text type="body" dir="auto">{row.name}</Text> },
               { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
               { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} /> },
-              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} period={period} identifiers={row.requirements} /> },
+              { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );
     }
