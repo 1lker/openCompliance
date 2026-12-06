@@ -1,4 +1,4 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{collections::HashMap, fs, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
     Router,
@@ -16,7 +16,10 @@ use super::shipped;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::{
+        starter_controls::library,
+        tests::{ORIGIN, call, sign_in},
+    },
     evidence_store::EvidenceStore,
 };
 
@@ -1175,4 +1178,466 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
             .await["documentCount"],
         0
     );
+}
+
+struct ExpectedItem {
+    id: &'static str,
+    item_type: &'static str,
+    cadence: &'static str,
+    providing_role: &'static str,
+    need: &'static str,
+    has_required_when: bool,
+}
+
+impl Fixture {
+    async fn activate_pack(&self, framework: &str, edition: &str, request: &str) {
+        let (status, body) = call(
+            &self.app,
+            &format!("/api/framework-packs/shipped/{framework}/{edition}/activation"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": "operator",
+                "requestId": request,
+                "active": true,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{framework}/{edition}: {body}");
+    }
+
+    async fn adopt_for(
+        &self,
+        request: &str,
+        packs: &[(&str, &str)],
+        entries: &[&str],
+    ) -> HashMap<String, String> {
+        let library_version = library::require_valid().unwrap().version;
+        let packs: Vec<Value> = packs
+            .iter()
+            .map(|(framework, edition)| json!({"framework": framework, "edition": edition}))
+            .collect();
+        let (status, body) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": "operator",
+                "requestId": request,
+                "libraryVersion": library_version,
+                "packs": packs,
+                "entryIds": entries,
+                "shownEntryIds": entries,
+                "ownerMemberId": "operator",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["adoption"]["created"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|created| {
+                (
+                    created["entryId"].as_str().unwrap().to_owned(),
+                    created["controlId"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+}
+
+fn assert_shipped_item(item: &Value, expected: &ExpectedItem) {
+    let id = expected.id;
+    assert_eq!(item["libraryItemId"], id, "{id}");
+    let name = item["name"].as_str().unwrap_or("");
+    assert!(!name.trim().is_empty(), "{id}: missing name");
+    let description = item["description"].as_str().unwrap_or("");
+    assert!(!description.trim().is_empty(), "{id}: missing description");
+    assert_eq!(item["type"], expected.item_type, "{id}");
+    assert_eq!(item["cadence"], expected.cadence, "{id}");
+    let cadence = item["cadence"].as_str();
+    assert!(
+        matches!(cadence, Some("kept_current" | "when_it_happens")),
+        "{id}: unexpected cadence {}",
+        item["cadence"]
+    );
+    assert_eq!(item["interval"], Value::Null, "{id}");
+    assert_eq!(item["rule"], Value::Null, "{id}");
+    assert_eq!(item["providingRole"], expected.providing_role, "{id}");
+    assert_eq!(item["need"], expected.need, "{id}");
+    if expected.has_required_when {
+        let condition = item["requiredWhen"].as_str().unwrap_or("");
+        assert!(
+            !condition.trim().is_empty() && condition.starts_with(char::is_lowercase),
+            "{id}: expected non-empty lowercase requiredWhen, got {}",
+            item["requiredWhen"]
+        );
+    } else {
+        assert_eq!(item["requiredWhen"], Value::Null, "{id}");
+    }
+    assert_eq!(item["state"], "missing", "{id}");
+    assert_eq!(item["status"], "active", "{id}");
+    assert_eq!(item["documentCount"], 0, "{id}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adopting_the_seven_policy_controls_lists_three_shipped_items_on_each_control() {
+    let f = fixture().await;
+    f.activate_pack("iso-iec-27001", "2022", "iso").await;
+    f.activate_pack("eu-gdpr", "2016-679", "gdpr").await;
+
+    let expected: &[(&str, &[ExpectedItem])] = &[
+        (
+            "backup-policy",
+            &[
+                ExpectedItem {
+                    id: "backup-policy/backup-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "IT",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "backup-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "backup-policy/policy-publication",
+                    item_type: "record",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+        (
+            "business-continuity-policy",
+            &[
+                ExpectedItem {
+                    id: "business-continuity-policy/business-continuity-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "Management",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "business-continuity-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "business-continuity-policy/policy-publication",
+                    item_type: "record",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+        (
+            "change-management-policy",
+            &[
+                ExpectedItem {
+                    id: "change-management-policy/change-management-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "Engineering",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "change-management-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "change-management-policy/policy-publication",
+                    item_type: "record",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+        (
+            "data-protection-policy",
+            &[
+                ExpectedItem {
+                    id: "data-protection-policy/data-protection-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "Legal and privacy",
+                    need: "required",
+                    has_required_when: true,
+                },
+                ExpectedItem {
+                    id: "data-protection-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Legal and privacy",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "data-protection-policy/policy-distribution",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "HR",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+        (
+            "logging-and-monitoring-policy",
+            &[
+                ExpectedItem {
+                    id: "logging-and-monitoring-policy/logging-and-monitoring-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "logging-and-monitoring-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "logging-and-monitoring-policy/policy-publication",
+                    item_type: "record",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+        (
+            "risk-management-policy",
+            &[
+                ExpectedItem {
+                    id: "risk-management-policy/risk-management-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "required",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "risk-management-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "risk-management-policy/policy-publication",
+                    item_type: "record",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+        (
+            "supplier-security-policy",
+            &[
+                ExpectedItem {
+                    id: "supplier-security-policy/supplier-security-policy",
+                    item_type: "document",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "supplier-security-policy/policy-approval-history",
+                    item_type: "record",
+                    cadence: "when_it_happens",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+                ExpectedItem {
+                    id: "supplier-security-policy/policy-publication",
+                    item_type: "record",
+                    cadence: "kept_current",
+                    providing_role: "Security",
+                    need: "suggested",
+                    has_required_when: false,
+                },
+            ],
+        ),
+    ];
+
+    let entries: Vec<&str> = expected.iter().map(|(entry, _)| *entry).collect();
+    let controls = f
+        .adopt_for(
+            "adopt-seven-policy-controls",
+            &[
+                ("aicpa-soc2-security", "2017"),
+                ("iso-iec-27001", "2022"),
+                ("eu-gdpr", "2016-679"),
+            ],
+            &entries,
+        )
+        .await;
+    assert_eq!(controls.len(), 7);
+
+    for (entry, expected_items) in expected {
+        let control = &controls[*entry];
+        let items = f.items(control).await;
+        assert_eq!(items.len(), expected_items.len(), "{entry}");
+        for expected_item in *expected_items {
+            let listed = items
+                .iter()
+                .find(|item| item["libraryItemId"] == expected_item.id)
+                .unwrap_or_else(|| panic!("{entry}: missing {}", expected_item.id));
+            assert_shipped_item(listed, expected_item);
+        }
+    }
+    assert_eq!(f.item_count().await, 21);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adopting_the_eight_document_ref_controls_lists_each_added_shipped_item() {
+    let f = fixture().await;
+    let expected: &[(&str, ExpectedItem)] = &[
+        (
+            "risk-assessment",
+            ExpectedItem {
+                id: "risk-assessment/operational-planning-records",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Operations",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+        (
+            "awareness-training",
+            ExpectedItem {
+                id: "awareness-training/training-completion-records",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "HR",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+        (
+            "security-testing",
+            ExpectedItem {
+                id: "security-testing/penetration-test-report",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Security",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+        (
+            "logging-and-monitoring",
+            ExpectedItem {
+                id: "logging-and-monitoring/security-event-logs",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Engineering",
+                need: "required",
+                has_required_when: true,
+            },
+        ),
+        (
+            "cloud-services",
+            ExpectedItem {
+                id: "cloud-services/cloud-assurance-review",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Security",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+        (
+            "supplier-security",
+            ExpectedItem {
+                id: "supplier-security/supplier-reviews",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Security",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+        (
+            "business-continuity",
+            ExpectedItem {
+                id: "business-continuity/continuity-test-reports",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Operations",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+        (
+            "physical-access",
+            ExpectedItem {
+                id: "physical-access/provider-physical-assurance",
+                item_type: "record",
+                cadence: "when_it_happens",
+                providing_role: "Security",
+                need: "suggested",
+                has_required_when: false,
+            },
+        ),
+    ];
+
+    let entries: Vec<&str> = expected.iter().map(|(entry, _)| *entry).collect();
+    let controls = f
+        .adopt_for(
+            "adopt-document-ref-controls",
+            &[("aicpa-soc2-security", "2017")],
+            &entries,
+        )
+        .await;
+    assert_eq!(controls.len(), 8);
+
+    let set = shipped::require_valid().unwrap();
+    for (entry, expected_item) in expected {
+        let control = &controls[*entry];
+        let items = f.items(control).await;
+        assert_eq!(items.len(), set.of_entry(entry).count(), "{entry}");
+        let added = items
+            .iter()
+            .find(|item| item["libraryItemId"] == expected_item.id)
+            .unwrap_or_else(|| panic!("{entry}: missing {}", expected_item.id));
+        assert_shipped_item(added, expected_item);
+    }
 }
