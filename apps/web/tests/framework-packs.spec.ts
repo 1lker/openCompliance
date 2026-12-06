@@ -1783,7 +1783,7 @@ test("Map control loads paged controls into the record picker without Load more 
   await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
-    if (!before) return route.fulfill({ json: { access: operator, controls: [control], nextBefore: "page-2" } });
+    if (!before) return route.fulfill({ json: { access: operator, controls: [control], nextBefore: control.id } });
     return route.fulfill({ json: { access: operator, controls: [inventory], nextBefore: null } });
   });
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
