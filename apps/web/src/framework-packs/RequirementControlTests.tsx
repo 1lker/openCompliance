@@ -5,10 +5,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useLayoutEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { coverageHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
-import { testHref } from "../test-catalog/display";
 import { Mark } from "../ui/marks/Mark";
 import { packKeys } from "./queries";
 import { readControlTests, type PackKey } from "./transport";
@@ -51,8 +51,8 @@ export default function RequirementControlTests({ access, pack, identifier, cont
           <VStack gap={1} as="li" key={test.ruleId}>
             <Mark kind="connector" id={test.provider}>
               <Text>
-                {providerDisplay[test.provider].label}{" · "}
-                <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
+                <Link href={coverageHref(test.provider)} hasUnderline>{providerDisplay[test.provider].label}</Link>
+                {" · "}{test.title}
               </Text>
             </Mark>
             <Text type="supporting">

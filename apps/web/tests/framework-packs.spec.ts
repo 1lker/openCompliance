@@ -247,9 +247,10 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await page.getByRole("option", { name: new RegExp(control.title) }).click();
   await drawer.getByRole("button", { name: "Map control" }).click();
 
-  await expect(ofControls.getByRole("link", { name: codeScanning.title })).toHaveAttribute("href", "/tests?rule=github.code-scanning-enabled");
-  await expect(ofControls.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}`);
-  await expect(automated.getByRole("link", { name: codeScanning.title })).toHaveCount(0);
+  const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
+  await expect(listed.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/connector-coverage?connector=github");
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}`);
+  await expect(automated.getByText(codeScanning.title, { exact: false })).toHaveCount(0);
   expect([...new Set(reads)]).toEqual(["A.5.15"]);
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations).toEqual([]);
