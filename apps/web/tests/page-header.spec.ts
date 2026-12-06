@@ -45,7 +45,7 @@ async function signedInAsTester(page: Page) {
  * and draws its loaded body: a register with no records, a connection that is set up or not.
  */
 const operatorViews: ViewCase[] = [
-  { name: "Home", path: viewPaths.overview, title: "Home" },
+  { name: "Home", path: viewPaths.overview, title: "Home", described: true },
   { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"], described: true },
   { name: "Controls", path: viewPaths.controls, primary: "New control", described: true },
   { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk", described: true },

@@ -1,4 +1,3 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -42,9 +41,47 @@ export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = 
   },
 };
 
-/** The link to the view, opened on one connector's side panel. */
+const PEEK_PREFIX = "connector:";
+
+/** The link to the view, opened on one connector's side panel (legacy external callers). */
 export function coverageHref(provider?: CoverageConnector["provider"]) {
   return workspaceHref("connector-coverage", provider ? { connector: provider } : undefined);
+}
+
+/** The `peek` URL parameter value naming one connector (`connector:<provider>`). */
+export function connectorPeekParam(provider: CoverageConnector["provider"]) {
+  return `${PEEK_PREFIX}${provider}`;
+}
+
+/** The link to Connector coverage with one connector open in its non-modal peek (`peek=connector:<provider>`). */
+export function connectorPeekHref(provider: CoverageConnector["provider"]) {
+  return workspaceHref("connector-coverage", { peek: connectorPeekParam(provider) });
+}
+
+/** The view-search string opening one connector in its peek (for in-screen navigation). */
+export function connectorPeekSearch(provider: CoverageConnector["provider"]) {
+  return `?view=connector-coverage&${new URLSearchParams({ peek: connectorPeekParam(provider) }).toString()}`;
+}
+
+/**
+ * The connector named in the URL: prefers `peek=connector:<id>` (DESIGN.md 1.4, C-3) and stays
+ * compatible with legacy `connector=<id>` links. Returns undefined when missing, malformed or
+ * ambiguous (more than one connector named).
+ */
+export function openedConnectorFromSearch(search: string): string | undefined {
+  const params = new URLSearchParams(search);
+  const peeks = params.getAll("peek");
+  const legacy = params.getAll("connector");
+  if (peeks.length > 1 || legacy.length > 1) return undefined;
+  if (peeks.length === 1) {
+    const value = peeks[0]!;
+    if (!value.startsWith(PEEK_PREFIX)) return undefined;
+    const provider = value.slice(PEEK_PREFIX.length);
+    if (!provider) return undefined;
+    if (legacy.length === 1 && legacy[0] !== provider) return undefined;
+    return provider;
+  }
+  return legacy.length === 1 ? legacy[0] : undefined;
 }
 
 /** `3 of 94`: a count with the total it is part of. */
@@ -76,12 +113,14 @@ export function RequirementCodes({ requirements }: { requirements: CoverageRequi
         <Mark key={group.key} kind="framework" id={group.framework}>
           <Text>
             <Text as="span" type="supporting" color="secondary">{group.name}</Text>{" "}
-            {group.codes.map((requirement, index) => (
-              <span key={requirement.identifier}>
-                {index > 0 && ", "}
-                <Code size="inherit">{requirement.identifier}</Code>
-              </span>
-            ))}
+            <Text as="span" type="supporting">
+              {group.codes.map((requirement, index) => (
+                <span key={requirement.identifier}>
+                  {index > 0 && ", "}
+                  <span className="oc-machine-text">{requirement.identifier}</span>
+                </span>
+              ))}
+            </Text>
           </Text>
         </Mark>
       ))}
