@@ -108,8 +108,11 @@ function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
   return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
 }
 
-/** The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled. */
-function statusDetail(row: ConnectorRow): ReactNode {
+/**
+ * The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled.
+ * A stacked row leaves out `Verified`: its line under the status is then the last complete run, which says so with its time.
+ */
+function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
   if (row.kind === "not_enabled") return NOT_ENABLED;
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
@@ -119,7 +122,8 @@ function statusDetail(row: ConnectorRow): ReactNode {
     return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
   }
   if (connector.health === "disconnected") return undefined;
-  return connectionState(connector).detail;
+  const { state, detail } = connectionState(connector);
+  return stacked && state === "verified" && connector.lastRunCoverage !== "incomplete" ? undefined : detail;
 }
 
 function StateCell({ row }: { row: ConnectorRow }) {
@@ -162,7 +166,7 @@ function RunsCell({ row }: { row: ConnectorRow }) {
 function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: ConnectorLayout }) {
   const display = providerDisplay[row.provider];
   const supporting = supportingText(row);
-  const detail = statusDetail(row);
+  const detail = statusDetail(row, layout === "narrow");
   // A stacked row whose own read failed says so once, in its status line, so it adds no last run line after it.
   const unread = row.kind === "own" && row.read.status === "failed";
   const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);
