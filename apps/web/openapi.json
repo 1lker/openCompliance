@@ -16639,11 +16639,44 @@
     },
     "/api/health": {
       "get": {
-        "tags": [],
+        "tags": [
+          "ops_health"
+        ],
         "operationId": "getHealth",
         "responses": {
           "200": {
-            "description": "Application and database are ready",
+            "description": "Application, database, migrations and evidence directory are ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more readiness checks failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/health/live": {
+      "get": {
+        "tags": [
+          "ops_health"
+        ],
+        "operationId": "getHealthLive",
+        "responses": {
+          "200": {
+            "description": "Application HTTP server is running",
             "content": {
               "application/json": {
                 "schema": {
@@ -16651,13 +16684,34 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "Database is unavailable",
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "tags": [
+          "ops_health"
+        ],
+        "operationId": "getHealthReady",
+        "responses": {
+          "200": {
+            "description": "Application, database, migrations and evidence directory are ready",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more readiness checks failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
                 }
               }
             }
@@ -17141,6 +17195,58 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "tags": [
+          "ops_metrics"
+        ],
+        "summary": "Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via\n`OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the\nconfigured Bearer token and never accepts browser session cookies.",
+        "operationId": "getMetrics",
+        "responses": {
+          "200": {
+            "description": "Operational metrics in Prometheus text exposition format when explicitly enabled on the public listener with a token file",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid metrics bearer token is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Metrics are disabled on the public listener",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metrics could not be collected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/migrations": {
@@ -24065,6 +24171,16 @@
           },
           "404": {
             "description": "Access-code sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -35575,6 +35691,13 @@
         },
         "additionalProperties": false
       },
+      "DatabaseCheck": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unavailable"
+        ]
+      },
       "DecideCheckDraft": {
         "allOf": [
           {
@@ -37559,6 +37682,14 @@
             "description": "Last day the record counts as current evidence."
           }
         }
+      },
+      "EvidenceDirectoryCheck": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "not_configured",
+          "unavailable"
+        ]
       },
       "EvidenceInterval": {
         "type": "string",
@@ -43490,6 +43621,16 @@
           }
         }
       },
+      "MigrationCheck": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "pending",
+          "dirty",
+          "incompatible",
+          "unavailable"
+        ]
+      },
       "MigrationCounts": {
         "type": "object",
         "description": "Record counts shared by previews and persisted import reports.",
@@ -48339,6 +48480,25 @@
           "reachable"
         ]
       },
+      "ReadinessChecks": {
+        "type": "object",
+        "required": [
+          "database",
+          "migrations",
+          "evidenceDirectory"
+        ],
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/DatabaseCheck"
+          },
+          "evidenceDirectory": {
+            "$ref": "#/components/schemas/EvidenceDirectoryCheck"
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/MigrationCheck"
+          }
+        }
+      },
       "ReadinessFigure": {
         "type": "object",
         "description": "The one readiness figure of a framework: requirements met out of those that apply.",
@@ -48385,6 +48545,21 @@
           }
         }
       },
+      "ReadinessResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadinessChecks"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReadinessState"
+          }
+        }
+      },
       "ReadinessScopeEntry": {
         "type": "object",
         "required": [
@@ -48403,6 +48578,13 @@
             "type": "string"
           }
         }
+      },
+      "ReadinessState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "not_ready"
+        ]
       },
       "ReadinessView": {
         "type": "object",
@@ -53372,6 +53554,20 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional member target for per-member sign-in throttling."
+          },
+          "workspaceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional workspace target for per-member sign-in throttling."
           }
         }
       },
