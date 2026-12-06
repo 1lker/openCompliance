@@ -1367,8 +1367,71 @@ test("a period that is not a closed audit period of the framework keeps the page
   await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
 });
 
+test("a period that becomes unavailable withdraws its figure, its evidence by period and the period choice", async ({ page }) => {
+  const examination: AuditPeriod = { engagementId: "42", title: "SOC 2 Type 2 examination", startsOn: dayFromNow(-372), lastDay: dayFromNow(-5) };
+  const quarters = [{ start: dayFromNow(-99), end: dayFromNow(-10), state: "gap" }] satisfies ControlPeriods["periods"];
+  let revoked = false;
+  await openJudgedIso(page);
+  await page.route(/\/api\/framework-packs\/shipped\/iso-iec-27001\/2022\/readiness(?:\?|$)/, (route) => {
+    const asked = new URL(route.request().url()).searchParams.get("period");
+    if (asked === null) {
+      return route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), period: null, periods: revoked ? [] : [examination], evidencePeriods: [] } });
+    }
+    if (revoked) return route.fulfill({ status: 404, json: { error: "audit_period_unavailable" } });
+    return route.fulfill({
+      json: {
+        access: operator, pack: iso, readiness: isoReadinessOn(examination.lastDay), period: examination, periods: [examination],
+        evidencePeriods: [{ controlId: control.id, title: control.title, periods: quarters }],
+      },
+    });
+  });
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=42&missing=checks");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(page.getByRole("region", { name: "Evidence by period" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Checks not passing" })).toBeVisible();
+
+  // The engagement is revoked, and the cached reading of it is read again.
+  revoked = true;
+  await choosePeriod(page, "Today");
+  await expect(page).not.toHaveURL(/period=/);
+  await page.goBack();
+  await expect(page).toHaveURL(/period=42/);
+  await expect(readiness.getByRole("button", { name: "Show today's readiness" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Checks not passing" })).toHaveCount(0);
+  await expect(readiness.getByRole("combobox", { name: "Audit period" })).toHaveCount(0);
+  await expect(readiness.locator(`time[datetime="${examination.lastDay}"]`)).toHaveCount(0);
+});
+
+test("a period named today is not taken for today's figure", async ({ page }) => {
+  const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
+  const reads = await openIsoWithPeriods(page, [surveillance]);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=today");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness.getByRole("button", { name: "Show today's readiness" })).toBeVisible();
+  await expect(readiness.getByRole("combobox", { name: "Audit period" })).toHaveCount(0);
+  expect(reads).toContain("today");
+  expect(reads).not.toContain(null);
+});
+
+test("a requirement opened from a closed period's missing list is read today, and the tree says it is judged today", async ({ page }) => {
+  const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
+  const reads = await openIsoWithPeriods(page, [surveillance]);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=41");
+  const requirements = page.getByRole("region", { name: "Requirements", exact: true });
+  await expect(requirements.locator(`time[datetime="${surveillance.lastDay}"]`)).toBeVisible();
+
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await readiness.getByRole("link", { name: /^Requirements not met/ }).click();
+  await page.getByRole("region", { name: "Requirements not met" }).getByRole("link", { name: /A\.5\.9/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.9/);
+  await expect(page).not.toHaveURL(/period=/);
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
+  expect(reads.at(-1)).toBeNull();
+});
+
 test("an operating period shows each control's schedule periods, a quarter with no evidence as not covered", { tag: "@matrix" }, async ({ page }) => {
-  const examination: AuditPeriod = { engagementId: "42", title: "SOC 2 Type 2 examination", startsOn: dayFromNow(-370), lastDay: dayFromNow(-5) };
+  const examination: AuditPeriod = { engagementId: "42", title: "SOC 2 Type 2 examination", startsOn: dayFromNow(-372), lastDay: dayFromNow(-5) };
   const pointInTime: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
   const quarters = [
     { start: dayFromNow(-370), end: dayFromNow(-280), state: "covered" },
@@ -1390,7 +1453,10 @@ test("an operating period shows each control's schedule periods, a quarter with 
   await expect(quarter(quarters[1]!.start).getByText("Not covered", { exact: true })).toBeVisible();
   await expect(quarter(quarters[0]!.start).getByText("Covered", { exact: true })).toBeVisible();
   await expect(quarter(quarters[4]!.start).getByText("Not covered", { exact: true })).toHaveCount(0);
-  await expect(periods.locator(`time[datetime="${examination.startsOn}"]`).first()).toBeVisible();
+  await expect(quarter(quarters[4]!.start).getByText("Not covered yet", { exact: true })).toBeVisible();
+  // The audit period's own first and last days head the region; no schedule period starts or ends on them.
+  await expect(periods.locator(`time[datetime="${examination.startsOn}"]`)).toBeVisible();
+  await expect(periods.locator(`time[datetime="${examination.lastDay}"]`)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
   await choosePeriod(page, /^ISO surveillance audit/);
