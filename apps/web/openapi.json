@@ -27181,7 +27181,7 @@
             }
           },
           "400": {
-            "description": "Invalid CSV format, invalid_csv_rows, or limits exceeded",
+            "description": "Invalid CSV format or invalid_csv_rows",
             "content": {
               "application/json": {
                 "schema": {
@@ -27222,6 +27222,16 @@
           },
           "409": {
             "description": "Request ID already used for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The import is larger than this server accepts",
             "content": {
               "application/json": {
                 "schema": {
@@ -27272,7 +27282,7 @@
             }
           },
           "400": {
-            "description": "Invalid CSV format, missing required columns, or size/row limits exceeded",
+            "description": "Invalid CSV format or missing required columns",
             "content": {
               "application/json": {
                 "schema": {
@@ -27303,6 +27313,16 @@
           },
           "404": {
             "description": "Default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The import is larger than this server accepts",
             "content": {
               "application/json": {
                 "schema": {
@@ -28183,6 +28203,97 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/history": {
+      "get": {
+        "tags": [
+          "vulnerabilities"
+        ],
+        "operationId": "listVulnerabilityHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use historyNextBefore from vulnerability detail, or nextBefore from the preceding history page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 vulnerability history entries, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityHistoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vulnerability ID or history cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability history could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/vulnerabilities/{id}/reopen": {
@@ -36917,7 +37028,7 @@
           },
           "description": {
             "type": "string",
-            "description": "Up to 4,000 characters after trimming."
+            "description": "Up to 2,000 characters after trimming."
           },
           "externalKey": {
             "type": [
@@ -36940,7 +37051,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 20
+            "maxItems": 30
           },
           "requestId": {
             "type": "string",
@@ -57958,7 +58069,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 20
+            "maxItems": 30
           },
           "requestId": {
             "type": "string",
@@ -58002,7 +58113,6 @@
           "criticalDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
             "minimum": 1
           },
           "defaultSeverityScale": {
@@ -58011,19 +58121,16 @@
           "highDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
             "minimum": 1
           },
           "lowDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
             "minimum": 1
           },
           "mediumDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
             "minimum": 1
           },
           "memberId": {
@@ -59244,7 +59351,6 @@
           "policyDaysAtRecording",
           "ownerMemberId",
           "owner",
-          "ownerActive",
           "status",
           "timeliness",
           "closedTimeliness",
@@ -59430,7 +59536,8 @@
             "$ref": "#/components/schemas/PersonRef"
           },
           "ownerActive": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the owner is still an active operator in this workspace. Sent to operators only."
           },
           "ownerMemberId": {
             "type": "string"
@@ -59537,6 +59644,7 @@
           "acceptances",
           "falsePositiveProposals",
           "history",
+          "historyNextBefore",
           "reviewerSelections"
         ],
         "properties": {
@@ -59559,7 +59667,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VulnerabilityHistoryEntry"
-            }
+            },
+            "description": "Up to 30 history entries, newest first."
+          },
+          "historyNextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass to `GET /api/vulnerabilities/{id}/history` for older entries; null when there are none."
           },
           "reviewerSelections": {
             "type": "array",
@@ -59602,6 +59718,31 @@
           },
           "summary": {
             "type": "string"
+          }
+        }
+      },
+      "VulnerabilityHistoryPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "history",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityHistoryEntry"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

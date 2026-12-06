@@ -4084,6 +4084,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vulnerabilities/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVulnerabilityHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vulnerabilities/{id}/reopen": {
         parameters: {
             query?: never;
@@ -6544,7 +6560,7 @@ export interface components {
             /** Format: double */
             cvssScore?: number | null;
             cvssVector?: string | null;
-            /** @description Up to 4,000 characters after trimming. */
+            /** @description Up to 2,000 characters after trimming. */
             description?: string;
             externalKey?: string | null;
             /** Format: date */
@@ -13221,6 +13237,7 @@ export interface components {
             id: string;
             importBatchId: string | null;
             owner: components["schemas"]["PersonRef"];
+            /** @description Whether the owner is still an active operator in this workspace. Sent to operators only. */
             ownerActive?: boolean;
             ownerMemberId: string;
             /** Format: int32 */
@@ -13254,7 +13271,9 @@ export interface components {
             acceptances: components["schemas"]["VulnerabilityAcceptance"][];
             access: components["schemas"]["Member"];
             falsePositiveProposals: components["schemas"]["FalsePositiveProposal"][];
+            /** @description Up to 30 history entries, newest first. */
             history: components["schemas"]["VulnerabilityHistoryEntry"][];
+            /** @description Pass to `GET /api/vulnerabilities/{id}/history` for older entries; null when there are none. */
             historyNextBefore: string | null;
             reviewerSelections: components["schemas"]["VulnerabilityReviewerSelection"][];
             vulnerability: components["schemas"]["Vulnerability"];
@@ -35222,7 +35241,7 @@ export interface operations {
                     "application/json": components["schemas"]["VulnerabilityImportResult"];
                 };
             };
-            /** @description Invalid CSV format, invalid_csv_rows, or limits exceeded */
+            /** @description Invalid CSV format or invalid_csv_rows */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -35267,6 +35286,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The import is larger than this server accepts */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Import could not be applied */
             500: {
                 headers: {
@@ -35300,7 +35328,7 @@ export interface operations {
                     "application/json": components["schemas"]["VulnerabilityImportPreview"];
                 };
             };
-            /** @description Invalid CSV format, missing required columns, or size/row limits exceeded */
+            /** @description Invalid CSV format or missing required columns */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -35329,6 +35357,15 @@ export interface operations {
             };
             /** @description Default owner unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import is larger than this server accepts */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36029,6 +36066,77 @@ export interface operations {
                 };
             };
             /** @description Vulnerability could not be closed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVulnerabilityHistory: {
+        parameters: {
+            query?: {
+                /** @description Use historyNextBefore from vulnerability detail, or nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 vulnerability history entries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityHistoryPage"];
+                };
+            };
+            /** @description Invalid vulnerability ID or history cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability history could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

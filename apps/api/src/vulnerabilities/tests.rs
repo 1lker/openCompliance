@@ -1660,7 +1660,15 @@ async fn reviewer_never_receives_owner_active_on_list_or_detail() {
     let ws = access::random_token().unwrap();
 
     let op1 = sign_in(&app, &pool, &ws, "op-1", "Priya Shah", Role::Operator).await;
-    let _op_owner = sign_in(&app, &pool, &ws, "op-owner", "Marco Alvarez", Role::Operator).await;
+    let _op_owner = sign_in(
+        &app,
+        &pool,
+        &ws,
+        "op-owner",
+        "Marco Alvarez",
+        Role::Operator,
+    )
+    .await;
     let reviewer = sign_in(&app, &pool, &ws, "rev-1", "Daniel Okafor", Role::Reviewer).await;
 
     let today = today_utc().format("%Y-%m-%d").to_string();
@@ -1742,7 +1750,11 @@ async fn reviewer_never_receives_owner_active_on_list_or_detail() {
     let (status, rev_list) = call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(rev_list["vulnerabilities"][0].get("ownerActive").is_none());
-    assert!(rev_list["vulnerabilities"][0]["owner"].get("active").is_none());
+    assert!(
+        rev_list["vulnerabilities"][0]["owner"]
+            .get("active")
+            .is_none()
+    );
 
     let (status, rev_detail) = call(
         &app,
@@ -1778,8 +1790,16 @@ async fn reviewer_never_receives_owner_active_on_list_or_detail() {
     let (status, rev_list_after) =
         call(&app, Method::GET, "/api/vulnerabilities", &reviewer, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(rev_list_after["vulnerabilities"][0].get("ownerActive").is_none());
-    assert!(rev_list_after["vulnerabilities"][0]["owner"].get("active").is_none());
+    assert!(
+        rev_list_after["vulnerabilities"][0]
+            .get("ownerActive")
+            .is_none()
+    );
+    assert!(
+        rev_list_after["vulnerabilities"][0]["owner"]
+            .get("active")
+            .is_none()
+    );
 
     let (status, rev_detail_after) = call(
         &app,
@@ -1790,8 +1810,16 @@ async fn reviewer_never_receives_owner_active_on_list_or_detail() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(rev_detail_after["vulnerability"].get("ownerActive").is_none());
-    assert!(rev_detail_after["vulnerability"]["owner"].get("active").is_none());
+    assert!(
+        rev_detail_after["vulnerability"]
+            .get("ownerActive")
+            .is_none()
+    );
+    assert!(
+        rev_detail_after["vulnerability"]["owner"]
+            .get("active")
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -1949,10 +1977,7 @@ async fn csv_reimport_preserves_omitted_columns_and_never_modifies_closed_findin
     let (_, list) = call(&app, Method::GET, "/api/vulnerabilities", &op1, None).await;
     let items = list["vulnerabilities"].as_array().unwrap();
     let id_of = |key: &str| {
-        items
-            .iter()
-            .find(|v| v["externalKey"] == key)
-            .unwrap()["id"]
+        items.iter().find(|v| v["externalKey"] == key).unwrap()["id"]
             .as_str()
             .unwrap()
             .to_owned()
@@ -2174,7 +2199,10 @@ async fn csv_reimport_preserves_omitted_columns_and_never_modifies_closed_findin
     )
     .await;
     assert_eq!(fixed_after["vulnerability"]["status"], "fixed");
-    assert_eq!(fixed_after["vulnerability"]["title"], "Already fixed finding");
+    assert_eq!(
+        fixed_after["vulnerability"]["title"],
+        "Already fixed finding"
+    );
     assert_eq!(fixed_after["vulnerability"]["severity"], "medium");
 
     let (_, accepted_after) = call(
@@ -2634,7 +2662,11 @@ async fn history_cursor_pagination_and_reviewer_scoping_enforced() {
     assert_eq!(status, StatusCode::OK);
     let rev_entries = rev_page1["history"].as_array().unwrap();
     assert_eq!(rev_entries.len(), 30);
-    assert!(rev_entries.iter().all(|e| e["actor"].get("active").is_none()));
+    assert!(
+        rev_entries
+            .iter()
+            .all(|e| e["actor"].get("active").is_none())
+    );
     let rev_cursor = rev_page1["nextBefore"].as_str().unwrap();
     let (status, rev_page2) = call(
         &app,

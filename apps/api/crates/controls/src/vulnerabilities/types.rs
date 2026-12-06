@@ -1025,8 +1025,8 @@ pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, Api
     if days < MIN_DEADLINE_DAYS {
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
     }
-    let days_u64 = u64::try_from(days)
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
+    let days_u64 =
+        u64::try_from(days).map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
     let due = found_at
         .checked_add_days(chrono::Days::new(days_u64))
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
