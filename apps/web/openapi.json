@@ -26408,11 +26408,35 @@
           {
             "type": "object",
             "required": [
-              "access"
+              "access",
+              "exception",
+              "coveredBy"
             ],
             "properties": {
               "access": {
                 "$ref": "#/components/schemas/Member"
+              },
+              "coveredBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CoveringException",
+                    "description": "The approved exception that covered this failed connector run when it arrived, if one did."
+                  }
+                ]
+              },
+              "exception": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CheckException",
+                    "description": "The exception recorded on this exact check revision: its proposer, owner, reason and\nexpiry, and once decided its approver, the role they decided as and whether they approved\nit without an independent approver. Read-only here: management decides it, never the\naudit team. Null when the revision has none."
+                  }
+                ]
               }
             }
           }
@@ -30483,12 +30507,18 @@
           "reason",
           "expiresAt",
           "state",
-          "recordedAt"
+          "recordedAt",
+          "decidedAs",
+          "singleOperator"
         ],
         "properties": {
           "checkId": {
             "type": "string",
             "description": "The check the exception was decided on."
+          },
+          "decidedAs": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role the approver held when approving it: `operator` for an internal approver,\n`reviewer` for an approval an external reviewer recorded before exceptions were approved\ninternally."
           },
           "exceptionId": {
             "type": "string",
@@ -30508,6 +30538,10 @@
             "type": "string",
             "format": "date-time",
             "description": "When this run arrived and was recorded as covered."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or an owner approved it without an independent approver."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState",
@@ -34118,7 +34152,7 @@
           "pending": {
             "type": "integer",
             "format": "int64",
-            "description": "Waiting for a decision a reviewer can still make."
+            "description": "Waiting for a decision an approver can still make."
           },
           "rejected": {
             "type": "integer",
@@ -34208,6 +34242,8 @@
           "expiresAt",
           "state",
           "recordedDecision",
+          "decidedAs",
+          "singleOperator",
           "hasVerifiedRetest"
         ],
         "properties": {
@@ -34216,6 +34252,17 @@
           },
           "checkTitle": {
             "type": "string"
+          },
+          "decidedAs": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Role",
+                "description": "The role the decider held when deciding: `operator` for an internal approver, `reviewer`\nfor a decision an external reviewer recorded before exceptions were approved internally.\nNull until decided."
+              }
+            ]
           },
           "evidenceRevisionDigest": {
             "type": "string"
@@ -34252,6 +34299,10 @@
                 "$ref": "#/components/schemas/ExceptionDecisionKind"
               }
             ]
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or an owner approved it without an independent approver."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -34347,7 +34398,7 @@
               "string",
               "null"
             ],
-            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while a reviewer can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
+            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while an approver can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
           }
         }
       },
@@ -44782,7 +44833,8 @@
           "checkId",
           "checkTitle",
           "state",
-          "expiresAt"
+          "expiresAt",
+          "singleOperator"
         ],
         "properties": {
           "checkId": {
@@ -44797,6 +44849,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or an owner approved it without an independent approver."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -45780,6 +45836,17 @@
               "checkId": {
                 "type": "string"
               },
+              "coveredBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CoveringException",
+                    "description": "The approved exception that covered this failed connector run when it arrived, with its\nsingle-operator mark."
+                  }
+                ]
+              },
               "exception": {
                 "oneOf": [
                   {
@@ -45787,7 +45854,7 @@
                   },
                   {
                     "$ref": "#/components/schemas/CheckException",
-                    "description": "The exception recorded on this check revision: its proposer, reason and expiry, and once\ndecided its approver, the role they decided as, and whether they approved it without an\nindependent approver."
+                    "description": "The exception recorded on this check revision: its proposer, reason and expiry, and once\ndecided its approver, the role they decided as, and whether they approved it without an\nindependent approver. People are named without their membership status."
                   }
                 ]
               }
