@@ -5,11 +5,10 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { createRequestId } from "../audit-engagements/helpers";
-import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/DocumentPinDrawer";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -41,6 +40,14 @@ import {
 } from "./transport";
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
+import {
+  reviewDocumentPickerSubtitle,
+  reviewDocumentPickerTitles,
+  useVendorDocumentPicker,
+  VendorDocumentPickerFields,
+  type DocumentVersionChoice,
+  type ReviewDocumentKind,
+} from "./VendorDocumentPicker";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const OPENING_REVIEW_DECISION: ReviewDecision = "continue";
@@ -377,6 +384,12 @@ function useRiskChoices(access: WorkspaceAccess) {
 
 const orList = new Intl.ListFormat("en", { type: "disjunction" });
 
+const reviewFieldIds: Record<ReviewDocumentKind, string> = {
+  report: "vendor-review-report",
+  questionnaire: "vendor-review-questionnaire",
+  certificate: "vendor-review-certificate",
+};
+
 export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor; rule: TierRule | undefined; today: string; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
@@ -386,14 +399,33 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(null);
   const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
-  const [picker, setPicker] = useState<"report" | "questionnaire" | "certificate" | null>(null);
+  const [picker, setPicker] = useState<ReviewDocumentKind | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
   const [notes, setNotes] = useState("");
   const [finding, setFinding] = useState("");
   const [riskId, setRiskId] = useState("");
+  const lastPicker = useRef<ReviewDocumentKind | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const write = useWrite(onAccessChange, reviewFieldReasons);
+  const documentPicker = useVendorDocumentPicker(picker !== null, onAccessChange);
+
+  useLayoutEffect(() => {
+    if (picker !== null) {
+      lastPicker.current = picker;
+      pickerRef.current?.focus();
+    }
+  }, [picker]);
+
+  useEffect(() => {
+    if (picker !== null || lastPicker.current === null) return;
+    const targetId = reviewFieldIds[lastPicker.current];
+    lastPicker.current = null;
+    formRef.current?.querySelector<HTMLElement>(`#${CSS.escape(targetId)}`)?.focus();
+  }, [picker]);
+
   const required: ExaminedKind[] = rule?.reviewMustExamineOneOf ?? [];
   const provided: Record<ExaminedKind, boolean> = {
     report: report !== null,
@@ -425,7 +457,9 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   }
   const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaire !== null || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== "";
-  function choose(choice: DocumentVersionChoice) {
+  function confirmDocument() {
+    const choice = documentPicker.selectedChoice;
+    if (!choice || !picker) return;
     if (picker === "questionnaire") setQuestionnaire(choice);
     else if (picker === "certificate") setCertificateDocument(choice);
     else setReport(choice);
@@ -433,52 +467,64 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
     setPicker(null);
   }
   return (
-    <>
-      <Shell task="review" subtitle={vendor.name} busy={write.busy} error={banner} missing={missing} isDirty={isDirty}
-        onClose={onClose} onSubmit={submit}>
-        {rule && required.length > 0 && (
-          <Text type="supporting" color="secondary">
-            {tierLabels[rule.id]} tier reviews must examine {orList.format(nouns)}.
-          </Text>
-        )}
-        <DateField label="Reviewed on" value={dateValue(reviewedOn)} isDisabled={write.busy}
-          status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
-          onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
-        <DocumentField id="vendor-review-report" label="Report received" value={report} isDisabled={write.busy}
-          description="A version from Documents; the review points at it and never copies it."
-          status={evidenceStatus("report")} onChoose={() => setPicker("report")}
-          onClear={() => { setReport(null); write.clearFieldReason(); }} />
-        <DocumentField id="vendor-review-questionnaire" label="Questionnaire" value={questionnaire} isDisabled={write.busy}
-          status={evidenceStatus("questionnaire")} onChoose={() => setPicker("questionnaire")}
-          onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
-        <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
-          value={certificateName} isDisabled={write.busy}
-          onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
-        {certificateName.trim() && (
-          <>
-            <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
-              onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
-            <DocumentField id="vendor-review-certificate" label="Certificate document" value={certificateDocument} isDisabled={write.busy}
-              description="Without its document, the certificate is kept as a note and does not count towards the tier."
-              status={evidenceStatus("certificate")} onChoose={() => setPicker("certificate")}
-              onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
-          </>
-        )}
-        <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
-          {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
-        </RadioList>
-        <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={2000} isDisabled={write.busy} />
-        <TextInput label="Finding" isOptional value={finding} onChange={setFinding} isDisabled={write.busy} />
-        {finding.trim() && (
-          <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...risks]}
-            onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />
-        )}
-      </Shell>
-      <DocumentPinDrawer isOpen={picker !== null} busy={false} error="" evidenceDate={false}
-        label={picker === "questionnaire" ? "Choose questionnaire" : picker === "certificate" ? "Choose certificate document" : "Choose report"}
-        subtitle="The review points at this exact version and never copies it." submitLabel="Use this version"
-        size="lg" onClose={() => setPicker(null)} onPin={choose} />
-    </>
+    <FormDrawer
+      title={picker ? reviewDocumentPickerTitles[picker] : titles.review}
+      subtitle={picker ? reviewDocumentPickerSubtitle : vendor.name}
+      controlSize="lg"
+      formRef={formRef}
+      onClose={picker ? () => setPicker(null) : onClose}
+      onSubmit={picker ? confirmDocument : submit}
+      submitLabel={picker ? "Use this version" : submitLabels.review}
+      isSubmitting={picker ? false : write.busy}
+      isSubmitDisabled={picker ? !documentPicker.selectedChoice : false}
+      isDirty={picker ? documentPicker.isDirty : isDirty}
+      disabledReason={picker ? documentPicker.disabledReason : (missing ?? undefined)}
+      error={picker ? undefined : (banner ?? undefined)}
+    >
+      {picker ? (
+        <VendorDocumentPickerFields picker={documentPicker} containerRef={pickerRef} />
+      ) : (
+        <>
+          {rule && required.length > 0 && (
+            <Text type="supporting" color="secondary">
+              {tierLabels[rule.id]} tier reviews must examine {orList.format(nouns)}.
+            </Text>
+          )}
+          <DateField label="Reviewed on" value={dateValue(reviewedOn)} isDisabled={write.busy}
+            status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
+            onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
+          <DocumentField id={reviewFieldIds.report} label="Report received" value={report} isDisabled={write.busy}
+            description="A version from Documents; the review points at it and never copies it."
+            status={evidenceStatus("report")} onChoose={() => setPicker("report")}
+            onClear={() => { setReport(null); write.clearFieldReason(); }} />
+          <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" value={questionnaire} isDisabled={write.busy}
+            status={evidenceStatus("questionnaire")} onChoose={() => setPicker("questionnaire")}
+            onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
+          <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
+            value={certificateName} isDisabled={write.busy}
+            onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
+          {certificateName.trim() && (
+            <>
+              <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
+                onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
+              <DocumentField id={reviewFieldIds.certificate} label="Certificate document" value={certificateDocument} isDisabled={write.busy}
+                description="Without its document, the certificate is kept as a note and does not count towards the tier."
+                status={evidenceStatus("certificate")} onChoose={() => setPicker("certificate")}
+                onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
+            </>
+          )}
+          <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+            {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
+          </RadioList>
+          <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={2000} isDisabled={write.busy} />
+          <TextInput label="Finding" isOptional value={finding} onChange={setFinding} isDisabled={write.busy} />
+          {finding.trim() && (
+            <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...risks]}
+              onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />
+          )}
+        </>
+      )}
+    </FormDrawer>
   );
 }
 

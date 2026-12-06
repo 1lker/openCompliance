@@ -32,12 +32,22 @@ export const GOOGLE_DIRECTORY_READ_SCOPE = "https://www.googleapis.com/auth/admi
 export const GOOGLE_ROLE_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly";
 export const GOOGLE_GROUP_MEMBER_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.group.member.readonly";
 export const GOOGLE_POLICY_READ_SCOPE = "https://www.googleapis.com/auth/cloud-identity.policies.readonly";
+export const GOOGLE_ORGUNIT_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.orgunit.readonly";
+export const GOOGLE_CHROME_POLICY_READ_SCOPE = "https://www.googleapis.com/auth/chrome.management.policy.readonly";
+export const GOOGLE_CHROMEOS_DEVICES_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly";
+export const GOOGLE_MOBILE_DEVICES_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly";
+export const GOOGLE_CHROME_REPORTS_READ_SCOPE = "https://www.googleapis.com/auth/chrome.management.reports.readonly";
 /** The read-only scopes consent asks for, in the order the server sends them. */
 export const GOOGLE_SCOPES = [
   GOOGLE_DIRECTORY_READ_SCOPE,
   GOOGLE_ROLE_READ_SCOPE,
   GOOGLE_GROUP_MEMBER_READ_SCOPE,
   GOOGLE_POLICY_READ_SCOPE,
+  GOOGLE_ORGUNIT_READ_SCOPE,
+  GOOGLE_CHROME_POLICY_READ_SCOPE,
+  GOOGLE_CHROMEOS_DEVICES_READ_SCOPE,
+  GOOGLE_MOBILE_DEVICES_READ_SCOPE,
+  GOOGLE_CHROME_REPORTS_READ_SCOPE,
 ] as const;
 /** What each read-only scope lets collection read, in words. */
 export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
@@ -45,6 +55,11 @@ export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
   [GOOGLE_ROLE_READ_SCOPE]: "Read administrator roles",
   [GOOGLE_GROUP_MEMBER_READ_SCOPE]: "Read group members",
   [GOOGLE_POLICY_READ_SCOPE]: "Read 2-Step Verification policies",
+  [GOOGLE_ORGUNIT_READ_SCOPE]: "Read organizational units",
+  [GOOGLE_CHROME_POLICY_READ_SCOPE]: "Read Chrome browser policies",
+  [GOOGLE_CHROMEOS_DEVICES_READ_SCOPE]: "Read ChromeOS devices",
+  [GOOGLE_MOBILE_DEVICES_READ_SCOPE]: "Read mobile devices",
+  [GOOGLE_CHROME_REPORTS_READ_SCOPE]: "Read Chrome browser and extension reports",
 };
 export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";
