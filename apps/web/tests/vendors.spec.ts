@@ -37,6 +37,7 @@ const courier: Vendor = {
   nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate", certificateName: null,
   certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null, approvalConditions: null,
   endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "tiered", revision: 2,
+  legalEntity: null, website: null, trustPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
   createdAt: "2026-11-02T09:00:00Z", createdByMemberId: "priya", revisedAt: "2026-11-02T09:05:00Z",
   revisedByMemberId: "priya", revisedBy: person("priya", "Priya Shah"),
 };
