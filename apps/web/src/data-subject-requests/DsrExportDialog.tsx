@@ -216,7 +216,7 @@ export function DsrExportDialog({
                       </MetadataListItem>
                       <MetadataListItem label="Timeliness summary">
                         <Text hasTabularNumbers>
-                          {`${summary.closedOnTime} closed on time · ${summary.closedLate} closed late · ${summary.overdue} overdue · ${summary.dueSoon} due soon`}
+                          {`${summary.closedOnTime} closed on time · ${summary.closedLate} closed late · ${summary.openOverdue} overdue · ${summary.openDueSoon} due soon`}
                         </Text>
                       </MetadataListItem>
                       <MetadataListItem label="Exported at">

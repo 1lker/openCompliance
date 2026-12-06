@@ -200,11 +200,13 @@ function decodeCounts(value: unknown): DsrCounts {
 function decodeRequesterDetails(value: unknown): DsrRequesterDetails | null {
   if (value === undefined || value === null) return null;
   const row = requireRecord(value, "requesterDetails");
+  const updatedAt = optionalString(row.updatedAt, "requesterDetails.updatedAt");
   return {
     fullName: optionalString(row.fullName, "requesterDetails.fullName"),
     contactEmail: optionalString(row.contactEmail, "requesterDetails.contactEmail"),
     contactDetails: optionalString(row.contactDetails, "requesterDetails.contactDetails"),
     identifyingNotes: optionalString(row.identifyingNotes, "requesterDetails.identifyingNotes"),
+    ...(updatedAt !== null ? { updatedAt } : {}),
   };
 }
 
@@ -216,7 +218,7 @@ function decodePause(value: unknown): DsrClockPause {
     note: optionalString(row.note, "pause.note"),
     pausedOn: requireString(row.pausedOn, "pause.pausedOn"),
     resumedOn: optionalString(row.resumedOn, "pause.resumedOn"),
-    pausedDays: requireCount(row.pausedDays, "pause.pausedDays"),
+    pausedDays: row.pausedDays === null || row.pausedDays === undefined ? 0 : requireCount(row.pausedDays, "pause.pausedDays"),
     pausedBy: decodePerson(row.pausedBy),
     resumedBy: decodePerson(row.resumedBy),
     createdAt: requireString(row.createdAt, "pause.createdAt"),
@@ -246,6 +248,18 @@ function decodeAffectedSystem(value: unknown): DsrAffectedSystem {
   };
 }
 
+function decodeAuditDetail(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string") return value;
+  if (isRecord(value)) {
+    const parts = Object.entries(value)
+      .filter(([, entry]) => entry !== null && entry !== undefined && entry !== "")
+      .map(([key, entry]) => `${key}: ${typeof entry === "object" ? JSON.stringify(entry) : String(entry)}`);
+    return parts.length > 0 ? parts.join(" · ") : null;
+  }
+  return String(value);
+}
+
 function decodeAuditEvent(value: unknown): DsrAuditEvent {
   const row = requireRecord(value, "audit event");
   return {
@@ -253,7 +267,7 @@ function decodeAuditEvent(value: unknown): DsrAuditEvent {
     kind: requireString(row.kind, "event.kind"),
     actor: decodePerson(row.actor),
     occurredAt: requireString(row.occurredAt, "event.occurredAt"),
-    detail: optionalString(row.detail, "event.detail"),
+    detail: decodeAuditDetail(row.detail),
   };
 }
 
@@ -402,40 +416,26 @@ function decodeSettingsResponse(value: unknown): DsrSettingsResponse {
   };
 }
 
-function countMap(value: unknown): Record<string, number> | undefined {
-  if (!isRecord(value)) return undefined;
-  const result: Record<string, number> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (isNonNegativeSafeInteger(entry)) result[key] = entry;
-  }
-  return result;
-}
-
 function decodeTimelinessSummary(value: unknown): DsrTimelinessSummary {
   const row = requireRecord(value, "timelinessSummary");
-  const totalRequests = isNonNegativeSafeInteger(row.totalRequests)
-    ? row.totalRequests
-    : isNonNegativeSafeInteger(row.total)
-      ? row.total
-      : 0;
-  const openRequests = isNonNegativeSafeInteger(row.openRequests)
-    ? row.openRequests
-    : isNonNegativeSafeInteger(row.open)
-      ? row.open
-      : 0;
+  const onTimeRatePercent =
+    row.onTimeRatePercent === null || row.onTimeRatePercent === undefined
+      ? null
+      : typeof row.onTimeRatePercent === "number" && Number.isFinite(row.onTimeRatePercent)
+        ? row.onTimeRatePercent
+        : null;
   return {
-    totalRequests,
-    openRequests,
-    onTrack: isNonNegativeSafeInteger(row.onTrack) ? row.onTrack : 0,
-    dueSoon: isNonNegativeSafeInteger(row.dueSoon) ? row.dueSoon : 0,
-    overdue: isNonNegativeSafeInteger(row.overdue) ? row.overdue : 0,
-    closedOnTime: isNonNegativeSafeInteger(row.closedOnTime) ? row.closedOnTime : 0,
-    closedLate: isNonNegativeSafeInteger(row.closedLate) ? row.closedLate : 0,
-    extendedCount: isNonNegativeSafeInteger(row.extendedCount) ? row.extendedCount : 0,
-    pausedCount: isNonNegativeSafeInteger(row.pausedCount) ? row.pausedCount : 0,
-    anonymisedCount: isNonNegativeSafeInteger(row.anonymisedCount) ? row.anonymisedCount : 0,
-    byRightType: countMap(row.byRightType),
-    byOutcome: countMap(row.byOutcome),
+    totalReceived: requireCount(row.totalReceived, "timelinessSummary.totalReceived"),
+    closedTotal: requireCount(row.closedTotal, "timelinessSummary.closedTotal"),
+    closedOnTime: requireCount(row.closedOnTime, "timelinessSummary.closedOnTime"),
+    closedLate: requireCount(row.closedLate, "timelinessSummary.closedLate"),
+    openOnTrack: requireCount(row.openOnTrack, "timelinessSummary.openOnTrack"),
+    openDueSoon: requireCount(row.openDueSoon, "timelinessSummary.openDueSoon"),
+    openOverdue: requireCount(row.openOverdue, "timelinessSummary.openOverdue"),
+    extendedCount: requireCount(row.extendedCount, "timelinessSummary.extendedCount"),
+    pausedCount: requireCount(row.pausedCount, "timelinessSummary.pausedCount"),
+    anonymisedCount: requireCount(row.anonymisedCount, "timelinessSummary.anonymisedCount"),
+    onTimeRatePercent,
   };
 }
 
@@ -456,7 +456,7 @@ function decodeExportRow(value: unknown): DsrExportRow {
     ),
     initialDueOn: requireString(row.initialDueOn, "exportRow.initialDueOn"),
     effectiveDueOn: requireString(row.effectiveDueOn, "exportRow.effectiveDueOn"),
-    extensionApplied: requireBool(row.extensionApplied, "exportRow.extensionApplied"),
+    extendedDueOn: optionalString(row.extendedDueOn, "exportRow.extendedDueOn"),
     extensionMonths: requireCount(row.extensionMonths, "exportRow.extensionMonths"),
     extensionNotifiedOn: optionalString(row.extensionNotifiedOn, "exportRow.extensionNotifiedOn"),
     totalPausedDays: requireCount(row.totalPausedDays, "exportRow.totalPausedDays"),
@@ -464,7 +464,6 @@ function decodeExportRow(value: unknown): DsrExportRow {
     outcome: optionalEnum(row.outcome, DSR_OUTCOMES, "exportRow.outcome"),
     respondedOn: optionalString(row.respondedOn, "exportRow.respondedOn"),
     answeredLate: requireBool(row.answeredLate, "exportRow.answeredLate"),
-    closedAt: optionalString(row.closedAt, "exportRow.closedAt"),
     anonymisedAt: optionalString(row.anonymisedAt, "exportRow.anonymisedAt"),
     art19Applicable: requireBool(row.art19Applicable, "exportRow.art19Applicable"),
     art19NoticeStatus: requireEnum(row.art19NoticeStatus, DSR_ART19_STATUSES, "exportRow.art19NoticeStatus"),
