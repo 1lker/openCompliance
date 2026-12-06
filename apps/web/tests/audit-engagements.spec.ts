@@ -4,7 +4,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { notifications } from "./support/toast";
-import { chooseAuditType } from "./support/engagementAssurance";
+import { chooseAuditType, routeContinuity } from "./support/engagementAssurance";
 import { chooseEvidenceSource, showTrayItems, trayCount } from "./support/engagementPicker";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
@@ -130,6 +130,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
     "report-2": { date: "2026-01-24", kind: "assessed" },
   });
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await routeContinuity(page, operatorAccess);
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
     return route.fulfill({
@@ -445,6 +446,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   });
 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await routeContinuity(page, reviewerScope);
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: {
       access: reviewerScope,
@@ -809,6 +811,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   };
 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await routeContinuity(page, reviewerScope);
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [engagement], nextAfter: null },
   }));

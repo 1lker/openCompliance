@@ -15,9 +15,7 @@ import { useNarrowViewport } from "./useNarrowViewport";
 type Props = {
   policies: Policy[];
   canOpen: boolean;
-  canCreate: boolean;
   onOpen: (policy: Policy) => void;
-  onCreate: () => void;
   rowRef: (id: string) => Ref<HTMLButtonElement>;
 };
 
@@ -36,7 +34,7 @@ function inForceText(policy: Policy) {
   return policy.inForceRevision === null ? "Nothing in force" : `Revision ${policy.inForceRevision}`;
 }
 
-export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, onCreate, rowRef }: Props) {
+export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Props) {
   const [query, setQuery] = useState("");
   const narrow = useNarrowViewport();
   const needle = query.trim().toLocaleLowerCase();
@@ -77,9 +75,8 @@ export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, o
 
   if (policies.length === 0) {
     return (
-      <EmptyState title="No policies yet" headingLevel={2}
-        description="Create a policy to record who owns it, when it takes effect and when it is next reviewed."
-        actions={canCreate ? <Button label="New policy" variant="secondary" onClick={onCreate} /> : undefined} />
+      <EmptyState title="No policies yet" headingLevel={3}
+        description="Create a policy to record who owns it, when it takes effect and when it is next reviewed." />
     );
   }
 
@@ -95,7 +92,7 @@ export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, o
         </Text>
       </HStack>
       {visible.length === 0 ? (
-        <EmptyState title="No policies match" headingLevel={2}
+        <EmptyState title="No policies match" headingLevel={3}
           description="Change the search to see more policies."
           actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />} />
       ) : (

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { observeLayoutShift } from "./support/layoutShift";
 import { expectOneToastOnly } from "./support/toast";
 
 type Schemas = components["schemas"];
@@ -131,6 +132,8 @@ type Options = {
   pagedControls?: boolean;
   /** The change management policy is retired. */
   retired?: boolean;
+  /** The required policies answer once this settles. */
+  requiredHeld?: Promise<void>;
 };
 
 const controlRecord = (control: { id: string; title: string }) => ({
@@ -159,8 +162,10 @@ async function fixture(page: Page, options: Options = {}) {
       ? { access: actor, policies: [change], nextBefore: null }
       : { access: actor, policies: [developmentPolicy], nextBefore: developmentPolicy.id } });
   });
-  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, required, notAdopted, nextAfter: null } }));
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, async (route) => {
+    await options.requiredHeld;
+    return route.fulfill({ json: { access: actor, required, notAdopted, nextAfter: null } });
+  });
   await page.route("**/api/starter-controls", (route) => route.fulfill({ json: options.entryAdopted ? riskAdopted(library) : library }));
   await page.route("**/api/starter-controls/adoptions", (route) => {
     adoptions.push(route.request().postDataJSON());
@@ -262,6 +267,19 @@ test("required policies list each policy control with its requirements, status a
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("required policies arriving move nothing already on screen", { tag: "@matrix" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium reports layout shifts.");
+  let release!: () => void;
+  await fixture(page, { requiredHeld: new Promise<void>((resolve) => { release = resolve; }) });
+  await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New policy", exact: true })).toBeVisible();
+  const layoutShift = await observeLayoutShift(page);
+  release();
+  await expect(requiredTable(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "All policies", exact: true })).toBeVisible();
+  expect(await layoutShift()).toBe(0);
 });
 
 function riskRow(page: Page) {

@@ -39,7 +39,7 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
       <Heading level={3} id={headingId}>Changes from revision {from} to revision {to}</Heading>
       {failed && (
         <Banner status="error" role="alert" title="Could not load the comparison."
-          endContent={<Button label="Retry comparison" variant="secondary" onClick={() => setAttempt((count) => count + 1)} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((count) => count + 1)} />} />
       )}
       {!changes && !failed && <Skeleton height="6rem" />}
       {changes && (

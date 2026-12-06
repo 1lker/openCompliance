@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { shouldRetry } from "../data/queryClient";
 import { bounded } from "../program-scope/useScopeRecords";
 import { useActionToast } from "../ui/feedback";
 import { githubConnectionKeys } from "./queries";
@@ -25,11 +24,6 @@ const runRefusals = new Map<string, string>([
   ["connector_disconnected", "GitHub is disconnected. Reconnect it on Connectors to run the tests."],
   ["connector_repository_not_selected", "Select a repository to run the tests."],
 ]);
-
-/** An access refusal or a missing connection: retrying cannot change the answer. */
-function isRefusal(failure: unknown) {
-  return failure instanceof ApiError && [401, 403, 404].includes(failure.status);
-}
 
 /**
  * The latest settings test results. Access refusals go to the page; a missing connection leaves the section
@@ -57,7 +51,6 @@ export function useSettingsTests(
   const query = useQuery({
     queryKey,
     queryFn: ({ signal: querySignal }) => readSettingsTests(scope, bounded(AbortSignal.any([signal, querySignal]))),
-    retry: (failureCount, failure) => !isRefusal(failure) && shouldRetry(failureCount, failure),
   });
   const runMutation = useMutation({
     mutationFn: () => runSettingsTests(scope, AbortSignal.any([signal, AbortSignal.timeout(VERIFICATION_TIMEOUT_MS)])),

@@ -381,9 +381,11 @@ test("retries a document that failed to load", async ({ page }) => {
   detail.isFailing = true;
   await page.goto("/?view=evidence&section=documents&document=1");
   await expect(page.getByRole("alert").filter({ hasText: "Could not load this document" })).toBeVisible();
+  await expect(page).not.toHaveTitle(/^Access review · /);
   detail.isFailing = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: "Access review", level: 2 })).toBeVisible();
+  await expect(page).toHaveTitle(/^Access review · /);
   await expect(page.getByRole("table", { name: "Versions" }).getByRole("row")).toHaveCount(4);
 });
 

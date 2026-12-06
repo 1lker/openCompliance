@@ -25,6 +25,7 @@ export type WorkspaceView =
   | "policies"
   | "assigned-policies"
   | "members"
+  | "api-tokens"
   | "my-work"
   | "activity"
   | "github"
@@ -43,7 +44,8 @@ export type WorkspaceView =
   | "tests"
   | "connector-coverage";
 
-export type ProtectedView = Exclude<WorkspaceView, "github">;
+/** Every workspace view needs a session: one signed out gets the sign-in screen. */
+export type ProtectedView = WorkspaceView;
 
 export type WorkspaceState =
   | { kind: "loading" }
@@ -60,6 +62,9 @@ export type VerifiedReview404 = ConfirmedReview404 & {
   role: WorkspaceAccess["role"];
   checkId: string;
 };
+
+/** The view the server refused for the confirmed session: the navigation and the session scope it was refused under. */
+export type ViewRefusal = { navRevision: number; sessionKey: string };
 
 export type PendingSessionDenial = {
   seq: number;

@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { shouldRetry } from "../data/queryClient";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { useActionToast } from "../ui/feedback";
 import { azureConnectionKeys } from "./queries";
@@ -40,7 +39,6 @@ export function useAzureConnection(access: WorkspaceAccess, onAccessChange: (err
     queryKey,
     queryFn: ({ signal }) => loadAzureConnection(access, bounded(signal)),
     enabled: !unavailable,
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
   const verifyMutation = useMutation({ mutationFn: () => verifyAzureConnection(access) });
   const runMutation = useMutation({ mutationFn: () => runAzureTests(access) });

@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
-import { routeRepositories, reportOf, scope, selected, settingsTestsPath } from "./support/githubRepositories";
+import { routeRepositories, reportOf, scope, selected, settingsTestsPath, routeOperatorSession } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
 import { expectOneToastOnly, notifications } from "./support/toast";
+
+test.beforeEach(async ({ page }) => {
+  await routeOperatorSession(page);
+});
 
 const connectionPath = "**/api/connectors/github";
 const runPath = `${settingsTestsPath}/run`;
@@ -104,10 +108,33 @@ test("shows each repository's results, names the permission to accept and lists 
   await expect(panel.getByText("Accept Administration (read) for the GitHub App.")).toHaveCount(4);
   await expect(panel.locator('[data-status-form="badge"]')).toHaveCount(5);
   expect(new URL(page.url()).searchParams.get("tests")).toBe("102");
-  expect(reads()).toBe(1);
+  // Opening the panel is a navigation: the session is checked again and the screen reads its tests again.
+  expect(reads()).toBe(2);
 
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("opening a repository's tests holds the screen while the session is checked again", async ({ page }) => {
+  let held: Promise<void> | undefined;
+  let release = () => {};
+  await page.route("**/api/session", async (route) => {
+    await held;
+    return route.fulfill({ json: { ...scope, role: "operator" } });
+  });
+  await openConfigured(page, () => report({ accepted: true }));
+  const dispatch = testsRegion(page).getByRole("row").filter({ hasText: "northwind/dispatch" });
+  await expect(dispatch).toBeVisible();
+
+  held = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    await dispatch.getByRole("button", { name: "View tests for northwind/dispatch" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Loading GitHub connection" })).toBeAttached();
+    await expect(testsRegion(page)).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("dialog", { name: "northwind/dispatch" })).toBeVisible();
 });
 
 test("runs every test now for the operator and shows the new results", async ({ page }) => {

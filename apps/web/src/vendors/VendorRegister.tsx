@@ -51,6 +51,7 @@ import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./Ven
 import { History } from "./VendorHistory";
 import { useActionToast } from "../ui/feedback";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -193,9 +194,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
           description={page ? "Showing the last loaded list." : undefined}
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
       )}
-      {state.status === "denied" ? (
-        <Banner status="warning" title="Your role cannot open the vendor register." />
-      ) : !page && state.status === "loading" ? (
+      {!page && state.status === "loading" ? (
         <VStack gap={2} aria-busy="true" aria-label="Loading vendors">
           {[0, 1, 2].map((row) => <Skeleton key={row} height={44} />)}
         </VStack>
@@ -252,6 +251,7 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
   const operator = access.role === "operator";
   const detail = state.data;
   const vendorId = detail?.vendor.id;
+  useRecordTitle(detail?.vendor.name);
   // A link to a remediation item brings that item into view; the heading takes focus otherwise.
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
     review.findings.some((finding) => finding.remediation?.id === route.item));

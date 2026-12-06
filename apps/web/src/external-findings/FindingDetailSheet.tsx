@@ -22,6 +22,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { RecordReportDrawer, type RecordReportDrawerProps } from "./RecordReportDrawer";
 import type { DetailState } from "./helpers";
 import { reportFileHref, type Report } from "./transport";
+import { useRecordTitle } from "../ui/documentTitle";
 
 /** The report's stored file, or the custodian reference when the report stayed with the custodian. */
 function ReportDocument({ report }: { report: Report }) {
@@ -88,6 +89,7 @@ export function FindingDetailSheet({
   onLoadOlderReports,
 }: FindingDetailSheetProps) {
   const people = useMemberPeople(viewer);
+  useRecordTitle(detailState.kind === "ready" ? detailState.details.title : undefined);
   if (detailState.kind === "loading") {
     return (
       <VStack as="section" id="finding-detail" gap={3} hAlign="start" className="findings-detail-sheet">

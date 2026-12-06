@@ -5,7 +5,6 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { shouldRetry } from "../data/queryClient";
 import { ControlApiError, listControls, type Control } from "../controls/transport";
 import { newRequestId } from "../framework-packs/transport";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
@@ -49,7 +48,6 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled: isOpen,
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
   const policies = useLinkQuery(policyLinkKeys.policyChoices(access), (signal) => listPolicyChoices(access, signal),
     onScopeFailure, isOpen && !fixedPolicy);

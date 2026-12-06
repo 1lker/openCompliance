@@ -1,0 +1,700 @@
+//! API tokens: how a script or an internal tool calls the token routes. A workspace administrator
+//! creates a token with a name, its scopes and an expiry, and its value is shown once. A token
+//! route states the scope it requires where it is registered (`route_guard::Requirement::Token`);
+//! `admit` applies it before the handler runs, and `guard` applies it again inside the handler's
+//! transaction. A token is never a session and a session is never a token: the token routes read
+//! only the `Authorization` header, and the session routes read only the session cookie.
+//!
+//! A token's value is `oct_<public part>_<secret part>`: 16 hex digits that find the token and may
+//! be shown, then 64 hex digits, 256 random bits, that prove it. The server keeps the secret part's
+//! HMAC-SHA256 under a fixed key of this one use and checks a presented secret with
+//! `ring::hmac::verify`, which compares in constant time. A slow password hash protects guessable
+//! secrets; against 256 random bits it adds nothing and would cost every request.
+
+use std::{
+    fmt::Write as _,
+    io,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use axum::{
+    Json,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, Days, NaiveDate, Utc};
+use ring::hmac;
+use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState, api_error,
+    config::{Lookup, setting},
+};
+
+/// What every token value starts with, so a secret scanner can recognise one.
+pub const VALUE_PREFIX: &str = "oct_";
+/// Random bytes of the public part and of the secret part.
+const PUBLIC_BYTES: usize = 8;
+const SECRET_BYTES: usize = 32;
+/// The key of the secret's HMAC. It is not a secret: it keeps a token digest from ever equalling a
+/// digest the server keeps for another use, such as a session's.
+const DIGEST_KEY: &[u8] = b"open-compliance/api-token-secret/v1";
+
+/// What a token may do. Each token route requires one; a token holds one or more.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ApiTokenScope)]
+pub enum Scope {
+    /// Read the workspace's check status: how many checks have each result, and when the latest
+    /// was checked. No evidence, observation or record.
+    ReadStatus,
+}
+
+/// Every scope, least first.
+pub const SCOPES: [Scope; 1] = [Scope::ReadStatus];
+
+impl Scope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadStatus => "read_status",
+        }
+    }
+
+    /// The scope a stored name names.
+    pub fn parse(value: &str) -> Option<Self> {
+        SCOPES.into_iter().find(|scope| scope.as_str() == value)
+    }
+}
+
+/// The setting naming the expiry the create form offers, in days from today.
+pub const DEFAULT_DAYS_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS";
+/// The setting naming the latest expiry a token may have, in days from today.
+pub const MAX_DAYS_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS";
+/// The setting naming how many requests one token may make in a minute.
+pub const REQUESTS_PER_MINUTE_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE";
+/// Interim values while the settings are unset. The product owner has not decided them yet; the
+/// README's "API tokens" section names them.
+const INTERIM_DEFAULT_DAYS: i32 = 30;
+const INTERIM_MAX_DAYS: i32 = 366;
+const INTERIM_REQUESTS_PER_MINUTE: i32 = 60;
+
+/// The deployment's token settings: the expiry the create form offers, the latest expiry allowed,
+/// and the requests one token may make in a minute. The router carries them as an extension; a
+/// router built without them uses the interim values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Settings {
+    pub default_days: i32,
+    pub max_days: i32,
+    pub requests_per_minute: i32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            default_days: INTERIM_DEFAULT_DAYS,
+            max_days: INTERIM_MAX_DAYS,
+            requests_per_minute: INTERIM_REQUESTS_PER_MINUTE,
+        }
+    }
+}
+
+/// The token settings from the environment. An invalid value stops the server at startup.
+pub fn configure() -> io::Result<Settings> {
+    configure_from(&setting)
+}
+
+pub fn configure_from(lookup: Lookup<'_>) -> io::Result<Settings> {
+    let read = |key: &str, interim: i32| -> io::Result<i32> {
+        lookup(key).map_or(Ok(interim), |value| {
+            value
+                .parse::<i32>()
+                .ok()
+                .filter(|number| *number > 0)
+                .ok_or_else(|| {
+                    io::Error::other(format!("{key} must be a whole number greater than zero"))
+                })
+        })
+    };
+    let settings = Settings {
+        default_days: read(DEFAULT_DAYS_SETTING, INTERIM_DEFAULT_DAYS)?,
+        max_days: read(MAX_DAYS_SETTING, INTERIM_MAX_DAYS)?,
+        requests_per_minute: read(REQUESTS_PER_MINUTE_SETTING, INTERIM_REQUESTS_PER_MINUTE)?,
+    };
+    if settings.default_days > settings.max_days {
+        return Err(io::Error::other(format!(
+            "{DEFAULT_DAYS_SETTING} must not be more than {MAX_DAYS_SETTING}"
+        )));
+    }
+    if latest_expiry(today(), settings.max_days).is_none() {
+        return Err(io::Error::other(format!(
+            "{MAX_DAYS_SETTING} must keep the latest expiry on or before {LAST_EXPIRY}"
+        )));
+    }
+    Ok(settings)
+}
+
+/// The last date an expiry can name: the API writes dates with a four-digit year (RFC 3339).
+pub const LAST_EXPIRY: NaiveDate = NaiveDate::from_ymd_opt(9999, 12, 31).expect("a valid date");
+
+/// Today's date, UTC, by the server's clock.
+fn today() -> NaiveDate {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    i64::try_from(seconds)
+        .ok()
+        .and_then(|seconds| DateTime::<Utc>::from_timestamp(seconds, 0))
+        .map_or(NaiveDate::MAX, |now| now.date_naive())
+}
+
+/// The latest expiry `max_days` allows from `today`, or `None` when no date can carry it.
+fn latest_expiry(today: NaiveDate, max_days: i32) -> Option<NaiveDate> {
+    today
+        .checked_add_days(Days::new(u64::try_from(max_days).ok()?))
+        .filter(|latest| *latest <= LAST_EXPIRY)
+}
+
+/// A new token: its value, shown once, and what the server keeps of it.
+pub struct Minted {
+    pub public_id: String,
+    pub value: String,
+    pub secret_digest: Vec<u8>,
+}
+
+/// Draws a new token value from the system's random source.
+pub fn mint() -> Result<Minted, ApiFailure> {
+    let draw = || -> Result<(String, String), getrandom::Error> {
+        Ok((random_hex::<PUBLIC_BYTES>()?, random_hex::<SECRET_BYTES>()?))
+    };
+    let (public_id, secret) = draw().map_err(|_| {
+        tracing::error!("Could not draw an API token value");
+        api_error(StatusCode::INTERNAL_SERVER_ERROR, "token_unavailable")
+    })?;
+    Ok(Minted {
+        value: format!("{VALUE_PREFIX}{public_id}_{secret}"),
+        secret_digest: secret_digest(&secret),
+        public_id,
+    })
+}
+
+/// The part of a token's value that may be shown: its prefix and public part.
+pub fn hint(public_id: &str) -> String {
+    format!("{VALUE_PREFIX}{public_id}")
+}
+
+fn random_hex<const N: usize>() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; N];
+    getrandom::fill(&mut bytes)?;
+    let mut hex = String::with_capacity(N * 2);
+    for byte in bytes {
+        write!(hex, "{byte:02x}").expect("Formatting into a string cannot fail");
+    }
+    Ok(hex)
+}
+
+fn digest_key() -> hmac::Key {
+    hmac::Key::new(hmac::HMAC_SHA256, DIGEST_KEY)
+}
+
+fn secret_digest(secret: &str) -> Vec<u8> {
+    hmac::sign(&digest_key(), secret.as_bytes())
+        .as_ref()
+        .to_vec()
+}
+
+/// A token as a request presents it, split into its two parts.
+struct Presented<'a> {
+    public_id: &'a str,
+    secret: &'a str,
+}
+
+fn lower_hex(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// The token the request presents in its one `Authorization: Bearer` header.
+fn presented(headers: &HeaderMap) -> Result<Presented<'_>, TokenRefusal> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return Err(TokenRefusal::required());
+    };
+    let credentials = value
+        .to_str()
+        .ok()
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, credentials)| credentials.trim());
+    credentials
+        .and_then(|value| value.strip_prefix(VALUE_PREFIX))
+        .and_then(|value| value.split_once('_'))
+        .filter(|(public_id, secret)| {
+            lower_hex(public_id, PUBLIC_BYTES * 2) && lower_hex(secret, SECRET_BYTES * 2)
+        })
+        .map(|(public_id, secret)| Presented { public_id, secret })
+        .ok_or_else(TokenRefusal::invalid)
+}
+
+/// The token a request presented and the server holds.
+#[derive(Clone, Debug)]
+pub struct ApiToken {
+    pub workspace_id: String,
+    pub id: i64,
+    pub name: String,
+    /// The administrator who created the token, who answers for what it does.
+    pub created_by_member_id: String,
+    pub scopes: Vec<Scope>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Stored {
+    workspace_id: String,
+    id: i64,
+    name: String,
+    created_by_member_id: String,
+    scopes: Vec<String>,
+    secret_digest: Vec<u8>,
+    revoked: bool,
+    expired: bool,
+}
+
+impl Stored {
+    /// The presented secret is this token's, compared in constant time.
+    fn proves(&self, presented: &Presented<'_>) -> bool {
+        hmac::verify(
+            &digest_key(),
+            presented.secret.as_bytes(),
+            &self.secret_digest,
+        )
+        .is_ok()
+    }
+
+    fn token(self) -> ApiToken {
+        ApiToken {
+            scopes: self
+                .scopes
+                .iter()
+                .filter_map(|scope| Scope::parse(scope))
+                .collect(),
+            workspace_id: self.workspace_id,
+            id: self.id,
+            name: self.name,
+            created_by_member_id: self.created_by_member_id,
+        }
+    }
+
+    fn lapse(&self) -> Option<Lapse> {
+        lapse(self.revoked, self.expired)
+    }
+}
+
+fn lapse(revoked: bool, expired: bool) -> Option<Lapse> {
+    if revoked {
+        Some(Lapse::Revoked)
+    } else if expired {
+        Some(Lapse::Expired)
+    } else {
+        None
+    }
+}
+
+/// Finds the token by its public part and checks the presented secret. A secret that does not
+/// match is refused like a token that does not exist.
+async fn found(
+    connection: &mut PgConnection,
+    presented: &Presented<'_>,
+    lock: bool,
+) -> Result<Stored, TokenRefusal> {
+    let statement = format!(
+        "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
+                revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired
+         FROM api_tokens WHERE public_id = $1{}",
+        if lock { " FOR SHARE" } else { "" }
+    );
+    let stored = sqlx::query_as::<_, Stored>(&statement)
+        .bind(presented.public_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(TokenRefusal::unavailable)?;
+    match stored {
+        Some(stored) if stored.proves(presented) => Ok(stored),
+        Some(stored) => {
+            tracing::warn!(
+                workspace = %stored.workspace_id,
+                token = stored.id,
+                "An API token was refused: the secret part does not match"
+            );
+            Err(TokenRefusal::invalid())
+        }
+        None => {
+            tracing::warn!("An API token was refused: no token has its public part");
+            Err(TokenRefusal::invalid())
+        }
+    }
+}
+
+/// Why a token that proved itself was refused anyway.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lapse {
+    Expired,
+    Revoked,
+    OutOfScope,
+}
+
+impl Lapse {
+    fn recorded(self) -> &'static str {
+        match self {
+            Self::Expired => "expired",
+            Self::Revoked => "revoked",
+            Self::OutOfScope => "out_of_scope",
+        }
+    }
+
+    fn refusal(self) -> TokenRefusal {
+        match self {
+            Self::Expired => TokenRefusal::unauthorized("api_token_expired"),
+            Self::Revoked => TokenRefusal::unauthorized("api_token_revoked"),
+            Self::OutOfScope => TokenRefusal::new(SCOPE_NOT_GRANTED, "scope_not_granted"),
+        }
+    }
+}
+
+/// The status a token gets on a route its scopes do not name.
+pub const SCOPE_NOT_GRANTED: StatusCode = StatusCode::FORBIDDEN;
+
+/// How a token route refuses a request: the status, the error code and, for the rate limit, when
+/// to try again. A 401 names the Bearer scheme, as RFC 6750 asks.
+#[derive(Debug)]
+pub struct TokenRefusal {
+    status: StatusCode,
+    error: &'static str,
+    retry_after: Option<i32>,
+}
+
+impl TokenRefusal {
+    fn new(status: StatusCode, error: &'static str) -> Self {
+        Self {
+            status,
+            error,
+            retry_after: None,
+        }
+    }
+
+    fn unauthorized(error: &'static str) -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, error)
+    }
+
+    fn required() -> Self {
+        Self::unauthorized("api_token_required")
+    }
+
+    fn invalid() -> Self {
+        Self::unauthorized("api_token_invalid")
+    }
+
+    fn unavailable(_: sqlx::Error) -> Self {
+        tracing::error!("API token database operation failed");
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+    }
+
+    fn rate_limited(retry_after: i32) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            error: "rate_limited",
+            retry_after: Some(retry_after),
+        }
+    }
+
+    pub fn status(&self) -> StatusCode {
+        self.status
+    }
+}
+
+impl From<ApiFailure> for TokenRefusal {
+    fn from((status, Json(ApiError { error })): ApiFailure) -> Self {
+        Self::new(status, error)
+    }
+}
+
+impl IntoResponse for TokenRefusal {
+    fn into_response(self) -> Response {
+        let mut response = api_error(self.status, self.error).into_response();
+        let headers = response.headers_mut();
+        if self.status == StatusCode::UNAUTHORIZED {
+            headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        if let Some(seconds) = self.retry_after {
+            headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
+    }
+}
+
+/// The token route being served: the scope it requires, and whether it changes state.
+#[derive(Clone, Copy)]
+pub struct Admission {
+    pub scope: Scope,
+    pub write: bool,
+}
+
+tokio::task_local! {
+    pub static ADMISSION: Admission;
+}
+
+/// What counting a request in the token's current minute found.
+#[derive(sqlx::FromRow)]
+struct Counted {
+    requests: i32,
+    /// Seconds until the current minute ends.
+    retry_after: i32,
+    revoked: bool,
+    expired: bool,
+}
+
+/// Counts the request in the token's current minute, which starts with the first request after
+/// the last one ended, and records the use of a token that is still current. Once the token is
+/// revoked or expired, a minute that began while it was current ends: the requests refused from
+/// then on are counted apart from the ones it made while it worked, so its first refusal is always
+/// within the limit and recorded.
+async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted, TokenRefusal> {
+    const SAME_WINDOW: &str = "window_started_at > statement_timestamp() - interval '1 minute'
+        AND (LEAST(revoked_at, expires_at) > statement_timestamp()
+             OR window_started_at >= LEAST(revoked_at, expires_at))";
+    sqlx::query_as::<_, Counted>(&format!(
+        "UPDATE api_tokens SET
+             window_started_at = CASE WHEN {SAME_WINDOW} THEN window_started_at
+                                      ELSE statement_timestamp() END,
+             window_requests = CASE WHEN {SAME_WINDOW} THEN window_requests + 1 ELSE 1 END,
+             last_used_at = CASE WHEN revoked_at IS NULL AND expires_at > statement_timestamp()
+                                 THEN statement_timestamp() ELSE last_used_at END
+         WHERE workspace_id = $1 AND id = $2
+         RETURNING window_requests AS requests,
+                   GREATEST(1, CEIL(EXTRACT(EPOCH FROM
+                       window_started_at + interval '1 minute' - statement_timestamp())))::integer
+                       AS retry_after,
+                   revoked_at IS NOT NULL AS revoked,
+                   expires_at <= statement_timestamp() AS expired"
+    ))
+    .bind(&stored.workspace_id)
+    .bind(stored.id)
+    .fetch_one(connection)
+    .await
+    .map_err(TokenRefusal::unavailable)
+}
+
+/// Records in Activity that the token was refused, and why. The token's value is never recorded.
+async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: Lapse) {
+    tracing::warn!(
+        workspace = %token.workspace_id,
+        token = token.id,
+        reason = lapse.recorded(),
+        "An API token was refused"
+    );
+    let recorded = sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, api_token_refusal)
+         VALUES ($1, $2, 'api_token_refused', $3, $4)",
+    )
+    .bind(&token.workspace_id)
+    .bind(&token.created_by_member_id)
+    .bind(token.id)
+    .bind(lapse.recorded())
+    .execute(connection)
+    .await;
+    if recorded.is_err() {
+        tracing::error!("A refused API token could not be recorded in Activity");
+    }
+}
+
+/// The check `route_guard` applies before a token route's handler runs: private mode, a token
+/// that proves itself, is current and within its rate limit, and holds the route's scope. A
+/// refusal of a token that proved itself is recorded in Activity while the token is within its
+/// rate limit, so a leaked token cannot fill Activity. A revoked or expired token's refusals are
+/// counted in a minute of their own (`count`), so the requests it made before cannot hide them.
+pub(crate) async fn admit(
+    state: &AppState,
+    headers: &HeaderMap,
+    scope: Scope,
+    settings: Settings,
+) -> Result<(), TokenRefusal> {
+    state.access.require_private_mode()?;
+    let presented = presented(headers)?;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(TokenRefusal::unavailable)?;
+    let stored = found(&mut connection, &presented, false).await?;
+    let counted = count(&mut connection, &stored).await?;
+    let token = stored.token();
+    let within_limit = counted.requests <= settings.requests_per_minute;
+    if let Some(lapse) = lapse(counted.revoked, counted.expired) {
+        if within_limit {
+            record_refusal(&mut connection, &token, lapse).await;
+        }
+        return Err(lapse.refusal());
+    }
+    if !within_limit {
+        return Err(TokenRefusal::rate_limited(counted.retry_after));
+    }
+    if !token.scopes.contains(&scope) {
+        record_refusal(&mut connection, &token, Lapse::OutOfScope).await;
+        return Err(Lapse::OutOfScope.refusal());
+    }
+    Ok(())
+}
+
+fn undeclared() -> ApiFailure {
+    tracing::error!("A handler asked for an API token outside a declared token route");
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+}
+
+/// The one guard of a token route's transaction. It reads the token again inside the
+/// transaction, applies the route's scope and, for a route that changes state, holds the token's
+/// row until the transaction ends, so a revocation cannot commit between this check and the
+/// route's writes. A token revoked or expired since `admit` is refused as `admit` refuses it:
+/// with its `WWW-Authenticate` header, and recorded in Activity. `admit` counted the request, so
+/// this records at most one refusal for each request within the limit.
+pub async fn guard(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, ApiToken), TokenRefusal> {
+    let admission = ADMISSION
+        .try_with(|admission| *admission)
+        .map_err(|_| undeclared())?;
+    state.access.require_private_mode()?;
+    let presented = presented(headers)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(TokenRefusal::unavailable)?;
+    let stored = found(&mut tx, &presented, admission.write).await?;
+    let lapse = stored.lapse();
+    let token = stored.token();
+    let lapse =
+        lapse.or_else(|| (!token.scopes.contains(&admission.scope)).then_some(Lapse::OutOfScope));
+    if let Some(lapse) = lapse {
+        record_refusal(&mut tx, &token, lapse).await;
+        if tx.commit().await.is_err() {
+            tracing::error!("A refused API token could not be recorded in Activity");
+        }
+        return Err(lapse.refusal());
+    }
+    Ok((tx, token))
+}
+
+/// Records in Activity what the token did, under its name.
+pub async fn event(
+    connection: &mut PgConnection,
+    token: &ApiToken,
+    kind: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(&token.workspace_id)
+    .bind(&token.created_by_member_id)
+    .bind(kind)
+    .bind(token.id)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bearer(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_str(value).unwrap());
+        headers
+    }
+
+    #[test]
+    fn a_minted_value_is_found_by_its_public_part_and_proved_by_its_secret_part() {
+        let Ok(minted) = mint() else {
+            panic!("no token value was drawn")
+        };
+        let headers = bearer(&format!("Bearer {}", minted.value));
+        let presented = presented(&headers).unwrap();
+        assert_eq!(presented.public_id, minted.public_id);
+        let stored = |digest: Vec<u8>| Stored {
+            workspace_id: "w".to_owned(),
+            id: 1,
+            name: "n".to_owned(),
+            created_by_member_id: "m".to_owned(),
+            scopes: vec!["read_status".to_owned()],
+            secret_digest: digest,
+            revoked: false,
+            expired: false,
+        };
+        assert!(stored(minted.secret_digest.clone()).proves(&presented));
+        let Ok(other) = mint() else {
+            panic!("no token value was drawn")
+        };
+        assert!(!stored(other.secret_digest).proves(&presented));
+        // What may be shown and what is stored hold nothing of the secret part.
+        assert!(!hint(&minted.public_id).contains(presented.secret));
+        assert_ne!(minted.secret_digest, presented.secret.as_bytes());
+        assert_eq!(minted.secret_digest.len(), 32);
+    }
+
+    #[test]
+    fn only_one_well_formed_bearer_token_is_read() {
+        let Ok(Minted { value, .. }) = mint() else {
+            panic!("no token value was drawn")
+        };
+        assert!(presented(&HeaderMap::new()).is_err_and(|r| r.error == "api_token_required"));
+        assert!(presented(&bearer(&format!("bearer {value}"))).is_ok());
+        for malformed in [
+            value.clone(),
+            format!("Basic {value}"),
+            format!("Bearer {}", value.to_uppercase()),
+            format!("Bearer {}", &value[..value.len() - 1]),
+            format!("Bearer {value}0"),
+            format!("Bearer {}", value.replacen(VALUE_PREFIX, "", 1)),
+        ] {
+            assert!(
+                presented(&bearer(&malformed)).is_err_and(|r| r.error == "api_token_invalid"),
+                "{malformed:?} was read"
+            );
+        }
+        let mut twice = bearer(&format!("Bearer {value}"));
+        twice.append(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {value}")).unwrap(),
+        );
+        assert!(presented(&twice).is_err());
+    }
+
+    #[test]
+    fn unset_settings_take_the_interim_values_and_invalid_ones_stop_the_server() {
+        let unset = |_: &str| None;
+        assert_eq!(configure_from(&unset).unwrap(), Settings::default());
+        let set = |key: &str| (key == REQUESTS_PER_MINUTE_SETTING).then(|| "5".to_owned());
+        assert_eq!(configure_from(&set).unwrap().requests_per_minute, 5);
+        for invalid in ["0", "-1", "ten", "2147483648", "2147483647", "100000000"] {
+            let lookup = |key: &str| (key == MAX_DAYS_SETTING).then(|| invalid.to_owned());
+            assert!(configure_from(&lookup).is_err(), "{invalid} was accepted");
+        }
+        let longer_default = |key: &str| match key {
+            DEFAULT_DAYS_SETTING => Some("10".to_owned()),
+            MAX_DAYS_SETTING => Some("5".to_owned()),
+            _ => None,
+        };
+        assert!(configure_from(&longer_default).is_err());
+        let today = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
+        let to_the_end = i32::try_from((LAST_EXPIRY - today).num_days()).unwrap();
+        assert_eq!(latest_expiry(today, to_the_end), Some(LAST_EXPIRY));
+        assert_eq!(latest_expiry(today, to_the_end + 1), None);
+        assert_eq!(latest_expiry(today, i32::MAX), None);
+    }
+}
