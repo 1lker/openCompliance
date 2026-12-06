@@ -304,12 +304,13 @@ test("Show for the period on screen reads it again, also after the read failed",
   });
   await page.goto("/rippling");
   const region = await showPeriod(page, "2026-01-01", "2026-03-31");
-  await expect(region.getByRole("alert")).toBeVisible();
+  const retry = region.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
   failing = false;
   const show = region.getByRole("button", { name: "Show" });
   await show.click();
   await expect(region.getByRole("table", { name: "Joiners" })).toBeVisible();
-  await expect(region.getByRole("alert")).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   await show.click();
   await expect.poll(() => asked.length).toBe(3);
   await expect(region.getByRole("table", { name: "Joiners" })).toBeVisible();
@@ -497,7 +498,7 @@ test("a connection that could not be loaded loads on Retry", async ({ page }) =>
   await expect(failure).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
   failing = false;
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
