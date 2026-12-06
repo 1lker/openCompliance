@@ -988,3 +988,410 @@ test("overdue management reviews and corrective actions appear in Overview and M
     "/internal-audits?nonconformity=31",
   );
 });
+
+function sampleControl(id: string, title: string) {
+  return {
+    id,
+    title,
+    objective: "Confirm timely access reviews.",
+    scope: "Production",
+    ownerMemberId: priya.id,
+    ownerActive: true,
+    owner: priya,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-03-01",
+    createdAt: "2026-01-05T09:00:00Z",
+    createdByMemberId: priya.id,
+    revision: 1,
+    revisedAt: "2026-01-05T09:00:00Z",
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+  };
+}
+
+test("converts a prior-day auditor exception using the exception date default and requires a due reason on nonconformity edits", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await routeContinuity(page, operator);
+
+  const engagement = {
+    id: "eng-1",
+    workspaceId: operator.workspaceId,
+    title: "2026 ISO 27001 surveillance audit",
+    ...releasedTeam,
+    createdByMemberId: operator.memberId,
+    periodFrom: "2026-07-01",
+    periodUntil: "2026-10-01",
+    periodState: "ended",
+    createdAt: "2026-10-04T12:00:00Z",
+    createdBy: priya,
+  };
+  const selection = {
+    kind: "check",
+    checkId: "chk-mfa",
+    evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
+    title: "Production SSO MFA enforcement",
+  };
+  const exceptionEvent = {
+    id: "88",
+    engagementId: engagement.id,
+    kind: "disposition",
+    disposition: "exception_noted",
+    selection: { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest },
+    authorMemberId: marco.id,
+    authorRole: "reviewer",
+    author: marco,
+    authorDisplayName: marco.displayName,
+    message: "Two break-glass accounts lacked hardware MFA enrollment.",
+    recordedAt: "2026-12-02T10:30:00Z",
+    followUpId: null,
+  };
+
+  let raisedNc: MockNonconformityDetail | null = null;
+  const conversionAttempts: Array<{ status: number; dueOn: unknown; ownerMemberId: unknown }> = [];
+
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/eng-1", (route) =>
+    route.fulfill({ json: { access: operator, engagement, selections: [selection] } }));
+  await page.route(/\/api\/audit-engagements\/eng-1\/feedback(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries: [exceptionEvent], nextBefore: null } }));
+  await page.route("**/api/audit-engagements/eng-1/checks/**", (route) => route.fulfill({
+    json: {
+      access: operator,
+      evidenceRevisionDigest: selection.evidenceRevisionDigest,
+      captureDigest: null,
+      evidence: {
+        id: selection.checkId,
+        title: selection.title,
+        description: "Verify MFA enforcement on production SSO.",
+        repository: "northwind/iam",
+        checkedAt: "2026-09-15T12:00:00Z",
+        status: "failed",
+        rule: "mfa_required",
+        bundleAvailable: false,
+        observations: [],
+      },
+      exception: null,
+      coveredBy: null,
+    },
+  }));
+  await page.route(/\/api\/nonconformities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        nonconformities: raisedNc ? [raisedNc] : [],
+        total: raisedNc ? 1 : 0,
+        nextBefore: null,
+      },
+    }));
+  await page.route("**/api/audit-engagements/eng-1/feedback/88/nonconformity", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const dueOn = body.dueOn ?? null;
+    const dueReason = typeof body.dueReason === "string" ? body.dueReason.trim() : "";
+    if (dueOn !== null && dueOn !== "2027-01-01" && dueReason === "") {
+      conversionAttempts.push({ status: 400, dueOn: body.dueOn, ownerMemberId: body.ownerMemberId });
+      return route.fulfill({ status: 400, json: { error: "due_reason_required" } });
+    }
+    raisedNc = sampleNonconformityDetail({
+      id: "44",
+      sourceKind: "external_audit",
+      discoveredOn: "2026-12-02",
+      severity: "high",
+      defaultDueOn: "2027-01-01",
+      dueOn: typeof dueOn === "string" ? dueOn : "2027-01-01",
+      dueReason: dueReason || null,
+      status: "open",
+      title: String(body.title ?? ""),
+      description: String(body.description ?? ""),
+      ownerMemberId: lena.id,
+      owner: lena,
+      auditEngagementId: engagement.id,
+      auditFeedbackId: exceptionEvent.id,
+      engagementSource: {
+        engagementId: engagement.id,
+        engagementTitle: engagement.title,
+        feedbackId: exceptionEvent.id,
+        selection: exceptionEvent.selection,
+        auditor: marco,
+        recordedAt: exceptionEvent.recordedAt,
+        rationale: exceptionEvent.message,
+      },
+    });
+    conversionAttempts.push({ status: 201, dueOn: body.dueOn, ownerMemberId: body.ownerMemberId });
+    return route.fulfill({ status: 201, json: { access: operator, nonconformity: raisedNc } });
+  });
+
+  // Part A: Prior-day exception conversion defaults from exception recordedAt ("2026-12-02" -> "2027-01-01").
+  await page.goto("/audit-engagements?engagement=eng-1");
+  const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
+  await feedbackSection.getByRole("button", { name: "Raise nonconformity" }).click();
+
+  const ncDrawer = page.getByRole("dialog", { name: "Raise nonconformity" });
+  await ncDrawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: /^Lena Fischer/ }).click();
+  await ncDrawer.getByRole("button", { name: "Raise nonconformity", exact: true }).click();
+
+  await expect(ncDrawer).toHaveCount(0);
+  expect(conversionAttempts).toHaveLength(1);
+  expect(conversionAttempts[0]).toEqual(expect.objectContaining({ status: 201, ownerMemberId: lena.id }));
+  expect([undefined, null, "2027-01-01"]).toContain(conversionAttempts[0]?.dueOn);
+
+  // Part B: Editing a default-due-date nonconformity and moving its due date requires a due reason.
+  let editableNc = sampleNonconformityDetail({
+    id: "301",
+    discoveredOn: "2026-11-10",
+    severity: "high",
+    defaultDueOn: "2026-12-10",
+    dueOn: "2026-12-10",
+    dueReason: null,
+    status: "open",
+  });
+  const revisionAttempts: Array<{ status: number; body: Record<string, unknown> }> = [];
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  await page.route("**/api/nonconformities/301", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: editableNc } }));
+  await page.route("**/api/nonconformities/301/revisions", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const nextDueOn = typeof body.dueOn === "string" ? body.dueOn : "";
+    const nextDueReason = typeof body.dueReason === "string" ? body.dueReason.trim() : "";
+    if (nextDueOn !== "2026-12-10" && nextDueReason === "") {
+      revisionAttempts.push({ status: 400, body });
+      return route.fulfill({ status: 400, json: { error: "due_reason_required" } });
+    }
+    editableNc = {
+      ...editableNc,
+      revision: editableNc.revision + 1,
+      revisionCount: editableNc.revisionCount + 1,
+      dueOn: nextDueOn,
+      dueReason: nextDueReason || null,
+    };
+    revisionAttempts.push({ status: 200, body });
+    return route.fulfill({ status: 200, json: { access: operator, nonconformity: editableNc } });
+  });
+
+  await page.goto("/internal-audits?nonconformity=301");
+  await expect(page.getByRole("heading", { level: 1, name: editableNc.title })).toBeVisible();
+  await page.getByRole("button", { name: "Edit details" }).click();
+
+  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  await editDrawer.getByLabel("Due date (UTC)").fill("2026-12-24");
+
+  const dueReasonInput = editDrawer.getByLabel("Reason for due date override");
+  await expect(dueReasonInput).toBeVisible();
+  await dueReasonInput.fill("Waiting for scheduled maintenance window");
+  await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+
+  await expect(editDrawer).toHaveCount(0);
+  expect(revisionAttempts).toEqual([expect.objectContaining({
+    status: 200,
+    body: expect.objectContaining({
+      dueOn: "2026-12-24",
+      dueReason: "Waiting for scheduled maintenance window",
+    }),
+  })]);
+});
+
+test("pages through three register pages, searches past page one, and loads every selector page past thirty items", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+
+  const allAudits = Array.from({ length: 65 }, (_, index) => {
+    const id = String(65 - index);
+    return sampleAuditDetail({ id, title: `Synthetic audit ${id}` });
+  });
+
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const before = url.searchParams.get("before");
+    const term = (url.searchParams.get("q") ?? url.searchParams.get("search") ?? "").trim().toLowerCase();
+    const matching = term
+      ? allAudits.filter((audit) => (
+        audit.title.toLowerCase().includes(term)
+        || audit.auditorName.toLowerCase().includes(term)
+        || audit.scope.toLowerCase().includes(term)
+      ))
+      : allAudits;
+    const afterCursor = before
+      ? matching.filter((audit) => Number(audit.id) < Number(before))
+      : matching;
+    const slice = afterCursor.slice(0, 30);
+    const last = slice.at(-1);
+    const nextBefore = afterCursor.length > 30 && last ? last.id : null;
+    return route.fulfill({
+      json: { access: operator, audits: slice, total: matching.length, nextBefore },
+    });
+  });
+
+  const controlsPage1 = Array.from({ length: 30 }, (_, index) => {
+    const id = String(index + 1);
+    return sampleControl(id, `Control ${id}`);
+  });
+  const controlsPage2 = Array.from({ length: 5 }, (_, index) => {
+    const id = String(31 + index);
+    return sampleControl(id, id === "35" ? "Control 35: Privileged vault review" : `Control ${id}`);
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "30") {
+      return route.fulfill({ json: { access: operator, controls: controlsPage2, nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, controls: controlsPage1, nextBefore: "30" } });
+  });
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
+
+  // Part A: 3-page register pagination and full-register search past page one.
+  await page.goto("/internal-audits");
+  const table = page.getByRole("table", { name: "Internal audits" });
+  await expect(table.getByRole("link", { name: "Synthetic audit 65", exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /\b65\b/ })).toBeVisible();
+
+  const pager = page.getByRole("navigation", { name: "Internal audit pages" });
+  const nextPage = pager.getByRole("button", { name: /next/i }).or(pager.getByRole("link", { name: /next/i }));
+  const previousPage = pager.getByRole("button", { name: /previous/i }).or(pager.getByRole("link", { name: /previous/i }));
+  const currentPage = pager.locator('[aria-current="page"]');
+
+  await nextPage.click();
+  await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
+  await expect(pager).toContainText(/\b2\b/);
+  if (await currentPage.count() > 0) {
+    await expect(currentPage).toContainText(/\b2\b/);
+  }
+
+  await nextPage.click();
+  await expect(table.getByRole("link", { name: "Synthetic audit 5", exact: true })).toBeVisible();
+  await expect(pager).toContainText(/\b3\b/);
+  if (await currentPage.count() > 0) {
+    await expect(currentPage).toContainText(/\b3\b/);
+  }
+
+  await previousPage.click();
+  await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Synthetic audit 65", exact: true })).toHaveCount(0);
+
+  await page.getByLabel("Search internal audits").fill("Synthetic audit 2");
+  await expect(table.getByRole("link", { name: "Synthetic audit 2", exact: true })).toBeVisible();
+
+  // Part B: Selector loads every page past thirty items.
+  await page.getByRole("button", { name: "Plan internal audit" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Plan internal audit" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("combobox", { name: /^Audited controls/ }).click();
+  const control35 = page.getByRole("option", { name: "Control 35: Privileged vault review" });
+  await expect(control35).toBeVisible();
+  await control35.click();
+  await page.keyboard.press("Escape");
+});
+
+test("fails closed on mismatched person payloads or unknown enum values and renders every linked corrective action on a finding", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  const multiLinkedAudit = sampleAuditDetail({
+    id: "1",
+    title: "Multi-action internal audit",
+    findingsCount: 1,
+    findings: [{
+      id: "70",
+      auditId: "1",
+      auditRevision: 1,
+      grade: "major_nonconformity",
+      title: "Shared admin credentials in deployment pipeline",
+      description: "Two build runners authenticated with a shared break-glass token.",
+      controlId: "12",
+      controlTitle: "Quarterly access review",
+      clauseRef: "A.5.18",
+      recordedByMemberId: priya.id,
+      recordedBy: priya,
+      recordedAt: "2026-12-06T12:15:00Z",
+      nonconformityIds: ["401", "402"],
+    }],
+  });
+  await page.route("**/api/internal-audits/1", (route) =>
+    route.fulfill({ json: { access: operator, audit: multiLinkedAudit } }));
+
+  const mismatchedOwnerNc = sampleNonconformityDetail({
+    id: "1",
+    title: "Mismatched owner payload check",
+    ownerMemberId: "priya",
+    owner: { id: "omar", displayName: "Omar Haddad", active: true },
+  });
+  await page.route("**/api/nonconformities/1", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: mismatchedOwnerNc } }));
+
+  const unknownSeverityNc = sampleNonconformityDetail({
+    id: "2",
+    title: "Unknown severity nonconformity",
+    severity: "unknown_tier",
+  });
+  await page.route("**/api/nonconformities/2", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: unknownSeverityNc } }));
+
+  const unknownActionStatusReview = sampleReviewDetail([], {
+    id: "2",
+    title: "Review with unknown action status",
+    actionsCount: 1,
+    openActionsCount: 1,
+    actions: [{
+      id: "901",
+      reviewId: "2",
+      title: "Verify backup restore runbook",
+      description: "Confirm quarterly restore drill notes.",
+      ownerMemberId: priya.id,
+      owner: priya,
+      dueOn: "2026-12-30",
+      overdue: false,
+      status: "unknown_state",
+      completedBy: null,
+      completedAt: null,
+      createdByMemberId: priya.id,
+      createdBy: priya,
+      createdAt: "2026-12-05T14:00:00Z",
+    }],
+  });
+  await page.route("**/api/management-reviews/2", (route) =>
+    route.fulfill({ json: { access: operator, review: unknownActionStatusReview } }));
+
+  const invalidInputs = buildReviewInputs();
+  const firstInput = invalidInputs[0];
+  if (firstInput) {
+    invalidInputs[0] = { ...firstInput, status: "unexpected_input" };
+  }
+  const unknownInputStatusReview = sampleReviewDetail([], {
+    id: "3",
+    title: "Review with unknown input status",
+    inputs: invalidInputs,
+  });
+  await page.route("**/api/management-reviews/3", (route) =>
+    route.fulfill({ json: { access: operator, review: unknownInputStatusReview } }));
+
+  // Sub-check 1: Every linked corrective action on a finding renders its own link.
+  await page.goto("/internal-audits?audit=1&tab=findings");
+  await expect(page.locator('a[href="/internal-audits?nonconformity=401"]')).toBeVisible();
+  await expect(page.locator('a[href="/internal-audits?nonconformity=402"]')).toBeVisible();
+
+  // Sub-check 2: Mismatched person payload never displays the mismatched person's name.
+  await page.goto("/internal-audits?nonconformity=1");
+  const ownerCheckSettled = page
+    .getByRole("alert")
+    .or(page.getByRole("heading", { level: 1, name: mismatchedOwnerNc.title }));
+  await expect(ownerCheckSettled.first()).toBeVisible();
+  await expect(page.getByText("Omar Haddad")).toHaveCount(0);
+
+  // Sub-check 3: Unknown enum values fail closed instead of coercing to Medium / Open / Pending.
+  await page.goto("/internal-audits?nonconformity=2");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: unknownSeverityNc.title })).toHaveCount(0);
+  await expect(page.getByText("Medium", { exact: true })).toHaveCount(0);
+
+  await page.goto("/internal-audits?review=2&tab=decisions");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: unknownActionStatusReview.title })).toHaveCount(0);
+  await expect(page.getByText("Open", { exact: true })).toHaveCount(0);
+
+  await page.goto("/internal-audits?review=3");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: unknownInputStatusReview.title })).toHaveCount(0);
+  await expect(page.getByText("Pending", { exact: true })).toHaveCount(0);
+});

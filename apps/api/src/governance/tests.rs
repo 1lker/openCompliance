@@ -2112,3 +2112,1260 @@ async fn interval_only_governance_cadence_surfaces_overdue_in_overview_and_needs
     assert_eq!(attention["groups"]["overdueManagementReviews"]["total"], 1);
     assert_eq!(attention["groups"]["overdueInternalAudits"]["total"], 1);
 }
+
+fn all_work_items(work: &Value) -> Vec<&Value> {
+    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+        .into_iter()
+        .flat_map(|group| {
+            work["groups"][group]["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writes() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let op_a = sign_in_as(&pool, &app, &workspace, "op-a", Role::Operator, &[]).await;
+    let op_b = sign_in_as(&pool, &app, &workspace, "op-b", Role::Operator, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "rev-a", Role::Reviewer, &[]).await;
+    let today = today(&pool).await;
+
+    // Seed an internal audit, a management review with 1 open action (A1), and a nonconformity.
+    let (status, created_ia) = post(
+        &app,
+        "/api/internal-audits",
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-ia-1",
+            "title": "Frozen Snapshot Internal Audit",
+            "scope": "Access reviews and deployment controls",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": today,
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent external auditor."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_ia}");
+    let ia_id = created_ia["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, created_mr) = post(
+        &app,
+        "/api/management-reviews",
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-mr-1",
+            "title": "Frozen Snapshot Management Review",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "op-a", "name": "Op A", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_mr}");
+    let mr_id = created_mr["review"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mr_with_a1) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/actions"),
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-mr-a1",
+            "title": "Pre-pin follow-up action A1",
+            "ownerMemberId": "op-a",
+            "dueOn": days_ahead(today, 30)
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr_with_a1}");
+    let a1_id = mr_with_a1["review"]["actions"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, created_nc) = post(
+        &app,
+        "/api/nonconformities",
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-nc-1",
+            "sourceKind": "incident",
+            "title": "Frozen Snapshot Nonconformity",
+            "description": "Gap discovered prior to engagement pinning.",
+            "correctiveAction": "Enforce automated review guard.",
+            "severity": "high",
+            "ownerMemberId": "op-a"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_nc}");
+    let nc_id = created_nc["nonconformity"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Pin all three records to an open engagement with an active external reviewer.
+    let (status, eng) = post(
+        &app,
+        "/api/audit-engagements",
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-eng-1",
+            "title": "Frozen Snapshot Verification Audit",
+            "reviewerMemberId": "rev-a",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/release"),
+        &op_a,
+        json!({ "workspaceId": workspace, "memberId": "op-a" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Export the signed handoff package before post-pin writes and capture pinned revisions.
+    let (status, handoff_before) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/export"),
+        &reviewer,
+        json!({ "workspaceId": workspace, "memberId": "rev-a" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{handoff_before}");
+    let pinned_ia_rev = handoff_before["internalAudits"][0]["revision"]
+        .as_i64()
+        .unwrap();
+    let pinned_mr_rev = handoff_before["managementReviews"][0]["revision"]
+        .as_i64()
+        .unwrap();
+    let pinned_nc_rev = handoff_before["nonconformities"][0]["revision"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(handoff_before["internalAudits"][0]["findings"], json!([]));
+    assert_eq!(
+        handoff_before["managementReviews"][0]["actions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        handoff_before["managementReviews"][0]["actions"][0]["id"],
+        a1_id
+    );
+    assert_eq!(
+        handoff_before["managementReviews"][0]["actions"][0]["status"],
+        "open"
+    );
+    assert_eq!(
+        handoff_before["nonconformities"][0]["effectivenessReviews"],
+        json!([])
+    );
+
+    // Post-pin write (a): record a new finding on IA.
+    let (status, ia_after_finding) = post(
+        &app,
+        &format!("/api/internal-audits/{ia_id}/findings"),
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-ia-post-pin-finding",
+            "grade": "minor_nonconformity",
+            "title": "Post-pin finding",
+            "description": "Must never leak into the pinned snapshot."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ia_after_finding}");
+    assert_eq!(
+        ia_after_finding["audit"]["findings"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Post-pin write (b): add second action A2 on MR and complete pre-pin action A1.
+    let (status, mr_with_a2) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/actions"),
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "freeze-mr-a2",
+            "title": "Post-pin follow-up action A2",
+            "ownerMemberId": "op-b",
+            "dueOn": days_ahead(today, 45)
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr_with_a2}");
+
+    let (status, mr_after_complete) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/actions/{a1_id}/complete"),
+        &op_a,
+        json!({ "workspaceId": workspace, "memberId": "op-a" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{mr_after_complete}");
+    assert_eq!(
+        mr_after_complete["review"]["actions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    // Post-pin write (c): record a not_effective effectiveness review on NC by operator B.
+    let (status, nc_after_review) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/effectiveness-reviews"),
+        &op_b,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "freeze-nc-post-pin-eff",
+            "reviewedOn": today,
+            "outcome": "not_effective",
+            "notes": "Post-pin verification failed; must stay hidden from pinned snapshot."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nc_after_review}");
+    assert_eq!(
+        nc_after_review["nonconformity"]["effectivenessReviews"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Re-read engagement as operator and reviewer, standalone reviewer reads, and re-export handoff.
+    let (status, op_eng) = get(&app, &format!("/api/audit-engagements/{eng_id}"), &op_a).await;
+    assert_eq!(status, StatusCode::OK, "{op_eng}");
+    let (status, rev_eng) = get(&app, &format!("/api/audit-engagements/{eng_id}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_eng}");
+
+    let (status, rev_ia) = get(&app, &format!("/api/internal-audits/{ia_id}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_ia}");
+    let (status, rev_mr) = get(&app, &format!("/api/management-reviews/{mr_id}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_mr}");
+    let (status, rev_nc) = get(&app, &format!("/api/nonconformities/{nc_id}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_nc}");
+
+    let (status, rev_ia_list) = get(&app, "/api/internal-audits", &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_ia_list}");
+    let (status, rev_mr_list) = get(&app, "/api/management-reviews", &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_mr_list}");
+    let (status, rev_mr_revs) = get(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/revisions"),
+        &reviewer,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rev_mr_revs}");
+    let (status, rev_nc_list) = get(&app, "/api/nonconformities", &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_nc_list}");
+
+    let (status, handoff_after) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/export"),
+        &reviewer,
+        json!({ "workspaceId": workspace, "memberId": "rev-a" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{handoff_after}");
+
+    // Assert pinned IA still has 0 findings everywhere.
+    for ia_snap in [
+        &op_eng["internalAudits"][0],
+        &rev_eng["internalAudits"][0],
+        &handoff_after["internalAudits"][0],
+        &rev_ia["audit"],
+    ] {
+        assert_eq!(ia_snap["id"], ia_id, "{ia_snap}");
+        assert_eq!(ia_snap["revision"], pinned_ia_rev, "{ia_snap}");
+        assert_eq!(ia_snap["findings"], json!([]), "{ia_snap}");
+    }
+    assert_eq!(rev_ia_list["audits"][0]["id"], ia_id, "{rev_ia_list}");
+    assert_eq!(
+        rev_ia_list["audits"][0]["findingsCount"], 0,
+        "{rev_ia_list}"
+    );
+
+    // Assert pinned MR still has only A1 in open state (not A2, not completed) and frozen counts.
+    for mr_snap in [
+        &op_eng["managementReviews"][0],
+        &rev_eng["managementReviews"][0],
+        &handoff_after["managementReviews"][0],
+        &rev_mr["review"],
+    ] {
+        assert_eq!(mr_snap["id"], mr_id, "{mr_snap}");
+        assert_eq!(mr_snap["revision"], pinned_mr_rev, "{mr_snap}");
+        let actions = mr_snap["actions"].as_array().unwrap();
+        assert_eq!(actions.len(), 1, "{mr_snap}");
+        assert_eq!(actions[0]["id"], a1_id, "{mr_snap}");
+        assert_eq!(actions[0]["status"], "open", "{mr_snap}");
+        assert!(actions[0]["completedBy"].is_null(), "{mr_snap}");
+        assert!(actions[0]["completedAt"].is_null(), "{mr_snap}");
+        if let Some(count) = mr_snap.get("actionsCount").and_then(Value::as_i64) {
+            assert_eq!(count, 1, "{mr_snap}");
+        }
+        if let Some(open_count) = mr_snap.get("openActionsCount").and_then(Value::as_i64) {
+            assert_eq!(open_count, 1, "{mr_snap}");
+        }
+    }
+    assert_eq!(rev_mr_list["reviews"][0]["id"], mr_id, "{rev_mr_list}");
+    assert_eq!(
+        rev_mr_list["reviews"][0]["actionsCount"], 1,
+        "{rev_mr_list}"
+    );
+    assert_eq!(
+        rev_mr_list["reviews"][0]["openActionsCount"], 1,
+        "{rev_mr_list}"
+    );
+    assert_eq!(
+        rev_mr_revs["revisions"][0]["revision"], pinned_mr_rev,
+        "{rev_mr_revs}"
+    );
+    assert_eq!(
+        rev_mr_revs["revisions"][0]["actionsCount"], 1,
+        "{rev_mr_revs}"
+    );
+    assert_eq!(
+        rev_mr_revs["revisions"][0]["openActionsCount"], 1,
+        "{rev_mr_revs}"
+    );
+
+    // Assert pinned NC still has 0 effectiveness reviews everywhere.
+    for nc_snap in [
+        &op_eng["nonconformities"][0],
+        &rev_eng["nonconformities"][0],
+        &handoff_after["nonconformities"][0],
+        &rev_nc["nonconformity"],
+    ] {
+        assert_eq!(nc_snap["id"], nc_id, "{nc_snap}");
+        assert_eq!(nc_snap["revision"], pinned_nc_rev, "{nc_snap}");
+        assert_eq!(nc_snap["effectivenessReviews"], json!([]), "{nc_snap}");
+    }
+    assert_eq!(
+        rev_nc_list["nonconformities"][0]["id"], nc_id,
+        "{rev_nc_list}"
+    );
+    assert_eq!(
+        rev_nc_list["nonconformities"][0]["effectivenessReviewsCount"], 0,
+        "{rev_nc_list}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_owner_and_contributor_own_corrective_actions_and_missing_owners_route_cleanly() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let mgr = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "mgr",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let owner = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let contrib = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "contrib",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let admin = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let tester = sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let participant = sign_in_as(&pool, &app, &workspace, "part", Role::Participant, &[]).await;
+    let today = today(&pool).await;
+    let default_due = days_ahead(today, 30);
+
+    // ComplianceManager creates 3 open nonconformities owned by ControlOwner, Contributor, and self.
+    let mut created_ids = Vec::new();
+    for (req, title, desc, assigned_owner) in [
+        ("own-nc-owner", "Owner NC", "Owned by control owner.", "owner"),
+        (
+            "own-nc-contrib",
+            "Contributor NC",
+            "Owned by contributor.",
+            "contrib",
+        ),
+        (
+            "own-nc-mgr",
+            "Manager NC",
+            "Owned by compliance manager.",
+            "mgr",
+        ),
+    ] {
+        let (status, body) = post(
+            &app,
+            "/api/nonconformities",
+            &mgr,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "mgr",
+                "requestId": req,
+                "sourceKind": "incident",
+                "title": title,
+                "description": desc,
+                "severity": "high",
+                "ownerMemberId": assigned_owner,
+                "discoveredOn": today
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        created_ids.push(body["nonconformity"]["id"].as_str().unwrap().to_owned());
+    }
+    let nc_owner = created_ids[0].clone();
+    let nc_contrib = created_ids[1].clone();
+    let nc_mgr = created_ids[2].clone();
+
+    // ControlOwner sees only their own corrective action in /api/my-work and /api/nonconformities.
+    let (status, owner_work) = get(&app, "/api/my-work", &owner).await;
+    assert_eq!(status, StatusCode::OK, "{owner_work}");
+    let owner_items = all_work_items(&owner_work);
+    assert!(
+        owner_items
+            .iter()
+            .any(|item| item["kind"] == "corrective_action" && item["id"] == nc_owner),
+        "{owner_work}"
+    );
+    assert!(
+        !owner_items
+            .iter()
+            .any(|item| item["id"] == nc_contrib || item["id"] == nc_mgr),
+        "{owner_work}"
+    );
+
+    let (status, owner_list) = get(&app, "/api/nonconformities", &owner).await;
+    assert_eq!(status, StatusCode::OK, "{owner_list}");
+    assert_eq!(owner_list["total"], 1, "{owner_list}");
+    let owner_rows = owner_list["nonconformities"].as_array().unwrap();
+    assert_eq!(owner_rows.len(), 1, "{owner_list}");
+    assert_eq!(owner_rows[0]["id"], nc_owner, "{owner_list}");
+
+    let (status, owner_detail) =
+        get(&app, &format!("/api/nonconformities/{nc_owner}"), &owner).await;
+    assert_eq!(status, StatusCode::OK, "{owner_detail}");
+    assert_eq!(owner_detail["nonconformity"]["id"], nc_owner);
+
+    let (status, owner_revs) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_owner}/revisions"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_revs}");
+    assert_eq!(owner_revs["revisions"].as_array().unwrap().len(), 1);
+
+    // Other NCs answer 404 byte-identical to missing ID 999999 for ControlOwner.
+    let (missing_status, missing_bytes, _) = raw_call(
+        &app,
+        Method::GET,
+        "/api/nonconformities/999999",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    for other_id in [&nc_contrib, &nc_mgr] {
+        let path = format!("/api/nonconformities/{other_id}");
+        let (status, bytes, _) = raw_call(&app, Method::GET, &path, Some(&owner), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(bytes, missing_bytes, "{path} vs missing");
+    }
+
+    // ControlOwner can update remediation details and status to action_completed on their own NC.
+    let (status, owner_updated) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_owner}/revisions"),
+        &owner,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "requestId": "owner-nc-rev2",
+            "title": "Owner NC",
+            "description": "Owned by control owner.",
+            "correction": "Revoked stale admin session.",
+            "rootCause": "Automated offboarding webhook missed secondary IdP.",
+            "correctiveAction": "Connected secondary IdP to offboarding pipeline.",
+            "ownerMemberId": "owner",
+            "dueOn": default_due,
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{owner_updated}");
+    let (status, owner_readback) =
+        get(&app, &format!("/api/nonconformities/{nc_owner}"), &owner).await;
+    assert_eq!(status, StatusCode::OK, "{owner_readback}");
+    assert_eq!(owner_readback["nonconformity"]["revision"], 2);
+    assert_eq!(
+        owner_readback["nonconformity"]["correction"],
+        "Revoked stale admin session."
+    );
+    assert_eq!(
+        owner_readback["nonconformity"]["rootCause"],
+        "Automated offboarding webhook missed secondary IdP."
+    );
+    assert_eq!(
+        owner_readback["nonconformity"]["correctiveAction"],
+        "Connected secondary IdP to offboarding pipeline."
+    );
+    assert_eq!(
+        owner_readback["nonconformity"]["status"],
+        "action_completed"
+    );
+
+    // ControlOwner attempting to change ownerMemberId or dueOn gets 403 role_not_allowed.
+    let (status, bad_owner_change) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_owner}/revisions"),
+        &owner,
+        json!({
+            "expectedRevision": 2,
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "requestId": "owner-nc-reassign-refused",
+            "title": "Owner NC",
+            "description": "Owned by control owner.",
+            "correction": "Revoked stale admin session.",
+            "rootCause": "Automated offboarding webhook missed secondary IdP.",
+            "correctiveAction": "Connected secondary IdP to offboarding pipeline.",
+            "ownerMemberId": "mgr",
+            "dueOn": default_due,
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{bad_owner_change}");
+    assert_eq!(bad_owner_change["error"], "role_not_allowed");
+
+    let (status, bad_due_change) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_owner}/revisions"),
+        &owner,
+        json!({
+            "expectedRevision": 2,
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "requestId": "owner-nc-due-refused",
+            "title": "Owner NC",
+            "description": "Owned by control owner.",
+            "correction": "Revoked stale admin session.",
+            "rootCause": "Automated offboarding webhook missed secondary IdP.",
+            "correctiveAction": "Connected secondary IdP to offboarding pipeline.",
+            "ownerMemberId": "owner",
+            "dueOn": days_ahead(today, 45),
+            "dueReason": "Attempting unauthorized due date extension.",
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{bad_due_change}");
+    assert_eq!(bad_due_change["error"], "role_not_allowed");
+
+    let (status, owner_unchanged) =
+        get(&app, &format!("/api/nonconformities/{nc_owner}"), &owner).await;
+    assert_eq!(status, StatusCode::OK, "{owner_unchanged}");
+    assert_eq!(owner_unchanged["nonconformity"]["revision"], 2);
+    assert_eq!(owner_unchanged["nonconformity"]["ownerMemberId"], "owner");
+    assert_eq!(
+        owner_unchanged["nonconformity"]["dueOn"],
+        json!(default_due)
+    );
+
+    // ControlOwner revising someone else's NC returns 404; recording effectiveness review returns 403.
+    let (status, owner_other_revise) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}/revisions"),
+        &owner,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "requestId": "owner-revise-contrib",
+            "title": "Contributor NC",
+            "description": "Owned by contributor.",
+            "correctiveAction": "Unauthorized edit",
+            "ownerMemberId": "contrib",
+            "dueOn": default_due,
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{owner_other_revise}");
+
+    let (status, owner_eff) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_owner}/effectiveness-reviews"),
+        &owner,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "requestId": "owner-eff-refused",
+            "reviewedOn": today,
+            "outcome": "effective",
+            "notes": "Control owner cannot record effectiveness reviews."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{owner_eff}");
+    assert_eq!(owner_eff["error"], "role_not_allowed");
+
+    // Contributor sees only nc_contrib in /api/my-work and /api/nonconformities.
+    let (status, contrib_work) = get(&app, "/api/my-work", &contrib).await;
+    assert_eq!(status, StatusCode::OK, "{contrib_work}");
+    let contrib_items = all_work_items(&contrib_work);
+    assert!(
+        contrib_items
+            .iter()
+            .any(|item| item["kind"] == "corrective_action" && item["id"] == nc_contrib),
+        "{contrib_work}"
+    );
+    assert!(
+        !contrib_items
+            .iter()
+            .any(|item| item["id"] == nc_owner || item["id"] == nc_mgr),
+        "{contrib_work}"
+    );
+
+    let (status, contrib_list) = get(&app, "/api/nonconformities", &contrib).await;
+    assert_eq!(status, StatusCode::OK, "{contrib_list}");
+    assert_eq!(contrib_list["total"], 1, "{contrib_list}");
+    let contrib_rows = contrib_list["nonconformities"].as_array().unwrap();
+    assert_eq!(contrib_rows.len(), 1, "{contrib_list}");
+    assert_eq!(contrib_rows[0]["id"], nc_contrib, "{contrib_list}");
+
+    let (status, contrib_detail) =
+        get(&app, &format!("/api/nonconformities/{nc_contrib}"), &contrib).await;
+    assert_eq!(status, StatusCode::OK, "{contrib_detail}");
+    let (status, _) = get(&app, &format!("/api/nonconformities/{nc_owner}"), &contrib).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Contributor can update correctiveAction and status to action_completed on nc_contrib.
+    let (status, contrib_updated) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}/revisions"),
+        &contrib,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "contrib",
+            "requestId": "contrib-nc-rev2",
+            "title": "Contributor NC",
+            "description": "Owned by contributor.",
+            "correctiveAction": "Rotated exposed service key and added secret scan.",
+            "ownerMemberId": "contrib",
+            "dueOn": default_due,
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{contrib_updated}");
+    let (status, contrib_readback) =
+        get(&app, &format!("/api/nonconformities/{nc_contrib}"), &contrib).await;
+    assert_eq!(status, StatusCode::OK, "{contrib_readback}");
+    assert_eq!(contrib_readback["nonconformity"]["revision"], 2);
+    assert_eq!(
+        contrib_readback["nonconformity"]["correctiveAction"],
+        "Rotated exposed service key and added secret scan."
+    );
+    assert_eq!(
+        contrib_readback["nonconformity"]["status"],
+        "action_completed"
+    );
+
+    // Contributor attempting to change ownerMemberId or dueOn gets 403 role_not_allowed.
+    let (status, contrib_bad_owner) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}/revisions"),
+        &contrib,
+        json!({
+            "expectedRevision": 2,
+            "workspaceId": workspace,
+            "memberId": "contrib",
+            "requestId": "contrib-nc-reassign-refused",
+            "title": "Contributor NC",
+            "description": "Owned by contributor.",
+            "correctiveAction": "Rotated exposed service key and added secret scan.",
+            "ownerMemberId": "mgr",
+            "dueOn": default_due,
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{contrib_bad_owner}");
+    assert_eq!(contrib_bad_owner["error"], "role_not_allowed");
+
+    let (status, contrib_bad_due) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}/revisions"),
+        &contrib,
+        json!({
+            "expectedRevision": 2,
+            "workspaceId": workspace,
+            "memberId": "contrib",
+            "requestId": "contrib-nc-due-refused",
+            "title": "Contributor NC",
+            "description": "Owned by contributor.",
+            "correctiveAction": "Rotated exposed service key and added secret scan.",
+            "ownerMemberId": "contrib",
+            "dueOn": days_ahead(today, 45),
+            "dueReason": "Unauthorized due date change.",
+            "controlId": null,
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{contrib_bad_due}");
+    assert_eq!(contrib_bad_due["error"], "role_not_allowed");
+
+    let (status, contrib_unchanged) =
+        get(&app, &format!("/api/nonconformities/{nc_contrib}"), &contrib).await;
+    assert_eq!(status, StatusCode::OK, "{contrib_unchanged}");
+    assert_eq!(contrib_unchanged["nonconformity"]["revision"], 2);
+    assert_eq!(
+        contrib_unchanged["nonconformity"]["ownerMemberId"],
+        "contrib"
+    );
+    assert_eq!(
+        contrib_unchanged["nonconformity"]["dueOn"],
+        json!(default_due)
+    );
+
+    // Administrator, Tester, and Participant are refused /api/nonconformities and see no corrective actions.
+    let forbidden = (
+        StatusCode::FORBIDDEN,
+        json!({ "error": "role_not_allowed" }),
+    );
+    for (label, cookie) in [
+        ("administrator", &admin),
+        ("tester", &tester),
+        ("participant", &participant),
+    ] {
+        assert_eq!(
+            get(&app, "/api/nonconformities", cookie).await,
+            forbidden,
+            "{label}"
+        );
+        let (status, work) = get(&app, "/api/my-work", cookie).await;
+        assert_eq!(status, StatusCode::OK, "{label}: {work}");
+        assert!(
+            !all_work_items(&work)
+                .iter()
+                .any(|item| item["kind"] == "corrective_action"),
+            "{label}: {work}"
+        );
+    }
+
+    // Remove Contributor's assignment eligibility (demote to Administrator preset, as missing_owners tests do).
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("contrib")
+    .bind(&[Preset::Administrator][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // ComplianceManager sees nc_contrib as corrective_action with primaryAction == assign_owner and ZERO remediation_task rows.
+    let (status, mgr_work) = get(&app, "/api/my-work", &mgr).await;
+    assert_eq!(status, StatusCode::OK, "{mgr_work}");
+    let mgr_items = all_work_items(&mgr_work);
+    let nc_contrib_rows: Vec<_> = mgr_items
+        .iter()
+        .copied()
+        .filter(|item| item["kind"] == "corrective_action" && item["id"] == nc_contrib)
+        .collect();
+    assert_eq!(nc_contrib_rows.len(), 1, "{mgr_work}");
+    assert_eq!(
+        nc_contrib_rows[0]["primaryAction"], "assign_owner",
+        "{mgr_work}"
+    );
+    assert!(
+        !mgr_items
+            .iter()
+            .any(|item| item["kind"] == "remediation_task"),
+        "{mgr_work}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn completed_internal_audit_locks_status_and_preserves_completer_attribution() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let op_a = sign_in_as(&pool, &app, &workspace, "op-a", Role::Operator, &[]).await;
+    let op_b = sign_in_as(&pool, &app, &workspace, "op-b", Role::Operator, &[]).await;
+    let today = today(&pool).await;
+
+    // Operator A creates an internal audit and completes it.
+    let (status, created) = post(
+        &app,
+        "/api/internal-audits",
+        &op_a,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "ia-lock-1",
+            "title": "Annual Clause 9.2 Audit",
+            "scope": "Production change and access controls",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": days_ago(today, 5),
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent external auditor."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let audit_id = created["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, completed) = post(
+        &app,
+        &format!("/api/internal-audits/{audit_id}/revisions"),
+        &op_a,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "requestId": "ia-lock-complete",
+            "title": "Annual Clause 9.2 Audit",
+            "scope": "Production change and access controls",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": days_ago(today, 5),
+            "status": "completed",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent external auditor.",
+            "auditDate": days_ago(today, 2),
+            "areasCovered": "Access reviews and deployment pipelines",
+            "evidenceReviewed": "Q4 access review export and PR approvals",
+            "summary": "Initial completed audit summary."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{completed}");
+    assert_eq!(completed["audit"]["status"], "completed");
+    assert_eq!(completed["audit"]["completedBy"]["id"], "op-a");
+    let completed_at = completed["audit"]["completedAt"].clone();
+    assert!(completed_at.is_string(), "{completed}");
+    let completed_rev = completed["audit"]["revision"].as_i64().unwrap();
+
+    // Operator B attempting to revert status to in_progress is refused with 409 internal_audit_completed.
+    let (status, revert_attempt) = post(
+        &app,
+        &format!("/api/internal-audits/{audit_id}/revisions"),
+        &op_b,
+        json!({
+            "expectedRevision": completed_rev,
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "ia-lock-revert",
+            "title": "Annual Clause 9.2 Audit",
+            "scope": "Production change and access controls",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": days_ago(today, 5),
+            "status": "in_progress",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent external auditor.",
+            "auditDate": days_ago(today, 2),
+            "areasCovered": "Access reviews and deployment pipelines",
+            "evidenceReviewed": "Q4 access review export and PR approvals",
+            "summary": "Attempting to reopen completed audit."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{revert_attempt}");
+    assert_eq!(revert_attempt["error"], "internal_audit_completed");
+
+    // Operator B attempting to revise a completed audit while keeping status == completed is also refused.
+    let (status, edit_attempt) = post(
+        &app,
+        &format!("/api/internal-audits/{audit_id}/revisions"),
+        &op_b,
+        json!({
+            "expectedRevision": completed_rev,
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "ia-lock-edit",
+            "title": "Annual Clause 9.2 Audit",
+            "scope": "Production change and access controls",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": days_ago(today, 5),
+            "status": "completed",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent external auditor.",
+            "auditDate": days_ago(today, 2),
+            "areasCovered": "Access reviews and deployment pipelines",
+            "evidenceReviewed": "Q4 access review export and PR approvals",
+            "summary": "Edited summary after completion."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{edit_attempt}");
+    assert_eq!(edit_attempt["error"], "internal_audit_completed");
+
+    // Re-read IA and verify completion attribution and summary remained intact.
+    let (status, reread) = get(&app, &format!("/api/internal-audits/{audit_id}"), &op_a).await;
+    assert_eq!(status, StatusCode::OK, "{reread}");
+    assert_eq!(reread["audit"]["status"], "completed");
+    assert_eq!(reread["audit"]["revision"], completed_rev);
+    assert_eq!(reread["audit"]["completedBy"]["id"], "op-a");
+    assert_eq!(reread["audit"]["completedAt"], completed_at);
+    assert_eq!(
+        reread["audit"]["summary"],
+        "Initial completed audit summary."
+    );
+
+    // Operator B records a finding: succeeds (201), increments revision, and preserves op-a's completion attribution.
+    let (status, with_finding) = post(
+        &app,
+        &format!("/api/internal-audits/{audit_id}/findings"),
+        &op_b,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op-b",
+            "requestId": "ia-lock-finding-1",
+            "grade": "minor_nonconformity",
+            "title": "Late access review sign-off",
+            "description": "Recorded after audit completion by another operator."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{with_finding}");
+    assert_eq!(
+        with_finding["audit"]["revision"],
+        completed_rev + 1,
+        "{with_finding}"
+    );
+    assert_eq!(with_finding["audit"]["status"], "completed");
+    assert_eq!(
+        with_finding["audit"]["completedBy"]["id"], "op-a",
+        "{with_finding}"
+    );
+    assert_eq!(
+        with_finding["audit"]["completedAt"], completed_at,
+        "{with_finding}"
+    );
+    assert_eq!(
+        with_finding["audit"]["findings"].as_array().unwrap().len(),
+        1
+    );
+
+    let (status, final_read) = get(&app, &format!("/api/internal-audits/{audit_id}"), &op_a).await;
+    assert_eq!(status, StatusCode::OK, "{final_read}");
+    assert_eq!(final_read["audit"]["revision"], completed_rev + 1);
+    assert_eq!(final_read["audit"]["completedBy"]["id"], "op-a");
+    assert_eq!(final_read["audit"]["completedAt"], completed_at);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn nonconformity_due_date_rule_matches_across_prior_day_exception_and_revision() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let ines = sign_in_as(&pool, &app, &workspace, "ines", Role::Reviewer, &[]).await;
+    let today = today(&pool).await;
+
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-due-fail', 'Production change approval', 'Synthetic check', 'northwind/api',
+                 statement_timestamp(), 'failed'::check_status, 'rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (_, fail_rev) = get(&app, "/api/checks/chk-due-fail/review", &priya).await;
+    let fail_sel = json!({
+        "kind": "check",
+        "checkId": "chk-due-fail",
+        "evidenceRevisionDigest": fail_rev["evidenceRevisionDigest"]
+    });
+
+    let (status, eng) = post(
+        &app,
+        "/api/audit-engagements",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "eng-due-1",
+            "title": "Prior-Day Exception Audit",
+            "reviewerMemberId": "ines",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 30),
+            "selections": [&fail_sel]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/release"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, exception_fb) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/feedback"),
+        &ines,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "ines",
+            "requestId": "fb-due-exception",
+            "action": "disposition",
+            "selection": &fail_sel,
+            "disposition": "exception_noted",
+            "rationale": "Production release merged without secondary approval."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{exception_fb}");
+    let exception_id = exception_fb["id"].as_str().unwrap().to_owned();
+    let exception_id_num: i64 = exception_id.parse().unwrap();
+
+    // Explicitly backdate audit_engagement_feedback.recorded_at by 4 days.
+    let recorded_date: NaiveDate = sqlx::query_scalar(
+        "UPDATE audit_engagement_feedback
+         SET recorded_at = recorded_at - interval '4 days'
+         WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3
+         RETURNING (recorded_at AT TIME ZONE 'UTC')::date",
+    )
+    .bind(&workspace)
+    .bind(&eng_id)
+    .bind(exception_id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let expected_default_due = days_ahead(recorded_date, 30);
+    let today_plus_30 = days_ahead(today, 30);
+    assert_ne!(today_plus_30, expected_default_due);
+
+    // Passing today + 30 without dueReason MUST fail with 400 due_reason_required.
+    let (status, bad_default) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/feedback/{exception_id}/nonconformity"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-due-bad-today30",
+            "severity": "high",
+            "ownerMemberId": "priya",
+            "dueOn": today_plus_30
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_default}");
+    assert_eq!(bad_default["error"], "due_reason_required");
+
+    // Passing dueOn: null succeeds (201) with discoveredOn == recorded_date and defaultDueOn == dueOn == recorded_date + 30.
+    let (status, created) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/feedback/{exception_id}/nonconformity"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-due-default",
+            "severity": "high",
+            "ownerMemberId": "priya",
+            "dueOn": null
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let nc = &created["nonconformity"];
+    let nc_id = nc["id"].as_str().unwrap().to_owned();
+    let nc_title = nc["title"].as_str().unwrap().to_owned();
+    let nc_desc = nc["description"].as_str().unwrap().to_owned();
+    assert_eq!(nc["discoveredOn"], json!(recorded_date));
+    assert_eq!(nc["defaultDueOn"], json!(expected_default_due));
+    assert_eq!(nc["dueOn"], json!(expected_default_due));
+    assert!(nc["dueReason"].is_null());
+
+    // Revising dueOn to recorded_date + 45 without dueReason fails with 400 due_reason_required.
+    let extended_due = days_ahead(recorded_date, 45);
+    let (status, missing_reason) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/revisions"),
+        &priya,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-due-rev-no-reason",
+            "title": &nc_title,
+            "description": &nc_desc,
+            "ownerMemberId": "priya",
+            "dueOn": extended_due,
+            "dueReason": null,
+            "status": "open"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{missing_reason}");
+    assert_eq!(missing_reason["error"], "due_reason_required");
+
+    let (status, after_refusal) = get(&app, &format!("/api/nonconformities/{nc_id}"), &priya).await;
+    assert_eq!(status, StatusCode::OK, "{after_refusal}");
+    assert_eq!(after_refusal["nonconformity"]["revision"], 1);
+    assert_eq!(
+        after_refusal["nonconformity"]["dueOn"],
+        json!(expected_default_due)
+    );
+    assert!(after_refusal["nonconformity"]["dueReason"].is_null());
+
+    // Supplying dueReason succeeds and persists.
+    let (status, extended) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/revisions"),
+        &priya,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-due-rev-with-reason",
+            "title": &nc_title,
+            "description": &nc_desc,
+            "ownerMemberId": "priya",
+            "dueOn": extended_due,
+            "dueReason": "Vendor change freeze requires 45-day window.",
+            "status": "open"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{extended}");
+    assert_eq!(extended["nonconformity"]["revision"], 2);
+    assert_eq!(extended["nonconformity"]["dueOn"], json!(extended_due));
+    assert_eq!(
+        extended["nonconformity"]["dueReason"],
+        "Vendor change freeze requires 45-day window."
+    );
+
+    let (status, extended_readback) =
+        get(&app, &format!("/api/nonconformities/{nc_id}"), &priya).await;
+    assert_eq!(status, StatusCode::OK, "{extended_readback}");
+    assert_eq!(
+        extended_readback["nonconformity"]["dueOn"],
+        json!(extended_due)
+    );
+    assert_eq!(
+        extended_readback["nonconformity"]["dueReason"],
+        "Vendor change freeze requires 45-day window."
+    );
+
+    // Revising back to defaultDueOn with dueReason: null succeeds and clears dueReason.
+    let (status, restored) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/revisions"),
+        &priya,
+        json!({
+            "expectedRevision": 2,
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-due-rev-restore-default",
+            "title": &nc_title,
+            "description": &nc_desc,
+            "ownerMemberId": "priya",
+            "dueOn": expected_default_due,
+            "dueReason": null,
+            "status": "open"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{restored}");
+    assert_eq!(restored["nonconformity"]["revision"], 3);
+    assert_eq!(
+        restored["nonconformity"]["dueOn"],
+        json!(expected_default_due)
+    );
+    assert!(restored["nonconformity"]["dueReason"].is_null());
+
+    let (status, restored_readback) =
+        get(&app, &format!("/api/nonconformities/{nc_id}"), &priya).await;
+    assert_eq!(status, StatusCode::OK, "{restored_readback}");
+    assert_eq!(
+        restored_readback["nonconformity"]["dueOn"],
+        json!(expected_default_due)
+    );
+    assert!(restored_readback["nonconformity"]["dueReason"].is_null());
+}
