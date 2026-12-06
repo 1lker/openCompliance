@@ -1,11 +1,12 @@
 import { Text } from "@astryxdesign/core/Text";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import type { Policy, PolicyState } from "./transport";
 
 /** The policy's state, then its revision as plain text beside the mark: `Approved · Revision 1`. */
-export default function PolicyStatus({ state, revision }: { state: PolicyState; revision?: number }) {
-  return <LifecycleText kind="policy" state={state} detail={revision === undefined ? undefined : `Revision ${revision}`} />;
+export default function PolicyStatus({ state, revision, size }: { state: PolicyState; revision?: number; size?: StatusTextSize }) {
+  return <LifecycleText kind="policy" state={state} detail={revision === undefined ? undefined : `Revision ${revision}`} size={size} />;
 }
 
 export function PolicyNextReview({ policy, prefix }: {
