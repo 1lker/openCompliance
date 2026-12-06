@@ -22,6 +22,7 @@ struct SeedOptions<'a> {
     request_id: &'a str,
     edited_title: Option<(&'a str, &'a str)>,
     extra_requirement: Option<(&'a str, &'a str)>,
+    omit_requirement: Option<&'a str>,
 }
 
 async fn insert_pre_migration_pack(
@@ -57,6 +58,9 @@ async fn insert_pre_migration_pack(
     let mut sections: Vec<Option<bool>> = Vec::with_capacity(pack.requirements.len() + 1);
 
     for (index, req) in pack.requirements.iter().enumerate() {
+        if options.omit_requirement == Some(req.identifier) {
+            continue;
+        }
         positions.push(index as i32);
         identifiers.push(req.identifier);
         let title = match options.edited_title {
@@ -201,6 +205,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
         let edited_digest_ws = format!("edited-dig-{token}");
         let edited_title_ws = format!("edited-ttl-{token}");
         let edited_extra_ws = format!("edited-ext-{token}");
+        let edited_deleted_ws = format!("edited-del-{token}");
 
         for workspace in [
             legacy_ws.as_str(),
@@ -210,6 +215,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
             edited_digest_ws.as_str(),
             edited_title_ws.as_str(),
             edited_extra_ws.as_str(),
+            edited_deleted_ws.as_str(),
         ] {
             sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
                 .bind(workspace)
@@ -232,6 +238,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                     request_id: &format!("shipped-{}", pack.framework),
                     edited_title: None,
                     extra_requirement: None,
+                    omit_requirement: None,
                 },
             )
             .await;
@@ -252,19 +259,33 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 request_id: "custom-sample",
                 edited_title: None,
                 extra_requirement: None,
+                omit_requirement: None,
             },
         )
         .await;
 
-        // Seed five workspace-edited shipped copies that must remain completely untouched:
+        // Seed six workspace-edited shipped copies that must remain completely untouched:
         // edited source_note, edited licence_note, edited content_digest, edited requirement title,
-        // and an extra requirement row.
+        // an extra requirement row, and a deleted requirement row.
         let edited_pack_0 = &PRE_MIGRATION_PACKS[0];
         let edited_pack_1 = &PRE_MIGRATION_PACKS[1 % PRE_MIGRATION_PACKS.len()];
         let edited_pack_2 = &PRE_MIGRATION_PACKS[2 % PRE_MIGRATION_PACKS.len()];
         let edited_pack_3 = &PRE_MIGRATION_PACKS[3 % PRE_MIGRATION_PACKS.len()];
         let edited_pack_4 = &PRE_MIGRATION_PACKS[4 % PRE_MIGRATION_PACKS.len()];
+        let edited_pack_5 = &PRE_MIGRATION_PACKS[5 % PRE_MIGRATION_PACKS.len()];
         let edited_req_id = edited_pack_3.requirements[0].identifier;
+        let deleted_req_id = edited_pack_5
+            .requirements
+            .iter()
+            .rev()
+            .find(|candidate| {
+                !edited_pack_5
+                    .requirements
+                    .iter()
+                    .any(|other| other.parent == Some(candidate.identifier))
+            })
+            .unwrap()
+            .identifier;
         const CUSTOM_SOURCE_NOTE: &str = "Workspace custom source note.";
         const CUSTOM_LICENCE_NOTE: &str = "Workspace custom licence note.";
         const CUSTOM_DIGEST: &str =
@@ -285,6 +306,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 request_id: "edited-source",
                 edited_title: None,
                 extra_requirement: None,
+                omit_requirement: None,
             },
         )
         .await;
@@ -300,6 +322,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 request_id: "edited-licence",
                 edited_title: None,
                 extra_requirement: None,
+                omit_requirement: None,
             },
         )
         .await;
@@ -315,6 +338,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 request_id: "edited-digest",
                 edited_title: None,
                 extra_requirement: None,
+                omit_requirement: None,
             },
         )
         .await;
@@ -330,6 +354,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 request_id: "edited-title",
                 edited_title: Some((edited_req_id, CUSTOM_TITLE)),
                 extra_requirement: None,
+                omit_requirement: None,
             },
         )
         .await;
@@ -345,6 +370,23 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 request_id: "edited-extra",
                 edited_title: None,
                 extra_requirement: Some((EXTRA_REQ_ID, EXTRA_REQ_TITLE)),
+                omit_requirement: None,
+            },
+        )
+        .await;
+        let edited_deleted_id = insert_pre_migration_pack(
+            &pool,
+            edited_pack_5,
+            SeedOptions {
+                workspace: &edited_deleted_ws,
+                origin: "shipped",
+                source_note: edited_pack_5.old_source_note,
+                licence_note: edited_pack_5.old_licence_note,
+                digest: edited_pack_5.old_digest,
+                request_id: "edited-deleted",
+                edited_title: None,
+                extra_requirement: None,
+                omit_requirement: Some(deleted_req_id),
             },
         )
         .await;
@@ -609,6 +651,34 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 read_titles(&pool, &edited_extra_ws, edited_extra_id).await,
                 expected_extra_titles,
                 "run {run}: edited extra-requirement pack titles changed"
+            );
+
+            // Deleted requirement row must keep the pack untouched.
+            let (_, src, lic, dig) = read_pack_row(
+                &pool,
+                &edited_deleted_ws,
+                "shipped",
+                edited_pack_5.framework,
+                edited_pack_5.edition,
+            )
+            .await;
+            assert_eq!(
+                (src.as_str(), lic.as_str(), dig.as_str()),
+                (
+                    edited_pack_5.old_source_note,
+                    edited_pack_5.old_licence_note,
+                    edited_pack_5.old_digest,
+                ),
+                "run {run}: edited deleted-requirement pack notes/digest changed"
+            );
+            let expected_deleted_titles: Vec<(String, String)> = expected_old_titles(edited_pack_5)
+                .into_iter()
+                .filter(|(id, _)| id != deleted_req_id)
+                .collect();
+            assert_eq!(
+                read_titles(&pool, &edited_deleted_ws, edited_deleted_id).await,
+                expected_deleted_titles,
+                "run {run}: edited deleted-requirement pack titles changed"
             );
         }
     };
