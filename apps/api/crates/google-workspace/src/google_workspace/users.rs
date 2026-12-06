@@ -62,6 +62,7 @@ pub struct Parameters {
     break_glass_accounts: BTreeSet<String>,
     min_super_admins: usize,
     max_super_admins: usize,
+    leaver_grace_days: Option<u32>,
 }
 
 impl Default for Parameters {
@@ -71,6 +72,7 @@ impl Default for Parameters {
             break_glass_accounts: BTreeSet::new(),
             min_super_admins: Self::DEFAULT_MIN_SUPER_ADMINS,
             max_super_admins: Self::DEFAULT_MAX_SUPER_ADMINS,
+            leaver_grace_days: None,
         }
     }
 }
@@ -124,6 +126,17 @@ impl Parameters {
 
     pub fn max_super_admins(&self) -> usize {
         self.max_super_admins
+    }
+
+    /// The days after a person's end date that the account of someone who left may still sign
+    /// in. The research states no value, so it has no default: `None` until the operator sets it.
+    pub fn with_leaver_grace_days(mut self, days: Option<u32>) -> Self {
+        self.leaver_grace_days = days;
+        self
+    }
+
+    pub fn leaver_grace_days(&self) -> Option<u32> {
+        self.leaver_grace_days
     }
 }
 

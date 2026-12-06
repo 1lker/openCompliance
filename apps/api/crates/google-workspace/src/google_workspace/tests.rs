@@ -526,6 +526,7 @@ fn the_setup_guide_and_the_compose_file_name_every_setting_of_the_user_tests() {
         "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS",
         "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS",
         "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS",
+        "OPEN_COMPLIANCE_GOOGLE_LEAVER_GRACE_DAYS",
     ] {
         assert!(
             section.contains(&format!("`{setting}`")),

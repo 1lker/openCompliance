@@ -204,11 +204,13 @@ const EXCLUDED_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS";
 const BREAK_GLASS_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS";
 const MIN_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS";
 const MAX_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS";
-const USER_TEST_SETTINGS: [&str; 4] = [
+const LEAVER_GRACE_DAYS: &str = "OPEN_COMPLIANCE_GOOGLE_LEAVER_GRACE_DAYS";
+const USER_TEST_SETTINGS: [&str; 5] = [
     EXCLUDED_ACCOUNTS,
     BREAK_GLASS_ACCOUNTS,
     MIN_SUPER_ADMINS,
     MAX_SUPER_ADMINS,
+    LEAVER_GRACE_DAYS,
 ];
 
 /// One setting; an empty value, which is how the compose file passes an unset one, counts as
@@ -240,16 +242,31 @@ fn count(read: Lookup<'_>, key: &str, default: usize) -> io::Result<usize> {
     })
 }
 
+/// A number of whole days, or `None` when it is unset: a setting with no default.
+fn days(read: Lookup<'_>, key: &str) -> io::Result<Option<u32>> {
+    value(read, key)
+        .map(|value| {
+            value
+                .trim()
+                .parse()
+                .map_err(|_| io::Error::other(format!("{key} must be a whole number of days")))
+        })
+        .transpose()
+}
+
 /// The optional settings of the tests over the full user list. Each unset setting keeps the
-/// default the library documents, and each refusal names the setting.
+/// default the library documents, or stays unset where it has none, and each refusal names the
+/// setting.
 fn load_parameters(read: Lookup<'_>) -> io::Result<Parameters> {
     let min = count(read, MIN_SUPER_ADMINS, Parameters::DEFAULT_MIN_SUPER_ADMINS)?;
     let max = count(read, MAX_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS)?;
+    let grace = days(read, LEAVER_GRACE_DAYS)?;
     Parameters::new(user_id_list(read, EXCLUDED_ACCOUNTS))
         .map_err(|_| not_user_ids(EXCLUDED_ACCOUNTS))?
         .with_break_glass_accounts(user_id_list(read, BREAK_GLASS_ACCOUNTS))
         .map_err(|_| not_user_ids(BREAK_GLASS_ACCOUNTS))?
         .with_super_admin_limits(min, max)
+        .map(|parameters| parameters.with_leaver_grace_days(grace))
         .map_err(|_| {
             io::Error::other(format!(
                 "{MIN_SUPER_ADMINS} must not be above {MAX_SUPER_ADMINS}"

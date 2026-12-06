@@ -30,7 +30,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
-    connector_inventory,
+    connector_inventory, hr_roster,
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_RIPPLING_WORKSPACE";
@@ -346,8 +346,9 @@ pub struct Claim {
 }
 
 /// Stores a run in the caller's transaction: its check through the connector contract, health,
-/// the receipt and, for an operator's run, its Activity event. Refused when the connector was
-/// disconnected while the run read.
+/// the receipt, the people roster the people tests of other connectors read and, for an
+/// operator's run, its Activity event. Refused when the connector was disconnected while the run
+/// read.
 pub async fn store_run(
     connection: &mut PgConnection,
     config: &Config,
@@ -398,6 +399,13 @@ pub async fn store_run(
     .bind(&check_id)
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
+    .await?;
+    hr_roster::record(
+        connection,
+        &config.workspace,
+        Provider::Rippling,
+        &rules::roster(&receipt.inputs),
+    )
     .await?;
     if let Some(member) = member {
         access::event(

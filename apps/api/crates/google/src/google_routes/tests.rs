@@ -40,6 +40,12 @@ fn the_user_test_settings_keep_their_defaults_when_unset_or_empty_and_read_lists
         (parameters.min_super_admins(), parameters.max_super_admins()),
         (1, 3)
     );
+    // The leaver grace days have no default: unset stays unset, and zero is a value.
+    assert_eq!(Parameters::default().leaver_grace_days(), None);
+    for (value, days) in [(" 14 ", 14), ("0", 0)] {
+        let parameters = load_parameters(&settings(&[(LEAVER_GRACE_DAYS, value)])).unwrap();
+        assert_eq!(parameters.leaver_grace_days(), Some(days), "{value}");
+    }
 }
 
 #[test]
@@ -52,6 +58,9 @@ fn a_malformed_user_test_setting_is_refused_and_named() {
         (MAX_SUPER_ADMINS, "-1"),
         // Above the default maximum.
         (MIN_SUPER_ADMINS, "9"),
+        (LEAVER_GRACE_DAYS, "two weeks"),
+        (LEAVER_GRACE_DAYS, "-1"),
+        (LEAVER_GRACE_DAYS, "1.5"),
     ] {
         let error = load_parameters(&settings(&[(key, value)])).unwrap_err();
         assert!(error.to_string().contains(key), "{key}={value}: {error}");

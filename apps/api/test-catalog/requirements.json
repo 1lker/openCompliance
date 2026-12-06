@@ -1885,6 +1885,31 @@
       ]
     },
     {
+      "rule": "google-workspace.leavers-suspended",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-leavers-suspended"
+      },
+      "review": "Evidences that the account of every person the HR roster records as having left can no longer sign in once the grace days after their end date have passed, so their access is removed when it is no longer authorised. Returning equipment and duties after leaving are not read.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-workspace.selected-super-admin-2sv",
       "source": {
         "file": "tests-google-workspace.json",

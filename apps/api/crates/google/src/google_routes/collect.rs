@@ -21,6 +21,7 @@ use crate::{
         health::{self, HealthChange},
         store,
     },
+    hr_roster,
 };
 
 pub(crate) const COLLECTED: &str = "google_workspace_collected";
@@ -213,8 +214,9 @@ pub async fn record(
 }
 
 /// Records the checks that judge the full user list of one collection, in the caller's
-/// transaction and beside the administrator check. The connection's health stays with the
-/// administrator collection.
+/// transaction and beside the administrator check: the leaver check joins the list with the
+/// latest people roster an HR connector recorded for the workspace. The connection's health stays
+/// with the administrator collection.
 pub(crate) async fn record_tests(
     connection: &mut PgConnection,
     workspace: &str,
@@ -224,6 +226,7 @@ pub(crate) async fn record_tests(
     granted: &[String],
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
+    let roster = hr_roster::latest(connection, workspace).await?;
     let run = google_directory::Run {
         customer,
         granted,
@@ -234,6 +237,7 @@ pub(crate) async fn record_tests(
         google_directory::all_users_result(&run, reading, parameters),
         google_directory::super_admin_count_result(&run, reading, parameters),
         google_directory::enforcement_result(&run, reading, parameters),
+        google_directory::leavers_result(workspace, &run, reading, roster.as_ref(), parameters),
     ];
     for result in &results {
         store::record(connection, workspace, result)

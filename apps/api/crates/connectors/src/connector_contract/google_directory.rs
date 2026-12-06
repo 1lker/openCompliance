@@ -1,7 +1,8 @@
 //! The Google Workspace tests that read the full user list and the enforcement policies:
-//! 2-Step Verification enrollment of every active user, the number of super admins, and
-//! enforcement for every organizational unit and group. Each is a pure function of one reading, so
-//! a stored record carries every input and replays offline to the outcome the run recorded.
+//! 2-Step Verification enrollment of every active user, the number of super admins, enforcement
+//! for every organizational unit and group, and the accounts of the people who left ([`leavers`]).
+//! Each is a pure function of one reading, so a stored record carries every input and replays
+//! offline to the outcome the run recorded.
 //!
 //! A record lists the accounts that decide the outcome in full: every account that fails, every
 //! account the operator excluded and every super admin counted. The accounts that pass are counted
@@ -22,6 +23,10 @@ use super::{
     catalog::{CatalogRule, RuleVersion},
     google::reason,
 };
+
+pub mod leavers;
+
+pub use leavers::{LEAVERS_SUSPENDED, LEAVERS_SUSPENDED_CATALOG, leavers_result};
 
 pub const ALL_USERS_2SV: RuleIdentity = RuleIdentity {
     id: "google-workspace.all-users-2sv",
