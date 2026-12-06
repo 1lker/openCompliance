@@ -279,7 +279,7 @@ test("shows a first-load skeleton, keeps the facts strip to at most five items, 
   const panel = coveragePanel(page);
   try {
     await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
-    await expect(panel.locator('[aria-busy="true"] [aria-hidden="true"]')).toBeVisible();
+    await expect(panel.locator('[aria-busy="true"] [aria-hidden="true"]').first()).toBeVisible();
     await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
     await expect(panel.getByRole("progressbar")).toHaveCount(0);
   } finally {
@@ -318,7 +318,7 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
   await refresh.click();
   const alert = panel.getByRole("alert");
   await expect(alert).toHaveCount(1);
-  const banner = panel.locator(".astryx-banner").filter({ has: alert });
+  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(banner).toHaveCount(1);
   await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
   const loadedTime = banner.locator("time[datetime]");

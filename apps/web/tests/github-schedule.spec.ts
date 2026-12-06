@@ -641,7 +641,7 @@ test("renders the GitHub mark on the schedule region, shows a first-load skeleto
 
   const loadAlert = panel.getByRole("alert");
   await expect(loadAlert).toHaveCount(1);
-  const loadBanner = panel.locator(".astryx-banner").filter({ has: loadAlert });
+  const loadBanner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(loadBanner.getByRole("heading", { level: 3 })).toBeVisible();
   await loadBanner.getByRole("button", { name: "Retry", exact: true }).click();
 
