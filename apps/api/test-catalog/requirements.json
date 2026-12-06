@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated encrypted backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault IAM, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their verbatim Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12, ART-23 and adding supported vendor OS/runtime lifecycle checks under Article 34(e); ART-35 mirroring ART-6, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated encrypted backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault IAM, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS/runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify.",
   "rules": [
     {
       "rule": "aws-access-analyzer-enabled",
@@ -62,8 +62,22 @@
         "file": "tests-aws.json",
         "test": "aws-backup-plan-coverage-and-jobs"
       },
-      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window. For the EU and UK packs, active backup plans with enforced retention and recent successful jobs directly evidence NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -83,6 +97,13 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -153,8 +174,22 @@
         "file": "tests-aws.json",
         "test": "aws-backup-restore-testing"
       },
-      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. For the EU and UK packs, periodic validated restore jobs directly evidence NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -175,6 +210,13 @@
           "requirements": [
             "DORA-ART-12(1)-(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -184,8 +226,22 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-access-controls"
       },
-      "review": "Evidences from AWS Backup vault access policies, Vault Lock state, and IAM authorization details that no unprivileged or non-backup privileged principal outside the approved backup administrators can read, restore, modify, or delete backups. For the EU and UK packs, restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences from AWS Backup vault access policies, Vault Lock state, and IAM authorization details that no unprivileged or non-backup privileged principal outside the approved backup administrators can read, restore, modify, or delete backups. Restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -214,6 +270,13 @@
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -223,8 +286,22 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-lock-immutability"
       },
-      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention. For the EU and UK packs, irreversible retention locks preventing modification or deletion of backups directly evidence NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -245,6 +322,13 @@
           "requirements": [
             "DORA-ART-12(1)-(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -254,8 +338,22 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-security-and-resilience"
       },
-      "review": "Evidences that AWS Backup vaults and recovery points are encrypted and that active backup plans satisfy the operator's cross-Region, cross-account, or air-gapped resilience policy. For the EU and UK packs, encrypted backup vaults and cross-location or air-gapped resilience directly evidence NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35).",
+      "review": "Evidences that AWS Backup vaults and recovery points are encrypted and that active backup plans satisfy the operator's cross-Region, cross-account, or air-gapped resilience policy. Encrypted backup vaults and recovery points with cross-location or air-gapped resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -278,6 +376,13 @@
             "DORA-ART-12(1)-(3)",
             "RTS-1774-ART-6",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -561,7 +666,7 @@
         "file": "tests-aws.json",
         "test": "aws-documentdb-manual-snapshot-not-public"
       },
-      "review": "Evidences that no manual DocumentDB cluster snapshot, a copy of the cluster's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that no manual DocumentDB cluster snapshot, a copy of the cluster's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -603,7 +708,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -688,7 +794,7 @@
         "file": "tests-aws.json",
         "test": "aws-ec2-ebs-snapshots-not-public"
       },
-      "review": "Evidences that no EBS snapshot, a copy of a volume's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that no EBS snapshot, a copy of a volume's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -722,7 +828,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -899,7 +1006,7 @@
         "file": "tests-aws.json",
         "test": "aws-ec2-no-public-amis"
       },
-      "review": "Evidences that no machine image of the account, a copy of its disks, is shared with every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that no machine image of the account, a copy of its disks, is shared with every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -933,7 +1040,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -951,7 +1059,7 @@
         "file": "tests-aws.json",
         "test": "aws-ecr-no-public-repository-policy"
       },
-      "review": "Evidences that no private ECR repository's policy lets everyone pull or push its images. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that no private ECR repository's policy lets everyone pull or push its images. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -995,7 +1103,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -1531,7 +1640,7 @@
         "file": "tests-aws.json",
         "test": "aws-kms-keys-not-public"
       },
-      "review": "Evidences that no customer managed KMS key's policy lets everyone use or manage the key that protects the account's encrypted data. For the EU and UK packs, preventing public access to cryptographic keys directly evidences NIS2 key management (CIR-9.2), DORA cryptographic key management (RTS-1774-ART-7) and UK GDPR Article 32.",
+      "review": "Evidences that no customer managed KMS key's policy lets everyone use or manage the key that protects the account's encrypted data. For the EU and UK packs, preventing public access to cryptographic keys directly evidences NIS2 key management (CIR-9.2), DORA cryptographic key management (RTS-1774-ART-7, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1579,7 +1688,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-7"
+            "RTS-1774-ART-7",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -1800,7 +1910,7 @@
         "file": "tests-aws.json",
         "test": "aws-neptune-snapshots-not-public"
       },
-      "review": "Evidences that no manual Neptune cluster snapshot, a copy of the cluster's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that no manual Neptune cluster snapshot, a copy of the cluster's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1842,7 +1952,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2133,7 +2244,7 @@
         "file": "tests-aws.json",
         "test": "aws-rds-snapshots-not-public"
       },
-      "review": "Evidences that no manual database snapshot, a copy of a database's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that no manual database snapshot, a copy of a database's data, can be restored by every AWS account. For the EU and UK packs, blocking public cross-account sharing of data copies directly evidences DORA system data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2175,7 +2286,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2593,7 +2705,7 @@
         "file": "tests-aws.json",
         "test": "aws-s3-account-public-access-block"
       },
-      "review": "Evidences that S3 Block Public Access stops public access to the account's buckets and objects. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that S3 Block Public Access stops public access to the account's buckets and objects. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2644,7 +2756,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2669,8 +2782,22 @@
         "file": "tests-aws.json",
         "test": "aws-s3-object-lock-compliance"
       },
-      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention. For the EU and UK packs, irreversible retention locks preventing modification or deletion of backups directly evidence NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -2691,6 +2818,13 @@
           "requirements": [
             "DORA-ART-12(1)-(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -2700,7 +2834,7 @@
         "file": "tests-aws.json",
         "test": "aws-securityhub-enabled"
       },
-      "review": "Evidences that Security Hub CSPM evaluates resource configurations against a security standard in every Region. For the EU and UK packs, continuous evaluation of resource configurations against a standard directly evidences NIS2 configuration monitoring (CIR-6.3.1), DORA secure configuration baseline verification (RTS-1774-ART-11) and UK GDPR Article 32(1)(d).",
+      "review": "Evidences that Security Hub CSPM evaluates resource configurations against a security standard in every Region. For the EU and UK packs, continuous evaluation of resource configurations against a standard directly evidences NIS2 configuration monitoring (CIR-6.3.1), DORA secure configuration baseline verification (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32(1)(d).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2734,7 +2868,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2752,7 +2887,7 @@
         "file": "tests-aws.json",
         "test": "aws-sns-topic-policy-not-public"
       },
-      "review": "Evidences that no SNS topic's access policy lets everyone publish to the topic or subscribe to its messages. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that no SNS topic's access policy lets everyone publish to the topic or subscribe to its messages. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2796,7 +2931,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2821,7 +2957,7 @@
         "file": "tests-aws.json",
         "test": "aws-sqs-queue-policy-not-public"
       },
-      "review": "Evidences that no SQS queue's access policy lets everyone send, read or delete its messages. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that no SQS queue's access policy lets everyone send, read or delete its messages. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2865,7 +3001,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2890,7 +3027,7 @@
         "file": "tests-aws.json",
         "test": "aws-ssm-app-control-compliance"
       },
-      "review": "Evidences from AWS Systems Manager compliance items and State Manager associations that running internet-facing and internal EC2 servers report COMPLIANT for the operator's designated application control policy. For the EU and UK packs, enforcing application allow-listing policies on servers directly evidences NIS2 protection against unauthorised software (CIR-6.9.2), DORA authorised-software controls (RTS-1774-ART-11) and Cyber Essentials application allow listing (CE-5.3).",
+      "review": "Evidences from AWS Systems Manager compliance items and State Manager associations that running internet-facing and internal EC2 servers report COMPLIANT for the operator's designated application control policy. For the EU and UK packs, enforcing application allow-listing policies on servers directly evidences NIS2 protection against unauthorised software (CIR-6.9.2), DORA authorised-software controls (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials application allow listing (CE-5.3).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -2911,7 +3048,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -2929,7 +3067,7 @@
         "file": "tests-aws.json",
         "test": "aws-ssm-documents-not-public"
       },
-      "review": "Evidences that no Systems Manager document of the account is shared with every AWS account, and that block public sharing is on in every Region. For the EU and UK packs, blocking public cross-account sharing of SSM documents directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33) and UK GDPR Article 32, but not Cyber Essentials unauthenticated-access rules (CE-2.5) because cross-account sharing still requires an authenticated AWS account.",
+      "review": "Evidences that no Systems Manager document of the account is shared with every AWS account, and that block public sharing is on in every Region. For the EU and UK packs, blocking public cross-account sharing of SSM documents directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35) and UK GDPR Article 32, but not Cyber Essentials unauthenticated-access rules (CE-2.5) because cross-account sharing still requires an authenticated AWS account.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2973,7 +3111,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -3023,7 +3162,7 @@
         "file": "tests-aws.json",
         "test": "aws-ssm-windows-feature-inventory"
       },
-      "review": "Evidences from AWS Systems Manager Windows role and application inventory that Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5 (including 2.0 and 3.0) are disabled or removed on managed Windows servers. For the EU and UK packs, verifying that unnecessary legacy Windows components are disabled or removed directly evidences NIS2 security-configuration monitoring (CIR-6.3.1), DORA secure configuration baselines (RTS-1774-ART-11) and Cyber Essentials removing unnecessary software (CE-2.3).",
+      "review": "Evidences from AWS Systems Manager Windows role and application inventory that Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5 (including 2.0 and 3.0) are disabled or removed on managed Windows servers. For the EU and UK packs, verifying that unnecessary legacy Windows components are disabled or removed directly evidences NIS2 security-configuration monitoring (CIR-6.3.1), DORA secure configuration baselines (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials removing unnecessary software (CE-2.3).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3045,7 +3184,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -3239,7 +3379,7 @@
         "file": "tests-azure.json",
         "test": "azure-keyvault-recoverable"
       },
-      "review": "Evidences that key vaults keep deleted keys and secrets recoverable and protected from purge. For the EU and UK packs, keeping deleted cryptographic keys recoverable and protected from purge directly evidences NIS2 key management (CIR-9.2), DORA cryptographic key management (RTS-1774-ART-7) and UK GDPR Article 32.",
+      "review": "Evidences that key vaults keep deleted keys and secrets recoverable and protected from purge. For the EU and UK packs, keeping deleted cryptographic keys recoverable and protected from purge directly evidences NIS2 key management (CIR-9.2), DORA cryptographic key management (RTS-1774-ART-7, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3280,7 +3420,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-7"
+            "RTS-1774-ART-7",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -3528,7 +3669,7 @@
         "file": "tests-azure.json",
         "test": "azure-storage-no-public-blob-access"
       },
-      "review": "Evidences that no storage account allows anonymous public read access to its blobs. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that no storage account allows anonymous public read access to its blobs. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3579,7 +3720,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -4737,7 +4879,7 @@
         "file": "tests-github.json",
         "test": "github-repository-visibility-approved"
       },
-      "review": "Evidences that no repository's source code is public unless the operator approved that repository to be public. For the EU and UK packs, keeping unapproved repositories private directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, not RTS-1774-ART-16 source-code integrity), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that no repository's source code is public unless the operator approved that repository to be public. For the EU and UK packs, keeping unapproved repositories private directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35, not RTS-1774-ART-16 source-code integrity), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -4781,7 +4923,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -4886,7 +5029,7 @@
         "file": "tests-github.json",
         "test": "github-secret-alerts-resolved"
       },
-      "review": "Evidences that secret scanning is on and every credential it finds committed to a repository has its alert closed within the days the operator set, remediating credential leakage that could permit unauthorised access. For the EU and UK packs, remediating committed credentials within SLA directly evidences NIS2 confidential credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that secret scanning is on and every credential it finds committed to a repository has its alert closed within the days the operator set, remediating credential leakage that could permit unauthorised access. For the EU and UK packs, remediating committed credentials within SLA directly evidences NIS2 confidential credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -4934,7 +5077,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -4952,7 +5096,7 @@
         "file": "tests-github.json",
         "test": "github-secret-scanning-enabled"
       },
-      "review": "Evidences that secret scanning and push protection detect and block credentials committed to every in-scope repository. For the EU and UK packs, detecting and blocking committed credentials directly evidences NIS2 confidential credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11) and UK GDPR Article 32.",
+      "review": "Evidences that secret scanning and push protection detect and block credentials committed to every in-scope repository. For the EU and UK packs, detecting and blocking committed credentials directly evidences NIS2 confidential credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -5001,7 +5145,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -5058,8 +5203,22 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-plan-coverage-and-jobs"
       },
-      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window. For the EU and UK packs, active backup plans with enforced retention and recent successful jobs directly evidence NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -5080,6 +5239,13 @@
           "requirements": [
             "DORA-ART-12(1)-(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -5089,8 +5255,22 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-restore-operations"
       },
-      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. For the EU and UK packs, periodic validated restore jobs directly evidence NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -5111,6 +5291,13 @@
           "requirements": [
             "DORA-ART-12(1)-(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -5120,8 +5307,22 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-iam-controls"
       },
-      "review": "Evidences that Backup and DR vaults restrict access and that no unprivileged or non-backup privileged principal outside the approved backup administrators holds backup read, restore, modify, delete, or broad project roles on the vault host project. For the EU and UK packs, restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that Backup and DR vaults restrict access and that no unprivileged or non-backup privileged principal outside the approved backup administrators holds backup read, restore, modify, delete, or broad project roles on the vault host project. Restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -5150,6 +5351,13 @@
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -5159,8 +5367,22 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-immutability-lock"
       },
-      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention. For the EU and UK packs, irreversible retention locks preventing modification or deletion of backups directly evidence NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -5181,6 +5403,13 @@
           "requirements": [
             "DORA-ART-12(1)-(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -5190,8 +5419,22 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-security-and-resilience"
       },
-      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements. For the EU and UK packs, encrypted backup vaults and cross-location or air-gapped resilience directly evidence NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35).",
+      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements. Encrypted backup vaults with access restriction, retention and approved location resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and access protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -5215,6 +5458,13 @@
             "RTS-1774-ART-6",
             "RTS-1774-ART-35"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -5224,7 +5474,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-bucket-not-public"
       },
-      "review": "Evidences that no Cloud Storage bucket outside the intentionally public list grants access to everyone. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
+      "review": "Evidences that no Cloud Storage bucket outside the intentionally public list grants access to everyone. For the EU and UK packs, blocking public access directly evidences NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), UK GDPR Article 32 and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -5275,7 +5525,8 @@
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-21",
-            "RTS-1774-ART-33"
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -5544,7 +5795,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-osconfig-app-control-policies"
       },
-      "review": "Evidences that running internet-facing and internal Compute Engine VMs report COMPLIANT for the operator's designated application control VM Manager OS Policy Assignments. For the EU and UK packs, enforcing application allow-listing policies on servers directly evidences NIS2 protection against unauthorised software (CIR-6.9.2), DORA authorised-software controls (RTS-1774-ART-11) and Cyber Essentials application allow listing (CE-5.3).",
+      "review": "Evidences that running internet-facing and internal Compute Engine VMs report COMPLIANT for the operator's designated application control VM Manager OS Policy Assignments. For the EU and UK packs, enforcing application allow-listing policies on servers directly evidences NIS2 protection against unauthorised software (CIR-6.9.2), DORA authorised-software controls (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials application allow listing (CE-5.3).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -5565,7 +5816,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -5583,7 +5835,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-osconfig-windows-inventory"
       },
-      "review": "Evidences from full VM Manager OS Config inventories that running Windows Compute Engine VMs do not have standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) installed; OS Config inventory does not report Windows Optional Features such as PowerShell 2.0 (ISM-1621). For the EU and UK packs, verifying that unnecessary legacy Windows components are disabled or removed directly evidences NIS2 security-configuration monitoring (CIR-6.3.1), DORA secure configuration baselines (RTS-1774-ART-11) and Cyber Essentials removing unnecessary software (CE-2.3).",
+      "review": "Evidences from full VM Manager OS Config inventories that running Windows Compute Engine VMs do not have standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) installed; OS Config inventory does not report Windows Optional Features such as PowerShell 2.0 (ISM-1621). For the EU and UK packs, verifying that unnecessary legacy Windows components are disabled or removed directly evidences NIS2 security-configuration monitoring (CIR-6.3.1), DORA secure configuration baselines (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials removing unnecessary software (CE-2.3).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -5604,7 +5856,8 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
-            "RTS-1774-ART-11"
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {
@@ -5794,8 +6047,22 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-storage-bucket-lock-immutability"
       },
-      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention. For the EU and UK packs, irreversible retention locks preventing modification or deletion of backups directly evidence NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -5815,6 +6082,13 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
