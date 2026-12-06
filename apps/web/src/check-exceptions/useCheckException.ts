@@ -33,6 +33,8 @@ export function useCheckException(
   const [saving, setSaving] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState("");
+  /** The server's refusal of this member as approver of the decision they submitted. */
+  const [approverError, setApproverError] = useState("");
   const toast = useActionToast();
   const [conflict, setConflict] = useState<"revision" | "proposal">();
   /** The exception the server refused this member as approver of, and why. */
@@ -96,6 +98,8 @@ export function useCheckException(
       setStatus("ready");
       setConflict(undefined);
       setError("");
+      // A control owner's refusal holds until the server answers again: ownership may have moved since.
+      setRefusedApprover(undefined);
     } catch (failure) {
       if (!signal.aborted && !(await rejectScope(failure, signal))) setStatus("error");
     } finally {
@@ -155,6 +159,7 @@ export function useCheckException(
     const { controller, signal } = operation;
     setSaving(true);
     setError("");
+    setApproverError("");
     const key = input.kind === "retest" ? JSON.stringify(["retest", input.exception.id, input.remediation.id]) : JSON.stringify(input);
     const requestId = requests.current.get(key) ?? createReviewRequestId();
     requests.current.set(key, requestId);
@@ -177,7 +182,14 @@ export function useCheckException(
         ? approverRefusals[failure.code] : undefined;
       if (refusal && input.kind === "decision") {
         setRefusedApprover({ exceptionId: input.exceptionId, reason: refusal });
-        setError(notIndependentText(refusal, input.decision));
+        setApproverError(notIndependentText(refusal, input.decision));
+        return;
+      }
+      // A marked approval from a member the server finds independent: the control they owned has moved on.
+      if (input.kind === "decision" && input.singleOperator && failure instanceof ExceptionApiError && failure.status === 400
+        && failure.code === "invalid_request" && refusedApprover?.exceptionId === input.exceptionId) {
+        setRefusedApprover(undefined);
+        setError("You are now an independent approver of this exception. Save the decision again.");
         return;
       }
       if (await rejectScope(failure, signal)) return;
@@ -207,14 +219,19 @@ export function useCheckException(
   }
 
   return {
-    data, status, formOpen, saving, rechecking, error, conflict, canPropose, canDecide, canLinkRetest, reload, save,
+    data, status, formOpen, saving, rechecking, error, approverError, conflict, canPropose, canDecide, canLinkRetest, reload, save,
     notIndependent,
     pendingElsewhere,
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
     /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
     replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
-    openForm: () => { setError(""); setFormOpen(true); },
-    closeForm: () => { if (!pending.current) setFormOpen(false); },
+    openForm: () => { setError(""); setApproverError(""); setRefusedApprover(undefined); setFormOpen(true); },
+    closeForm: () => {
+      if (pending.current) return;
+      setFormOpen(false);
+      setApproverError("");
+      setRefusedApprover(undefined);
+    },
     ownerAccessError,
   };
 }
