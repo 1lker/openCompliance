@@ -20,6 +20,7 @@ import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../statu
 import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText, type ConnectionHealthState } from "../status/ConnectorHealthText";
 import { COVERAGE_FORMS, CoverageText, type Coverage } from "../status/CoverageText";
 import { DISPOSITION_FORMS, DispositionText, type Disposition } from "../status/DispositionText";
+import { SETUP_STAGE_FORMS, SetupStageText, type SetupStageState } from "../status/SetupStageText";
 import { DueText, type TimeState } from "../status/DueText";
 import { LIFECYCLES, LifecycleText, type LifecycleKind, type LifecycleState } from "../status/LifecycleText";
 import { OC_ICON_NAMES } from "../icons";
@@ -46,6 +47,7 @@ const checkResults = Object.keys(CHECK_RESULT_FORMS) as CheckResult[];
 const healthStates = Object.keys(CONNECTOR_HEALTH_FORMS) as ConnectionHealthState[];
 const coverages = Object.keys(COVERAGE_FORMS) as Coverage[];
 const dispositions = Object.keys(DISPOSITION_FORMS) as Disposition[];
+const setupStages = Object.keys(SETUP_STAGE_FORMS) as SetupStageState[];
 const lifecycleKinds = Object.keys(LIFECYCLES) as LifecycleKind[];
 const timeStates: { state: TimeState; date: string | null; prefix?: string }[] = [
   { state: "overdue", date: "2026-11-28" },
@@ -165,6 +167,12 @@ export default function Gallery() {
           ))}
         </Group>
 
+        <Group id="gallery-setup-stage" title="Setup stage">
+          {setupStages.map((state) => (
+            <Specimen key={state} id={`setup-stage-${state}`} label={state}><SetupStageText state={state} /></Specimen>
+          ))}
+        </Group>
+
         <Group id="gallery-lifecycle" title="Lifecycle">
           {lifecycleKinds.flatMap((kind) => (Object.keys(LIFECYCLES[kind]) as LifecycleState<typeof kind>[]).map((state) => (
             <Specimen key={`${kind}-${state}`} id={`lifecycle-${kind}-${state}`} label={`${kind}: ${state}`}>
@@ -190,6 +198,9 @@ export default function Gallery() {
           <Specimen id="unknown-coverage" label="coverage"><CoverageText coverage={unknownValue as Coverage} /></Specimen>
           <Specimen id="unknown-disposition" label="disposition">
             <DispositionText disposition={unknownValue as Disposition} />
+          </Specimen>
+          <Specimen id="unknown-setup-stage" label="setup stage">
+            <SetupStageText state={unknownValue as SetupStageState} />
           </Specimen>
           <Specimen id="unknown-lifecycle" label="lifecycle">
             <LifecycleText kind="record" state={unknownValue as LifecycleState<"record">} />
