@@ -532,7 +532,7 @@ mod tests {
     /// pack names a policy that another pack also lists by its template's title, and the row reads
     /// the same whichever pack came first. A policy one pack alone lists keeps that pack's name.
     #[test]
-    fn every_pack_names_a_required_policy_by_its_template_title() {
+    fn every_pack_names_a_shared_required_policy_by_its_template_title() {
         let templates = require_valid().unwrap();
         let mut listed_by: HashMap<&str, usize> = HashMap::new();
         for pack in catalogue::all() {
