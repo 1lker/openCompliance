@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { connector, disconnected, routeInventory, type Connector } from "./support/connectorInventory";
+import { connector, disconnected, inventoryPath, routeInventory, type Connector } from "./support/connectorInventory";
 import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
 import { googleLatestReply, googleStatusReply } from "./support/google-contract";
 import { expectNotSetUp } from "./support/notSetUp";
@@ -72,6 +72,35 @@ async function openGoogle(page: Page, item: () => Connector, status: () => objec
   const reads = await routeInventory(page, googleAccess, () => [item()]);
   await page.goto("/google-workspace");
   return reads;
+}
+
+/** Google Workspace with stored access; disconnecting turns what the server reports to its disconnected form. */
+async function openGrantedGoogle(page: Page) {
+  const server = {
+    item: connector("google_workspace"),
+    status: googleStatusReply({
+      grant: {
+        consentedAt: "2026-12-03T09:00:00Z",
+        consentedBy: { id: "priya-shah", displayName: "Priya Shah" },
+        grantedScopes: googleStatusReply().requestedScopes,
+      },
+    }),
+  };
+  await page.route("**/api/connectors/google-workspace/disconnect", (route) => {
+    server.item = disconnected("google_workspace");
+    server.status = googleStatusReply({ grant: null });
+    return route.fulfill({ json: { revokedAtGoogle: true, status: server.status } });
+  });
+  await openGoogle(page, () => server.item, () => server.status);
+  return server;
+}
+
+/** Chooses Disconnect in Google access and confirms it. */
+async function disconnectGoogle(page: Page) {
+  await page.getByRole("region", { name: "Google access", exact: true })
+    .getByRole("button", { name: "Disconnect", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })
+    .getByRole("button", { name: "Disconnect", exact: true }).click();
 }
 
 /** Signs in as the GitHub operator and serves the inventory on Connectors. */
@@ -211,6 +240,36 @@ test("disconnecting Google Workspace stops collection on the screen at once, bef
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
   expect(refreshes).toBe(0);
   expect(reads()).toBe(before + 1);
+});
+
+test("a disconnect the server completed is not undone when the read after it runs out of time", async ({ page }) => {
+  // The time limit of a request ends it only when the test says so.
+  await page.addInitScript(() => {
+    const limits: AbortController[] = [];
+    AbortSignal.timeout = () => {
+      const limit = new AbortController();
+      limits.push(limit);
+      return limit.signal;
+    };
+    Object.assign(window, {
+      expireRequestLimits: () => limits.splice(0).forEach((limit) => limit.abort(new DOMException("Timed out", "TimeoutError"))),
+    });
+  });
+  const server = await openGrantedGoogle(page);
+  let hung = 0;
+  // The read that follows the disconnect gets no answer.
+  await page.route(inventoryPath, (route) => {
+    if (server.item.collection !== "disconnected") return route.fallback();
+    hung += 1;
+    return undefined;
+  });
+
+  await disconnectGoogle(page);
+  await expect.poll(() => hung).toBe(1);
+  await page.evaluate(() => (window as unknown as { expireRequestLimits: () => void }).expireRequestLimits());
+  await expect(page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Google access", exact: true })
+    .getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
 });
 
 test("Google Workspace that the server has no settings for reads as not connected, whatever it recorded before", async ({ page }) => {

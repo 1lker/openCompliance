@@ -331,7 +331,7 @@ export function useGoogleWorkspaceConnector(
   const change = useCallback(
     async (
       kind: GoogleConnectionAction,
-      request: (signal: AbortSignal) => Promise<GoogleWorkspaceStatus>,
+      request: (signal: AbortSignal, cancelled: AbortSignal) => Promise<GoogleWorkspaceStatus>,
       done: string,
       failed: string,
       inForm: boolean,
@@ -342,17 +342,19 @@ export function useGoogleWorkspaceConnector(
       const controller = new AbortController();
       actionRef.current = controller;
       setAction(kind);
-      const signal = AbortSignal.any([lifetime.signal, controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+      // Leaving the screen or cancelling ends the change; running out of time only ends the request in flight.
+      const cancelled = AbortSignal.any([lifetime.signal, controller.signal]);
+      const signal = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
       try {
-        const status = await request(signal);
-        if (signal.aborted) return failed;
+        const status = await request(signal, cancelled);
+        if (cancelled.aborted) return failed;
         setViewState((current) =>
           current.kind === "ready" ? { ...current, status, health: status.health } : current,
         );
         toast.done(done);
         return null;
       } catch (failure) {
-        if (lifetime.signal.aborted || controller.signal.aborted) return failed;
+        if (cancelled.aborted) return failed;
         if (isAuthError(failure)) {
           lifetime.abort();
           cancelMutations();
@@ -429,16 +431,18 @@ export function useGoogleWorkspaceConnector(
     () =>
       change(
         "disconnect",
-        async (signal) => {
+        async (signal, cancelled) => {
           const result = await disconnectGoogleWorkspace(access, signal);
           if (!result.revokedAtGoogle) {
             toast.failed("Google did not confirm the revocation. Remove Open Compliance from the Google account's third-party access.");
           }
           // The server marked the connector disconnected: read it now, so the screen stops offering collection at once.
-          // When the read fails the screen keeps what it knew, and its next refresh reads it again.
+          // The read has its own time limit, and one that fails never undoes the disconnect: the screen keeps
+          // what it knew, and its next refresh reads it again.
           try {
-            const connector = (await loadInventory(access, signal)).find((item) => item.provider === "google_workspace");
-            if (!signal.aborted) {
+            const read = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+            const connector = (await loadInventory(access, read)).find((item) => item.provider === "google_workspace");
+            if (!cancelled.aborted) {
               setViewState((current) => (current.kind === "ready" ? { ...current, connector } : current));
             }
           } catch (failure) {
