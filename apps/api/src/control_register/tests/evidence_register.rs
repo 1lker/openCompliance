@@ -1072,6 +1072,7 @@ async fn a_due_date_change_shows_in_activity_and_in_the_request_detail() {
     let app = router(&pool);
     let workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let today: NaiveDate =
         sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
             .fetch_one(&pool)
@@ -1090,7 +1091,7 @@ async fn a_due_date_change_shows_in_activity_and_in_the_request_detail() {
         today.checked_add_days(Days::new(5)).unwrap(),
     );
     let request = fixture
-        .request(&control, "moved", "operator", first_due)
+        .request(&control, "moved", "participant", first_due)
         .await;
     for (nonce, due_on, reason) in [
         ("later", second_due, "The audit moved."),
@@ -1155,6 +1156,24 @@ async fn a_due_date_change_shows_in_activity_and_in_the_request_detail() {
         assert_eq!(change["reason"], reason);
         assert!(change["changedAt"].is_string());
         assert_eq!(change["changedBy"]["id"], "operator");
+        // The operator is told whether the member who made the change still belongs to the workspace.
+        assert_eq!(change["changedBy"]["active"], true, "{change}");
+    }
+
+    // The participant who holds the request reads who made each change, never whether they still belong.
+    let (status, own) = call(
+        &app,
+        &format!("{CONTROLS}/{}/evidence-requests/{}", request.0, request.1),
+        Some(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    let seen = own["request"]["dueDateChanges"].as_array().unwrap();
+    assert_eq!(seen.len(), 2, "{own}");
+    for change in seen {
+        assert_eq!(change["changedBy"]["id"], "operator", "{change}");
+        assert!(change["changedBy"].get("active").is_none(), "{change}");
     }
 }
 

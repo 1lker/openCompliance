@@ -579,7 +579,7 @@ pub async fn list(
     get, path="/api/controls/{id}/evidence-requests/{evidence_request_id}", operation_id="getControlEvidenceRequest",
     params(("id"=String,Path,description="Control ID"),("evidence_request_id"=String,Path,description="Evidence request ID")),
     responses(
-        (status=200, description="Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions and reassignments. An operator opens any request of the workspace; a participant only one assigned to them", body=EvidenceRequestResponse),
+        (status=200, description="Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions, reassignments and due date changes. An operator opens any request of the workspace; a participant only one assigned to them", body=EvidenceRequestResponse),
         (status=400, description="Invalid control or evidence request ID", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=404, description="Evidence request unavailable in this scope", body=ApiError),

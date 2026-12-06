@@ -20027,7 +20027,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions and reassignments. An operator opens any request of the workspace; a participant only one assigned to them */
+            /** @description Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions, reassignments and due date changes. An operator opens any request of the workspace; a participant only one assigned to them */
             200: {
                 headers: {
                     [name: string]: unknown;
