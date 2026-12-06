@@ -80,6 +80,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
   migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
+  github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
 export function viewDescription(key: View): string | undefined {

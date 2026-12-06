@@ -6,10 +6,11 @@ import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { HealthText } from "../connectors/ConnectorTable";
+import type { ConnectorHealth } from "../connectors/transport";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { collectionFailureMessage } from "./verification";
@@ -75,45 +76,37 @@ function WindowCell({ repository }: { repository: Repository }) {
   );
 }
 
-/** Concise window summary for the medium (640–1023 px) table layout, keeping every fact readable in 4 columns. */
+/** Concise window and checkpoint summary for the medium (640–1023 px) table layout. */
 function CompactWindowSummary({ repository }: { repository: Repository }) {
-  const { lastWindow } = repository;
-  if (!lastWindow) return null;
+  const { lastWindow, checkpoint } = repository;
+  if (!lastWindow && !checkpoint) return null;
   return (
     <VStack gap={0.5}>
-      <Text type="supporting">
-        Window <DateText value={lastWindow.from} withTime /> to <DateText value={lastWindow.until} withTime />
-      </Text>
-      {!lastWindow.complete && <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>}
-    </VStack>
-  );
-}
-
-/** Concise supporting metadata for a stacked narrow (< 640 px) repository row. */
-function NarrowRepositoryMeta({ repository }: { repository: Repository }) {
-  const { decision, reason, decidedBy, decidedAt, decidedAtUpgrade, lastWindow, checkpoint } = repository;
-  const hasFacts = Boolean(decidedBy || decidedAtUpgrade || lastWindow || checkpoint);
-  return (
-    <>
-      {decision === "out_of_scope" && reason && <Text type="supporting">{reason}</Text>}
-      {hasFacts && (
-        <Text type="supporting" className="oc-facts-line">
-          {decidedBy ? (
-            <Fact>By <bdi>{personInSentence(decidedBy)}</bdi>{decidedAt && <>, <DateText value={decidedAt} /></>}</Fact>
-          ) : decidedAtUpgrade ? (
-            <Fact>Selected when this deployment upgraded</Fact>
-          ) : null}
-          {lastWindow && (
-            <Fact>Window <DateText value={lastWindow.from} withTime /> to <DateText value={lastWindow.until} withTime /></Fact>
-          )}
-          {checkpoint && <Fact>Checkpoint <DateText value={checkpoint} withTime /></Fact>}
+      {lastWindow && (
+        <Text type="supporting">
+          Window <DateText value={lastWindow.from} withTime /> to <DateText value={lastWindow.until} withTime />
         </Text>
       )}
       {lastWindow && !lastWindow.complete && (
         <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>
       )}
-    </>
+      {checkpoint && <Text type="supporting">Checkpoint <DateText value={checkpoint} withTime /></Text>}
+    </VStack>
   );
+}
+
+const narrowHealth: Record<ConnectorHealth, { state: ConnectionHealthState; reason?: string }> = {
+  unchecked: { state: "configured", reason: "Not checked yet" },
+  healthy: { state: "verified" },
+  degraded: { state: "degraded", reason: "Degraded: rate limited or partial" },
+  failing: { state: "failing", reason: "Failing: access refused or unreachable" },
+  disconnected: { state: "not_configured", reason: "Disconnected" },
+};
+
+/** Single-line connector health for a stacked narrow (< 640 px) repository row. */
+function NarrowHealth({ health }: { health: ConnectorHealth }) {
+  const { state, reason } = narrowHealth[health];
+  return <ConnectorHealthText state={state} reason={reason} />;
 }
 
 function HealthCell({ repository }: { repository: Repository }) {
@@ -159,9 +152,12 @@ export function RepositoryTable({ repositories, onDecide }: {
             <LifecycleText kind="repository" state={repository.decision ?? "undecided"}
               detail={repository.scopeEntry?.name ?? (repository.decision === "selected" ? "No scope entry" : undefined)} />
             {repository.coverage && <CoverageText coverage={coverageKinds[repository.coverage]} />}
-            {repository.health && <HealthText health={repository.health} />}
           </HStack>
-          <NarrowRepositoryMeta repository={repository} />
+          {repository.decision === "out_of_scope" && repository.reason ? (
+            <Text type="supporting">{repository.reason}</Text>
+          ) : repository.health ? (
+            <NarrowHealth health={repository.health} />
+          ) : null}
           <DecideButton repository={repository} onDecide={onDecide} isFull />
         </VStack>
       ),
@@ -171,7 +167,7 @@ export function RepositoryTable({ repositories, onDecide }: {
         {
           key: "repository",
           header: "Repository",
-          width: proportional(1.4),
+          width: proportional(1.45),
           renderCell: (repository) => (
             <VStack gap={1}>
               <RepositoryName repository={repository} />
@@ -182,24 +178,25 @@ export function RepositoryTable({ repositories, onDecide }: {
         {
           key: "decision",
           header: "Decision",
-          width: proportional(1.2),
+          width: proportional(1.15),
           renderCell: (repository) => <DecisionCell repository={repository} />,
         },
         {
           key: "coverage",
           header: "Coverage",
-          width: proportional(1.15),
-          renderCell: (repository) => (
-            <VStack gap={1}>
-              <CoverageCell repository={repository} />
-              {repository.health && <HealthCell repository={repository} />}
-            </VStack>
-          ),
+          width: proportional(0.75),
+          renderCell: (repository) => <CoverageCell repository={repository} />,
+        },
+        {
+          key: "health",
+          header: "Health",
+          width: proportional(1.05),
+          renderCell: (repository) => <HealthCell repository={repository} />,
         },
         {
           key: "actions",
           header: "Actions",
-          width: proportional(1.25),
+          width: proportional(1.1),
           align: "end",
           renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} />,
         },

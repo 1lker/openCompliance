@@ -3,11 +3,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import GitHubConnection from "../../GitHubConnection";
 import { PageWithHeader } from "../../ui/PageHeader";
 import { WorkspacePending } from "../../WorkspaceFeedback";
-import { views } from "../../workspace-nav";
+import { viewDescription, views } from "../../workspace-nav";
 import { useOwnPageHeader, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
-
-const GITHUB_DESCRIPTION = "What Open Compliance reads from GitHub, when it runs and how its tests ran.";
 
 export default function GitHubScreen() {
   const { access, sessionKey, verifyingNavigation, overview } = useWorkspaceRoute();
@@ -26,7 +24,7 @@ export default function GitHubScreen() {
           header={{
             title: "GitHub connection",
             mark: { kind: "connector", id: "github" },
-            description: GITHUB_DESCRIPTION,
+            description: viewDescription("github"),
           }}
         >
           <GitHubConnection key={sessionKey} />

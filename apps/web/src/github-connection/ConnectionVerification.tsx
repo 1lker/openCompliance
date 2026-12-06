@@ -8,7 +8,6 @@ import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ActionRegion } from "../ui/ActionRegion";
 import { useActionToast } from "../ui/feedback";
-import { Panel } from "../ui/Panel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
@@ -28,37 +27,37 @@ type State =
 function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage"] }) {
   const { checkpoint, lastWindow } = coverage;
   return (
-    <Panel>
-      <ConnectionFacts>
-        <MetadataListItem label="Connection">
-          <ConnectorHealthText state="verified" reason="Installation reachable" />
-        </MetadataListItem>
-        <MetadataListItem label="Last complete checkpoint">
-          {checkpoint ? <CheckTimestamp value={checkpoint} /> : "No complete checkpoint recorded."}
-        </MetadataListItem>
-        <MetadataListItem label="Latest collection window">
-          {lastWindow ? (
-            <VStack gap={1}>
-              <Text as="p" weight="semibold">{lastWindow.complete ? "Complete" : "Incomplete"}</Text>
-              <Text as="p">From <CheckTimestamp value={lastWindow.from} /> until <CheckTimestamp value={lastWindow.until} /> (exclusive)</Text>
-              <Text as="p" color="secondary">Recorded <CheckTimestamp value={lastWindow.recordedAt} /></Text>
-              {!lastWindow.complete && <Text as="p">{collectionFailureMessage(lastWindow.reason)}</Text>}
-            </VStack>
-          ) : "No collection window has been recorded."}
-        </MetadataListItem>
-      </ConnectionFacts>
-    </Panel>
+    <ConnectionFacts>
+      <MetadataListItem label="Connection">
+        <ConnectorHealthText state="verified" reason="Installation reachable" />
+      </MetadataListItem>
+      <MetadataListItem label="Last complete checkpoint">
+        {checkpoint ? <CheckTimestamp value={checkpoint} /> : "No complete checkpoint recorded."}
+      </MetadataListItem>
+      <MetadataListItem label="Latest collection window">
+        {lastWindow ? (
+          <VStack gap={1}>
+            <Text as="p" weight="semibold">{lastWindow.complete ? "Complete" : "Incomplete"}</Text>
+            <Text as="p">From <CheckTimestamp value={lastWindow.from} /> until <CheckTimestamp value={lastWindow.until} /> (exclusive)</Text>
+            <Text as="p" color="secondary">Recorded <CheckTimestamp value={lastWindow.recordedAt} /></Text>
+            {!lastWindow.complete && <Text as="p">{collectionFailureMessage(lastWindow.reason)}</Text>}
+          </VStack>
+        ) : "No collection window has been recorded."}
+      </MetadataListItem>
+    </ConnectionFacts>
   );
 }
 
 export default function ConnectionVerification({
   scope,
   signal,
+  disconnected = false,
   onAccessFailure,
   onHealthChanged,
 }: {
   scope: VerificationScope;
   signal: AbortSignal;
+  disconnected?: boolean;
   onAccessFailure: (failure: unknown) => boolean;
   onHealthChanged?: () => void;
 }) {
@@ -68,7 +67,7 @@ export default function ConnectionVerification({
   const pending = useRef(false);
 
   async function verify() {
-    if (pending.current || signal.aborted) return;
+    if (disconnected || pending.current || signal.aborted) return;
     pending.current = true;
     setState({ kind: "checking" });
     try {
@@ -98,6 +97,7 @@ export default function ConnectionVerification({
           variant="secondary"
           width={isNarrow ? "100%" : undefined}
           isLoading={state.kind === "checking"}
+          isDisabled={disconnected}
           onClick={() => void verify()}
         />
       )}
