@@ -144,13 +144,25 @@ pub struct DrataUser {
 }
 
 /// Drata subcollection envelope carrying an optional `totalCount` alongside expanded items.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(
+    rename_all = "camelCase",
+    bound(deserialize = "T: Deserialize<'de>")
+)]
 pub struct DrataSubcollection<T> {
-    #[serde(default)]
+    #[serde(default = "Vec::new")]
     pub data: Vec<T>,
     #[serde(default)]
     pub total_count: Option<u64>,
+}
+
+impl<T> Default for DrataSubcollection<T> {
+    fn default() -> Self {
+        Self {
+            data: Vec::new(),
+            total_count: None,
+        }
+    }
 }
 
 impl<T> DrataSubcollection<T> {

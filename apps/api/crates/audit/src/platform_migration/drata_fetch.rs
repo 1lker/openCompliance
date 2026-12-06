@@ -319,9 +319,12 @@ pub struct FetchedDrataSnapshot {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(
+    rename_all = "camelCase",
+    bound(deserialize = "T: Deserialize<'de>")
+)]
 struct PageEnvelope<T> {
-    #[serde(default)]
+    #[serde(default = "Vec::new")]
     data: Vec<T>,
     #[serde(default)]
     pagination: Option<PaginationBlock>,
