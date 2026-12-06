@@ -1,0 +1,790 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import type {
+  DpiaRecord,
+  DpiaScreening,
+  DpiaScreeningAnswers,
+  ProcessingActivity,
+  ProcessingActivitySummary,
+} from "../src/processing-activities/types";
+import type { Risk } from "../src/risk-register/transport";
+import { waitForFiniteAnimations } from "./support/animations";
+import { closers, discardDialog } from "./support/discard";
+import { person } from "./support/people";
+import { chosenPerson, memberPage } from "./support/personPicker";
+
+type Vendor = components["schemas"]["Vendor"];
+type Tiering = components["schemas"]["Tiering"];
+
+const operator: WorkspaceAccess = {
+  workspaceId: "ropa-forms-fixture",
+  memberId: "priya",
+  role: "operator",
+};
+
+const priya = person("priya", "Priya Shah");
+const daniel = person("daniel", "Daniel Okafor");
+const today = new Date().toISOString().slice(0, 10);
+
+const tiering: Tiering = {
+  formatVersion: 1,
+  note: "Fixture tiering",
+  dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+  questions: [],
+  tiers: [],
+};
+
+const sampleVendor: Vendor = {
+  id: "11",
+  name: "Nordic Cloud Mail",
+  service: "Transactional email delivery",
+  ownerMemberId: "priya",
+  owner: priya,
+  status: "in_use",
+  dataShared: "personal",
+  processingRole: "processor",
+  country: "Ireland",
+  contractReference: "MSA-2026",
+  contractSignedOn: "2026-01-10",
+  dpaReference: "DPA-2026",
+  dpaSignedOn: "2026-01-10",
+  dpaExemptionReason: null,
+  tier: "high",
+  tierAnswers: null,
+  tierAssessedOn: null,
+  lastReviewedOn: null,
+  nextReviewOn: null,
+  reviewState: "not_scheduled",
+  certificateState: "no_certificate",
+  certificateName: null,
+  certificateExpiresOn: null,
+  approvedOn: "2026-01-12",
+  approvedByMemberId: "priya",
+  approvedBy: priya,
+  approvalConditions: null,
+  endedOn: null,
+  dataDisposition: null,
+  dispositionConfirmation: null,
+  change: "in_use",
+  revision: 1,
+  legalEntity: null,
+  website: null,
+  trustPageUrl: null,
+  securityPageUrl: null,
+  dpaUrl: null,
+  subprocessorsUrl: null,
+  catalogVendorId: null,
+  createdAt: "2026-01-10T09:00:00Z",
+  createdByMemberId: "priya",
+  revisedAt: "2026-01-12T09:00:00Z",
+  revisedByMemberId: "priya",
+  revisedBy: priya,
+};
+
+const sampleControl: Control = {
+  id: "21",
+  title: "Encryption at rest",
+  objective: "Protect personal data at rest with managed encryption keys.",
+  scope: "Production databases",
+  ownerMemberId: "priya",
+  ownerActive: true,
+  owner: priya,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-01-01",
+  createdByMemberId: "priya",
+  createdAt: "2026-01-01T09:00:00Z",
+  revision: 1,
+  revisedAt: "2026-01-01T09:00:00Z",
+  revisedByMemberId: "priya",
+  revisedBy: priya,
+  evidenceAssigneeMemberId: null,
+  evidenceAssignee: null,
+  evidenceCadence: null,
+  automatedRule: null,
+  externalCode: "SEC-01",
+  reviewDueOn: null,
+  reviewIntervalMonths: 12,
+};
+
+const sampleScopeEntry = {
+  id: "31",
+  kind: "system",
+  name: "Billing API",
+  description: "Handles invoicing and subscription billing records.",
+  createdAt: "2026-01-01T09:00:00Z",
+  createdByMemberId: "priya",
+};
+
+const sampleRisk: Risk = {
+  id: "41",
+  title: "Unauthorised access to health telemetry",
+  riskStatement: "Excessive privileges could expose special-category biometric data.",
+  ownerMemberId: "priya",
+  ownerActive: true,
+  owner: priya,
+  scopeEntries: [],
+  likelihood: "medium",
+  impact: "high",
+  treatment: null,
+  createdAt: "2026-02-01T09:00:00Z",
+  createdByMemberId: "priya",
+  createdBy: priya,
+  revision: 1,
+  revisedAt: "2026-02-01T09:00:00Z",
+  revisedByMemberId: "priya",
+  revisedBy: priya,
+  exceptions: [],
+  acceptance: null,
+};
+
+const emptyAnswers: DpiaScreeningAnswers = {
+  systematicEvaluationOrProfiling: false,
+  automatedDecisionMaking: false,
+  systematicMonitoring: false,
+  sensitiveOrSpecialCategoryData: false,
+  largeScaleProcessing: false,
+  matchingOrCombiningDatasets: false,
+  vulnerableDataSubjects: false,
+  innovativeTechnology: false,
+  preventsExercisingRightOrService: false,
+};
+
+function makeSummary(activities: ProcessingActivity[]): ProcessingActivitySummary {
+  const active = activities.filter((item) => item.status === "active");
+  return {
+    totalActive: active.length,
+    controllerCount: active.filter((item) => item.role === "controller").length,
+    processorCount: active.filter((item) => item.role === "processor").length,
+    withoutLegalBasis: active.filter((item) => item.role === "controller" && item.legalBasis === null).length,
+    withoutRetention: active.filter((item) => item.role === "controller" && item.retentionPeriod === null).length,
+    overdueReview: active.filter((item) => item.overdue).length,
+    dueSoonReview: active.filter((item) => item.reviewState === "due_soon").length,
+    neverReviewed: active.filter((item) => item.lastReviewedOn === null).length,
+    dpiaRequiredPending: active.filter((item) => item.dpiaStatus === "required").length,
+    dpiaCompleted: active.filter((item) => item.dpiaStatus === "completed").length,
+    allActiveReviewedWithinInterval: active.length > 0 && active.every((item) => !item.overdue && item.lastReviewedOn !== null),
+  };
+}
+
+function makeActivity(overrides: Partial<ProcessingActivity> = {}): ProcessingActivity {
+  return {
+    id: "42",
+    revision: 1,
+    change: "created",
+    name: "Customer billing",
+    purpose: "Issue invoices and collect subscription payments.",
+    role: "controller",
+    status: "active",
+    legalBasis: "contract",
+    legalBasisNotes: "Customer terms of service",
+    controllerDetails: null,
+    categoriesOfDataSubjects: ["Customers"],
+    categoriesOfPersonalData: ["Contact details", "Billing records"],
+    specialCategories: false,
+    largeScale: false,
+    recipients: ["Payment processor"],
+    processors: [],
+    thirdCountryTransfers: null,
+    transferSafeguard: null,
+    retentionPeriod: "5 years",
+    securityMeasures: [],
+    systems: [],
+    ownerMemberId: "priya",
+    ownerActive: true,
+    owner: priya,
+    reviewIntervalDays: 365,
+    lastReviewedOn: "2026-06-01",
+    lastReviewedAt: "2026-06-01T10:00:00Z",
+    reviewNote: null,
+    nextReviewDueOn: "2027-06-01",
+    reviewState: "upcoming",
+    overdue: false,
+    dpiaStatus: "unscreened",
+    dpiaScreeningStale: false,
+    createdByMemberId: "priya",
+    createdBy: priya,
+    createdAt: "2026-06-01T10:00:00Z",
+    revisedByMemberId: "priya",
+    revisedBy: priya,
+    revisedAt: "2026-06-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+async function routeCommon(page: Page) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: memberPage(operator, [
+        ["priya", "Priya Shah"],
+        ["daniel", "Daniel Okafor"],
+      ]),
+    }),
+  );
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, tiering, vendors: [sampleVendor], total: 1, nextBefore: null },
+    }),
+  );
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, controls: [sampleControl], nextBefore: null },
+    }),
+  );
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, entries: [sampleScopeEntry], nextBefore: null },
+    }),
+  );
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, risks: [sampleRisk], nextBefore: null },
+    }),
+  );
+}
+
+function toastRegion(page: Page): Locator {
+  return page.getByRole("region", { name: "Notifications" });
+}
+
+test("creating a processing activity validates required fields, focuses the first invalid input, links records, and opens the saved peek", async ({ page }) => {
+  await routeCommon(page);
+  const activities: ProcessingActivity[] = [];
+  const createBodies: Array<Record<string, unknown>> = [];
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: { access: operator, summary: makeSummary(activities), activities, nextBefore: null },
+      });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    createBodies.push(body);
+    const created = makeActivity({
+      id: "101",
+      name: String(body.name),
+      purpose: String(body.purpose),
+      role: body.role as ProcessingActivity["role"],
+      legalBasis: (body.legalBasis ?? null) as ProcessingActivity["legalBasis"],
+      categoriesOfDataSubjects: (body.categoriesOfDataSubjects as string[]) ?? [],
+      categoriesOfPersonalData: (body.categoriesOfPersonalData as string[]) ?? [],
+      retentionPeriod: (body.retentionPeriod ?? null) as string | null,
+      processors: [{ id: sampleVendor.id, name: sampleVendor.name, country: sampleVendor.country }],
+      securityMeasures: [{ id: sampleControl.id, title: sampleControl.title }],
+      systems: [{ id: sampleScopeEntry.id, kind: sampleScopeEntry.kind, name: sampleScopeEntry.name }],
+      reviewIntervalDays: Number(body.reviewIntervalDays),
+    });
+    activities.unshift(created);
+    return route.fulfill({ status: 201, json: { access: operator, activity: created } });
+  });
+  await page.route("**/api/processing-activities/101", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: activities[0], latestScreening: null, latestDpia: null },
+    }),
+  );
+
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
+
+  const drawer = page.getByRole("dialog", { name: "New processing activity" });
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  // Submitting empty triggers validation and moves focus to the first invalid field (Name).
+  await drawer.getByRole("button", { name: "Add processing activity", exact: true }).click();
+  const nameField = drawer.getByRole("textbox", { name: /^Name/ });
+  await expect(nameField).toHaveAttribute("aria-invalid", "true");
+  await expect(nameField).toBeFocused();
+  expect(createBodies).toHaveLength(0);
+
+  await nameField.fill("Customer invoicing");
+  await drawer.getByRole("textbox", { name: /^Purpose/ }).fill("Generate invoices and reconcile subscription payments.");
+  await drawer.getByRole("radio", { name: /Controller \(Art\. 30\(1\)\)/ }).check();
+
+  await drawer.getByRole("combobox", { name: /^Legal basis/ }).click();
+  await page.getByRole("option", { name: /Contract \(Art\. 6\(1\)\(b\)\)/ }).click();
+
+  await drawer.getByRole("textbox", { name: /^Categories of data subjects/ }).fill("Customers\nBilling contacts");
+  await drawer.getByRole("textbox", { name: /^Categories of personal data/ }).fill("Names\nBilling addresses");
+  await drawer.getByRole("textbox", { name: /^Retention period/ }).fill("7 years after contract end");
+
+  const processors = drawer.getByRole("combobox", { name: /^Processors/ });
+  await expect(processors).not.toHaveAttribute("aria-busy", "true");
+  await processors.click();
+  await page.getByRole("option", { name: /Nordic Cloud Mail/ }).click();
+  await page.keyboard.press("Escape");
+
+  const controls = drawer.getByRole("combobox", { name: /^Security measures/ });
+  await expect(controls).not.toHaveAttribute("aria-busy", "true");
+  await controls.click();
+  await page.getByRole("option", { name: /Encryption at rest/ }).click();
+  await page.keyboard.press("Escape");
+
+  const systems = drawer.getByRole("combobox", { name: /^Systems/ });
+  await expect(systems).not.toHaveAttribute("aria-busy", "true");
+  await systems.click();
+  await page.getByRole("option", { name: /Billing API/ }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(chosenPerson(drawer, "Owner")).toContainText("Priya Shah");
+  await drawer.getByRole("spinbutton", { name: /^Review interval/ }).fill("180");
+
+  await drawer.getByRole("button", { name: "Add processing activity", exact: true }).click();
+
+  await expect(drawer).toBeHidden();
+  await expect(toastRegion(page)).toContainText("Processing activity added");
+  await expect(page).toHaveURL(/peek=processing-activity%3A101|peek=processing-activity:101/);
+  await expect(page.getByRole("dialog", { name: "Customer invoicing" })).toBeVisible();
+
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    name: "Customer invoicing",
+    purpose: "Generate invoices and reconcile subscription payments.",
+    role: "controller",
+    legalBasis: "contract",
+    categoriesOfDataSubjects: ["Customers", "Billing contacts"],
+    categoriesOfPersonalData: ["Names", "Billing addresses"],
+    processorVendorIds: ["11"],
+    securityControlIds: ["21"],
+    systemScopeEntryIds: ["31"],
+    retentionPeriod: "7 years after contract end",
+    ownerMemberId: "priya",
+    reviewIntervalDays: 180,
+  });
+});
+
+test("dirty-close on the processing activity form asks to discard and Keep editing preserves input", async ({ page }) => {
+  await routeCommon(page);
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, summary: makeSummary([]), activities: [], nextBefore: null },
+    }),
+  );
+
+  await page.goto("/processing-activities");
+  const openDrawer = async () => {
+    await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "New processing activity" });
+    await expect(drawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+    return drawer;
+  };
+
+  // Untouched drawer closes immediately without prompting.
+  for (const [, close] of closers) {
+    const drawer = await openDrawer();
+    await close(page, drawer);
+    await expect(drawer).toBeHidden();
+    await expect(discardDialog(page)).toHaveCount(0);
+  }
+
+  // Dirty drawer prompts on Escape, Close, and Cancel; Keep editing keeps typed input; Discard changes resets.
+  for (const [, close] of closers) {
+    const drawer = await openDrawer();
+    const nameField = drawer.getByRole("textbox", { name: /^Name/ });
+    await nameField.fill("Employee onboarding");
+    await close(page, drawer);
+
+    const confirm = discardDialog(page);
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "Keep editing" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(drawer).toBeVisible();
+    await expect(nameField).toHaveValue("Employee onboarding");
+
+    await close(page, drawer);
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "Discard changes" }).click();
+    await expect(drawer).toBeHidden();
+  }
+});
+
+test("editing retention period creates revision 2, and a 409 stale-revision conflict preserves user input with an error banner", async ({ page }) => {
+  await routeCommon(page);
+  let current = makeActivity({ id: "42", revision: 1, retentionPeriod: "5 years" });
+  const revisionPayloads: Array<Record<string, unknown>> = [];
+  let attempts = 0;
+
+  await page.route("**/api/processing-activities/42", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: current, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/42/revisions*", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: { access: operator, revisions: [current], nextBefore: null },
+      });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    revisionPayloads.push(body);
+    attempts += 1;
+    if (attempts === 1) {
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    current = {
+      ...current,
+      revision: 2,
+      change: "edited",
+      retentionPeriod: (body.retentionPeriod ?? null) as string | null,
+      revisedAt: "2026-12-06T12:00:00Z",
+    };
+    return route.fulfill({ status: 201, json: { access: operator, activity: current } });
+  });
+
+  await page.goto("/processing-activities/42");
+  await expect(page.getByRole("heading", { name: "Customer billing", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit activity", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit processing activity" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText("Saves revision 2");
+
+  const retention = drawer.getByRole("textbox", { name: /^Retention period/ });
+  await expect(retention).toHaveValue("5 years");
+  await retention.fill("7 years");
+
+  // First attempt hits 409 conflict: drawer stays open, input is preserved, error Banner is shown.
+  await drawer.getByRole("button", { name: "Save revision", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(retention).toHaveValue("7 years");
+
+  // Second attempt succeeds and writes revision 2.
+  await drawer.getByRole("button", { name: "Save revision", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(toastRegion(page)).toContainText("revision saved");
+  await expect(page.getByText("7 years", { exact: true })).toBeVisible();
+
+  expect(revisionPayloads).toHaveLength(2);
+  expect(revisionPayloads[0]).toMatchObject({ expectedRevision: 1, retentionPeriod: "7 years" });
+  expect(revisionPayloads[1]).toMatchObject({ expectedRevision: 1, retentionPeriod: "7 years" });
+});
+
+test("DPIA screening refuses No DPIA needed on a special-category large-scale activity without reason and approver, then succeeds when both are provided", async ({ page }) => {
+  await routeCommon(page);
+  let current = makeActivity({
+    id: "43",
+    name: "Clinical wearable telemetry",
+    specialCategories: true,
+    largeScale: true,
+    dpiaStatus: "unscreened",
+  });
+  let latestScreening: DpiaScreening | null = null;
+  const screeningBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/processing-activities/43", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: current, latestScreening, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/43/dpia/screenings*", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: { access: operator, screenings: latestScreening ? [latestScreening] : [], nextBefore: null },
+      });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    screeningBodies.push(body);
+    latestScreening = {
+      id: "701",
+      activityId: "43",
+      activityRevision: current.revision,
+      answers: body.answers as DpiaScreeningAnswers,
+      outcome: body.outcome as DpiaScreening["outcome"],
+      reason: (body.reason ?? null) as string | null,
+      approverMemberId: (body.approverMemberId ?? null) as string | null,
+      approver: body.approverMemberId === "daniel" ? daniel : priya,
+      screenedByMemberId: "priya",
+      screenedBy: priya,
+      screenedAt: "2026-12-06T12:00:00Z",
+    };
+    current = {
+      ...current,
+      dpiaStatus: latestScreening.outcome === "required" ? "required" : "not_required",
+      dpiaScreeningStale: false,
+    };
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, activity: current, screening: latestScreening },
+    });
+  });
+  await page.route("**/api/processing-activities/43/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/43?tab=dpia");
+  await expect(page.getByRole("heading", { name: "Clinical wearable telemetry", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Screen for DPIA", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Screen for DPIA" });
+  await expect(drawer).toBeVisible();
+
+  // Attempt "No DPIA needed" with neither reason nor approver: blocked client-side.
+  await drawer.getByRole("radio", { name: /No DPIA needed/ }).check();
+  await drawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
+  const reasonField = drawer.getByRole("textbox", { name: /^Reason/ });
+  const approverField = drawer.getByRole("combobox", { name: /^Approver/ });
+  await expect(reasonField).toHaveAttribute("aria-invalid", "true");
+  await expect(approverField).toHaveAttribute("aria-invalid", "true");
+  expect(screeningBodies).toHaveLength(0);
+
+  // Supplying reason alone still blocks until an approver is selected.
+  await reasonField.fill("Covered by existing statutory health-system DPIA.");
+  await drawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
+  await expect(approverField).toHaveAttribute("aria-invalid", "true");
+  expect(screeningBodies).toHaveLength(0);
+
+  // Selecting an approver allows submission to succeed.
+  await approverField.click();
+  await page.getByRole("option", { name: /^Daniel Okafor/ }).click();
+  await drawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
+
+  await expect(drawer).toBeHidden();
+  await expect(toastRegion(page)).toContainText("DPIA screening saved");
+  await expect(page.getByText("No DPIA needed").first()).toBeVisible();
+  await expect(page.getByText("Daniel Okafor").first()).toBeVisible();
+
+  expect(screeningBodies).toHaveLength(1);
+  expect(screeningBodies[0]).toMatchObject({
+    outcome: "not_required",
+    reason: "Covered by existing statutory health-system DPIA.",
+    approverMemberId: "daniel",
+    answers: {
+      ...emptyAnswers,
+      sensitiveOrSpecialCategoryData: true,
+      largeScaleProcessing: true,
+    },
+  });
+});
+
+test("recording a full DPIA record links a risk, captures DPO advice, decision, and approver", async ({ page }) => {
+  await routeCommon(page);
+  const existingScreening: DpiaScreening = {
+    id: "702",
+    activityId: "44",
+    activityRevision: 1,
+    answers: {
+      ...emptyAnswers,
+      sensitiveOrSpecialCategoryData: true,
+      largeScaleProcessing: true,
+    },
+    outcome: "required",
+    reason: "Large-scale biometric telemetry",
+    approverMemberId: null,
+    approver: null,
+    screenedByMemberId: "priya",
+    screenedBy: priya,
+    screenedAt: "2026-12-05T10:00:00Z",
+  };
+  let current = makeActivity({
+    id: "44",
+    name: "Biometric access control",
+    specialCategories: true,
+    largeScale: true,
+    dpiaStatus: "required",
+  });
+  let latestDpia: DpiaRecord | null = null;
+  const dpiaBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/processing-activities/44", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: current, latestScreening: existingScreening, latestDpia },
+    }),
+  );
+  await page.route("**/api/processing-activities/44/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [existingScreening], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/44/dpia/records*", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: { access: operator, records: latestDpia ? [latestDpia] : [], nextBefore: null },
+      });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    dpiaBodies.push(body);
+    latestDpia = {
+      id: "801",
+      activityId: "44",
+      version: 1,
+      screeningId: existingScreening.id,
+      description: String(body.description),
+      necessityAndProportionality: String(body.necessityAndProportionality),
+      risks: [{ id: sampleRisk.id, title: sampleRisk.title }],
+      measures: String(body.measures),
+      dpoAdvice: (body.dpoAdvice ?? null) as string | null,
+      decision: body.decision as DpiaRecord["decision"],
+      approverMemberId: String(body.approverMemberId),
+      approver: daniel,
+      decidedAt: "2026-12-06T12:30:00Z",
+      recordedByMemberId: "priya",
+      recordedBy: priya,
+      recordedAt: "2026-12-06T12:30:00Z",
+    };
+    current = { ...current, dpiaStatus: "completed" };
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, activity: current, record: latestDpia },
+    });
+  });
+
+  await page.goto("/processing-activities/44?tab=dpia");
+  await expect(page.getByRole("heading", { name: "Biometric access control", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Record DPIA", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record DPIA" });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Description of processing/ }).fill("Template matching at facility entry turnstiles.");
+  await drawer.getByRole("textbox", { name: /^Necessity and proportionality/ }).fill("Required for physical security of restricted data halls; keycards offered as alternative.");
+
+  const risks = drawer.getByRole("combobox", { name: /^Linked risks/ });
+  await expect(risks).not.toHaveAttribute("aria-busy", "true");
+  await risks.click();
+  await page.getByRole("option", { name: /Unauthorised access to health telemetry/ }).click();
+  await page.keyboard.press("Escape");
+
+  await drawer.getByRole("textbox", { name: /^Measures to address risks/ }).fill("Hardware-isolated template storage with 90-day inactive deletion.");
+  await drawer.getByRole("textbox", { name: /^DPO advice/ }).fill("Proceed once opt-out keycard procedure is documented.");
+  await drawer.getByRole("radio", { name: /Approved with measures/ }).check();
+
+  const approver = drawer.getByRole("combobox", { name: /^Approver/ });
+  await approver.click();
+  await page.getByRole("option", { name: /^Daniel Okafor/ }).click();
+
+  await drawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+
+  await expect(drawer).toBeHidden();
+  await expect(toastRegion(page)).toContainText("DPIA record saved");
+  await expect(page.getByText("DPIA completed").first()).toBeVisible();
+  await expect(page.getByText("Unauthorised access to health telemetry")).toBeVisible();
+  await expect(page.getByText("Approved with measures")).toBeVisible();
+
+  expect(dpiaBodies).toHaveLength(1);
+  expect(dpiaBodies[0]).toMatchObject({
+    description: "Template matching at facility entry turnstiles.",
+    necessityAndProportionality: "Required for physical security of restricted data halls; keycards offered as alternative.",
+    riskIds: ["41"],
+    measures: "Hardware-isolated template storage with 90-day inactive deletion.",
+    dpoAdvice: "Proceed once opt-out keycard procedure is documented.",
+    decision: "approved_with_measures",
+    approverMemberId: "daniel",
+  });
+});
+
+test("single-fact dialogs from MoreMenu mark an overdue activity reviewed, change owner, and update review interval", async ({ page }) => {
+  await routeCommon(page);
+  let current = makeActivity({
+    id: "45",
+    name: "Payroll administration",
+    revision: 1,
+    overdue: true,
+    reviewState: "overdue",
+    lastReviewedOn: "2025-01-01",
+    nextReviewDueOn: "2026-01-01",
+    reviewIntervalDays: 365,
+  });
+  const reviewBodies: Array<Record<string, unknown>> = [];
+  const ownerBodies: Array<Record<string, unknown>> = [];
+  const intervalBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/processing-activities/45", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: current, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/45/reviews", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    reviewBodies.push(body);
+    current = {
+      ...current,
+      revision: current.revision + 1,
+      change: "reviewed",
+      lastReviewedOn: String(body.reviewedOn ?? today),
+      lastReviewedAt: "2026-12-06T12:00:00Z",
+      reviewNote: (body.note ?? null) as string | null,
+      nextReviewDueOn: "2027-12-06",
+      reviewState: "upcoming",
+      overdue: false,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, activity: current } });
+  });
+  await page.route("**/api/processing-activities/45/owner", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    ownerBodies.push(body);
+    current = {
+      ...current,
+      revision: current.revision + 1,
+      change: "owner_changed",
+      ownerMemberId: String(body.ownerMemberId),
+      owner: daniel,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, activity: current } });
+  });
+  await page.route("**/api/processing-activities/45/review-interval", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    intervalBodies.push(body);
+    current = {
+      ...current,
+      revision: current.revision + 1,
+      change: "review_interval_changed",
+      reviewIntervalDays: Number(body.reviewIntervalDays),
+    };
+    return route.fulfill({ status: 201, json: { access: operator, activity: current } });
+  });
+
+  await page.goto("/processing-activities/45");
+  await expect(page.getByRole("heading", { name: "Payroll administration", level: 1 })).toBeVisible();
+  await expect(page.getByText(/Overdue/).first()).toBeVisible();
+
+  // 1. Mark reviewed clears overdue state.
+  await page.getByRole("button", { name: "More actions for Payroll administration" }).click();
+  await page.getByRole("menuitem", { name: "Mark reviewed" }).click();
+  const reviewDialog = page.getByRole("dialog", { name: "Mark activity reviewed" });
+  await expect(reviewDialog).toBeVisible();
+  await reviewDialog.getByRole("textbox", { name: /^Review note/ }).fill("Confirmed processors and retention schedule.");
+  await reviewDialog.getByRole("button", { name: "Mark reviewed", exact: true }).click();
+  await expect(reviewDialog).toBeHidden();
+  await expect(page.getByText(/Overdue/)).toHaveCount(0);
+  expect(reviewBodies).toHaveLength(1);
+  expect(reviewBodies[0]).toMatchObject({
+    expectedRevision: 1,
+    reviewedOn: today,
+    note: "Confirmed processors and retention schedule.",
+  });
+
+  // 2. Change owner updates owner in a single-fact dialog.
+  await page.getByRole("button", { name: "More actions for Payroll administration" }).click();
+  await page.getByRole("menuitem", { name: "Change owner" }).click();
+  const ownerDialog = page.getByRole("dialog", { name: "Change owner" });
+  await expect(ownerDialog).toBeVisible();
+  await expect(chosenPerson(ownerDialog, "Owner")).toContainText("Priya Shah");
+  await ownerDialog.getByRole("button", { name: "Clear selection" }).click();
+  const ownerInput = ownerDialog.getByRole("combobox", { name: /^Owner/ });
+  await ownerInput.click();
+  await page.getByRole("option", { name: /^Daniel Okafor/ }).click();
+  await ownerDialog.getByRole("button", { name: "Save owner", exact: true }).click();
+  await expect(ownerDialog).toBeHidden();
+  await expect(page.getByText("Daniel Okafor").first()).toBeVisible();
+  expect(ownerBodies).toHaveLength(1);
+  expect(ownerBodies[0]).toMatchObject({ expectedRevision: 2, ownerMemberId: "daniel" });
+
+  // 3. Change review interval updates interval in a single-fact dialog.
+  await page.getByRole("button", { name: "More actions for Payroll administration" }).click();
+  await page.getByRole("menuitem", { name: "Change review interval" }).click();
+  const intervalDialog = page.getByRole("dialog", { name: "Change review interval" });
+  await expect(intervalDialog).toBeVisible();
+  const daysInput = intervalDialog.getByRole("spinbutton", { name: /^Review interval/ });
+  await daysInput.fill("90");
+  await intervalDialog.getByRole("button", { name: "Save interval", exact: true }).click();
+  await expect(intervalDialog).toBeHidden();
+  expect(intervalBodies).toHaveLength(1);
+  expect(intervalBodies[0]).toMatchObject({ expectedRevision: 3, reviewIntervalDays: 90 });
+});
