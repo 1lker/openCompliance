@@ -119,7 +119,14 @@ export function useWorkspaceSession() {
     verifyingNavigation || (dataViewReady && hasProtectedScope && sessionGateActive)
   ));
 
+  // A refusal answers for the session scope it was given in: when that scope is reset, discarded or changes, it goes.
+  const clearRefusal = useCallback(() => {
+    refusalRef.current = undefined;
+    setRefusal(undefined);
+  }, []);
+
   const resetScopeWatermarks = useCallback(() => {
+    clearRefusal();
     scopeRevision.current += 1;
     inFlightDataControllerRef.current?.abort();
     inFlightDataControllerRef.current = undefined;
@@ -130,7 +137,7 @@ export function useWorkspaceSession() {
     minGateDataSeqRef.current = authClock.current + 1;
     pendingSessionDenialRef.current = undefined;
     updateSessionGate(false);
-  }, [updateSessionGate]);
+  }, [clearRefusal, updateSessionGate]);
 
   const discardScope = useCallback((nextState: WorkspaceState) => {
     resetScopeWatermarks();
@@ -149,6 +156,9 @@ export function useWorkspaceSession() {
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
   const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
   const signOutState = useWorkspaceSignOut(endSession, sessionKey);
+  useEffect(() => {
+    if (refusalRef.current !== undefined && refusalRef.current.sessionKey !== sessionKey) clearRefusal();
+  }, [clearRefusal, sessionKey]);
 
   /**
    * A read the server refused while a session is confirmed. The session, its navigation and Sign out stay, the view

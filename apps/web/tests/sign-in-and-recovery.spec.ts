@@ -157,6 +157,38 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
     });
   }
 
+  for (const ending of ["signs out", "finds the session ended"] as const) {
+    test(`a member refused who ${ending} and signs in again with an access code gets the screen on the same address`, async ({ page }) => {
+      const session = await routeWorkspace(page, operator);
+      let refusing = true;
+      await page.route("**/api/connectors/github", (route) => {
+        if (!refusing) return route.fulfill({ json: { workspaceId, memberId: operator.memberId, configured: false } });
+        if (ending === "finds the session ended") session.access = undefined;
+        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+      });
+      await page.route("**/api/session", (route) => {
+        const method = route.request().method();
+        if (method === "GET") return route.fallback();
+        session.access = method === "POST" ? operator : undefined;
+        return route.fulfill({ status: 204 });
+      });
+
+      await page.goto("/github");
+      if (ending === "signs out") {
+        await expect(refusal(page)).toBeVisible();
+        await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      }
+      await expect(page.getByLabel("Access code")).toBeVisible();
+
+      refusing = false;
+      await page.getByLabel("Access code").fill("one-time-code-for-priya");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page.getByRole("group", { name: "GitHub connection" })).toBeVisible();
+      await expect(refusal(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/github$/);
+    });
+  }
+
   for (const connector of ["slack", "aws", "okta", "google-cloud"]) {
     test(`a refused ${connector} read shows the one refusal and nothing to retry`, async ({ page }) => {
       await routeWorkspace(page, operator);
