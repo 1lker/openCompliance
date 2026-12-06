@@ -487,6 +487,88 @@ fn redacting_logger_scrubs_provider_secrets_codes_tokens_and_evidence_bodies() {
 }
 
 #[test]
+fn redacting_logger_scrubs_json_quoted_secrets_in_json_and_text_logs() {
+    let fixtures = SecretFixtures::synthetic();
+    let opaque_access_token = "fixture-opaque-access-token-ian86-3b7e9a1c";
+    let single_quoted_secret = "fixture-single-quoted-secret-ian86-6e4d2a";
+    let single_quoted_token = "fixture-single-quoted-token-ian86-9c1f5b";
+
+    let compact_json = serde_json::to_string(&json!({
+        "client_secret": fixtures.oidc_client_secret,
+        "access_token": opaque_access_token,
+        "password": fixtures.smtp_password,
+        "webhook_secret": fixtures.webhook_secret,
+        "metrics_token": fixtures.metrics_token,
+        "token_type": "Bearer",
+        "status": "ok",
+        "client_id": "open-compliance-app",
+        "secret_count": 0
+    }))
+    .unwrap();
+    let spaced_json = format!(
+        "{{\"client_secret\" : \"{}\", \"password\": \"{}\"}}",
+        fixtures.oidc_client_secret, fixtures.smtp_password
+    );
+    let single_quoted = format!(
+        "{{'client_secret': '{single_quoted_secret}', 'access_token':'{single_quoted_token}'}}"
+    );
+
+    let json_sink = LogSink::default();
+    let text_sink = LogSink::default();
+    let dispatch = Registry::default()
+        .with(LevelFilter::INFO)
+        .with(RedactingLogLayer::new(LogFormat::Json, json_sink.clone()))
+        .with(RedactingLogLayer::new(LogFormat::Text, text_sink.clone()));
+
+    tracing::subscriber::with_default(dispatch, || {
+        tracing::warn!(detail = %compact_json, "Upstream JSON payload: {compact_json}");
+        tracing::warn!(detail = ?compact_json, "Debug JSON payload");
+        tracing::warn!("Spaced JSON payload: {spaced_json}");
+        tracing::warn!("Single-quoted payload: {single_quoted}");
+    });
+
+    let json_text = json_sink.text();
+    let text_output = text_sink.text();
+    let secrets = vec![
+        ("oidc_client_secret", fixtures.oidc_client_secret.as_str()),
+        ("opaque_access_token", opaque_access_token),
+        ("smtp_password", fixtures.smtp_password.as_str()),
+        ("webhook_secret", fixtures.webhook_secret.as_str()),
+        ("metrics_token", fixtures.metrics_token.as_str()),
+        ("single_quoted_secret", single_quoted_secret),
+        ("single_quoted_token", single_quoted_token),
+    ];
+
+    assert_no_secrets_leaked("json logs", &json_text, &secrets);
+    assert_no_secrets_leaked("text logs", &text_output, &secrets);
+
+    let parsed: Vec<Value> = json_text
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).expect("redacted JSON remains valid"))
+        .collect();
+    assert_eq!(parsed.len(), 4);
+
+    let detail = parsed[0]["detail"].as_str().unwrap();
+    let detail_json: Value = serde_json::from_str(detail).unwrap();
+    for key in [
+        "client_secret",
+        "access_token",
+        "password",
+        "webhook_secret",
+        "metrics_token",
+    ] {
+        assert_eq!(detail_json[key], "[REDACTED]", "key={key}");
+    }
+    assert_eq!(detail_json["token_type"], "Bearer");
+    assert_eq!(detail_json["status"], "ok");
+    assert_eq!(detail_json["client_id"], "open-compliance-app");
+    assert_eq!(detail_json["secret_count"], 0);
+
+    assert!(text_output.contains("[REDACTED]"));
+    assert!(text_output.contains("open-compliance-app"));
+}
+
+#[test]
 fn redaction_detector_fails_when_any_fixture_secret_is_logged() {
     let fixtures = SecretFixtures::synthetic();
     let secrets = fixtures.named_secrets();

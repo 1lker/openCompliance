@@ -1149,3 +1149,121 @@ async fn paused_synthetic_github_source_moves_scheduler_lag_and_failed_run_count
     source_task.abort();
     scratch.cleanup().await;
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_scheduler_lag_scopes_failed_runs_to_active_installation_and_repos() {
+    let scratch = ScratchSchema::open().await;
+    let workspace = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&workspace)
+        .execute(&scratch.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES
+             ($1, 2, NULL, statement_timestamp() - interval '30 minutes', 1, true, statement_timestamp() + interval '30 minutes')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, decision, reason, decided_name, decided_by_member_id, decided_at)
+         VALUES
+             ($1, 2, 101, 'example/repo-a', true, 'out_of_scope', 'Retired service', 'example/repo-a', 'ops', statement_timestamp()),
+             ($1, 2, 102, 'example/repo-b', true, 'selected', NULL, 'example/repo-b', NULL, statement_timestamp())",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_collection_checkpoints
+             (workspace_id, installation_id, repository_id, checkpoint)
+         VALUES ($1, 2, 102, statement_timestamp() - interval '10 minutes')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    // Old failed run on the deselected (out_of_scope) repository.
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from, rule_version, outcome, complete, reason)
+         VALUES
+             ($1, 1, 2, 101, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '3 hours', 'v1', 'insufficient_evidence'::check_status, false, 'source_unavailable')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+
+    let state = AppState {
+        pool: scratch.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let lag_series = "open_compliance_scheduler_lag_seconds{connector=\"github\"}";
+    let github_lag = || async {
+        let snapshot = collect(&state).await.unwrap();
+        let parsed = parse_metrics(&render(&snapshot));
+        metric(&parsed, lag_series)
+    };
+
+    // 1. Out-of-scope repository failure must not keep GitHub scheduler lag above 0.
+    assert_eq!(github_lag().await, 0.0);
+
+    // 2. Failed run for the same repository ID on a different installation must not affect lag.
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from, rule_version, outcome, complete, reason)
+         VALUES
+             ($1, 2, 99, 102, statement_timestamp() - interval '90 minutes', statement_timestamp() - interval '2 hours', 'v1', 'insufficient_evidence'::check_status, false, 'source_unavailable')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    assert_eq!(github_lag().await, 0.0);
+
+    // 3. A failed run on the active installation and selected repository surfaces lag
+    //    (and only for that 15-minute failure, not the older 90-minute or 2-hour runs).
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from, rule_version, outcome, complete, reason)
+         VALUES
+             ($1, 3, 2, 102, statement_timestamp() - interval '15 minutes', statement_timestamp() - interval '25 minutes', 'v1', 'insufficient_evidence'::check_status, false, 'source_unavailable')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    let active_lag = github_lag().await;
+    assert!(
+        (800.0..1200.0).contains(&active_lag),
+        "expected lag from 15-minute active failure, got {active_lag}"
+    );
+
+    // 4. Deselecting every repository (repo_count = 0) yields NULL failed_since and 0 lag.
+    sqlx::query(
+        "UPDATE github_repositories
+         SET decision = 'out_of_scope',
+             reason = 'Temporarily excluded',
+             decided_by_member_id = 'ops',
+             decided_at = statement_timestamp()
+         WHERE workspace_id = $1 AND installation_id = 2 AND repository_id = 102",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    assert_eq!(github_lag().await, 0.0);
+
+    scratch.cleanup().await;
+}
