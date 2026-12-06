@@ -3540,6 +3540,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/evidence-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvidenceRegister"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/evidence-requests/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeEvidenceRequestDueDates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/evidence-requests/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignEvidenceRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/members": {
         parameters: {
             query?: never;
@@ -4470,6 +4518,31 @@ export interface components {
             memberId: string;
             /** @description Reuse this token only when retrying the same action. */
             requestId: string;
+            workspaceId: string;
+        };
+        BulkDueDate: {
+            /** Format: date */
+            dueOn: string;
+            memberId: string;
+            reason: string;
+            requestId: string;
+            /** @description One to 30 distinct requests. */
+            requests: components["schemas"]["RegisterRequestKey"][];
+            workspaceId: string;
+        };
+        BulkOutcome: {
+            access: components["schemas"]["Member"];
+            skipped: components["schemas"]["SkippedRequest"][];
+            updated: components["schemas"]["RegisterRequestKey"][];
+        };
+        BulkReassign: {
+            /** @description An active operator or participant. */
+            assigneeMemberId: string;
+            memberId: string;
+            reason: string;
+            requestId: string;
+            /** @description One to 30 distinct requests. */
+            requests: components["schemas"]["RegisterRequestKey"][];
             workspaceId: string;
         };
         /**
@@ -6188,6 +6261,26 @@ export interface components {
         };
         /** @enum {string} */
         EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
+        EvidenceRegister: {
+            access: components["schemas"]["Member"];
+            /** Format: date */
+            asOf: string;
+            /** @description Controls with a request, for the control filter. */
+            controls: components["schemas"]["RegisterControl"][];
+            counts: components["schemas"]["RegisterCounts"];
+            /** @description Active frameworks, for the framework filter. */
+            frameworks: components["schemas"]["RegisterFramework"][];
+            /**
+             * Format: int64
+             * @description Requests that match every filter, the state filter included, independent of paging.
+             */
+            matching: number;
+            nextAfter: null | components["schemas"]["RegisterCursor"];
+            /** @description Everyone who holds a request, for the owner filter. */
+            owners: components["schemas"]["PersonRef"][];
+            /** @description Up to 30 requests, earliest due first. */
+            requests: components["schemas"]["RegisterRequest"][];
+        };
         EvidenceRequest: {
             /** @description The assignee by display name. */
             assignee: components["schemas"]["PersonRef"];
@@ -8862,6 +8955,83 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        RegisterControl: {
+            id: string;
+            title: string;
+        };
+        /** @description Requests by state, under the owner, framework and control filters but not the state filter. */
+        RegisterCounts: {
+            /** Format: int64 */
+            collected: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            neverProvided: number;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            stale: number;
+            /**
+             * Format: int64
+             * @description Every request the counts cover; the five states add up to it.
+             */
+            total: number;
+        };
+        RegisterCursor: {
+            controlId: string;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+        };
+        RegisterFramework: {
+            id: string;
+            name: string;
+        };
+        RegisterRequest: {
+            assignee: components["schemas"]["PersonRef"];
+            /** @description Whether the assignee may still be asked for evidence; when not, the request has no owner. */
+            assigneeActive: boolean;
+            assigneeMemberId: string;
+            /** @description Whether the request waits for a submission, so it can be reassigned or given a new due date. */
+            awaitingSubmission: boolean;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** @description The control's title in the revision the request is pinned to. */
+            controlTitle: string;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the latest evidence was submitted for the request; null when none was.
+             */
+            lastSubmittedAt: string | null;
+            /** @description What to provide. */
+            prompt: string;
+            requirements: components["schemas"]["RegisterRequirement"][];
+            state: components["schemas"]["RegisterState"];
+        };
+        /** @description One request of the register, by its control and its own ID. */
+        RegisterRequestKey: {
+            controlId: string;
+            id: string;
+        };
+        /** @description A framework requirement of an active framework the request's control is mapped to. */
+        RegisterRequirement: {
+            /** @description The framework's name, as its pack records it. */
+            framework: string;
+            identifier: string;
+            packId: string;
+        };
+        /**
+         * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
+         *     uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
+         *     stale while its control's evidence is stale. Otherwise an answered request is collected, and
+         *     one still waiting is due soon while its control is due soon and never provided otherwise.
+         * @enum {string}
+         */
+        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
             /** Format: date */
@@ -9776,6 +9946,16 @@ export interface components {
             /** @description The active key first, then retired keys, newest first. */
             keys: components["schemas"]["SigningKey"][];
             nextAfter: string | null;
+        };
+        /**
+         * @description Why a bulk action left a request as it was.
+         * @enum {string}
+         */
+        SkipReason: "not_open" | "unchanged";
+        SkippedRequest: {
+            controlId: string;
+            id: string;
+            reason: components["schemas"]["SkipReason"];
         };
         /** @description The Slack connection as the operator's screen shows it. */
         SlackConnection: {
@@ -29937,6 +30117,260 @@ export interface operations {
                 };
             };
             /** @description Activity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listEvidenceRegister: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated states: collected, due_soon, overdue, stale, never_provided */
+                state?: string;
+                /** @description Comma-separated member IDs; none for requests whose assignee may no longer be asked */
+                owner?: string;
+                /** @description Comma-separated framework pack IDs */
+                framework?: string;
+                /** @description Comma-separated control IDs */
+                control?: string;
+                /** @description Due date from nextAfter */
+                afterDueOn?: string;
+                /** @description Control ID from nextAfter */
+                afterControlId?: string;
+                /** @description Request ID from nextAfter */
+                afterId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every evidence request of the workspace with its state, counts by state and up to 30 requests, earliest due first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRegister"];
+                };
+            };
+            /** @description Invalid filter or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The register could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeEvidenceRequestDueDates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDueDate"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOutcome"];
+                };
+            };
+            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept; the others are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOutcome"];
+                };
+            };
+            /** @description Invalid reason, due date or request list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A control or request is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The new due dates could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignEvidenceRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassign"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOutcome"];
+                };
+            };
+            /** @description Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOutcome"];
+                };
+            };
+            /** @description Invalid reason, assignee or request list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A control, request or the assignee is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
