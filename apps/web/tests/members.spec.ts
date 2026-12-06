@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
@@ -691,4 +691,74 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   await pages.getByRole("button", { name: "Go to previous page" }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
+});
+
+test("a failed sign-in code reissue reports its failure in a toast while a page-load error banner is active", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "owner") return route.fulfill({ status: 500, json: { error: "failed" } });
+    return route.fulfill({
+      json: { access: operator, signInMethod: "accessCode", members: [omar, owner], nextAfter: "owner" },
+    });
+  });
+
+  let outcome: "409" | "500" | "200" = "409";
+  const reissueRequestIds: string[] = [];
+  await page.route(/\/api\/members\/omar\/access-code$/, (route) => {
+    const body = route.request().postDataJSON() as { requestId: string };
+    reissueRequestIds.push(body.requestId);
+    if (outcome === "409") return route.fulfill({ status: 409, json: { error: "sign_in_method_unavailable" } });
+    if (outcome === "500") return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    return route.fulfill({
+      json: { access: operator, member: omar, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } },
+    });
+  });
+
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const main = page.getByRole("main");
+  const pageError = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  await expect(pageError).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  // 409 refusal while vm.status === "error" surfaces an error toast without stacking a second banner.
+  await openMenu(page, "Omar Haddad");
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  const toastRegion = notifications(page);
+  await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  await expect(toastRegion).toContainText(/sign-in code/i);
+  await expect(toastRegion.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
+  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect(pageError).toBeVisible();
+
+  await dismissToasts(page);
+
+  // 500 failure while vm.status === "error" surfaces an error toast with Retry that recovers with the same requestId.
+  outcome = "500";
+  await openMenu(page, "Omar Haddad");
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  await expect(toastRegion).toContainText(/sign-in code|try again/i);
+  const retryButton = toastRegion.getByRole("button", { name: "Retry" });
+  await expect(retryButton).toBeVisible();
+  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect(pageError).toBeVisible();
+
+  outcome = "200";
+  await retryButton.click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  await expect(codeDialog).toBeVisible();
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  expect(reissueRequestIds).toHaveLength(3);
+  expect(reissueRequestIds[2]).toBe(reissueRequestIds[1]);
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
 });
