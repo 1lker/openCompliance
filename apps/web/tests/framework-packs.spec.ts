@@ -2103,3 +2103,203 @@ test("Map control hides Select all in its single-select record picker while keep
   await expect(drawer.getByRole("region", { name: "Selected items" })).toContainText("1 of 1 selected");
   await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeDisabled();
 });
+
+async function mockDoraNonSectionParent(page: Page, options?: { parentMapped?: boolean; childCitation?: boolean }) {
+  await mockSession(page);
+  await mockConnectorCoverage(page);
+  await mockControlTests(page, () => []);
+
+  const { pack, requirements: baseRequirements } = shippedGaps("eu-dora-2022-2554-l2-2024-2025.json");
+  const parent = baseRequirements.find((item) => item.identifier === "DORA-ART-6")!;
+  const child = baseRequirements.find((item) => item.identifier === "DORA-ART-6(4)")!;
+  expect(parent.state).toBe("no_control");
+  expect(child.parent).toBe("DORA-ART-6");
+
+  // Map every other non-section requirement so No control focuses on DORA-ART-6 and its child DORA-ART-6(4).
+  const mappedIds = new Set(
+    baseRequirements
+      .filter((item) => item.state === "no_control" && item.identifier !== "DORA-ART-6(4)" && (options?.parentMapped || item.identifier !== "DORA-ART-6"))
+      .map((item) => item.identifier),
+  );
+  const writes: unknown[] = [];
+
+  const packView = (): Gaps => {
+    const requirements = baseRequirements.map((item): Requirement => {
+      if (item.state === "section" || !mappedIds.has(item.identifier)) return { ...item, controls: [] };
+      const mappedControl = item.identifier === "DORA-ART-6(4)" ? inventory : control;
+      return { ...item, state: "mapped", controls: [mappedTo(mappedControl)] };
+    });
+    const mapped = requirements.filter((item) => item.state === "mapped").length;
+    const noControl = requirements.filter((item) => item.state === "no_control").length;
+    return {
+      access: operator,
+      pack: {
+        ...pack,
+        active: true,
+        activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
+        requirementCount: mapped + noControl,
+        mappedRequirementCount: mapped,
+      },
+      counts: { noControl, mapped },
+      requirements,
+      unmappedCitations: options?.childCitation && !mappedIds.has("DORA-ART-6(4)") ? [{
+        controlId: inventory.id, controlTitle: inventory.title, edition: pack.edition, referenceCode: "DORA-ART-6(4)", requirementIdentifier: "DORA-ART-6(4)",
+      }] : [],
+    };
+  };
+
+  await page.route("**/api/framework-packs/shipped/eu-dora/2022-2554-l2-2024-2025/requirements", (route) => route.fulfill({ json: packView() }));
+  await page.route("**/api/framework-packs/shipped/eu-dora/2022-2554-l2-2024-2025/mappings", (route) => {
+    const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
+    writes.push(body);
+    mappedIds.add(body.requirementIdentifier);
+    return route.fulfill({ status: 201, json: { access: operator, mapping: {
+      id: String(60 + writes.length), requirementIdentifier: body.requirementIdentifier, controlId: body.controlId, controlRevision: 1,
+      mappedByMemberId: operator.memberId, mappedAt: recordedAt,
+    } } });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [control, inventory], nextBefore: null },
+  }));
+
+  return {
+    parent,
+    child,
+    parentLabel: `${parent.identifier} ${parent.title}`,
+    childLabel: `${child.identifier} ${child.title}`,
+    mappedIds,
+    writes,
+  };
+}
+
+test("gap view keeps a visible non-section parent requirement open from tree and breadcrumb under search and No control, and clears it when neither parent nor child matches", { tag: "@matrix" }, async ({ page }) => {
+  const { parentLabel, childLabel, mappedIds, writes } = await mockDoraNonSectionParent(page);
+  const parentTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6 / });
+  const childTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6\(4\) / });
+  const parentDetail = page.getByRole("region", { name: parentLabel, exact: true });
+  const childDetail = page.getByRole("region", { name: childLabel, exact: true });
+
+  // Under search where child DORA-ART-6(4) matches and parent DORA-ART-6 does not, opening DORA-ART-6 from the filtered tree keeps it open.
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025");
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("oversight");
+  await expect(page).toHaveURL(/q=oversight/);
+  await expect(parentTreeItem).toBeVisible();
+  await expect(childTreeItem).toBeVisible();
+  await parentTreeItem.getByText(parentLabel, { exact: true }).click();
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(page).toHaveURL(/q=oversight/);
+  await expect(parentDetail).toBeVisible();
+  await expect(parentDetail.getByRole("button", { name: "Map control" })).toBeEnabled();
+
+  await page.reload();
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(page).toHaveURL(/q=oversight/);
+  await expect(parentDetail).toBeVisible();
+
+  // Opening DORA-ART-6 from child DORA-ART-6(4)'s breadcrumb under the same search keeps it open too.
+  await parentDetail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await expect(page).toHaveURL(/q=oversight/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await childTreeItem.click();
+  await expect(childDetail).toBeVisible();
+  await childDetail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "DORA-ART-6", exact: true }).click();
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(page).toHaveURL(/q=oversight/);
+  await expect(parentDetail).toBeVisible();
+
+  // When a search matches neither parent nor child, DORA-ART-6 is cleared from the URL and detail.
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&requirement=DORA-ART-6&q=turnover");
+  await expect(page).toHaveURL(/q=turnover/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(parentDetail).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /^DORA-ART-43 / })).toBeVisible();
+
+  // Under No control, mapping DORA-ART-6 while child DORA-ART-6(4) stays unmapped keeps DORA-ART-6 visible and open.
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&state=no_control");
+  await expect(parentTreeItem).toBeVisible();
+  await expect(childTreeItem).toBeVisible();
+  await parentTreeItem.getByText(parentLabel, { exact: true }).click();
+  await expect(parentDetail).toBeVisible();
+  await parentDetail.getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  await drawer.getByRole("checkbox", { name: control.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Map control", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toEqual([expect.objectContaining({ requirementIdentifier: "DORA-ART-6", controlId: control.id })]);
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(parentDetail).toBeVisible();
+  await expect(parentDetail).toContainText(control.title);
+
+  // Mapped parent DORA-ART-6 can still be opened from the filtered tree under No control while child DORA-ART-6(4) stays unmapped.
+  await parentDetail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(parentTreeItem).toBeVisible();
+  await expect(childTreeItem).toBeVisible();
+  await parentTreeItem.getByText(parentLabel, { exact: true }).click();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(parentDetail).toBeVisible();
+
+  // Mapped parent DORA-ART-6 also opens from child DORA-ART-6(4)'s breadcrumb under No control.
+  await parentDetail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await childTreeItem.click();
+  await expect(childDetail).toBeVisible();
+  await childDetail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "DORA-ART-6", exact: true }).click();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(parentDetail).toBeVisible();
+
+  // Reloading keeps DORA-ART-6 open while its child is unmapped, and clears it once neither parent nor child matches No control.
+  await page.reload();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(parentDetail).toBeVisible();
+
+  mappedIds.add("DORA-ART-6(4)");
+  await page.reload();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(parentDetail).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+});
+
+test("gap view keeps an open non-section parent requirement across filter updates while a child matches, and clears it once neither matches", async ({ page }) => {
+  const { parentLabel, writes } = await mockDoraNonSectionParent(page, { parentMapped: true, childCitation: true });
+  const parentTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6 / });
+  const parentDetail = page.getByRole("region", { name: parentLabel, exact: true });
+
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&requirement=DORA-ART-6");
+  await expect(parentDetail).toBeVisible();
+
+  // Searching for child copy keeps DORA-ART-6 open; searching for an unrelated requirement clears it.
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("oversight");
+  await expect(page).toHaveURL(/q=oversight/);
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(parentDetail).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("turnover");
+  await expect(page).toHaveURL(/q=turnover/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(parentDetail).toHaveCount(0);
+
+  // Switching to No control while mapped DORA-ART-6 is open keeps it open for its unmapped child, then mapping that child clears it.
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("");
+  await parentTreeItem.getByText(parentLabel, { exact: true }).click();
+  await expect(parentDetail).toBeVisible();
+  await page.getByRole("radio", { name: "No control" }).click();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
+  await expect(parentDetail).toBeVisible();
+
+  await page.getByRole("button", { name: `Map ${inventory.title} to DORA-ART-6(4)` }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  await drawer.getByRole("button", { name: "Map control", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toEqual([expect.objectContaining({ requirementIdentifier: "DORA-ART-6(4)", controlId: inventory.id })]);
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(parentDetail).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+});
