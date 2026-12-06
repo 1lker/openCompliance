@@ -42,6 +42,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   okta: "Sign in to view the Okta connection",
   rippling: "Sign in to view the Rippling connection",
   "setup-check": "Sign in to run the setup check",
+  migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",
   notifications: "Sign in to see notifications",
   "connector-coverage": "Sign in to see connector coverage",

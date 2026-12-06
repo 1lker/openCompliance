@@ -575,7 +575,7 @@ pub async fn revise(
     ))
 }
 
-pub(crate) fn allowed_content_char(ch: char) -> bool {
+pub fn allowed_content_char(ch: char) -> bool {
     !ch.is_control() || matches!(ch, '\n' | '\t')
 }
 
