@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    Reading, SourceError, admins::Collection, oauth::RefreshError,
+    EssentialEightReading, Reading, SourceError, admins::Collection, oauth::RefreshError,
 };
 use sqlx::{Postgres, Transaction};
 
@@ -100,13 +100,14 @@ pub async fn run(state: AppState, config: Arc<Config>) {
     }
 }
 
-fn unread(error: SourceError) -> (Collection, Reading) {
+fn unread(error: SourceError) -> (Collection, Reading, EssentialEightReading) {
     (
         Collection {
             administrators: Err(error),
             accounts: Err(error),
         },
         Reading::unread(error),
+        EssentialEightReading::unread(error),
     )
 }
 
@@ -154,7 +155,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
 
     let started_at = Utc::now();
     let mut refused = None;
-    let ((collection, reading), granted) = match &stored {
+    let ((collection, reading, essential_eight), granted) = match &stored {
         None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
             match stored.token(seal, workspace) {
@@ -239,6 +240,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         workspace,
         config.customer(),
         &reading,
+        &essential_eight,
         &granted,
         started_at,
     )

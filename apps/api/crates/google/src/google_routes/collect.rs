@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    AccountObservation, Reading, SCOPES, SourceError,
+    AccountObservation, EssentialEightReading, Reading, SCOPES, SourceError,
     admins::{self, Administrator, Difference, Part},
 };
 use serde::{Deserialize, Serialize};
@@ -212,14 +212,15 @@ pub async fn record(
     })
 }
 
-/// Records the checks that judge the full user list of one collection, in the caller's
-/// transaction and beside the administrator check. The connection's health stays with the
-/// administrator collection.
+/// Records the checks that judge the full user list, policies, Chrome policies, managed devices,
+/// and Chrome reports of one collection, in the caller's transaction and beside the administrator
+/// check. The connection's health stays with the administrator collection.
 pub(crate) async fn record_tests(
     connection: &mut PgConnection,
     workspace: &str,
     customer: &str,
     reading: &Reading,
+    essential_eight: &EssentialEightReading,
     granted: &[String],
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
@@ -239,6 +240,22 @@ pub(crate) async fn record_tests(
         enforcement: test_settings::resolve(&mut *connection, workspace, &enforcement).await?,
     };
     for result in &google_directory::user_list_results(&run, reading, &settings) {
+        store::record(connection, workspace, result)
+            .await
+            .map_err(|_| RecordError::Check)?;
+    }
+    let [chrome_policies, device_os_eol, chrome_reports] =
+        google_directory::essential_eight::PARAMETERS;
+    let e8_settings = google_directory::essential_eight::EssentialEightTestSettings {
+        chrome_policies: test_settings::resolve(&mut *connection, workspace, &chrome_policies)
+            .await?,
+        device_os_eol: test_settings::resolve(&mut *connection, workspace, &device_os_eol).await?,
+        chrome_reports: test_settings::resolve(&mut *connection, workspace, &chrome_reports)
+            .await?,
+    };
+    for result in
+        &google_directory::essential_eight::results(&run, essential_eight, &e8_settings)
+    {
         store::record(connection, workspace, result)
             .await
             .map_err(|_| RecordError::Check)?;

@@ -68,6 +68,26 @@ pub(super) struct Directory {
     /// The status the Policy API answers with instead of its policies, such as 403 for an
     /// administrator who is not a super administrator.
     pub(super) policy_refusal: Option<StatusCode>,
+    /// Organizational units returned by `orgunits.list`.
+    pub(super) org_units: Vec<Value>,
+    /// Resolved Chrome policies returned by `customers.policies.resolve`, keyed by `orgUnitId`.
+    pub(super) chrome_policies: BTreeMap<String, Vec<Value>>,
+    /// Status returned instead of Chrome policies.
+    pub(super) chrome_policy_refusal: Option<StatusCode>,
+    /// ChromeOS devices returned by `chromeosdevices.list`.
+    pub(super) chromeos_devices: Vec<Value>,
+    /// Status returned instead of ChromeOS devices.
+    pub(super) chromeos_refusal: Option<StatusCode>,
+    /// Mobile devices returned by `mobiledevices.list`.
+    pub(super) mobile_devices: Vec<Value>,
+    /// Status returned instead of mobile devices.
+    pub(super) mobile_refusal: Option<StatusCode>,
+    /// Chrome browser version counts returned by `reports:countChromeVersions`.
+    pub(super) chrome_versions: Vec<Value>,
+    /// Installed Chrome apps/extensions returned by `reports:countInstalledApps`.
+    pub(super) installed_apps: Vec<Value>,
+    /// Status returned instead of Chrome Management reports.
+    pub(super) chrome_reports_refusal: Option<StatusCode>,
 }
 
 pub(super) type Shared = Arc<Mutex<Directory>>;
@@ -95,6 +115,30 @@ pub(super) async fn serve(directory: Shared) -> String {
         )
         .route("/admin/directory/v1/groups/{group}/members", get(members))
         .route("/v1/policies", get(list_policies))
+        .route(
+            "/admin/directory/v1/customer/{customer}/orgunits",
+            get(list_org_units),
+        )
+        .route(
+            "/v1/customers/{customer}/policies:resolve",
+            post(resolve_chrome_policies),
+        )
+        .route(
+            "/admin/directory/v1/customer/{customer}/devices/chromeos",
+            get(list_chromeos_devices),
+        )
+        .route(
+            "/admin/directory/v1/customer/{customer}/devices/mobile",
+            get(list_mobile_devices),
+        )
+        .route(
+            "/v1/customers/{customer}/reports:countChromeVersions",
+            get(count_chrome_versions),
+        )
+        .route(
+            "/v1/customers/{customer}/reports:countInstalledApps",
+            get(count_installed_apps),
+        )
         .route("/admin/directory/v1/users", get(list_users))
         .route("/admin/directory/v1/users/{id}", get(user))
         .with_state(directory);
@@ -374,4 +418,129 @@ async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Respon
     resource.as_object_mut().unwrap().remove("orgUnitPath");
     resource.as_object_mut().unwrap().remove("lastLoginTime");
     Json(resource).into_response()
+}
+
+async fn list_org_units(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    directory.requests.push("orgunits".to_owned());
+    if let Some(refusal) = directory.chrome_policy_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    Json(json!({"organizationUnits": directory.org_units})).into_response()
+}
+
+async fn resolve_chrome_policies(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let target = body["policyTargetKey"]["targetResource"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    directory.requests.push(format!("chrome_policies:{target}"));
+    if let Some(refusal) = directory.chrome_policy_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    let ou_id = target.strip_prefix("orgunits/").unwrap_or(&target);
+    let policies = directory
+        .chrome_policies
+        .get(ou_id)
+        .cloned()
+        .unwrap_or_default();
+    Json(json!({"resolvedPolicies": policies})).into_response()
+}
+
+async fn list_chromeos_devices(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    directory.requests.push("devices:chromeos".to_owned());
+    if let Some(refusal) = directory.chromeos_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    Json(json!({"chromeosdevices": directory.chromeos_devices})).into_response()
+}
+
+async fn list_mobile_devices(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    directory.requests.push("devices:mobile".to_owned());
+    if let Some(refusal) = directory.mobile_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    Json(json!({"mobiledevices": directory.mobile_devices})).into_response()
+}
+
+async fn count_chrome_versions(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    directory.requests.push("chrome:versions".to_owned());
+    if let Some(refusal) = directory.chrome_reports_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    Json(json!({"browserVersions": directory.chrome_versions})).into_response()
+}
+
+async fn count_installed_apps(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    directory.requests.push("chrome:apps".to_owned());
+    if let Some(refusal) = directory.chrome_reports_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    Json(json!({"installedApps": directory.installed_apps})).into_response()
 }

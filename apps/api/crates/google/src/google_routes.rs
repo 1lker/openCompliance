@@ -416,7 +416,7 @@ pub async fn complete(
         refresh,
         scopes,
     } = grant;
-    let (collection, reading) = directory_grant
+    let (collection, reading, essential_eight) = directory_grant
         .collect_all(&config.directory, &config.customer, &expected, &scopes)
         .await;
 
@@ -493,6 +493,7 @@ pub async fn complete(
         &current.workspace_id,
         &config.customer,
         &reading,
+        &essential_eight,
         &scopes,
         started_at,
     )
