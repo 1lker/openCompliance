@@ -441,9 +441,15 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
         [
             ("aicpa-soc2-security", "CC6.1"),
             ("au-essential-eight", "ISM-1679"),
+            ("eu-dora", "RTS-1774-ART-21"),
+            ("eu-dora", "RTS-1774-ART-33"),
             ("eu-gdpr", "ART-32"),
+            ("eu-nis2", "ART-21(2)(j)"),
+            ("eu-nis2", "CIR-11.7.1"),
             ("iso-iec-27001", "A.8.5"),
             ("tr-kvkk", "MADDE-12-1"),
+            ("uk-cyber-essentials", "CE-4.4"),
+            ("uk-gdpr", "ART-32"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
@@ -633,8 +639,14 @@ async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_s
     // control for privileged access.
     assert_eq!(
         mapped_codes(&setup, SUPER_ADMIN_COUNT).await,
-        [("aicpa-soc2-security", "CC6.1"), ("iso-iec-27001", "A.8.2")]
-            .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+        [
+            ("aicpa-soc2-security", "CC6.1"),
+            ("eu-dora", "RTS-1774-ART-21"),
+            ("eu-dora", "RTS-1774-ART-33"),
+            ("eu-nis2", "CIR-11.3.2"),
+            ("iso-iec-27001", "A.8.2"),
+        ]
+        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
     setup.assert_no_secret_leaked();
 }
@@ -766,9 +778,15 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
         [
             ("aicpa-soc2-security", "CC6.1"),
             ("au-essential-eight", "ISM-1679"),
+            ("eu-dora", "RTS-1774-ART-21"),
+            ("eu-dora", "RTS-1774-ART-33"),
             ("eu-gdpr", "ART-32"),
+            ("eu-nis2", "ART-21(2)(j)"),
+            ("eu-nis2", "CIR-11.7.1"),
             ("iso-iec-27001", "A.8.5"),
             ("tr-kvkk", "MADDE-12-1"),
+            ("uk-cyber-essentials", "CE-4.4"),
+            ("uk-gdpr", "ART-32"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
@@ -1129,8 +1147,14 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
         [
             ("aicpa-soc2-security", "CC6.2"),
             ("aicpa-soc2-security", "CC6.3"),
+            ("eu-dora", "RTS-1774-ART-20"),
+            ("eu-dora", "RTS-1774-ART-21"),
+            ("eu-dora", "RTS-1774-ART-33"),
+            ("eu-nis2", "CIR-11.2.2"),
+            ("eu-nis2", "CIR-11.5.4"),
             ("iso-iec-27001", "A.5.18"),
-            ("tr-big-rehberi", "3.1.12.8")
+            ("tr-big-rehberi", "3.1.12.8"),
+            ("uk-cyber-essentials", "CE-4.3"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
