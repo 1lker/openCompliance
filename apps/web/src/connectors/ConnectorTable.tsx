@@ -10,10 +10,11 @@ import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { connectionState } from "./connectionState";
 import { Mark } from "../ui/marks/Mark";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
-  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider, type SecretProblem,
+  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
 import type { ConnectorRow, OwnRead } from "./useConnectorRows";
 
@@ -27,10 +28,10 @@ export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "
 export type ConnectorLayout = "wide" | "medium" | "narrow";
 
 /**
- * The inventory's health, drawn as connection health: the kit decides the form, and the
+ * One repository's own health, drawn as connection health: the kit decides the form, and the
  * inventory keeps what it knows about the state as a supporting line.
  */
-const inventoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
+const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
   unchecked: { state: "configured", detail: "Not checked yet" },
   healthy: { state: "verified" },
   degraded: { state: "degraded", detail: "Degraded: rate limited or partial" },
@@ -38,14 +39,8 @@ const inventoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; d
   disconnected: { state: "not_configured", detail: "Disconnected" },
 };
 
-const secretProblemTexts: Record<SecretProblem, string> = {
-  unreadable: "The secret file cannot be read.",
-  refused: "The secret reference is not a regular file inside the secret directory.",
-  invalid_key: "The secret file holds no valid private key.",
-};
-
 export function HealthText({ health }: { health: ConnectorHealth }) {
-  const { state, detail } = inventoryHealth[health];
+  const { state, detail } = repositoryHealth[health];
   return (
     <VStack gap={0.5}>
       <ConnectorHealthText state={state} />
@@ -81,6 +76,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   azure: ({ resources }) => count(resources.length, "subscription", "subscriptions"),
   entra: ({ resources }) => count(resources.length, "tenant", "tenants"),
   okta: ({ resources }) => count(resources.length, "org", "orgs"),
+  // Rippling's settings name no company, so the inventory lists none for it.
+  rippling: () => providerDisplay.rippling.resources,
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
 };
@@ -102,7 +99,7 @@ const NO_SECRET_REFERENCE = "No secret reference";
 
 /** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
 function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
-  if (row.kind === "inventory") return <ConnectorHealthText state={inventoryHealth[row.connector.health].state} reason={reason} />;
+  if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} />;
   if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} />;
   if (row.read.status === "loading") {
     return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
@@ -113,18 +110,24 @@ function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
   return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
 }
 
-/** The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled. */
-function statusDetail(row: ConnectorRow): ReactNode {
+/**
+ * The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled.
+ * A stacked row leaves out `Verified` once a run completed: its line under the status is then the last complete run, which
+ * says so with its time. A connection verified before any run completed keeps the word.
+ */
+function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
   if (row.kind === "not_enabled") return NOT_ENABLED;
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
-  if (connector.secretProblem) return secretProblemTexts[connector.secretProblem];
+  if (connector.secretProblem) return connectionState(connector).detail;
   if (connector.disconnected) return <DisconnectedBy connector={connector} />;
   if (connector.collectedResource?.selected === false) {
     return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
   }
   if (connector.health === "disconnected") return undefined;
-  return inventoryHealth[connector.health].detail ?? (connector.lastRunCoverage === "incomplete" ? "Last run incomplete" : undefined);
+  const { state, detail } = connectionState(connector);
+  const timed = state === "verified" && connector.lastRunCoverage !== "incomplete" && connector.lastCompleteRunAt !== null;
+  return stacked && timed ? undefined : detail;
 }
 
 function StateCell({ row }: { row: ConnectorRow }) {
@@ -167,7 +170,7 @@ function RunsCell({ row }: { row: ConnectorRow }) {
 function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: ConnectorLayout }) {
   const display = providerDisplay[row.provider];
   const supporting = supportingText(row);
-  const detail = statusDetail(row);
+  const detail = statusDetail(row, layout === "narrow");
   // A stacked row whose own read failed says so once, in its status line, so it adds no last run line after it.
   const unread = row.kind === "own" && row.read.status === "failed";
   const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);

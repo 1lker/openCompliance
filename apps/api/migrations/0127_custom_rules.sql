@@ -102,7 +102,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'policy_control_linked', 'policy_control_unlinked', 'aws_schedule_configured',
     'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
-    'api_token_status_read',
+    'api_token_status_read', 'rippling_collected', 'rippling_schedule_configured',
     'custom_rule_created', 'api_token_result_pushed'));
 
 -- Every token event names a token of its own workspace, and only a refusal says why. A pushed

@@ -267,7 +267,7 @@ pub(crate) enum FreshnessState {
     NeverProvided,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Freshness {
     pub(crate) state: FreshnessState,

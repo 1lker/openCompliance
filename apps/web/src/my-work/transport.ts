@@ -80,6 +80,7 @@ const connectionViews = {
   aws: "aws",
   entra: "entra",
   okta: "okta",
+  rippling: "rippling",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

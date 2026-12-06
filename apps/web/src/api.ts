@@ -35,7 +35,7 @@ export function isCheckStatus(value: unknown): value is CheckStatus {
   return typeof value === "string" && validCheckStatuses.has(value);
 }
 
-const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta"]);
+const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
@@ -174,6 +174,11 @@ function decodeObservation(value: unknown): Observation {
   };
 }
 
+/** Whether `value` lists only coverage reasons the API names. */
+export function isCoverageReasons(value: unknown): value is CheckSource["coverageReasons"] {
+  return Array.isArray(value) && value.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason));
+}
+
 export function decodeCheckSource(value: unknown): CheckSource {
   if (
     !isRecord(value)
@@ -182,8 +187,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
     || typeof value.targetName !== "string"
     || typeof value.coverage !== "string"
     || !validCoverage.has(value.coverage)
-    || !Array.isArray(value.coverageReasons)
-    || !value.coverageReasons.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason))
+    || !isCoverageReasons(value.coverageReasons)
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");

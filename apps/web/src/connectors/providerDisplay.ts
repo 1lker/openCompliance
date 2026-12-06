@@ -66,6 +66,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Org",
     setup: { href: workspaceHref("okta"), label: "Open Okta", guideAnchor: "okta-setup" },
   },
+  rippling: {
+    label: "Rippling",
+    resources: "Company",
+    setup: { href: workspaceHref("rippling"), label: "Open Rippling", guideAnchor: "rippling-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
