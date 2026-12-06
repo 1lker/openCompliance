@@ -124,6 +124,13 @@ struct ActivityEvent {
     /// Current `owner/name` of the GitHub repository a repository decision is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     github_repository_name: Option<String>,
+    /// Name of the API token the event is about. A token's use is recorded under the member who
+    /// created it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_token_name: Option<String>,
+    /// Why a request with the API token was refused: expired, revoked or out_of_scope.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_token_refusal: Option<String>,
     /// For a check exception decision that names its exception (`auditItemId`): who proposed the
     /// exception and the rule that allowed the decision.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -239,6 +246,7 @@ pub async fn list(
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
                  LIMIT 1) AS github_repository_name,
+                api_token.name AS api_token_name, a.api_token_refusal,
                 {exception_decision}
          FROM access_events a
          LEFT JOIN checks check_record
@@ -280,6 +288,8 @@ pub async fn list(
          LEFT JOIN google_admin_accounts google_account
            ON (google_account.workspace_id, google_account.user_id)
             = (roster_decision.workspace_id, roster_decision.user_id)
+         LEFT JOIN api_tokens api_token
+           ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN check_exception_decisions exception_decision
            ON a.kind IN ('check_exception_approved', 'check_exception_rejected')
           AND (exception_decision.workspace_id, exception_decision.check_id,

@@ -227,11 +227,11 @@ export default function ExceptionGovernance({
       {vm.status === "loading" && <Spinner label="Loading exception governance" />}
       {vm.status === "error" && (
         <Banner status="error" role="alert" title="Could not load exception governance"
-          endContent={<Button label="Retry exception" variant="secondary" className="exception-action" onClick={() => void vm.reload()} />} />
+          endContent={<Button label="Retry" variant="secondary" className="exception-action" onClick={() => void vm.reload()} />} />
       )}
       {vm.status === "unavailable" && (
         <Banner status="warning" role="alert" title="Exception access unavailable"
-          endContent={<Button label="Retry exception" variant="secondary" className="exception-action"
+          endContent={<Button label="Retry" variant="secondary" className="exception-action"
             isDisabled={vm.rechecking} onClick={() => void vm.reload()} />} />
       )}
       {vm.conflict && (

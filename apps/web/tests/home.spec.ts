@@ -565,7 +565,7 @@ test("reads the session once when the framework counts answer is not a list of p
 
 for (const [status, heading] of [
   [401, "Sign in to Open Compliance"],
-  [403, "Evidence access unavailable"],
+  [403, "View unavailable"],
 ] as const) {
   test(`asks the session again when framework counts are refused with ${status}`, async ({ page }) => {
     await routeWorkspace(page, operator);

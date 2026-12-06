@@ -42,6 +42,10 @@ export type ActivityEvent = Omit<
   statementTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
+  /** The API token the event is about, by name. A token's use is recorded under the member who created it. */
+  apiTokenName: string | null;
+  /** Why a request with the API token was refused. */
+  apiTokenRefusal: ApiTokenRefusal | null;
   /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
   exceptionDecision: ExceptionDecisionDetail | null;
 };
@@ -52,6 +56,8 @@ export type ExceptionDecisionDetail = {
   /** The proposer or owner approved without an independent approver. */
   singleOperator: boolean;
 };
+export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
+const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "out_of_scope"]);
 /** What an operator decided about a Google Workspace administrator. */
 export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
 const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
@@ -258,8 +264,16 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeAuditDetails(value),
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
+    ...decodeApiToken(value),
     exceptionDecision,
   };
+}
+
+/** The token name and the refusal reason the server adds to an API token event. */
+function decodeApiToken({ apiTokenName, apiTokenRefusal }: Record<string, unknown>) {
+  const refusal = optionalText(apiTokenRefusal);
+  if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
+  return { apiTokenName: optionalText(apiTokenName), apiTokenRefusal: refusal as ApiTokenRefusal | null };
 }
 
 /** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */

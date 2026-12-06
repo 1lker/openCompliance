@@ -115,7 +115,7 @@ test("reads activity only after authorization and retries history by exact curso
   await page.getByRole("button", { name: "Load older activity", exact: true }).press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
   await expect(row).toBeVisible();
-  await page.getByRole("button", { name: "Retry loading older activity", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
 
   await expect(list.getByRole("listitem")).toHaveCount(3);
   const pinned = list.getByRole("listitem").filter({ hasText: "Pinned check viewed" });
@@ -377,7 +377,7 @@ test("rejects incomplete, invalid and unexpected control, policy or report file 
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
     expect((await response).status()).toBe(200);
     await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
     await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -441,7 +441,7 @@ test("rejects a vendor read that does not name its engagement and vendor", async
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
     expect((await response).status()).toBe(200);
     await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
     await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -627,6 +627,29 @@ test("names the GitHub repository each repository decision is about", { tag: "@m
   await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
   await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("names the API token each token event is about, and why a token was refused", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const tokenEvent = {
+    ...first, kind: "api_token_status_read", memberId: "fixture-operator",
+    member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null, apiTokenName: "Status dashboard",
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...tokenEvent, kind: "api_token_refused", apiTokenRefusal: "expired" },
+    { ...tokenEvent, id: "9007199254740994" },
+    { ...tokenEvent, id: "9007199254740993", kind: "api_token_created" },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("API token refused");
+  await expect(rows.nth(0)).toContainText(/expired/i);
+  await expect(rows.nth(1)).toContainText("Status read with an API token");
+  await expect(rows.nth(1)).not.toContainText("Reason");
+  await expect(rows.nth(2)).toContainText("API token created");
+  for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText("API token: Status dashboard");
 });
 
 test("names the Google administrator, the roster decision and its reason", { tag: "@matrix" }, async ({ page }) => {

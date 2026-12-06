@@ -171,7 +171,7 @@ export default function ControlProwlerEvidence({
           title={vm.listState.message}
           endContent={
             <Button
-              label="Retry loading Prowler results"
+              label="Retry"
               variant="secondary"
               onClick={() => void vm.load(null)}
             />
@@ -344,7 +344,7 @@ export default function ControlProwlerEvidence({
               title="Could not load older Prowler scanner results."
               endContent={
                 <Button
-                  label="Retry loading older Prowler results"
+                  label="Retry"
                   variant="secondary"
                   isDisabled={formOpen}
                   onClick={() => void vm.load(nextBefore)}

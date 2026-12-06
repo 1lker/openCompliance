@@ -205,7 +205,7 @@ export default function AuditorReview({
                 snapshot={snapshot}
                 snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
                   <Banner status="warning" title="Historical exception unavailable"
-                    endContent={<Button label="Retry historical exception" variant="secondary" size="sm"
+                    endContent={<Button label="Retry" variant="secondary" size="sm"
                       onClick={() => setMissingHistoricalException(undefined)} />} />
                 ) : (
                   <ExceptionGovernance

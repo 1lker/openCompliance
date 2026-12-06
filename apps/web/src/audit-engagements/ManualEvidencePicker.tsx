@@ -54,7 +54,7 @@ export default function ManualEvidencePicker({
       {candidates.loadingControls && <Spinner label="Loading controls" />}
       {candidates.controlsError && (
         <Banner status="error" role="alert" title={candidates.controlsError}
-          endContent={<Button label="Retry loading controls" variant="secondary" onClick={() => void candidates.loadControls(candidates.controls?.nextBefore)} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void candidates.loadControls(candidates.controls?.nextBefore)} />} />
       )}
       {!candidates.loadingControls && candidates.controls?.controls.length === 0 && (
         <Text as="p" color="secondary">No controls are available.</Text>
@@ -79,7 +79,7 @@ export default function ManualEvidencePicker({
       {candidates.loadingRecords && <Spinner label="Loading manual evidence" />}
       {candidates.recordsError && control && (
         <Banner status="error" role="alert" title={candidates.recordsError}
-          endContent={<Button label="Retry loading manual evidence" variant="secondary" onClick={() => void candidates.loadRecords(control, candidates.records?.nextBefore)} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void candidates.loadRecords(control, candidates.records?.nextBefore)} />} />
       )}
       {!candidates.loadingRecords && candidates.records?.evidence.length === 0 && (
         <Text as="p" color="secondary">No manual evidence has been recorded for this control.</Text>

@@ -117,7 +117,7 @@ test("rejects a mismatched exact proposal or actor before asking for the receipt
   await expect(entry.getByText("A different exception’s private rationale", { exact: true })).toHaveCount(0);
   response = { ...response, exception: proposal, access: { ...actor, memberId: "wrong-operator" } };
   const scope = page.waitForResponse(exceptionPath);
-  await entry.getByRole("button", { name: "Retry exception evidence", exact: true }).press("Enter");
+  await entry.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await scope;
   await expect(unavailable).toBeVisible();
   await expect(entry.getByText(proposal.reason, { exact: true })).toHaveCount(0);
@@ -178,9 +178,10 @@ test("retries the same immutable receipt and proposal after a temporary failure"
   const entry = focused(page);
   await expect(entry.getByRole("alert").filter({ hasText: "Could not load exception evidence." })).toBeVisible();
   await expect(entry.getByText(proposal.reason, { exact: true })).toHaveCount(0);
-  await entry.getByRole("button", { name: "Retry exception evidence", exact: true }).press("Enter");
+  await entry.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(entry.getByRole("heading", { name: "Exception evidence", exact: true })).toBeFocused();
   await expect(entry.getByText(proposal.reason, { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/^Retained deployment failure · /);
   expect({ proposals, receipts }).toEqual({ proposals: 2, receipts: 2 });
 });
 

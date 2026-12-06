@@ -1,0 +1,101 @@
+import { isRecord, type WorkspaceAccess } from "../api";
+import { isControlDate, requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
+
+export type ApiTokenRow = components["schemas"]["ApiTokenRow"];
+export type ApiTokenScope = components["schemas"]["ApiTokenScope"];
+export type ApiTokenState = components["schemas"]["ApiTokenState"];
+export type ExpiryChoice = components["schemas"]["ApiTokenExpiryChoice"];
+type CreateApiTokenBody = components["schemas"]["CreateApiToken"];
+
+export type ApiTokenRegister = {
+  tokens: ApiTokenRow[];
+  nextAfter: string | null;
+  expiry: ExpiryChoice;
+  requestsPerMinute: number;
+};
+export type NewApiToken = Omit<CreateApiTokenBody, "requestId">;
+/** A created token and, once, its value: null when a repeated request finds the token already used. */
+export type CreatedApiToken = { token: ApiTokenRow; value: string | null };
+
+/** What each scope lets a token do, least first, as the API lists them. */
+export const apiTokenScopes: Record<ApiTokenScope, { label: string; description: string }> = {
+  read_status: {
+    label: "Read status",
+    description: "How many checks passed, failed or lack evidence, and when the latest ran. No evidence or records.",
+  },
+};
+
+/** The bound the API puts on a token's name, the same as a member's display name. */
+export const API_TOKEN_NAME_MAX_CHARS = 160;
+
+const tokensPath = "/api/api-tokens";
+const states: ReadonlySet<string> = new Set(["active", "expired", "revoked"]);
+const VALUE = /^oct_[0-9a-f]{16}_[0-9a-f]{64}$/;
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isPerson(value: unknown) {
+  return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
+function isTokenId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
+}
+
+function isApiTokenRow(value: unknown): value is ApiTokenRow {
+  return isRecord(value) && isTokenId(value.id) && typeof value.name === "string" && value.name.trim() !== ""
+    && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
+    && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)
+    && typeof value.state === "string" && states.has(value.state)
+    && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isTimestamp(value.expiresAt)
+    && (value.lastUsedAt === null || isTimestamp(value.lastUsedAt))
+    && (value.revokedAt === null || isTimestamp(value.revokedAt))
+    && (value.revokedBy === null || isPerson(value.revokedBy))
+    && (value.state === "revoked") === (value.revokedAt !== null);
+}
+
+function isExpiryChoice(value: unknown): value is ExpiryChoice {
+  return isRecord(value) && isControlDate(value.defaultExpiresOn) && isControlDate(value.earliestExpiresOn)
+    && isControlDate(value.latestExpiresOn)
+    && value.earliestExpiresOn <= value.defaultExpiresOn && value.defaultExpiresOn <= value.latestExpiresOn;
+}
+
+export async function listApiTokens(access: WorkspaceAccess, after: string | null, signal: AbortSignal): Promise<ApiTokenRegister> {
+  const path = after ? `${tokensPath}?${new URLSearchParams({ after })}` : tokensPath;
+  const { tokens, nextAfter, expiry, requestsPerMinute } = await requestControlPayload(path, access, { signal });
+  if (!Array.isArray(tokens) || !tokens.every(isApiTokenRow) || (nextAfter !== null && !isTokenId(nextAfter))
+    || !isExpiryChoice(expiry) || typeof requestsPerMinute !== "number" || !Number.isSafeInteger(requestsPerMinute)) {
+    throw new Error("Invalid API token register");
+  }
+  return { tokens, nextAfter, expiry, requestsPerMinute };
+}
+
+function post(access: WorkspaceAccess, path: string, body: object, signal: AbortSignal) {
+  return requestControlPayload(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export async function createApiToken(access: WorkspaceAccess, input: NewApiToken, requestId: string,
+  signal: AbortSignal): Promise<CreatedApiToken> {
+  const body: CreateApiTokenBody = { ...input, requestId };
+  const { token, value } = await post(access, tokensPath, body, signal);
+  if (!isApiTokenRow(token) || (value !== null && (typeof value !== "string" || !VALUE.test(value)
+    || !value.startsWith(token.hint)))) {
+    throw new Error("Invalid created API token");
+  }
+  return { token, value };
+}
+
+export async function revokeApiToken(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ApiTokenRow> {
+  const { token } = await post(access, `${tokensPath}/${encodeURIComponent(id)}/revoke`, {}, signal);
+  if (!isApiTokenRow(token) || token.id !== id || token.state !== "revoked") throw new Error("Invalid revoked API token");
+  return token;
+}

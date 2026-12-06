@@ -27,6 +27,7 @@ import { cadenceText, EntryState, lastCompleteRun, reasonText, testHref, version
 import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
 import { viewForPath, workspaceHref } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import { useRecordTitle } from "../ui/documentTitle";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
@@ -260,6 +261,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const loaded = detail.data?.value;
+  useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();

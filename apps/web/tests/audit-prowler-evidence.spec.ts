@@ -877,7 +877,7 @@ test("handles catalog errors, per-control failures, paging retries, empty states
   // Catalog 500 -> Retry succeeds
   await expect(choices.getByRole("alert").filter({ hasText: "Could not load controls." })).toBeVisible();
   failControls = false;
-  await choices.getByRole("button", { name: "Retry loading controls", exact: true }).click();
+  await choices.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(choices.getByText(control12.title, { exact: true })).toBeVisible();
 
   // Per-control 404 does not drop controls list
@@ -891,7 +891,7 @@ test("handles catalog errors, per-control failures, paging retries, empty states
   await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
   await expect(choices.getByRole("alert").filter({ hasText: "Could not load Prowler scanner results." })).toBeVisible();
   failControl12 = false;
-  await choices.getByRole("button", { name: "Retry loading Prowler results", exact: true }).click();
+  await choices.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toBeVisible();
 
   await choices.getByRole("button", { name: "Load older Prowler results", exact: true }).click();
@@ -899,7 +899,7 @@ test("handles catalog errors, per-control failures, paging retries, empty states
     choices.getByRole("alert").filter({ hasText: "Could not load older Prowler scanner results." }),
   ).toBeVisible();
   failControl12Page2 = false;
-  await choices.getByRole("button", { name: "Retry loading older Prowler results", exact: true }).click();
+  await choices.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeVisible();
 
   // Keyboard review + cancel restores focus to results heading

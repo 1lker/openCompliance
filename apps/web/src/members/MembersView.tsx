@@ -191,7 +191,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
           {vm.paging === "error" && <Banner status="error" role="alert" title="Could not load more members." />}
           {directory.nextAfter && (
             <VStack hAlign="start">
-              <Button label={vm.paging === "error" ? "Retry loading more members" : "Load more members"} variant="secondary"
+              <Button label={vm.paging === "error" ? "Retry" : "Load more members"} variant="secondary"
                 isLoading={vm.paging === "loading"} style={{ minHeight: "var(--spacing-11)" }} onClick={vm.loadMore} />
             </VStack>
           )}

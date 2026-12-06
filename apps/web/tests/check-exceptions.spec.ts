@@ -523,7 +523,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
     await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
     releaseSave();
     await saveStopped;
-    await expect(section.getByRole("button", { name: "Retry exception" })).toBeDisabled();
+    await expect(section.getByRole("button", { name: "Retry" })).toBeDisabled();
     await expect(section.getByText("Exception proposal recorded.", { exact: true })).toHaveCount(0);
     await expect(section.getByText(proposal.ownerMemberId, { exact: true })).toHaveCount(0);
     await expect(currentResult(page)).toBeVisible();
@@ -533,7 +533,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
     holdProbe = false;
     releaseProbe();
   }
-  await governance(page).getByRole("button", { name: "Retry exception" }).click();
+  await governance(page).getByRole("button", { name: "Retry" }).click();
   const retried = await enterProposal(page);
   await retried.getByRole("button", { name: "Submit exception proposal" }).click();
   await expect(notifications(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
@@ -558,7 +558,8 @@ test("reads the server state at UTC expiry and still allows explicit retry", asy
   await page.clock.fastForward(61_000);
   await expect(section.getByRole("alert").filter({ hasText: "Could not load exception governance" })).toBeVisible();
   expect(reads).toBe(2);
-  await section.getByRole("button", { name: "Retry exception" }).click();
+  // The governance banner's Retry comes first; the record below it has its own.
+  await section.getByRole("button", { name: "Retry", exact: true }).first().click();
   await expect(section.getByText(/^Expired /)).toBeVisible();
   await expect(section).toContainText(approval.reason);
   await expect(section.getByText("Approved", { exact: true })).toBeVisible();
@@ -731,7 +732,7 @@ test("ignores a held decision after the active actor switches and clears a refus
   await expect(section).not.toContainText(approval.reason);
   await expect(section.getByText("Exception decision recorded.", { exact: true })).toHaveCount(0);
   deny = false;
-  await section.getByRole("button", { name: "Retry exception" }).click();
+  await section.getByRole("button", { name: "Retry" }).click();
   await expect(section.getByRole("button", { name: "Propose exception" })).toBeVisible();
   await expect(currentResult(page)).toBeVisible();
 });
