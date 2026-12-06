@@ -92,6 +92,8 @@ export function FindingsTable({
   showCategory?: boolean;
 }) {
   const stacked = useMediaQuery(STACKED_QUERY);
+  const wide = useMediaQuery(WIDE_QUERY);
+  const showSourceIdColumn = !showCategory || wide;
   const rows: FindingRow[] = items.map((item, index) => ({
     ...item,
     rowKey: "id" in item ? item.id : `${item.category}:${item.sourceEntityType}:${item.sourceId}:${item.reasonCode}:${index}`,
@@ -141,6 +143,9 @@ export function FindingsTable({
             <Text type="supporting" color="secondary" className="oc-facts-line">
               <Fact>{entityTypeLabel(item.sourceEntityType)}</Fact>
               {item.governingDate && <Fact><DateText value={item.governingDate} /></Fact>}
+              {!showSourceIdColumn && (
+                <Fact><span className="oc-machine-text">{truncateMiddle(item.sourceId)}</span></Fact>
+              )}
             </Text>
           </VStack>
         );
@@ -149,15 +154,15 @@ export function FindingsTable({
     ...(showCategory ? [{
       key: "category",
       header: "Category",
-      width: pixel(160),
+      width: pixel(152),
       renderCell: (item: FindingRow) => <LifecycleText kind="migration_finding" state={item.category} />,
     }] : []),
-    {
+    ...(showSourceIdColumn ? [{
       key: "sourceId",
       header: "Source ID",
       width: pixel(156),
-      renderCell: (item) => <Text className="oc-machine-text">{truncateMiddle(item.sourceId)}</Text>,
-    },
+      renderCell: (item: FindingRow) => <Text className="oc-machine-text">{truncateMiddle(item.sourceId)}</Text>,
+    }] : []),
     {
       key: "reason",
       header: "Reason",
