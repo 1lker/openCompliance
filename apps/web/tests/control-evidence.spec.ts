@@ -815,7 +815,7 @@ test("cancels stale receipt loads on link or control switch and enforces 401/403
     await secondRow.getByRole("button", { name: "Inspect receipt" }).click();
     await abortedOnSwitch;
     releaseHeld();
-    await expect(receiptRegion.getByRole("heading", { name: secondCheck.title })).toBeVisible();
+    await expect(receiptRegion.getByText(secondCheck.title, { exact: true })).toBeVisible();
     await expect(receiptRegion.getByText("Missing deployment approval")).toHaveCount(0);
 
     heldPromise = new Promise<void>((resolve) => { releaseHeld = resolve; });

@@ -220,7 +220,7 @@ test("a replayed save on the control page shows the control's current revision, 
   const form = await editTitle(page, receipt.title);
   const save = form.getByRole("button", { name: "Save revision" });
   await save.click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
   await save.click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(concurrent.title);
