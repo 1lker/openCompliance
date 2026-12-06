@@ -25,6 +25,7 @@ import {
   type ApiTokenRefusal,
   type GoogleRosterDecisionRecord,
 } from "./transport";
+import { valueText, type SettingState } from "../test-catalog/settings";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 import { vendorReadEventLabels } from "./vendorEventLabels";
@@ -41,6 +42,7 @@ const labels = new Map([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["test_setting_changed", "Test setting changed"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
@@ -183,7 +185,21 @@ function namedTargets(event: ActivityEvent) {
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
   if (event.apiTokenName !== null) named.push({ label: "API token", value: event.apiTokenName });
   if (event.apiTokenRefusal !== null) named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal] });
+  if (event.testTitle !== null) named.push({ label: "Test", value: event.testTitle });
+  if (event.testSettingLabel !== null) named.push({ label: "Setting", value: event.testSettingLabel });
+  if (event.testSettingBefore !== null) named.push({ label: "Before", value: settingStateText(event.testSettingBefore) });
+  if (event.testSettingAfter !== null) named.push({ label: "After", value: settingStateText(event.testSettingAfter) });
   return named;
+}
+
+/** A test setting's state as Activity names it: the value and where it comes from. */
+function settingStateText(state: SettingState): string {
+  switch (state.state) {
+    case "unset": return "Not set";
+    case "none": return "None, set by operator";
+    case "operator": return `${valueText(state.value)}, set by operator`;
+    case "default": return `${valueText(state.value)}, default (${state.source}, ${state.version})`;
+  }
 }
 
 /** "Access control policy, revision 3" */

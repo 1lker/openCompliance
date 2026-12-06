@@ -91,6 +91,9 @@ export const sectionRequirements = {
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
+  changeTestSettings: {
+    route: "PUT /api/test-catalog/{ruleId}/settings/{parameter}", requires: "test_settings:workspace",
+  },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
   },

@@ -46,7 +46,7 @@ const validPresets = new Set<string>([
   "administrator", "compliance_manager", "control_owner", "contributor",
 ] satisfies components["schemas"]["Preset"][]);
 const validCapabilities = new Set<string>([
-  "workspace_administration", "program_management", "contribution", "approval",
+  "workspace_administration", "program_management", "contribution", "approval", "test_settings",
 ] satisfies Grant["capability"][]);
 const validReaches = new Set<string>(["assigned_work", "own_controls", "workspace"] satisfies Grant["reach"][]);
 

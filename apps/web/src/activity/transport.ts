@@ -4,11 +4,13 @@ import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
+import { decodeState, type SettingState } from "../test-catalog/settings";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle> & {
+type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
+export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle | TestSettingDetail> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -44,6 +46,12 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The test whose setting changed, by title, and the setting by its label. */
+  testTitle: string | null;
+  testSettingLabel: string | null;
+  /** The setting's state before and after the change. */
+  testSettingBefore: SettingState | null;
+  testSettingAfter: SettingState | null;
 };
 export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
 const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "out_of_scope"]);
@@ -252,7 +260,22 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
+    ...decodeTestSetting(value),
   };
+}
+
+/** The test, the setting and its states before and after that the server adds to a test setting event. */
+function decodeTestSetting({ testTitle, testSettingLabel, testSettingBefore, testSettingAfter }: Record<string, unknown>) {
+  try {
+    return {
+      testTitle: optionalText(testTitle),
+      testSettingLabel: optionalText(testSettingLabel),
+      testSettingBefore: testSettingBefore === undefined || testSettingBefore === null ? null : decodeState(testSettingBefore),
+      testSettingAfter: testSettingAfter === undefined || testSettingAfter === null ? null : decodeState(testSettingAfter),
+    };
+  } catch {
+    throw new Error("Invalid activity detail");
+  }
 }
 
 /** The token name and the refusal reason the server adds to an API token event. */

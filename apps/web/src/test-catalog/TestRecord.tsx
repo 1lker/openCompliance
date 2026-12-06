@@ -28,8 +28,10 @@ import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRul
 import { viewForPath, workspaceHref } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
+import { decodeSettings, type TestSetting } from "./settings";
+import { TestSettingsSection } from "./TestSettings";
 
-type Section = "runs" | "details" | "mappings" | "versions";
+type Section = "runs" | "details" | "settings" | "mappings" | "versions";
 
 function conditionItems(version: TestRuleVersion) {
   return [
@@ -260,6 +262,8 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
   const [older, setOlder] = useState<{ runs: TestRun[]; nextAfter?: string | null }>({ runs: [] });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
+  /** The settings a change returned, until the test is read again. */
+  const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
   const loaded = detail.data?.value;
   useRecordTitle(loaded?.entry.title);
 
@@ -297,6 +301,9 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
 
   const { entry } = loaded;
   const current = entry.versions[0];
+  const settings = changed && changed.loadedAt === detail.data!.loadedAt
+    ? changed.settings
+    : decodeSettings((loaded as { settings?: unknown }).settings);
   const runs = [...loaded.runs, ...older.runs];
   const nextAfter = older.nextAfter === undefined ? loaded.nextAfter : older.nextAfter;
   const lastComplete = lastCompleteRun(entry.scopes);
@@ -345,6 +352,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
         <TabList value={section} onChange={(value) => setSection(value as Section)} hasDivider aria-label="Test sections">
           <Tab value="runs" label="Runs" />
           <Tab value="details" label="Details" />
+          {settings.length > 0 && <Tab value="settings" label="Settings" />}
           <Tab value="mappings" label="Mappings" />
           <Tab value="versions" label="Versions" />
         </TabList>
@@ -372,6 +380,11 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
               </MetadataListItem>
             </MetadataList>
           </VStack>
+        )}
+        {section === "settings" && settings.length > 0 && (
+          <TestSettingsSection access={access} ruleId={entry.ruleId} settings={settings} narrow={narrow}
+            onChanged={(next) => setChanged({ loadedAt: detail.data!.loadedAt, settings: next })}
+            onAccessChange={onAccessChange} />
         )}
         {section === "mappings" && (
           <VStack as="section" aria-label="Mappings" gap={4}>
