@@ -75,6 +75,12 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
     }
   }
 
+  function openForm() {
+    setSelected(undefined);
+    setError("");
+    setFormOpen(true);
+  }
+
   if (statements.status === "unavailable") {
     return (
       <EmptyState title="Applicability statements unavailable" headingLevel={2}
@@ -87,11 +93,7 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
     <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
       {statements.page && !formOpen && (
         <PageHeaderActions>
-          <Button ref={addButton} label="New statement" variant="primary" isDisabled={statements.status === "loading"} onClick={() => {
-            setSelected(undefined);
-            setError("");
-            setFormOpen(true);
-          }} />
+          <Button ref={addButton} label="New statement" variant="primary" isDisabled={statements.status === "loading"} onClick={openForm} />
         </PageHeaderActions>
       )}
       {formOpen && <StatementForm access={access} busy={busy} error={error} onAccessError={statements.rejectScope}
@@ -111,7 +113,11 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
               )} />
             ))}
           </List>
-        ) : <EmptyState title="No applicability statements yet" headingLevel={2} />
+        ) : (
+          <EmptyState title="No applicability statements yet" headingLevel={2}
+            description="Record which controls apply to the program and why in a new statement."
+            actions={<Button label="New statement" variant="secondary" isDisabled={statements.status === "loading"} onClick={openForm} />} />
+        )
       )}
       {!formOpen && (
         <ScopePageActions label="statements" status={statements.status} hasOlder={cursor !== null}

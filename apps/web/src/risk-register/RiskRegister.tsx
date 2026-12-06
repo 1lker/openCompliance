@@ -117,7 +117,11 @@ export default function RiskRegister({ access, onAccessChange }: {
             );
           })}
         </List>
-      ) : records.page && !formOpen && <EmptyState title="No risks yet" headingLevel={2} />}
+      ) : records.page && !formOpen && (
+        <EmptyState title="No risks yet" headingLevel={2}
+          description="Add a risk with its owner, likelihood, impact and how it is treated."
+          actions={<Button label="Add risk" variant="secondary" isDisabled={loading} onClick={() => edit("new", "add-risk")} />} />
+      )}
       <ScopePageActions label="risks" status={records.status} hasOlder={cursor !== null}
         disabled={formOpen} load={() => void records.load(cursor)} />
       {vm.history && (
