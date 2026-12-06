@@ -214,6 +214,8 @@ type Column<T> = {
   /** Where the column goes on a narrow row: the supporting line under the title, or the status line under that. */
   narrow?: "supporting" | "status";
   renderCell: (row: T) => ReactNode;
+  /** The cell as separate pieces on a narrow row's line, when it stacks more than one fact. */
+  renderPieces?: (row: T) => ReactNode[];
 };
 type Keyed<T> = T & { key: string };
 type RequirementRow = Keyed<FrameworkReadiness["requirements"][number]>;
@@ -247,11 +249,15 @@ function stacked<T>(columns: Column<T>[], narrow: boolean): Column<T>[] {
     renderCell: (row: T) => (
       <VStack gap={1}>
         {first.renderCell(row)}
-        {supporting.length > 0 && <Line>{supporting.map((column) => column.renderCell(row))}</Line>}
-        {status.length > 0 && <Line>{status.map((column) => column.renderCell(row))}</Line>}
+        {supporting.length > 0 && <Line>{pieces(supporting, row)}</Line>}
+        {status.length > 0 && <Line>{pieces(status, row)}</Line>}
       </VStack>
     ),
   }];
+}
+
+function pieces<T>(columns: Column<T>[], row: T): ReactNode[] {
+  return columns.flatMap((column) => column.renderPieces?.(row) ?? [column.renderCell(row)]).filter(Boolean);
 }
 
 /** A missing list while the readiness it lists is read: its heading and rows in the same place, so nothing moves. */
@@ -314,6 +320,10 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                     <DocumentsNotCollectedText count={row.documentsNotCollected} />
                   </VStack>
                 ),
+                renderPieces: (row) => [
+                  <FreshnessText key="freshness" state={row.freshness.state} date={row.freshness.date} />,
+                  row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} />,
+                ],
               },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
