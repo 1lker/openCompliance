@@ -108,7 +108,8 @@ test("shows each repository's results, names the permission to accept and lists 
   await expect(panel.getByText("Accept Administration (read) for the GitHub App.")).toHaveCount(4);
   await expect(panel.locator('[data-status-form="badge"]')).toHaveCount(5);
   expect(new URL(page.url()).searchParams.get("tests")).toBe("102");
-  expect(reads()).toBe(1);
+  // Opening the panel is a navigation: the session is checked again and the screen reads its tests again.
+  expect(reads()).toBe(2);
 
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);

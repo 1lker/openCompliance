@@ -90,7 +90,8 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await page.getByRole("button", { name: "Load older controls" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load older controls." })).toBeVisible();
   await expect(firstButton).toBeVisible();
-  await page.getByRole("button", { name: "Retry" }).click();
+  // The older page's Retry comes first; the open control's sections below have their own.
+  await page.getByRole("button", { name: "Retry", exact: true }).first().click();
   await expect(page.getByRole("button", { name: older.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Load older controls" })).toHaveCount(0);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));

@@ -464,7 +464,7 @@ test("reads the server state at UTC expiry and still allows explicit retry", asy
   await page.clock.fastForward(61_000);
   await expect(section.getByRole("alert").filter({ hasText: "Could not load exception governance" })).toBeVisible();
   expect(reads).toBe(2);
-  await section.getByRole("button", { name: "Retry" }).click();
+  await section.getByRole("alert").filter({ hasText: "Could not load exception governance" }).getByRole("button", { name: "Retry" }).click();
   await expect(section.getByText(/^Expired /)).toBeVisible();
   await expect(section).toContainText(approval.reason);
   await expect(section.getByText("Approved", { exact: true })).toBeVisible();

@@ -231,7 +231,8 @@ test("keeps the loaded risks under the failure banner and retries the older page
   const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks." });
   await expect(failure).toBeVisible();
   await expect(risks).toContainText(restoreRisk.title);
-  expect(olderReads).toBe(1);
+  // A 503 is read once more on its own before the banner shows.
+  expect(olderReads).toBe(2);
 
   olderAvailable = true;
   await page.getByRole("button", { name: "Retry", exact: true }).click();

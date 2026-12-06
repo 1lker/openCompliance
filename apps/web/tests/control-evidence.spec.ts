@@ -833,7 +833,8 @@ test("cancels stale receipt loads on link or control switch and enforces 401/403
     validMode = "403";
     await links.getByRole("listitem").nth(0).getByRole("button", { name: "Inspect receipt" }).click();
     await expect(links).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+    // The refusal reads the session again, and the session has ended.
+    await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
   } finally {
     releaseHeld();
   }
