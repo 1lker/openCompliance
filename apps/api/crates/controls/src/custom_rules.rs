@@ -520,6 +520,7 @@ const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id
         (status = 201, description = "Result stored as a self-reported check and recorded in Activity under the token's name. A result whose coverage is incomplete or not stated is stored as insufficient evidence, or as failed when it reports a failure with incomplete coverage", body = PushedResult),
         (status = 200, description = "The idempotency key was sent before with the same request: the result it created", body = PushedResult),
         (status = 400, description = "Missing, repeated or invalid idempotency key, or an invalid result", body = ApiError),
+        (status = 403, description = "scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different request", body = ApiError),
         (status = 500, description = "The result could not be stored", body = ApiError)
