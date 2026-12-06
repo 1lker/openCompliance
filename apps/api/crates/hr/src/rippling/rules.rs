@@ -53,7 +53,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         version: RULE_VERSION,
         checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management.",
         passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
-        fails_when: "A device in scope reports its disk as not encrypted.",
+        fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
         insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
     }],
 };
