@@ -148,14 +148,18 @@ for (const mode of ["light", "dark"] as const) {
 
 test("a long name beside a mark in a narrow column wraps between its words, never inside one", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
-  const longName = { ...soc2, name: "SOC 2 Security (Common Criteria)" };
+  // Every shipped pack under its own name, and an imported one whose name holds a long word.
+  const shipped = readdirSync(shippedPacksDir).filter((name) => name.endsWith(".json"))
+    .map((name) => JSON.parse(readFileSync(join(shippedPacksDir, name), "utf8")) as { framework: string; edition: string; name: string })
+    .map(({ framework, edition, name }) => ({ ...soc2, framework, edition, name }));
+  const longWord = { ...custom, name: "Information and Communication Security Guide (Türkiye)" };
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [longName, custom], nextBefore: null },
+    json: { access: operator, packs: [...shipped, longWord], nextBefore: null },
   }));
   await open(page, "light", "/?view=frameworks");
 
   const marks = page.getByRole("table").locator("[data-mark]");
-  await expect(marks).toHaveCount(2);
+  await expect(marks).toHaveCount(shipped.length + 1);
   for (const mark of await marks.all()) {
     const name = mark.locator(".oc-mark-name");
     await expect(name).toBeVisible();

@@ -17,6 +17,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import PackLicence from "./PackLicence";
 import RequirementLevels from "./RequirementLevels";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
@@ -220,6 +221,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             <Mark kind="framework" id={view.pack.framework} size="lg"><Heading level={2}>{view.pack.name}</Heading></Mark>
             <OriginLabel pack={view.pack} />
           </HStack>
+          <PackLicence pack={view.pack} />
           <MetadataList orientation="horizontal" aria-label="Framework summary">
             <MetadataListItem label="Edition"><Text>{view.pack.edition}</Text></MetadataListItem>
             {view.pack.activation && (
