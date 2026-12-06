@@ -681,15 +681,25 @@ test("clearing the picked vendor removes its catalog reference and keeps what th
   await expect(field(drawer, "Name")).toHaveValue("Paperlane");
 });
 
+test("a refusal of the catalog read ends in the shared refusal, not in a form without the picker", async ({ page }) => {
+  await openRegister(page, { catalog: (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }) });
+  const refusal = page.getByRole("alert").filter({ hasText: "View unavailable" });
+  await expect(refusal).toHaveCount(0);
+  await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
+  await expect(refusal).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add vendor", exact: true })).toBeHidden();
+});
+
 test("without a catalog the form still adds a vendor by hand, and a catalog that failed to load can be read again", async ({ page }) => {
-  let answer: "refused" | "absent" | "unavailable" | "malformed" | "ok" = "refused";
+  let answer: "absent" | "unavailable" | "malformed" | "ok" = "absent";
   const { writes } = await openRegister(page, {
     catalog: (route) => {
       if (answer === "ok") return route.fulfill({ json: catalogResponse(manager, catalog) });
       if (answer === "malformed") return route.fulfill({ json: { access: manager, formatVersion: 1, note: "No list" } });
-      return route.fulfill({ status: answer === "refused" ? 403 : answer === "absent" ? 404 : 503, json: { error: answer } });
+      return route.fulfill({ status: answer === "absent" ? 404 : 503, json: { error: answer } });
     },
   });
+  // A server with no catalog to give is not a failure: the picker stays away and the form works without it.
   let drawer = await openAddDrawer(page);
   await expect(field(drawer, "Name")).toBeVisible();
   await expect(catalogPicker(drawer)).toHaveCount(0);
@@ -700,16 +710,6 @@ test("without a catalog the form still adds a vendor by hand, and a catalog that
   await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
   await expect(page).toHaveURL(/vendor=31/);
   expect(writes).toHaveLength(1);
-
-  // A server with no catalog to give is not a failure: the picker stays away and the form works without it.
-  answer = "absent";
-  await page.goto("/?view=vendors");
-  drawer = await openAddDrawer(page);
-  await expect(field(drawer, "Name")).toBeVisible();
-  await expect(catalogPicker(drawer)).toHaveCount(0);
-  await expect(drawer.getByRole("alert")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
 
   // A catalog the server could not read, or read without its list, is offered again with Retry; a pick works once it can.
   for (const failure of ["unavailable", "malformed"] as const) {
