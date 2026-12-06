@@ -943,4 +943,166 @@ mod tests {
         sorted_rules.sort_unstable();
         assert_eq!(written_rules, sorted_rules);
     }
+
+    #[test]
+    fn aws_and_google_cloud_essential_eight_tests_have_direct_mappings_and_raise_tested_coverage() {
+        const E8: &str = "au-essential-eight";
+        let expected: &[(&str, &[&str])] = &[
+            (
+                "aws-inspector-vulnerability-sla",
+                &[
+                    "ISM-1690", "ISM-1693", "ISM-1876", "ISM-1694", "ISM-1695", "ISM-1696",
+                    "ISM-1877", "ISM-1902",
+                ],
+            ),
+            (
+                "aws-backup-vault-access-controls",
+                &[
+                    "ISM-1705", "ISM-1706", "ISM-1707", "ISM-1812", "ISM-1813", "ISM-1814",
+                ],
+            ),
+            (
+                "aws-inspector-scanning-coverage",
+                &["ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702"],
+            ),
+            (
+                "aws-ssm-windows-feature-inventory",
+                &["ISM-1621", "ISM-1654", "ISM-1655"],
+            ),
+            ("aws-ssm-app-control-compliance", &["ISM-1490", "ISM-1656"]),
+            ("aws-ssm-os-version-and-eol", &["ISM-1407", "ISM-1501"]),
+            ("aws-backup-plan-coverage-and-jobs", &["ISM-1511"]),
+            ("aws-backup-restore-testing", &["ISM-1515"]),
+            ("aws-backup-vault-lock-immutability", &["ISM-1708"]),
+            ("aws-backup-vault-security-and-resilience", &["ISM-1811"]),
+            ("aws-cloudwatch-app-control-event-logging", &["ISM-1660"]),
+            ("aws-s3-object-lock-compliance", &["ISM-1708"]),
+            ("aws-unsupported-online-service-runtimes", &["ISM-1905"]),
+            (
+                "google-cloud.backupdr-vault-iam-controls",
+                &[
+                    "ISM-1705", "ISM-1706", "ISM-1707", "ISM-1812", "ISM-1813", "ISM-1814",
+                ],
+            ),
+            (
+                "google-cloud.vm-os-vulnerability-remediation-sla",
+                &["ISM-1694", "ISM-1695", "ISM-1696", "ISM-1877", "ISM-1902"],
+            ),
+            (
+                "google-cloud.vulnerability-scanning-cadence",
+                &["ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702"],
+            ),
+            (
+                "google-cloud.scc-vulnerability-sla",
+                &["ISM-1690", "ISM-1693", "ISM-1876"],
+            ),
+            (
+                "google-cloud.osconfig-app-control-policies",
+                &["ISM-1490", "ISM-1656"],
+            ),
+            (
+                "google-cloud.osconfig-windows-inventory",
+                &["ISM-1654", "ISM-1655"],
+            ),
+            (
+                "google-cloud.vm-os-version-and-eol",
+                &["ISM-1407", "ISM-1501"],
+            ),
+            (
+                "google-cloud.backupdr-plan-coverage-and-jobs",
+                &["ISM-1511"],
+            ),
+            ("google-cloud.backupdr-restore-operations", &["ISM-1515"]),
+            (
+                "google-cloud.backupdr-vault-immutability-lock",
+                &["ISM-1708"],
+            ),
+            (
+                "google-cloud.backupdr-vault-security-and-resilience",
+                &["ISM-1811"],
+            ),
+            (
+                "google-cloud.cloud-logging-app-control-events",
+                &["ISM-1660"],
+            ),
+            (
+                "google-cloud.storage-bucket-lock-immutability",
+                &["ISM-1708"],
+            ),
+            (
+                "google-cloud.unsupported-online-service-runtimes",
+                &["ISM-1905"],
+            ),
+        ];
+
+        let mut aws_gcp_e8 = BTreeSet::new();
+        for (rule, ism_codes) in expected {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            let actual: Vec<String> = mappings()
+                .of(rule)
+                .iter()
+                .filter(|supported| supported.framework == E8)
+                .map(|supported| supported.identifier.to_owned())
+                .collect();
+            let want: Vec<String> = ism_codes.iter().map(|code| (*code).to_owned()).collect();
+            assert_eq!(actual, want, "{rule}");
+            aws_gcp_e8.extend(actual);
+        }
+        assert_eq!(aws_gcp_e8.len(), 31, "{aws_gcp_e8:?}");
+
+        // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
+        assert!(
+            !direct_codes("google-cloud.osconfig-windows-inventory")
+                .contains(&(E8.to_owned(), "ISM-1621".to_owned()))
+        );
+
+        // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
+        // Google Workspace, and existing MFA checks reaches 41.
+        let tested_e8: BTreeSet<String> = SHIPPED
+            .iter()
+            .flat_map(|rule| mappings().of(rule.rule.id))
+            .filter(|supported| supported.framework == E8)
+            .map(|supported| supported.identifier.to_owned())
+            .collect();
+        assert_eq!(tested_e8.len(), 41, "{tested_e8:?}");
+
+        // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
+        // ISM-1703, and E8-CC) remain unmapped.
+        for excluded in [
+            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
+            "ISM-0140", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
+            "ISM-1907",
+        ] {
+            assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
+        }
+    }
+
+    #[test]
+    fn aws_and_google_cloud_entries_stay_sorted_within_their_connector_blocks() {
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        for prefix in ["aws-", "google-cloud."] {
+            let positions: Vec<(usize, &str)> = file
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(_, entry)| entry.rule.starts_with(prefix))
+                .map(|(index, entry)| (index, entry.rule.as_str()))
+                .collect();
+            assert!(!positions.is_empty(), "{prefix}");
+            let first = positions.first().unwrap().0;
+            let last = positions.last().unwrap().0;
+            assert_eq!(
+                last - first + 1,
+                positions.len(),
+                "{prefix} block must stay contiguous"
+            );
+            let names: Vec<&str> = positions.iter().map(|(_, name)| *name).collect();
+            let mut sorted = names.clone();
+            sorted.sort_unstable();
+            assert_eq!(names, sorted, "{prefix} block must stay alphabetical");
+        }
+    }
 }

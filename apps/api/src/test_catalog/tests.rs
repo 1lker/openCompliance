@@ -582,7 +582,7 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
     let judges = super::replay_judges();
     let judged: BTreeSet<&str> = judges.iter().map(|judge| judge.rule_id).collect();
     let library = shipped_library();
-    assert_eq!(library.version, 22);
+    assert_eq!(library.version, 23);
 
     for id in &all_new {
         let entry = super::find(SHIPPED, id).unwrap_or_else(|| panic!("{id} missing from SHIPPED"));

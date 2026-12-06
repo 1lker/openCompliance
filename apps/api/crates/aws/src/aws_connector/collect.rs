@@ -13,6 +13,7 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
+    essential_eight_constants::EssentialEightParameters,
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
@@ -26,6 +27,8 @@ use crate::connector_contract::{
 };
 
 mod ec2;
+mod essential_eight;
+mod essential_eight_backup;
 mod iam;
 mod policy;
 mod public;
@@ -979,6 +982,7 @@ pub(crate) async fn run_all<S: Source>(
     source: &S,
     regions: &[String],
     standard: &PasswordStandard,
+    essential_eight: &EssentialEightParameters,
     deadline: Instant,
 ) -> Vec<(RuleIdentity, Evaluation)> {
     let requested = by(deadline, source.request_credential_report()).await;
@@ -1031,6 +1035,95 @@ pub(crate) async fn run_all<S: Source>(
     )
     .await
     .map(Authorizations::new);
+    let ec2_instances = essential_eight::read_ec2_instances(source, regions, deadline).await;
+    let managed_instances =
+        essential_eight::read_managed_instances(source, regions, deadline).await;
+    let inspector_status = essential_eight::read_inspector_status(source, regions, deadline).await;
+    let vault_details = essential_eight_backup::read_vault_details(source, regions, deadline).await;
+    let backup_plans = essential_eight_backup::read_backup_plans(source, regions, deadline).await;
+    let protected_resources =
+        essential_eight_backup::read_protected_resources(source, regions, deadline).await;
+    let inspector_sla = essential_eight::inspector_vulnerability_sla(
+        source,
+        &ec2_instances,
+        &inspector_status,
+        deadline,
+    )
+    .await;
+    let backup_vault_access = essential_eight_backup::backup_vault_access_controls(
+        source,
+        &vault_details,
+        &authorization,
+        essential_eight,
+        deadline,
+    )
+    .await;
+    let inspector_coverage = essential_eight::inspector_scanning_coverage(
+        source,
+        &ec2_instances,
+        &inspector_status,
+        deadline,
+    )
+    .await;
+    let ssm_windows_features = essential_eight::ssm_windows_feature_inventory(
+        source,
+        &ec2_instances,
+        &managed_instances,
+        deadline,
+    )
+    .await;
+    let ssm_app_control = essential_eight::ssm_app_control_compliance(
+        source,
+        &ec2_instances,
+        &managed_instances,
+        essential_eight,
+        deadline,
+    )
+    .await;
+    let ssm_os_eol = essential_eight::ssm_os_version_and_eol(
+        &ec2_instances,
+        &managed_instances,
+        essential_eight,
+    );
+    let backup_plan_coverage = essential_eight_backup::backup_plan_coverage_and_jobs(
+        source,
+        &backup_plans,
+        &protected_resources,
+        essential_eight,
+        deadline,
+    )
+    .await;
+    let backup_restore_test = essential_eight_backup::backup_restore_testing(
+        source,
+        &protected_resources,
+        essential_eight,
+        deadline,
+    )
+    .await;
+    let backup_vault_lock = essential_eight_backup::backup_vault_lock_immutability(
+        &vault_details,
+        essential_eight,
+        source.utc_now(),
+    );
+    let backup_vault_resilience = essential_eight_backup::backup_vault_security_and_resilience(
+        source,
+        &vault_details,
+        &backup_plans,
+        essential_eight,
+        deadline,
+    )
+    .await;
+    let cw_app_control_logs = essential_eight::cloudwatch_app_control_event_logging(
+        source,
+        regions,
+        essential_eight,
+        deadline,
+    )
+    .await;
+    let s3_object_lock =
+        essential_eight_backup::s3_object_lock_compliance(source, essential_eight, deadline).await;
+    let unsupported_runtimes =
+        essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -1091,6 +1184,28 @@ pub(crate) async fn run_all<S: Source>(
         (rules::REDSHIFT_NOT_PUBLIC, redshift_public),
         (rules::REDSHIFT_PORT_NOT_OPEN, redshift_ports),
         (rules::REDSHIFT_SERVERLESS_NOT_PUBLIC, workgroups),
+        (rules::INSPECTOR_VULNERABILITY_SLA, inspector_sla),
+        (rules::BACKUP_VAULT_ACCESS_CONTROLS, backup_vault_access),
+        (rules::INSPECTOR_SCANNING_COVERAGE, inspector_coverage),
+        (rules::SSM_WINDOWS_FEATURE_INVENTORY, ssm_windows_features),
+        (rules::SSM_APP_CONTROL_COMPLIANCE, ssm_app_control),
+        (rules::SSM_OS_VERSION_AND_EOL, ssm_os_eol),
+        (rules::BACKUP_PLAN_COVERAGE_AND_JOBS, backup_plan_coverage),
+        (rules::BACKUP_RESTORE_TESTING, backup_restore_test),
+        (rules::BACKUP_VAULT_LOCK_IMMUTABILITY, backup_vault_lock),
+        (
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            backup_vault_resilience,
+        ),
+        (
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            cw_app_control_logs,
+        ),
+        (rules::S3_OBJECT_LOCK_COMPLIANCE, s3_object_lock),
+        (
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            unsupported_runtimes,
+        ),
     ]
 }
 
