@@ -342,15 +342,17 @@ test("tests of mapped controls that cannot be read say so with Retry, and a fail
   await expect(listed).toBeVisible();
   await expect(ofControls.getByRole("alert")).toHaveCount(0);
 
-  // Opening another requirement and coming back reads the tests again; that read fails.
+  // Opening another requirement and coming back reads the tests again; that read fails. The tests it keeps
+  // showing are still usable, so the failure is a status with their load time, not an alert.
   await page.getByRole("treeitem", { name: /A\.5\.9/ }).click();
   await expect(page).toHaveURL(/requirement=A\.5\.9/);
   await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
-  await expect(ofControls.getByRole("alert").locator("time")).toBeVisible();
+  await expect(ofControls.getByRole("status").locator("time")).toBeVisible();
+  await expect(ofControls.getByRole("alert")).toHaveCount(0);
   await expect(listed).toBeVisible();
 
   await ofControls.getByRole("button", { name: "Retry" }).click();
-  await expect(ofControls.getByRole("alert")).toHaveCount(0);
+  await expect(ofControls.getByRole("status")).toHaveCount(0);
   await expect(listed).toBeVisible();
 });
 

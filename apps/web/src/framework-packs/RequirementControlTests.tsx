@@ -75,7 +75,7 @@ export default function RequirementControlTests({
         </Text>
       </VStack>
       {failure && (tests ? (
-        <Banner status="error" role="alert" title="Could not refresh the tests of mapped controls."
+        <Banner status="warning" role="status" title="Could not refresh the tests of mapped controls."
           description={<>Showing results loaded <CheckTimestamp value={new Date(query.dataUpdatedAt).toISOString()} />.</>}
           endContent={retry} />
       ) : (
