@@ -33,6 +33,13 @@ function shippedFiles(): ShippedFile[] {
     .map((file) => JSON.parse(readFileSync(join(packsDir, file), "utf8")) as ShippedFile);
 }
 
+/** The requirements under an item at any depth. */
+function descendants(file: ShippedFile, identifier: string): ShippedFile["requirements"] {
+  return file.requirements
+    .filter((item) => item.parent === identifier)
+    .flatMap((item) => [item, ...descendants(file, item.identifier)]);
+}
+
 /** An entry is a section when the pack marks it so, or leaves it unmarked and it is a parent. */
 function isSection(file: ShippedFile, item: ShippedFile["requirements"][number]) {
   return item.section ?? file.requirements.some((other) => other.parent === item.identifier);
@@ -82,7 +89,7 @@ async function mockShipped(page: Page, files: ShippedFile[], writes: { framework
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-test("each framework row and pack says whether its identifiers are the source's own or assigned by Open Compliance", async ({ page }) => {
+test("each framework row says whether its identifiers are the source's own or assigned by Open Compliance", async ({ page }) => {
   const files = shippedFiles();
   expect(files.some((file) => file.framework === assigned)).toBe(true);
   await mockSession(page);
@@ -134,6 +141,7 @@ test("activates each new pack and opens its requirement tree with a no-control c
     expect(writes.at(-1)).toEqual({ framework, body: expect.objectContaining({ workspaceId: operator.workspaceId, active: true }) });
 
     await expect(page.getByRole("heading", { name: file.name, level: 2 })).toBeVisible();
+    await expect(page.getByText(framework === assigned ? "Open Compliance identifiers" : "Official identifiers", { exact: true })).toHaveCount(1);
     await expect(page.getByRole("treeitem")).toHaveCount(file.requirements.length);
     await page.getByRole("radio", { name: "No control" }).click();
     await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${mappable.length} requirements`);
@@ -141,7 +149,9 @@ test("activates each new pack and opens its requirement tree with a no-control c
     for (const parent of parents.slice(0, 1)) {
       const label = `${parent.identifier} ${parent.title}`;
       const item = page.getByRole("treeitem", { name: new RegExp(`^${escape(label)}`) });
-      await expect(item.getByText("No control").first()).toBeVisible();
+      // The parent's own row says it too: its subtree holds one marker for it and one for each requirement under it.
+      const below = descendants(file, parent.identifier).filter((entry) => !isSection(file, entry)).length;
+      await expect(item.getByText("No control", { exact: true })).toHaveCount(1 + below);
       await item.getByText(label, { exact: true }).click();
       await expect(page.getByRole("region", { name: label, exact: true })
         .getByRole("button", { name: "Map control" })).toBeEnabled();
