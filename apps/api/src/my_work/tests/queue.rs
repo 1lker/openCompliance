@@ -1059,6 +1059,66 @@ async fn an_empty_queue_names_only_the_kinds_of_work_its_member_can_be_asked_for
     );
     let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let reviewer = access::Member::new(&workspace, "ines-ortega", Role::Reviewer, &[]);
-    assert_eq!(body["asked"], json!(offered_kinds(&reviewer)));
+    // The auditor is asked about their engagements only, never to decide an exception.
+    assert_eq!(body["asked"], json!(["engagement"]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_exception_decision_asks_only_approvers_who_neither_proposed_nor_own_it() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let lena = sign_in(&pool, &app, &workspace, "lena-park", Role::Operator).await;
+    let cara = sign_in(&pool, &app, &workspace, "cara-diaz", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner','contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'cara-diaz'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Priya proposed it and Marcus owns it.
+    let id = seed::exception(
+        &pool,
+        &workspace,
+        "Change approval",
+        1,
+        "priya-shah",
+        "2 days",
+        "10 days",
+    )
+    .await;
+    sqlx::query(
+        "UPDATE check_exception_proposals SET owner_member_id = 'marcus-lee'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Neither the proposer nor the owner is asked, nor a member whose presets do not approve.
+    for (member, cookie, asked) in [
+        ("priya-shah", &priya, false),
+        ("marcus-lee", &marcus, false),
+        ("cara-diaz", &cara, false),
+        ("lena-park", &lena, true),
+    ] {
+        let (status, body) = call(&app, MY_WORK, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let decisions: Vec<_> = flat(&body)
+            .into_iter()
+            .filter(|(_, kind, _)| kind == "exception_decision")
+            .collect();
+        let expected = if asked {
+            vec![entry("waiting", "exception_decision", "Change approval")]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(decisions, expected, "{member}");
+    }
 }

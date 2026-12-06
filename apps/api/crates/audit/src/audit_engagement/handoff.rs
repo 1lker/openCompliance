@@ -94,9 +94,13 @@ struct SelectedCheck {
     receipt: Receipt,
     /// The exception recorded on this check revision: its proposer, reason and expiry, and once
     /// decided its approver, the role they decided as, and whether they approved it without an
-    /// independent approver.
+    /// independent approver. People are named without their membership status.
     #[serde(skip_serializing_if = "Option::is_none")]
     exception: Option<check_review::exceptions::CheckException>,
+    /// The approved exception that covered this failed connector run when it arrived, with its
+    /// single-operator mark.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    covered_by: Option<check_review::exceptions::coverage::CoveringException>,
 }
 
 #[utoipa::path(
@@ -209,11 +213,21 @@ pub async fn export(
                     &evidence_revision_digest,
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(access::unavailable)?
+                .map(check_review::exceptions::CheckException::for_handoff);
+                let covered_by = check_review::exceptions::coverage::covering_selected(
+                    &mut tx,
+                    &member.workspace_id,
+                    &check_id,
+                )
+                .await
+                .map_err(access::unavailable)?
+                .map(check_review::exceptions::coverage::CoveringException::for_handoff);
                 checks.push(SelectedCheck {
                     check_id,
                     receipt,
                     exception,
+                    covered_by,
                 });
             }
             AuditSelection::Report {

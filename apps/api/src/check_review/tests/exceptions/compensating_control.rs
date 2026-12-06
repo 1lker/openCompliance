@@ -178,9 +178,9 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
     let read_only = retained.as_object_mut().unwrap();
     assert!(read_only.remove("latestExpiresAt").is_some());
     assert!(read_only.remove("maximumMonths").is_some());
-    // The reviewer reads the approver's decision as it was recorded.
+    // The reviewer reads the approver's decision as it was recorded, without membership status.
     assert_eq!(
-        crate::people::without_status(&retained["exception"]),
+        retained["exception"],
         crate::people::without_status(&approved["exception"])
     );
     assert_eq!(super::digest(&app, &operator, &check).await, digest);

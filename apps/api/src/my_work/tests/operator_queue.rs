@@ -477,11 +477,21 @@ async fn a_connector_failure_stays_followed_across_runs_of_its_rule_and_target()
     seed::connector_run(&pool, &workspace, "Bucket D, run 1", "bucket-d", first).await;
     let moved = format!("sha256:{}", "0".repeat(64));
     seed::propose(&pool, &workspace, "Bucket D, run 1", &moved, "marcus-lee").await;
+    // So does one the member asking proposed and owns, though they are never asked to decide it.
+    seed::connector_run(&pool, &workspace, "Bucket E, run 1", "bucket-e", first).await;
+    seed::propose(&pool, &workspace, "Bucket E, run 1", &moved, "priya-shah").await;
 
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (waiting, decisions) = rows_and_decisions(&body, "waiting");
-    assert_eq!(waiting, [row("failed_check", "Bucket D, run 1", 1)]);
+    let (mut waiting, decisions) = rows_and_decisions(&body, "waiting");
+    waiting.sort();
+    assert_eq!(
+        waiting,
+        [
+            row("failed_check", "Bucket D, run 1", 1),
+            row("failed_check", "Bucket E, run 1", 1)
+        ]
+    );
     // The proposal that can still be decided is the approver's to decide; the moved one is not.
     assert_eq!(decisions, [decidable.to_string()]);
 }

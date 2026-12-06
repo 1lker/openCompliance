@@ -146,6 +146,17 @@ pub struct CheckException {
     renews_exception_id: Option<String>,
 }
 
+impl CheckException {
+    /// The exception as an audit handoff carries it: the people it names without whether they
+    /// still belong to the workspace, which only operators see.
+    pub fn for_handoff(mut self) -> Self {
+        for person in self.people() {
+            person.active = None;
+        }
+        self
+    }
+}
+
 impl NamesPeople for CheckException {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = vec![&mut self.owner, &mut self.proposed_by];
@@ -316,7 +327,7 @@ pub struct ExceptionResponse {
     #[schema(required = true)]
     covered_by: Option<coverage::CoveringException>,
     /// The exception, proposed on another run of the check's rule and target, that a proposal or
-    /// renewal on this check waits for while a reviewer can still decide it. Set on the read, not
+    /// renewal on this check waits for while an approver can still decide it. Set on the read, not
     /// on write responses, and only when that exception is listed in `earlier`.
     #[serde(skip_serializing_if = "Option::is_none")]
     proposal_waits_for: Option<String>,
@@ -724,14 +735,6 @@ pub async fn decide(
     if input.single_operator && input.decision != ExceptionDecisionKind::Approved {
         return Err(invalid("invalid_request"));
     }
-    match (
-        not_independent(&mut tx, &member, &id, &target).await?,
-        input.single_operator,
-    ) {
-        (Some(refusal), false) => return Err(api_error(StatusCode::FORBIDDEN, refusal).into()),
-        (None, true) => return Err(invalid("invalid_request")),
-        _ => {}
-    }
     let digest = input.evidence_revision_digest;
     let reason = text(input.reason, 2000, "invalid_reason")?;
     let previous = sqlx::query_as::<_, CheckException>(&format!(
@@ -774,6 +777,16 @@ pub async fn decide(
         ExceptionState::Expired | ExceptionState::Lapsed
     ) {
         return Err(conflict("exception_expired"));
+    }
+    // Who may decide is asked of a decision still to be made: an exact retry and a settled
+    // exception answer as they did, whatever has changed about the approver since.
+    match (
+        not_independent(&mut tx, &member, &id, &target).await?,
+        input.single_operator,
+    ) {
+        (Some(refusal), false) => return Err(api_error(StatusCode::FORBIDDEN, refusal).into()),
+        (None, true) => return Err(invalid("invalid_request")),
+        _ => {}
     }
     require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     reviews::receipt(&mut tx, &member, &id, &digest)
@@ -831,8 +844,9 @@ pub async fn decide(
 }
 
 /// Why the member is not an independent approver of `exception`, if they are not: they proposed
-/// it, they own it, or they own a control the check's subject is evidence for. Each answer names
-/// its reason, so the approver is told why they were refused.
+/// it, they own it, they own a control the check is evidence for, or they own the compensating
+/// control it relies on ([`owns_control`]). Each answer names its reason, so the approver is told
+/// why they were refused.
 async fn not_independent(
     connection: &mut PgConnection,
     member: &Member,
@@ -845,24 +859,80 @@ async fn not_independent(
     if member.member_id == exception.owner_member_id {
         return Ok(Some("approver_is_exception_owner"));
     }
+    let compensating = exception
+        .compensating_control
+        .as_ref()
+        .map(|control| positive_id(&control.control_id))
+        .transpose()?;
     let owns_control = sqlx::query_scalar::<_, bool>(&format!(
-        "SELECT EXISTS (
-             SELECT 1 FROM ({}) current
-             JOIN control_evidence_links link
-               ON (link.workspace_id,link.control_id)=($1,current.id)
-             WHERE current.definition->>'ownerMemberId'=$3
-               AND (link.check_id=$2
-                    OR check_exception_subject($1,link.check_id)=check_exception_subject($1,$2))
-         )",
-        crate::control_register::current_control_definitions()
+        "SELECT {}",
+        owns_control("$3", "$2", "$4::bigint")
     ))
     .bind(&member.workspace_id)
     .bind(check)
     .bind(&member.member_id)
+    .bind(compensating)
     .fetch_one(connection)
     .await
     .map_err(database_error)?;
     Ok(owns_control.then_some("approver_owns_control"))
+}
+
+/// SQL: the rule a check of workspace `$1` is a result of: its connector record's rule, or the
+/// GitHub change approval rule for a pull request capture. NULL for a check of neither.
+fn check_rule(check: &str) -> String {
+    format!(
+        "COALESCE(
+             (SELECT record.rule_id FROM connector_check_records record
+              WHERE (record.workspace_id,record.check_id)=($1,{check})),
+             (SELECT '{github}'::text FROM github_change_captures capture
+              WHERE (capture.workspace_id,capture.check_id)=($1,{check})))",
+        github = crate::connector_contract::github::RULE.id,
+    )
+}
+
+/// SQL predicate: the member `member` owns a current control of workspace `$1` that the check
+/// `check` is evidence for, or the compensating control `compensating` (NULL for none). A control
+/// has the check as evidence when a check of the same subject is pinned to it (the check itself,
+/// another run of the same connector rule and target, or another GitHub change check of the same
+/// repository), when its automated test is the check's rule, or when one of its active evidence
+/// items is provided by that rule. An approver who owns such a control is not independent of an
+/// exception to the check.
+pub fn owns_control(member: &str, check: &str, compensating: &str) -> String {
+    let rule = check_rule(check);
+    let linked_rule = check_rule("link.check_id");
+    format!(
+        "EXISTS (
+             SELECT 1 FROM ({controls}) current
+             WHERE current.definition->>'ownerMemberId'={member}
+               AND (current.id={compensating}
+                    OR split_part(current.definition->>'automatedRule','@',1)={rule}
+                    OR EXISTS (
+                        SELECT 1 FROM control_evidence_links link
+                        WHERE (link.workspace_id,link.control_id)=($1,current.id)
+                          AND (link.check_id={check}
+                               OR check_exception_subject($1,link.check_id)=check_exception_subject($1,{check})
+                               OR ({linked_rule}='{github}' AND {rule}='{github}'
+                                   AND (SELECT linked.repository FROM checks linked
+                                        WHERE (linked.workspace_id,linked.id)=($1,link.check_id))
+                                     =(SELECT checked.repository FROM checks checked
+                                        WHERE (checked.workspace_id,checked.id)=($1,{check}))))
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM control_evidence_items item
+                        CROSS JOIN LATERAL (
+                            SELECT r.definition,r.status FROM control_evidence_item_revisions r
+                            WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id)
+                            ORDER BY r.revision DESC LIMIT 1
+                        ) latest
+                        WHERE (item.workspace_id,item.control_id)=($1,current.id)
+                          AND latest.status='active'
+                          AND split_part(latest.definition->>'rule','@',1)={rule}
+                    ))
+         )",
+        controls = crate::control_register::current_control_definitions(),
+        github = crate::connector_contract::github::RULE.id,
+    )
 }
 
 fn validate(
@@ -1019,7 +1089,7 @@ struct NewestException {
     state: ExceptionState,
 }
 
-/// Whether a reviewer can still decide the exception: it is pending and its run is still at the
+/// Whether an approver can still decide the exception: it is pending and its run is still at the
 /// evidence revision it was proposed on. Once that revision moves, a decision is refused
 /// (`revision_changed`), so the exception no longer holds up proposals and renewals. When the
 /// run's evidence cannot be read now there is no verdict, so the exception is still waiting: the
@@ -1100,8 +1170,8 @@ async fn risk_available(
 }
 
 /// The exception recorded on the exact check revision `digest`, with its proposer and, once
-/// decided, its decision, approver and single-operator mark: what a signed handoff carries for a
-/// selected check revision.
+/// decided, its decision, approver and single-operator mark: what an audit engagement shows and
+/// its signed handoff carries for a selected check revision.
 pub async fn on_revision(
     connection: &mut PgConnection,
     workspace: &str,

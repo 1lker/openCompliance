@@ -25,19 +25,138 @@ async fn migrated() -> PgPool {
     pool
 }
 
-/// The workspace activity event that records the decision of `exception`.
+/// The workspace activity event that records the approval of `exception`.
 async fn decision_event(app: &Router, operator: &str, exception: &str) -> Value {
+    kind_event(app, operator, "check_exception_approved", exception).await
+}
+
+/// The workspace activity event of `kind` that names `exception`.
+async fn kind_event(app: &Router, operator: &str, kind: &str, exception: &str) -> Value {
     let (status, activity) = call(app, "/api/workspace/activity", operator, None).await;
     assert_eq!(status, StatusCode::OK, "{activity}");
     activity["events"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|event| {
-            event["kind"] == "check_exception_approved" && event["auditItemId"] == exception
-        })
+        .find(|event| event["kind"] == kind && event["auditItemId"] == exception)
         .cloned()
-        .unwrap_or_else(|| panic!("no decision event for {exception}: {activity}"))
+        .unwrap_or_else(|| panic!("no {kind} event for {exception}: {activity}"))
+}
+
+/// Whether any person object in `value` carries its membership status.
+fn names_status(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            (map.contains_key("id")
+                && map.contains_key("displayName")
+                && map.contains_key("active"))
+                || map.values().any(names_status)
+        }
+        Value::Array(items) => items.iter().any(names_status),
+        _ => false,
+    }
+}
+
+/// Creates a control owned by `owner` with `extra` definition fields and returns its ID.
+async fn control(
+    app: &Router,
+    operator: &str,
+    workspace: &str,
+    owner: &str,
+    extra: Value,
+) -> String {
+    let mut body = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":format!("control-{owner}"),
+        "title":format!("Control of {owner}"),"objective":"Approve releases.","scope":"Production",
+        "ownerMemberId":owner,"applicability":"applicable","nextReviewOn":"2028-01-01"
+    });
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (status, created) = call(app, "/api/controls", operator, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    created["control"]["id"].as_str().unwrap().to_owned()
+}
+
+/// Pins the check revision to the control as its evidence.
+async fn link(
+    app: &Router,
+    operator: &str,
+    workspace: &str,
+    control: &str,
+    check: &str,
+    digest: &str,
+) {
+    let (status, linked) = call(
+        app,
+        &format!("/api/controls/{control}/evidence-links"),
+        operator,
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","expectedRevision":1,
+            "checkId":check,"evidenceRevisionDigest":digest}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+}
+
+/// Proposes an exception on the check revision as the operator, owned by `owner`, with `extra`
+/// proposal fields, and returns its ID.
+async fn propose(
+    app: &Router,
+    operator: &str,
+    workspace: &str,
+    check: &str,
+    digest: &str,
+    owner: &str,
+    extra: Value,
+) -> String {
+    let mut body = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":format!("p-{}", &check[check.len() - 12..]),
+        "evidenceRevisionDigest":digest,"ownerMemberId":owner,
+        "reason":"Release while the second approver is on leave.",
+        "expiresAt":(Utc::now() + Duration::days(20)).to_rfc3339()
+    });
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (status, proposed) = call(
+        app,
+        &format!("/api/checks/{check}/exceptions"),
+        operator,
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    proposed["exception"]["id"].as_str().unwrap().to_owned()
+}
+
+/// The body of a decision by `member`.
+fn decision_body(
+    workspace: &str,
+    member: &str,
+    request: &str,
+    digest: &str,
+    decision: &str,
+    single: bool,
+) -> Value {
+    json!({"workspaceId":workspace,"memberId":member,"requestId":request,
+        "evidenceRevisionDigest":digest,"decision":decision,
+        "reason":"Second approval resumes on return.","singleOperator":single})
+}
+
+/// The exception decisions `cookie`'s My work asks for, by exception ID.
+async fn asked_decisions(app: &Router, cookie: &str) -> Vec<String> {
+    let (status, body) = call(app, "/api/my-work", cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap().clone())
+        .filter(|item| item["kind"] == "exception_decision")
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 #[tokio::test]
@@ -289,14 +408,21 @@ async fn a_single_operator_approves_their_own_exception_only_with_the_mark_and_k
     .unwrap();
     assert_eq!(stored, ("operator".to_owned(), true));
 
+    // A retry that changes the mark is a different request.
+    assert_eq!(
+        call(&app, &decision, &operator, Some(body("approved", false))).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+
     // The auditor and the activity log read the mark.
-    let (_, seen) = call(
+    let (status, seen) = call(
         &app,
         &format!("{route}?evidenceRevisionDigest={check_digest}"),
         &auditor,
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
     assert_eq!(seen["exception"]["decision"]["singleOperator"], true);
     let event = decision_event(&app, &operator, &id).await;
     assert_eq!(event["exceptionDecision"]["singleOperator"], true);
@@ -437,7 +563,33 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     .execute(&pool)
     .await
     .unwrap();
+    // The event the earlier decision route recorded names no exception.
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, check_id)
+         VALUES ('legacy', 'reviewer', 'check_exception_approved', $1)",
+    )
+    .bind(&check)
+    .execute(&pool)
+    .await
+    .unwrap();
     full.run(&pool).await.unwrap();
+    let (status, activity) = call(&app, "/api/workspace/activity", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let legacy_event = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == "check_exception_approved")
+        .unwrap_or_else(|| panic!("no legacy decision event: {activity}"));
+    assert_eq!(legacy_event["memberId"], "reviewer");
+    assert_eq!(legacy_event["checkId"], json!(check));
+    assert_eq!(legacy_event["auditItemId"], Value::Null);
+    assert_eq!(
+        legacy_event
+            .get("exceptionDecision")
+            .unwrap_or(&Value::Null),
+        &Value::Null
+    );
     let kept: (String, String, bool) = sqlx::query_as(
         "SELECT decided_by_member_id, decided_as::text, single_operator
          FROM check_exception_decisions WHERE workspace_id = 'legacy' AND exception_id = $1",
@@ -467,4 +619,678 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
         .execute(&base)
         .await;
+}
+
+/// An engagement's auditor holds no review grant on the check: the engagement alone lets them read
+/// the exception on the selected revision, and the handoff names its people without whether they
+/// still belong to the workspace, whoever exports it.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_engagement_auditor_reads_the_selected_exception_and_the_handoff_names_no_membership() {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::handoff_package::signed_app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let auditor = login(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let excepted = failed_check(&pool, &workspace, 11, false).await;
+    let excepted_digest = digest(&app, &operator, &excepted).await;
+    let plain = failed_check(&pool, &workspace, 12, false).await;
+    let plain_digest = digest(&app, &operator, &plain).await;
+    let id = propose(
+        &app,
+        &operator,
+        &workspace,
+        &excepted,
+        &excepted_digest,
+        "owner",
+        json!({}),
+    )
+    .await;
+    let (status, decided) = call(
+        &app,
+        &format!("/api/checks/{excepted}/exceptions/{id}/decision"),
+        &approver,
+        Some(decision_body(
+            &workspace,
+            "approver",
+            "ok",
+            &excepted_digest,
+            "approved",
+            false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+
+    let binding = |member: &str| json!({"workspaceId":workspace,"memberId":member});
+    let (status, engagement) = call(&app, "/api/audit-engagements", &operator, Some(json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"audit","title":"Release audit",
+        "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
+        "selections":[
+            {"kind":"check","checkId":excepted,"evidenceRevisionDigest":excepted_digest},
+            {"kind":"check","checkId":plain,"evidenceRevisionDigest":plain_digest}
+        ]
+    }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = engagement["id"].as_str().unwrap().to_owned();
+    let (status, released) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/release"),
+        &operator,
+        Some(binding("operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+
+    // The auditor opens the selected check in the engagement and reads the exception: proposer,
+    // owner, approver, the role they decided as, the rule, the reason and the expiry.
+    let pinned = format!(
+        "/api/audit-engagements/{engagement}/checks/{excepted}/revisions/{excepted_digest}"
+    );
+    let (status, read) = call(&app, &pinned, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let exception = &read["exception"];
+    assert_eq!(exception["id"], json!(id));
+    assert_eq!(exception["proposedBy"]["id"], "operator");
+    assert_eq!(exception["owner"]["id"], "owner");
+    assert_eq!(exception["decision"]["decidedBy"]["id"], "approver");
+    assert_eq!(exception["decision"]["decidedAs"], "operator");
+    assert_eq!(exception["decision"]["singleOperator"], false);
+    assert_eq!(
+        exception["decision"]["reason"],
+        "Second approval resumes on return."
+    );
+    assert_eq!(
+        exception["reason"],
+        "Release while the second approver is on leave."
+    );
+    assert_eq!(exception["expiresAt"], decided["exception"]["expiresAt"]);
+    assert_eq!(read["coveredBy"], Value::Null);
+    assert!(!names_status(exception), "{exception}");
+    // An operator reads the same exception with membership status, as everywhere else.
+    let (status, operator_read) = call(&app, &pinned, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{operator_read}");
+    assert_eq!(operator_read["exception"]["proposedBy"]["active"], true);
+    // A selected check revision with no exception reads none.
+    let (status, plain_read) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/checks/{plain}/revisions/{plain_digest}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{plain_read}");
+    assert_eq!(plain_read["exception"], Value::Null);
+
+    // The auditor records their own view on the engagement item and still cannot decide.
+    let (status, noted) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/feedback"),
+        &auditor,
+        Some(json!({"workspaceId":workspace,"memberId":"auditor","requestId":"noted",
+            "action":"disposition","disposition":"exception_noted","rationale":"Approved by management.",
+            "selection":{"kind":"check","checkId":excepted,"evidenceRevisionDigest":excepted_digest}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{noted}");
+    assert_eq!(noted["disposition"], "exception_noted");
+
+    // Exported by the auditor or by an operator, the handoff carries the exception without any
+    // person's membership status, and no exception on the revision that has none.
+    for (session, member) in [(&auditor, "auditor"), (&operator, "operator")] {
+        let exported = send(
+            &app,
+            &format!("/api/audit-engagements/{engagement}/export"),
+            Some(session),
+            ORIGIN,
+            Some(binding(member)),
+        )
+        .await;
+        assert_eq!(exported.status(), StatusCode::OK, "{member}");
+        let bytes = to_bytes(exported.into_body(), 1024 * 1024).await.unwrap();
+        let handoff = crate::handoff_package::test_support::unpack(&bytes);
+        let checks = handoff["checks"].as_array().unwrap();
+        let with = checks
+            .iter()
+            .find(|item| item["checkId"] == json!(excepted))
+            .unwrap();
+        assert_eq!(
+            with["exception"]["decision"]["decidedBy"]["id"], "approver",
+            "{member}"
+        );
+        assert!(!names_status(&with["exception"]), "{member}: {with}");
+        let without = checks
+            .iter()
+            .find(|item| item["checkId"] == json!(plain))
+            .unwrap();
+        assert!(without.get("exception").is_none(), "{member}: {without}");
+        assert!(without.get("coveredBy").is_none(), "{member}: {without}");
+    }
+}
+
+/// Who may decide is asked only of a decision still to be made; and each member who is not
+/// independent is refused alone on a rejection too, and may approve alone only with the mark.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn retries_and_settled_exceptions_answer_before_independence_and_no_conflict_rejects_alone() {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let owner = login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let controller = login(&app, &pool, &workspace, "controller", Role::Operator, None).await;
+    let check = failed_check(&pool, &workspace, 21, false).await;
+    let check_digest = digest(&app, &operator, &check).await;
+    let control_id = control(&app, &operator, &workspace, "controller", json!({})).await;
+    link(
+        &app,
+        &operator,
+        &workspace,
+        &control_id,
+        &check,
+        &check_digest,
+    )
+    .await;
+    let id = propose(
+        &app,
+        &operator,
+        &workspace,
+        &check,
+        &check_digest,
+        "owner",
+        json!({}),
+    )
+    .await;
+    let decision = format!("/api/checks/{check}/exceptions/{id}/decision");
+    let body = |member: &str, request: &str, decision: &str, single: bool| {
+        decision_body(&workspace, member, request, &check_digest, decision, single)
+    };
+
+    // The proposer, the owner and the control owner cannot reject it alone either.
+    for (member, session, refusal) in [
+        ("operator", &operator, "approver_is_proposer"),
+        ("owner", &owner, "approver_is_exception_owner"),
+        ("controller", &controller, "approver_owns_control"),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &decision,
+                session,
+                Some(body(member, "reject", "rejected", false))
+            )
+            .await,
+            (StatusCode::FORBIDDEN, json!({ "error": refusal })),
+            "{member}"
+        );
+    }
+    // The control owner, who neither proposed nor owns it, approves alone with the mark.
+    let (status, alone) = call(
+        &app,
+        &decision,
+        &controller,
+        Some(body("controller", "alone", "approved", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{alone}");
+    assert_eq!(alone["exception"]["decision"]["singleOperator"], true);
+    // A replay that drops the mark is a different request, not a question of independence.
+    assert_eq!(
+        call(
+            &app,
+            &decision,
+            &controller,
+            Some(body("controller", "alone", "approved", false))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    // The control passes to the approver; the exact retry still answers the recorded decision.
+    let (status, revised) = call(
+        &app,
+        &format!("/api/controls/{control_id}/revisions"),
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"handover","expectedRevision":1,
+            "title":"Control of controller","objective":"Approve releases.","scope":"Production",
+            "ownerMemberId":"approver","applicability":"applicable","nextReviewOn":"2028-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(
+        call(
+            &app,
+            &decision,
+            &controller,
+            Some(body("controller", "alone", "approved", true))
+        )
+        .await,
+        (StatusCode::OK, alone.clone())
+    );
+    // A decided exception is decided, whoever asks and however.
+    for (member, session) in [("operator", &operator), ("approver", &approver)] {
+        assert_eq!(
+            call(
+                &app,
+                &decision,
+                session,
+                Some(body(member, "late", "approved", false))
+            )
+            .await,
+            (
+                StatusCode::CONFLICT,
+                json!({"error":"exception_already_decided"})
+            ),
+            "{member}"
+        );
+    }
+
+    // An owner who did not propose it approves alone only with the mark.
+    let second = failed_check(&pool, &workspace, 22, false).await;
+    let second_digest = digest(&app, &operator, &second).await;
+    let owned = propose(
+        &app,
+        &operator,
+        &workspace,
+        &second,
+        &second_digest,
+        "owner",
+        json!({}),
+    )
+    .await;
+    let owned_decision = format!("/api/checks/{second}/exceptions/{owned}/decision");
+    let owned_body = |single: bool| {
+        decision_body(
+            &workspace,
+            "owner",
+            "owned",
+            &second_digest,
+            "approved",
+            single,
+        )
+    };
+    assert_eq!(
+        call(&app, &owned_decision, &owner, Some(owned_body(false))).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"approver_is_exception_owner"})
+        )
+    );
+    let (status, approved) = call(&app, &owned_decision, &owner, Some(owned_body(true))).await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(
+        approved["exception"]["decision"]["decidedByMemberId"],
+        "owner"
+    );
+    assert_eq!(approved["exception"]["decision"]["singleOperator"], true);
+
+    // An independent rejection names its exception in the activity log, with the proposer and the
+    // rule that allowed it.
+    let third = failed_check(&pool, &workspace, 23, false).await;
+    let third_digest = digest(&app, &operator, &third).await;
+    let rejected = propose(
+        &app,
+        &operator,
+        &workspace,
+        &third,
+        &third_digest,
+        "owner",
+        json!({}),
+    )
+    .await;
+    let (status, refused) = call(
+        &app,
+        &format!("/api/checks/{third}/exceptions/{rejected}/decision"),
+        &approver,
+        Some(decision_body(
+            &workspace,
+            "approver",
+            "no",
+            &third_digest,
+            "rejected",
+            false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{refused}");
+    let event = kind_event(&app, &operator, "check_exception_rejected", &rejected).await;
+    assert_eq!(event["memberId"], "approver");
+    assert_eq!(event["checkId"], json!(third));
+    assert_eq!(event["exceptionDecision"]["proposedBy"]["id"], "operator");
+    assert_eq!(event["exceptionDecision"]["decidedAs"], "operator");
+    assert_eq!(event["exceptionDecision"]["singleOperator"], false);
+}
+
+/// A control has the check as evidence without a pin of its own: its automated test is the check's
+/// rule, one of its active evidence items is provided by that rule, or a GitHub change check of
+/// the same repository is pinned to it. Its owner, and the owner of the compensating control the
+/// exception relies on, are not independent approvers, and My work does not ask them.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn owners_of_controls_the_check_is_evidence_for_without_a_pin_and_of_the_compensating_control_are_refused()
+ {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let mut sessions = Vec::new();
+    for member in ["automator", "itemowner", "pinner", "compensator", "retired"] {
+        sessions.push((
+            member,
+            login(&app, &pool, &workspace, member, Role::Operator, None).await,
+        ));
+    }
+    let check = failed_check(&pool, &workspace, 31, false).await;
+    let check_digest = digest(&app, &operator, &check).await;
+    // Another change check of the same repository, pinned to the pinner's control.
+    let earlier = failed_check(&pool, &workspace, 32, false).await;
+    let earlier_digest = digest(&app, &operator, &earlier).await;
+    let rule = crate::github_approval::RULE_VERSION;
+    control(
+        &app,
+        &operator,
+        &workspace,
+        "automator",
+        json!({"evidenceCadence":"continuous_automated","automatedRule":rule}),
+    )
+    .await;
+    let pinned = control(&app, &operator, &workspace, "pinner", json!({})).await;
+    link(
+        &app,
+        &operator,
+        &workspace,
+        &pinned,
+        &earlier,
+        &earlier_digest,
+    )
+    .await;
+    let compensating = control(&app, &operator, &workspace, "compensator", json!({})).await;
+    // Evidence items provided by the rule: one active, one retired.
+    for (member, status) in [("itemowner", "active"), ("retired", "retired")] {
+        let control_id = control(&app, &operator, &workspace, member, json!({})).await;
+        sqlx::query(
+            "WITH item AS (
+                 INSERT INTO control_evidence_items (workspace_id, control_id, created_by_member_id, request_id)
+                 VALUES ($1, $2::bigint, 'operator', $3) RETURNING id
+             )
+             INSERT INTO control_evidence_item_revisions
+                 (workspace_id, item_id, revision, definition, status, revised_by_member_id, request_id)
+             SELECT $1, item.id, 1, jsonb_build_object('type', 'automated', 'rule', $4::text), $5, 'operator', $3
+             FROM item",
+        )
+        .bind(&workspace)
+        .bind(&control_id)
+        .bind(format!("item-{member}"))
+        .bind(rule)
+        .bind(status)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let id = propose(
+        &app,
+        &operator,
+        &workspace,
+        &check,
+        &check_digest,
+        "owner",
+        json!({"compensatingControl":{"controlId":compensating,"controlRevision":1}}),
+    )
+    .await;
+    let decision = format!("/api/checks/{check}/exceptions/{id}/decision");
+    for (member, session) in &sessions {
+        let expected = if *member == "retired" {
+            (StatusCode::OK, None)
+        } else {
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({"error":"approver_owns_control"})),
+            )
+        };
+        if expected.0 == StatusCode::OK {
+            // A retired item provides nothing: its owner is asked, as an independent approver.
+            assert_eq!(
+                asked_decisions(&app, session).await,
+                [id.clone()],
+                "{member}"
+            );
+            continue;
+        }
+        assert_eq!(
+            call(
+                &app,
+                &decision,
+                session,
+                Some(decision_body(
+                    &workspace,
+                    member,
+                    "self",
+                    &check_digest,
+                    "approved",
+                    false
+                ))
+            )
+            .await,
+            (expected.0, expected.1.unwrap()),
+            "{member}"
+        );
+        assert!(asked_decisions(&app, session).await.is_empty(), "{member}");
+    }
+    assert_eq!(asked_decisions(&app, &approver).await, [id.clone()]);
+    let (status, decided) = call(
+        &app,
+        &decision,
+        &approver,
+        Some(decision_body(
+            &workspace,
+            "approver",
+            "ok",
+            &check_digest,
+            "approved",
+            false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+}
+
+/// A control owner is refused across the runs of a connector rule and target, by the control's
+/// current owner; and the single-operator mark of the exception follows every later run it
+/// covers: the run's read, the readiness list, the risk it accepts, the engagement and its handoff.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_covered_runs() {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::handoff_package::signed_app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let controller = login(&app, &pool, &workspace, "controller", Role::Operator, None).await;
+    let successor = login(&app, &pool, &workspace, "successor", Role::Operator, None).await;
+    let auditor = login(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let now = Utc::now();
+    let run = |hours: i64| {
+        crate::remediation_tasks::tests::record_google_run(
+            &pool,
+            &workspace,
+            "C05tenant",
+            now - Duration::hours(hours),
+            &[true, false],
+            None,
+        )
+    };
+    let first = run(10).await;
+    let first_digest = digest(&app, &operator, &first).await;
+    let control_id = control(&app, &operator, &workspace, "controller", json!({})).await;
+    link(
+        &app,
+        &operator,
+        &workspace,
+        &control_id,
+        &first,
+        &first_digest,
+    )
+    .await;
+    let second = run(8).await;
+    let second_digest = digest(&app, &operator, &second).await;
+    let (status, risk) = call(
+        &app,
+        "/api/program/risks",
+        &operator,
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"risk",
+            "title":"Admins without 2SV","riskStatement":"An admin account may be taken over.",
+            "ownerMemberId":"operator"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{risk}");
+    let risk_id = risk["risk"]["id"].as_str().unwrap().to_owned();
+    let id = propose(
+        &app,
+        &operator,
+        &workspace,
+        &second,
+        &second_digest,
+        "operator",
+        json!({"riskId":risk_id}),
+    )
+    .await;
+    let decision = format!("/api/checks/{second}/exceptions/{id}/decision");
+    let body = |member: &str| {
+        decision_body(
+            &workspace,
+            member,
+            "self",
+            &second_digest,
+            "approved",
+            false,
+        )
+    };
+    // The control's evidence is the first run; the exception is on the second.
+    assert_eq!(
+        call(&app, &decision, &controller, Some(body("controller"))).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"approver_owns_control"})
+        )
+    );
+    // Once the control has a new owner, that owner is refused instead.
+    let (status, revised) = call(
+        &app,
+        &format!("/api/controls/{control_id}/revisions"),
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"handover","expectedRevision":1,
+            "title":"Control of controller","objective":"Approve releases.","scope":"Production",
+            "ownerMemberId":"successor","applicability":"applicable","nextReviewOn":"2028-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(
+        call(&app, &decision, &successor, Some(body("successor"))).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"approver_owns_control"})
+        )
+    );
+    assert_eq!(asked_decisions(&app, &controller).await, [id.clone()]);
+    assert!(asked_decisions(&app, &successor).await.is_empty());
+
+    // The proposer approves alone, with the mark; the next failing run is covered.
+    let mut alone = body("operator");
+    alone["singleOperator"] = json!(true);
+    let (status, approved) = call(&app, &decision, &operator, Some(alone)).await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let covered = run(6).await;
+    let covered_digest = digest(&app, &operator, &covered).await;
+    let (status, read) = call(
+        &app,
+        &format!("/api/checks/{covered}/exceptions?evidenceRevisionDigest={covered_digest}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["coveredBy"]["exceptionId"], json!(id));
+    assert_eq!(read["coveredBy"]["singleOperator"], true);
+    assert_eq!(read["coveredBy"]["decidedAs"], "operator");
+
+    let (status, readiness) =
+        call(&app, "/api/workspace/readiness/exceptions", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    let row = readiness["exceptions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["exceptionId"] == json!(id))
+        .unwrap_or_else(|| panic!("no readiness row: {readiness}"));
+    assert_eq!(row["singleOperator"], true);
+    assert_eq!(row["decidedAs"], "operator");
+
+    let (status, risks) = call(&app, "/api/program/risks", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{risks}");
+    let risk = risks["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|risk| risk["id"] == json!(risk_id))
+        .unwrap();
+    assert_eq!(risk["exceptions"][0]["id"], json!(id));
+    assert_eq!(risk["exceptions"][0]["singleOperator"], true);
+
+    // An engagement that selects the covered run shows the covering exception with its mark to
+    // the auditor, and the handoff carries it without membership status.
+    let (status, engagement) = call(&app, "/api/audit-engagements", &operator, Some(json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"audit","title":"Admin audit",
+        "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
+        "selections":[{"kind":"check","checkId":covered,"evidenceRevisionDigest":covered_digest}]
+    }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = engagement["id"].as_str().unwrap().to_owned();
+    let (status, released) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/release"),
+        &operator,
+        Some(json!({"workspaceId":workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    let (status, pinned) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/checks/{covered}/revisions/{covered_digest}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pinned}");
+    assert_eq!(pinned["exception"], Value::Null);
+    assert_eq!(pinned["coveredBy"]["exceptionId"], json!(id));
+    assert_eq!(pinned["coveredBy"]["singleOperator"], true);
+    assert!(!names_status(&pinned["coveredBy"]), "{pinned}");
+    let exported = send(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/export"),
+        Some(&auditor),
+        ORIGIN,
+        Some(json!({"workspaceId":workspace,"memberId":"auditor"})),
+    )
+    .await;
+    assert_eq!(exported.status(), StatusCode::OK);
+    let bytes = to_bytes(exported.into_body(), 1024 * 1024).await.unwrap();
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
+    let selected = &handoff["checks"][0];
+    assert_eq!(selected["checkId"], json!(covered));
+    assert_eq!(selected["coveredBy"]["exceptionId"], json!(id));
+    assert_eq!(selected["coveredBy"]["singleOperator"], true);
+    assert_eq!(selected["coveredBy"]["decidedAs"], "operator");
+    assert!(!names_status(&selected["coveredBy"]), "{selected}");
 }

@@ -7,6 +7,9 @@ ALTER TABLE check_exception_decisions
     -- The proposer or owner approved without an independent approver; every view and export
     -- shows the mark.
     ADD COLUMN single_operator boolean NOT NULL DEFAULT false,
+    -- Only an internal approver or, before this migration, an external reviewer decided one.
+    ADD CONSTRAINT check_exception_decisions_decided_as_check
+        CHECK (decided_as IN ('operator', 'reviewer')),
     ADD CONSTRAINT check_exception_decisions_single_operator_check
         CHECK (NOT single_operator OR (decision = 'approved' AND decided_as = 'operator'));
 
