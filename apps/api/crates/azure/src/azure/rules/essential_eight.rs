@@ -897,6 +897,7 @@ impl DefenderVmCoverage {
             let mut plan_vm_ext_disabled = false;
             let mut plan_vm_ext_enabled = false;
             let mut plan_container_ext_disabled = false;
+            let mut plan_container_ext_enabled = false;
             if let Some(extensions) = props["extensions"].as_array() {
                 for ext in extensions {
                     let ext_name = ext["name"].as_str().unwrap_or_default();
@@ -915,18 +916,21 @@ impl DefenderVmCoverage {
                                 cov.disabled_extensions
                                     .push((plan_name.to_owned(), ext_name.to_owned()));
                             }
-                        } else if is_containers_plan && (is_container_ext || is_vm_ext) {
+                        } else if (is_containers_plan && (is_container_ext || is_vm_ext))
+                            || (is_cspm_plan && is_container_ext)
+                        {
                             plan_container_ext_disabled = true;
                             if seen_disabled.insert((normalize(plan_name), normalize(ext_name))) {
                                 cov.disabled_extensions
                                     .push((plan_name.to_owned(), ext_name.to_owned()));
                             }
                         }
-                    } else if enabled.eq_ignore_ascii_case("True")
-                        && is_vm_ext
-                        && (is_vm_plan || is_cspm_plan)
-                    {
-                        plan_vm_ext_enabled = true;
+                    } else if enabled.eq_ignore_ascii_case("True") {
+                        if is_vm_ext && (is_vm_plan || is_cspm_plan) {
+                            plan_vm_ext_enabled = true;
+                        } else if is_container_ext && is_cspm_plan {
+                            plan_container_ext_enabled = true;
+                        }
                     }
                 }
             }
@@ -941,9 +945,14 @@ impl DefenderVmCoverage {
                 } else if is_p2 && !plan_vm_ext_disabled {
                     cov.vm_plan_capable = true;
                 }
-            } else if is_cspm_plan && plan_vm_ext_enabled && !plan_vm_ext_disabled {
-                cov.vm_plan_capable = true;
-                cov.vm_agentless_explicitly_enabled = true;
+            } else if is_cspm_plan {
+                if plan_vm_ext_enabled && !plan_vm_ext_disabled {
+                    cov.vm_plan_capable = true;
+                    cov.vm_agentless_explicitly_enabled = true;
+                }
+                if plan_container_ext_enabled && !plan_container_ext_disabled {
+                    cov.any_non_vm_plan_enabled = true;
+                }
             } else if is_containers_plan && !plan_container_ext_disabled {
                 cov.any_non_vm_plan_enabled = true;
             }
@@ -1850,19 +1859,31 @@ fn defender_vulnerability_scanning_coverage(
     }
 
     if snapshot.virtual_machines.vms.items.is_empty() {
-        if !vm_coverage.any_active_plan()
-            && latest_patch_scan.is_empty()
-            && !scan_read_gap
-            && !vm_coverage.disabled_extensions.is_empty()
-        {
-            for (plan_name, ext_name) in &vm_coverage.disabled_extensions {
-                eval.fail();
+        if !vm_coverage.any_active_plan() && latest_patch_scan.is_empty() {
+            if !scan_read_gap && !vm_coverage.disabled_extensions.is_empty() {
+                for (plan_name, ext_name) in &vm_coverage.disabled_extensions {
+                    eval.fail();
+                    eval.fact(
+                        format!("extension-{}-{}", normalize(plan_name), normalize(ext_name)),
+                        "Disabled scanner extension",
+                        format!("{plan_name} extension {ext_name} is disabled."),
+                    );
+                }
+            } else if vm_coverage.unhealthy_assessments.is_empty() {
+                eval.undecided();
                 eval.fact(
-                    format!("extension-{}-{}", normalize(plan_name), normalize(ext_name)),
-                    "Disabled scanner extension",
-                    format!("{plan_name} extension {ext_name} is disabled."),
+                    "scanner-inactive".to_owned(),
+                    "Vulnerability scanning coverage",
+                    "No active Defender vulnerability scanning plan or Update Manager patch assessment provides coverage for this subscription.".to_owned(),
                 );
             }
+        } else if vm_coverage.any_active_plan() && vm_coverage.unhealthy_assessments.is_empty() {
+            eval.fact(
+                "scanner-active".to_owned(),
+                "Vulnerability scanning coverage",
+                "Active Defender vulnerability scanning plan is enabled for this subscription."
+                    .to_owned(),
+            );
         }
     } else if any_vm_failed && !vm_coverage.vm_agentless_explicitly_enabled {
         for (plan_name, ext_name) in &vm_coverage.disabled_vm_extensions {
