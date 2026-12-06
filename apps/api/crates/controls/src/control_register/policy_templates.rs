@@ -463,7 +463,42 @@ mod tests {
                 );
             }
         }
-        assert_eq!(required_slugs.len(), 11);
+        assert_eq!(required_slugs.len(), 12);
+
+        // Each pack's policy has its template name the pack and answer the same requirements.
+        for pack in catalogue::all() {
+            for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
+                let mapping = by_id[item.policy.as_str()]
+                    .framework_mappings
+                    .iter()
+                    .find(|mapping| {
+                        mapping.framework == pack.file.framework
+                            && mapping.edition == pack.file.edition
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{}: no mapping for {}/{}",
+                            item.policy, pack.file.framework, pack.file.edition
+                        )
+                    });
+                assert!(mapping.in_shipped_pack, "{}", item.policy);
+                assert_eq!(
+                    serde_json::to_value(mapping.need).unwrap(),
+                    serde_json::to_value(item.need).unwrap(),
+                    "{}: need differs for {}",
+                    item.policy,
+                    pack.file.framework
+                );
+                for code in &item.requirements {
+                    assert!(
+                        mapping.requirements.contains(code),
+                        "{}: {code} missing for {}",
+                        item.policy,
+                        pack.file.framework
+                    );
+                }
+            }
+        }
 
         let library = library::require_valid().unwrap();
         let expected_controls: HashSet<&str> = library

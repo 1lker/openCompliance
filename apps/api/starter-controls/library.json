@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 12,
+  "version": 13,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -53,6 +53,18 @@
             "9",
             "A.5.4"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-20(1)",
+            "CIR-1.1.2",
+            "CIR-1.2.3",
+            "CIR-1.2.6",
+            "CIR-2.2.2",
+            "CIR-2.3.3"
+          ]
         }
       ]
     },
@@ -91,6 +103,21 @@
             "ART-24",
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(1)",
+            "ART-21(2)(a)",
+            "CIR-2.1",
+            "CIR-2.1.1",
+            "CIR-2.1.2",
+            "CIR-2.1.3",
+            "CIR-2.1.4",
+            "CIR-5.1.3",
+            "CIR-7.2"
+          ]
         }
       ]
     },
@@ -114,6 +141,16 @@
           "edition": "2022",
           "requirements": [
             "10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(f)",
+            "ART-21(4)",
+            "CIR-2.3.3",
+            "CIR-3.6.2"
           ]
         }
       ]
@@ -142,6 +179,25 @@
             "A.5.35",
             "A.5.36",
             "A.8.34"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(f)",
+            "CIR-2.2",
+            "CIR-2.2.1",
+            "CIR-2.2.2",
+            "CIR-2.2.3",
+            "CIR-2.3",
+            "CIR-2.3.1",
+            "CIR-2.3.2",
+            "CIR-2.3.3",
+            "CIR-2.3.4",
+            "CIR-7.1",
+            "CIR-7.2",
+            "CIR-7.3"
           ]
         }
       ]
@@ -176,6 +232,18 @@
           "requirements": [
             "ART-24"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(a)",
+            "CIR-1.1",
+            "CIR-1.1.1",
+            "CIR-1.1.2",
+            "CIR-1.2",
+            "CIR-1.2.2"
+          ]
         }
       ]
     },
@@ -201,6 +269,19 @@
           "requirements": [
             "5",
             "A.5.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-20(1)",
+            "CIR-1.2",
+            "CIR-1.2.1",
+            "CIR-1.2.3",
+            "CIR-1.2.4",
+            "CIR-1.2.6",
+            "CIR-10.1.3"
           ]
         }
       ]
@@ -230,6 +311,14 @@
           "requirements": [
             "A.5.3"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-11.2.2"
+          ]
         }
       ]
     },
@@ -256,6 +345,19 @@
             "A.6.2",
             "A.6.4"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.2",
+            "CIR-10.1",
+            "CIR-10.1.1",
+            "CIR-10.1.2",
+            "CIR-10.4",
+            "CIR-10.4.1",
+            "CIR-10.4.2"
+          ]
         }
       ]
     },
@@ -279,6 +381,18 @@
           "edition": "2022",
           "requirements": [
             "A.6.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-10.1.2",
+            "CIR-10.2",
+            "CIR-10.2.1",
+            "CIR-10.2.2",
+            "CIR-10.2.3"
           ]
         }
       ]
@@ -311,6 +425,18 @@
           "edition": "2016-679",
           "requirements": [
             "ART-29"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-10.1",
+            "CIR-10.1.1",
+            "CIR-10.3",
+            "CIR-10.3.1",
+            "CIR-10.3.2"
           ]
         }
       ]
@@ -345,6 +471,26 @@
           "requirements": [
             "ART-39"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-20(2)",
+            "ART-21(2)(g)",
+            "CIR-3.3.2",
+            "CIR-8.1",
+            "CIR-8.1.1",
+            "CIR-8.1.2",
+            "CIR-8.1.3",
+            "CIR-8.2",
+            "CIR-8.2.1",
+            "CIR-8.2.2",
+            "CIR-8.2.3",
+            "CIR-8.2.4",
+            "CIR-8.2.5",
+            "CIR-10.1.1"
+          ]
         }
       ]
     },
@@ -371,6 +517,19 @@
             "A.5.11",
             "A.5.18",
             "A.6.5"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-10.3",
+            "CIR-11.2",
+            "CIR-11.2.1",
+            "CIR-11.2.2",
+            "CIR-11.5.1",
+            "CIR-12.5"
           ]
         }
       ]
@@ -404,6 +563,22 @@
             "A.5.15",
             "A.8.3"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "ART-21(2)(j)",
+            "CIR-6.7.2",
+            "CIR-11.1",
+            "CIR-11.1.1",
+            "CIR-11.1.2",
+            "CIR-11.1.3",
+            "CIR-11.2.2",
+            "CIR-11.3",
+            "CIR-11.3.1"
+          ]
         }
       ]
     },
@@ -430,6 +605,20 @@
             "A.5.16",
             "A.5.18"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-11.2",
+            "CIR-11.2.1",
+            "CIR-11.2.2",
+            "CIR-11.5",
+            "CIR-11.5.1",
+            "CIR-11.5.2",
+            "CIR-11.5.3"
+          ]
         }
       ]
     },
@@ -455,6 +644,17 @@
           "requirements": [
             "A.5.18",
             "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-11.2",
+            "CIR-11.2.3",
+            "CIR-11.3.3",
+            "CIR-11.5.4"
           ]
         }
       ]
@@ -491,6 +691,21 @@
           "requirements": [
             "A.8.2",
             "A.8.18"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-10.1.2",
+            "CIR-11.3",
+            "CIR-11.3.1",
+            "CIR-11.3.2",
+            "CIR-11.3.3",
+            "CIR-11.4",
+            "CIR-11.4.1",
+            "CIR-11.4.2"
           ]
         }
       ]
@@ -532,6 +747,16 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.3.2",
+            "CIR-11.7",
+            "CIR-11.7.1"
+          ]
         }
       ]
     },
@@ -567,6 +792,23 @@
           "requirements": [
             "A.5.17",
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.3.2",
+            "CIR-11.5.3",
+            "CIR-11.6",
+            "CIR-11.6.1",
+            "CIR-11.6.2",
+            "CIR-11.6.3",
+            "CIR-11.6.4",
+            "CIR-11.7",
+            "CIR-11.7.1",
+            "CIR-11.7.2"
           ]
         }
       ]
@@ -626,6 +868,15 @@
           "requirements": [
             "A.8.32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.4",
+            "CIR-6.4.2"
+          ]
         }
       ]
     },
@@ -660,6 +911,17 @@
           "requirements": [
             "ART-25"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.2",
+            "CIR-6.2.1",
+            "CIR-6.2.2",
+            "CIR-6.2.4"
+          ]
         }
       ]
     },
@@ -688,6 +950,19 @@
             "A.8.29",
             "A.8.33"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.2.2",
+            "CIR-6.4.2",
+            "CIR-6.5",
+            "CIR-6.5.1",
+            "CIR-6.5.2",
+            "CIR-6.5.3"
+          ]
         }
       ]
     },
@@ -712,6 +987,14 @@
           "requirements": [
             "A.8.31"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.2.2",
+            "CIR-6.8.2"
+          ]
         }
       ]
     },
@@ -735,6 +1018,14 @@
           "edition": "2022",
           "requirements": [
             "A.8.30"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.2.1",
+            "CIR-6.2.3"
           ]
         }
       ]
@@ -764,6 +1055,18 @@
           "requirements": [
             "A.5.9"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-5.2",
+            "CIR-12.4",
+            "CIR-12.4.1",
+            "CIR-12.4.2",
+            "CIR-12.4.3"
+          ]
         }
       ]
     },
@@ -789,6 +1092,20 @@
             "A.5.10",
             "A.7.7"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-12.2",
+            "CIR-12.2.1",
+            "CIR-12.2.2",
+            "CIR-12.2.3",
+            "CIR-12.3",
+            "CIR-12.3.1",
+            "CIR-12.3.3"
+          ]
         }
       ]
     },
@@ -813,6 +1130,14 @@
           "edition": "2022",
           "requirements": [
             "A.8.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.3",
+            "CIR-12.3.2"
           ]
         }
       ]
@@ -863,6 +1188,16 @@
           "requirements": [
             "A.8.7"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.9",
+            "CIR-6.9.1",
+            "CIR-6.9.2",
+            "CIR-12.3.2"
+          ]
         }
       ]
     },
@@ -892,6 +1227,22 @@
           "edition": "2022",
           "requirements": [
             "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.5.2",
+            "CIR-6.6",
+            "CIR-6.6.1",
+            "CIR-6.6.2",
+            "CIR-6.10",
+            "CIR-6.10.1",
+            "CIR-6.10.2",
+            "CIR-6.10.3",
+            "CIR-6.10.4"
           ]
         }
       ]
@@ -938,6 +1289,16 @@
             "A.8.9",
             "A.8.19"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3",
+            "CIR-6.3.1",
+            "CIR-6.3.2",
+            "CIR-6.3.3"
+          ]
         }
       ]
     },
@@ -970,6 +1331,17 @@
           "requirements": [
             "ART-9",
             "ART-10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-12.1",
+            "CIR-12.1.1",
+            "CIR-12.1.2",
+            "CIR-12.1.3"
           ]
         }
       ]
@@ -1008,6 +1380,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.14"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.2.2"
           ]
         }
       ]
@@ -1048,6 +1427,17 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(h)",
+            "CIR-9.1",
+            "CIR-9.2",
+            "CIR-9.3",
+            "CIR-12.3.2"
+          ]
         }
       ]
     },
@@ -1080,6 +1470,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-17"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.2.2"
           ]
         }
       ]
@@ -1154,6 +1551,18 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.2",
+            "CIR-4.2.1",
+            "CIR-4.2.2",
+            "CIR-4.2.3",
+            "CIR-4.2.6"
+          ]
         }
       ]
     },
@@ -1178,6 +1587,16 @@
           "requirements": [
             "A.8.6",
             "A.8.14"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.2.1",
+            "CIR-4.2.4",
+            "CIR-4.2.5"
           ]
         }
       ]
@@ -1222,6 +1641,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2",
+            "CIR-3.2.1",
+            "CIR-3.2.2",
+            "CIR-3.2.3",
+            "CIR-3.2.4",
+            "CIR-3.2.5",
+            "CIR-3.2.6",
+            "CIR-3.4.2"
+          ]
         }
       ]
     },
@@ -1258,6 +1691,20 @@
             "A.8.22",
             "A.8.23"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7",
+            "CIR-6.7.1",
+            "CIR-6.7.2",
+            "CIR-6.7.3",
+            "CIR-6.8",
+            "CIR-6.8.1",
+            "CIR-6.8.2",
+            "CIR-6.8.3"
+          ]
         }
       ]
     },
@@ -1281,6 +1728,15 @@
           "edition": "2022",
           "requirements": [
             "A.5.23"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.1",
+            "CIR-6.1.1",
+            "CIR-6.1.2"
           ]
         }
       ]
@@ -1316,6 +1772,27 @@
           "requirements": [
             "ART-28"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(d)",
+            "ART-21(3)",
+            "CIR-5.1",
+            "CIR-5.1.1",
+            "CIR-5.1.2",
+            "CIR-5.1.3",
+            "CIR-5.1.4",
+            "CIR-5.1.5",
+            "CIR-5.1.6",
+            "CIR-5.1.7",
+            "CIR-5.2",
+            "CIR-6.1",
+            "CIR-6.1.1",
+            "CIR-6.1.2",
+            "CIR-6.1.3"
+          ]
         }
       ]
     },
@@ -1348,6 +1825,51 @@
             "A.5.26",
             "A.6.8"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(b)",
+            "ART-23",
+            "ART-23(1)",
+            "ART-23(2)",
+            "ART-23(3)",
+            "ART-23(4)(a)",
+            "ART-23(4)(b)",
+            "ART-23(4)(c)",
+            "ART-23(4)(d)",
+            "ART-23(4)(e)",
+            "ART-23(7)",
+            "ART-30",
+            "CIR-ART-3",
+            "CIR-ART-4",
+            "CIR-ART-5",
+            "CIR-ART-6",
+            "CIR-ART-7",
+            "CIR-ART-8",
+            "CIR-ART-9",
+            "CIR-ART-10",
+            "CIR-ART-11",
+            "CIR-ART-12",
+            "CIR-ART-13",
+            "CIR-ART-14",
+            "CIR-3.1",
+            "CIR-3.1.1",
+            "CIR-3.1.2",
+            "CIR-3.1.3",
+            "CIR-3.3",
+            "CIR-3.3.1",
+            "CIR-3.3.2",
+            "CIR-3.4",
+            "CIR-3.4.1",
+            "CIR-3.4.2",
+            "CIR-3.5",
+            "CIR-3.5.1",
+            "CIR-3.5.2",
+            "CIR-3.5.3",
+            "CIR-3.5.5"
+          ]
         }
       ]
     },
@@ -1373,6 +1895,19 @@
           "requirements": [
             "A.5.27",
             "A.5.28"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(b)",
+            "CIR-3.5",
+            "CIR-3.5.4",
+            "CIR-3.6",
+            "CIR-3.6.1",
+            "CIR-3.6.2",
+            "CIR-3.6.3"
           ]
         }
       ]
@@ -1406,6 +1941,23 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.1",
+            "CIR-4.1.1",
+            "CIR-4.1.2",
+            "CIR-4.1.3",
+            "CIR-4.1.4",
+            "CIR-4.2.6",
+            "CIR-4.3",
+            "CIR-4.3.1",
+            "CIR-4.3.2",
+            "CIR-4.3.4"
           ]
         }
       ]
@@ -1502,6 +2054,25 @@
           "requirements": [
             "ART-31"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-23(1)",
+            "ART-23(4)(a)",
+            "ART-23(4)(b)",
+            "ART-23(4)(c)",
+            "ART-23(4)(d)",
+            "ART-23(4)(e)",
+            "ART-23(7)",
+            "ART-29(4)",
+            "ART-30",
+            "ART-32",
+            "ART-33",
+            "CIR-3.5.3",
+            "CIR-4.3.3"
+          ]
         }
       ]
     },
@@ -1526,6 +2097,16 @@
           "edition": "2022",
           "requirements": [
             "A.5.7"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.3.3",
+            "CIR-6.10.1",
+            "CIR-6.10.2",
+            "CIR-6.10.4"
           ]
         }
       ]
@@ -1586,6 +2167,17 @@
             "A.7.4",
             "A.7.6"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.1.1",
+            "CIR-13.3",
+            "CIR-13.3.1",
+            "CIR-13.3.2",
+            "CIR-13.3.3"
+          ]
         }
       ]
     },
@@ -1614,6 +2206,20 @@
             "A.7.12",
             "A.7.13"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-13.1",
+            "CIR-13.1.1",
+            "CIR-13.1.2",
+            "CIR-13.1.3",
+            "CIR-13.2",
+            "CIR-13.2.1",
+            "CIR-13.2.2",
+            "CIR-13.2.3"
+          ]
         }
       ]
     },
@@ -1630,6 +2236,17 @@
           "edition": "2017",
           "requirements": [
             "CC2.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-23(2)",
+            "ART-23(7)",
+            "CIR-3.3.1",
+            "CIR-3.3.2",
+            "CIR-3.5.3"
           ]
         }
       ]
@@ -1986,6 +2603,19 @@
             "6",
             "8"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(1)",
+            "ART-21(2)(a)",
+            "CIR-2.1",
+            "CIR-2.1.1",
+            "CIR-2.1.2",
+            "CIR-2.2",
+            "CIR-2.3"
+          ]
         }
       ]
     },
@@ -2002,6 +2632,15 @@
           "edition": "2022",
           "requirements": [
             "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.2",
+            "CIR-4.2.2"
           ]
         }
       ]
@@ -2023,6 +2662,20 @@
             "CC6.8",
             "CC7.1"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.2",
+            "CIR-6.4",
+            "CIR-6.4.1",
+            "CIR-6.4.2",
+            "CIR-6.4.3",
+            "CIR-6.4.4",
+            "CIR-6.5"
+          ]
         }
       ]
     },
@@ -2039,6 +2692,16 @@
           "edition": "2017",
           "requirements": [
             "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.3",
+            "CIR-3.2.4",
+            "CIR-3.2.5",
+            "CIR-3.2.7"
           ]
         }
       ]
@@ -2058,6 +2721,17 @@
             "CC7.5",
             "CC9.1"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.1",
+            "CIR-4.1.1",
+            "CIR-4.1.4",
+            "CIR-4.3"
+          ]
         }
       ]
     },
@@ -2074,6 +2748,16 @@
           "edition": "2017",
           "requirements": [
             "CC9.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(d)",
+            "CIR-5.1",
+            "CIR-5.1.1",
+            "CIR-5.1.6"
           ]
         }
       ]

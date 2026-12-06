@@ -278,10 +278,11 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 3] = [
+const SHIPPED: [(&str, &str); 4] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
+    shipped_pack!("eu-nis2-2022-2555-2024-2690.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -361,8 +362,9 @@ mod tests {
         }
     }
 
-    /// The shipped packs read exactly as they did before format version 2: the same content
-    /// digest, which workspaces recorded on activation, and the same requirement count.
+    /// The shipped packs read exactly as they did when they shipped: the same content digest,
+    /// which workspaces recorded on activation, and the same requirement count. The first three
+    /// read the same as before format version 2.
     #[test]
     fn shipped_packs_keep_their_digests_and_requirement_counts() {
         let read: Vec<(&str, &str, &str, i64)> = all()
@@ -397,8 +399,27 @@ mod tests {
                     "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
                     43
                 ),
+                (
+                    "eu-nis2",
+                    "2022-2555-2024-2690",
+                    "e7b6e5d5f8448100a815453e8d9cd44117ea1ceaa980f3e27d4fcefc9e7e1b4e",
+                    258
+                ),
             ]
         );
+    }
+
+    /// The file name is the key an operator finds a pack by, so it says the same as the pack.
+    #[test]
+    fn a_shipped_pack_file_is_named_after_its_framework_and_edition() {
+        for pack in all() {
+            let name = format!("{}-{}.json", pack.file.framework, pack.file.edition);
+            assert!(
+                SHIPPED.iter().any(|(file, _)| *file == name),
+                "no shipped file {name}"
+            );
+        }
+        assert_eq!(all().len(), SHIPPED.len());
     }
 
     #[test]

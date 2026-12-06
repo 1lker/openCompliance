@@ -67,6 +67,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         "backup-policy",
         "business-continuity-policy",
         "change-management-policy",
+        "cryptography-and-key-management-policy",
         "data-protection-policy",
         "incident-response-policy",
         "information-security-policy",
@@ -88,6 +89,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("aicpa-soc2-security", "2017"),
         ("iso-iec-27001", "2022"),
         ("eu-gdpr", "2016-679"),
+        ("eu-nis2", "2022-2555-2024-2690"),
     ]
     .into_iter()
     .flat_map(|(framework, edition)| {

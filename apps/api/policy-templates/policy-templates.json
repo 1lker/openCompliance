@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "sourceNote": "Policy mappings reference official requirement identifiers from the three shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, and EU Regulation (EU) 2016/679 GDPR) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
+  "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, GDPR, NIS2, DORA, the EU AI Act, the Cyber Resilience Act, UK GDPR and UK Cyber Essentials) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
   "licenceNote": "All 29 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
   "templates": [
     {
@@ -93,6 +93,18 @@
           "requirements": [
             "ART-24",
             "ART-31"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(a), CIR-1.1, CIR-1.2)",
+          "requirements": [
+            "ART-21(2)(a)",
+            "CIR-1.1",
+            "CIR-1.2"
           ]
         }
       ],
@@ -243,6 +255,19 @@
             "ART-35",
             "ART-36"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(a), CIR-2.1, CIR-2.2, CIR-2.3)",
+          "requirements": [
+            "ART-21(2)(a)",
+            "CIR-2.1",
+            "CIR-2.2",
+            "CIR-2.3"
+          ]
         }
       ],
       "placeholders": [
@@ -387,6 +412,19 @@
             "ART-29",
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(i), ART-21(2)(j), CIR-11.1, CIR-11.3)",
+          "requirements": [
+            "ART-21(2)(i)",
+            "ART-21(2)(j)",
+            "CIR-11.1",
+            "CIR-11.3"
+          ]
         }
       ],
       "placeholders": [
@@ -510,6 +548,19 @@
           "basis": "Supports integrity and resilience of processing systems (Art. 32)",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(e), CIR-6.2, CIR-6.4, CIR-6.5)",
+          "requirements": [
+            "ART-21(2)(e)",
+            "CIR-6.2",
+            "CIR-6.4",
+            "CIR-6.5"
           ]
         }
       ],
@@ -760,6 +811,18 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(c), CIR-4.1, CIR-4.3)",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.1",
+            "CIR-4.3"
+          ]
         }
       ],
       "placeholders": [
@@ -888,6 +951,18 @@
             "ART-32",
             "ART-33",
             "ART-34"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(b), ART-23, CIR-3.1)",
+          "requirements": [
+            "ART-21(2)(b)",
+            "ART-23",
+            "CIR-3.1"
           ]
         }
       ],
@@ -1021,6 +1096,17 @@
             "ART-28",
             "ART-29"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(d), CIR-5.1)",
+          "requirements": [
+            "ART-21(2)(d)",
+            "CIR-5.1"
+          ]
         }
       ],
       "placeholders": [
@@ -1153,6 +1239,18 @@
             "ART-29",
             "ART-32"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(i), CIR-12.2, CIR-12.3)",
+          "requirements": [
+            "ART-21(2)(i)",
+            "CIR-12.2",
+            "CIR-12.3"
+          ]
         }
       ],
       "placeholders": [
@@ -1268,6 +1366,17 @@
           "basis": "Supports timely restoration of availability and access to personal data (Art. 32(1)(c))",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(c), CIR-4.2)",
+          "requirements": [
+            "ART-21(2)(c)",
+            "CIR-4.2"
           ]
         }
       ],
@@ -2123,8 +2232,8 @@
       "purpose": "Defines encryption standards in transit and at rest, approved peer-reviewed cryptographic algorithms and libraries, prohibited legacy ciphers, KMS/HSM key lifecycle governance (generation, vaulting, rotation, compromise revocation, destruction), TLS certificates, and email signing.",
       "scope": "All production applications, APIs, databases, storage volumes, backups, networks, email domains, endpoints, and cryptographic keys/certificates in program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security Engineering",
-      "inShippedRequiredPolicies": false,
-      "shippedPrimaryStarterControl": null,
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "encryption",
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
@@ -2174,6 +2283,18 @@
           "basis": "Operationalizes encryption and pseudonymisation of personal data (Art. 32(1)(a))",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(h), CIR-9.1, CIR-9.2)",
+          "requirements": [
+            "ART-21(2)(h)",
+            "CIR-9.1",
+            "CIR-9.2"
           ]
         }
       ],
