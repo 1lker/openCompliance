@@ -11,7 +11,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
@@ -365,6 +365,12 @@ type RunsPageState = {
   nextAfter: string | null;
 };
 
+type RunsPageError = {
+  loadedAt: Date;
+  target: number;
+  direction: "older" | "newer";
+};
+
 export default function TestRecord({
   access,
   ruleId,
@@ -387,15 +393,23 @@ export default function TestRecord({
   const heading = useRef<HTMLHeadingElement>(null);
   const [runsPageState, setRunsPageState] = useState<RunsPageState | null>(null);
   const [loadingPage, setLoadingPage] = useState(false);
-  const [pageError, setPageError] = useState<{ target: number } | null>(null);
+  const [pageError, setPageError] = useState<RunsPageError | null>(null);
+  const runsRequestId = useRef(0);
   /** The settings a change returned, until the test is read again. */
   const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
   const loaded = detail.data?.value;
+  const detailLoadedAt = detail.data?.loadedAt;
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
   }, [loaded?.entry.ruleId]);
+
+  useEffect(() => {
+    runsRequestId.current += 1;
+    setLoadingPage(false);
+    setPageError(null);
+  }, [detailLoadedAt]);
 
   const backHref = catalogHref(filters);
   const crumbs = (title: string) => (
@@ -446,6 +460,7 @@ export default function TestRecord({
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const activeTab: TestTab = tab === "settings" && settings.length === 0 ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
+  const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
   const runsPage = pagedRuns?.page ?? 1;
   const runs = pagedRuns?.runs ?? loaded.runs;
   const runsNextAfter = pagedRuns ? pagedRuns.nextAfter : (loaded.nextAfter ?? null);
@@ -457,6 +472,7 @@ export default function TestRecord({
   const mappingsTabCount = testMappingsCount(loaded, reviewer);
 
   const goToRunsPage = async (target: number) => {
+    setPageError(null);
     const signal = detail.signal();
     if (!signal || target < 1 || target === runsPage) return;
     const nextCursors = [...cursors];
@@ -471,11 +487,12 @@ export default function TestRecord({
     } else {
       return;
     }
+    const direction: RunsPageError["direction"] = target < runsPage ? "newer" : "older";
+    const requestId = ++runsRequestId.current;
     setLoadingPage(true);
-    setPageError(null);
     try {
       const result = await readRule(access, ruleId, cursor ?? null, signal);
-      if (signal.aborted) return;
+      if (signal.aborted || runsRequestId.current !== requestId) return;
       setRunsPageState({
         loadedAt,
         page: target,
@@ -484,9 +501,11 @@ export default function TestRecord({
         nextAfter: result.nextAfter ?? null,
       });
     } catch (failure) {
-      if (!signal.aborted && !detail.rejectScope(failure)) setPageError({ target });
+      if (!signal.aborted && runsRequestId.current === requestId && !detail.rejectScope(failure)) {
+        setPageError({ loadedAt, target, direction });
+      }
     } finally {
-      if (!signal.aborted) setLoadingPage(false);
+      if (!signal.aborted && runsRequestId.current === requestId) setLoadingPage(false);
     }
   };
 
@@ -539,14 +558,6 @@ export default function TestRecord({
           <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>
         </MetadataList>
       </Panel>
-      {pageError && (
-        <Banner
-          status="error"
-          role="alert"
-          title="Could not load older runs."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void goToRunsPage(pageError.target)} />}
-        />
-      )}
       <VStack gap={3}>
         <TabList value={activeTab} onChange={selectTab} hasDivider aria-label="Test sections">
           <Tab value="runs" label="Runs" endContent={<Text type="supporting" hasTabularNumbers>{runsTabCount}</Text>} />
@@ -559,6 +570,14 @@ export default function TestRecord({
         </TabList>
         {activeTab === "runs" && (
           <VStack as="section" aria-label="Runs" gap={3}>
+            {activePageError && detail.status !== "error" && (
+              <Banner
+                status="error"
+                role="alert"
+                title={activePageError.direction === "newer" ? "Could not load newer runs." : "Could not load older runs."}
+                endContent={<Button label="Retry" variant="secondary" onClick={() => void goToRunsPage(activePageError.target)} />}
+              />
+            )}
             <Runs
               entry={entry}
               runs={runs}
