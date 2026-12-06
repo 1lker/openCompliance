@@ -2708,6 +2708,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/migrations/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createMigrationUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/uploads/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteMigrationUpload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/uploads/{uploadId}/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["appendMigrationUploadChunk"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/migrations/{id}": {
         parameters: {
             query?: never;
@@ -6260,6 +6308,11 @@ export interface components {
             observationId?: string | null;
             prompt: string;
         };
+        /** @description Request body to open a staged chunked upload session (`POST /api/migrations/uploads`). */
+        CreateMigrationUploadRequest: {
+            fileName?: string | null;
+            sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+        };
         CreatePolicy: {
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
@@ -8874,7 +8927,10 @@ export interface components {
             documentStorageAvailable: boolean;
             imports: components["schemas"]["MigrationImportSummary"][];
             maxArchiveBytes: number;
+            maxChunkBytes: number;
             maxEvidenceFileBytes: number;
+            /** Format: int64 */
+            maxStagedArchiveBytes: number | null;
             nextBefore: string | null;
         };
         /**
@@ -8995,7 +9051,7 @@ export interface components {
          * @description Supported source platform for migration imports.
          * @enum {string}
          */
-        MigrationSourcePlatform: "ciso_assistant";
+        MigrationSourcePlatform: "ciso_assistant" | "drata";
         /** @description One unresolved or provenance-only item in a persisted post-import report. */
         MigrationUnresolvedItem: {
             category: components["schemas"]["MigrationFindingCategory"];
@@ -9008,6 +9064,23 @@ export interface components {
             sourceEntityType: string;
             sourceId: string;
             sourceLabel: string;
+        };
+        /**
+         * @description State of a staged chunked migration upload (`POST /api/migrations/uploads` and
+         *     `PUT /api/migrations/uploads/{uploadId}/chunks`).
+         */
+        MigrationUploadSession: {
+            access: components["schemas"]["Member"];
+            /** Format: int32 */
+            chunkCount: number;
+            fileName: string | null;
+            maxChunkBytes: number;
+            /** Format: int64 */
+            maxStagedArchiveBytes: number | null;
+            sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+            uploadId: string;
+            /** Format: int64 */
+            uploadedBytes: number;
         };
         MyWork: {
             access: components["schemas"]["Member"];
@@ -26865,10 +26938,12 @@ export interface operations {
                 memberId: string;
                 /** @description Idempotency key for this migration request */
                 requestId: string;
-                /** @description Source compliance platform (ciso_assistant) */
+                /** @description Source compliance platform (ciso_assistant or drata) */
                 sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
                 /** @description Original archive file name for display */
                 fileName?: string;
+                /** @description Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body */
+                uploadId?: string;
                 /** @description First included UTC date of an operating observation period */
                 periodFrom?: string;
                 /** @description First excluded UTC date of an operating observation period */
@@ -26888,10 +26963,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full */
-        requestBody: {
+        /** @description Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided */
+        requestBody?: {
             content: {
-                "application/gzip": number[];
+                "application/gzip": number[] | null;
+                "application/json": unknown;
             };
         };
         responses: {
@@ -26940,7 +27016,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace or migrations unavailable in this scope */
+            /** @description Workspace or migrations unavailable in this scope, or staged uploadId not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26990,10 +27066,12 @@ export interface operations {
     previewPlatformMigration: {
         parameters: {
             query: {
-                /** @description Source compliance platform (ciso_assistant) */
+                /** @description Source compliance platform (ciso_assistant or drata) */
                 sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
                 /** @description Original archive file name for display */
                 fileName?: string;
+                /** @description Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body */
+                uploadId?: string;
                 /** @description First included UTC date of an operating observation period; requires periodUntil, not with asOfOn */
                 periodFrom?: string;
                 /** @description First excluded UTC date of an operating observation period; requires periodFrom, not with asOfOn */
@@ -27011,10 +27089,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full */
-        requestBody: {
+        /** @description Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided */
+        requestBody?: {
             content: {
-                "application/gzip": number[];
+                "application/gzip": number[] | null;
+                "application/json": unknown;
             };
         };
         responses: {
@@ -27027,7 +27106,85 @@ export interface operations {
                     "application/json": components["schemas"]["MigrationPreviewResponse"];
                 };
             };
-            /** @description Invalid options, empty archive, or malformed/unsafe CISO Assistant archive */
+            /** @description Invalid options, empty archive, or malformed/unsafe source archive */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migrations unavailable in this scope, or staged uploadId not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Archive exceeds the upload or bounded decompression size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Preview could not be computed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createMigrationUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMigrationUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Staged chunked upload session opened for a migration archive */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationUploadSession"];
+                };
+            };
+            /** @description Invalid platform or file name */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -27063,7 +27220,158 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Archive exceeds the upload or bounded decompression size limit */
+            /** @description Upload session could not be opened */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteMigrationUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Upload session ID to discard */
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staged upload session and temporary file discarded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid upload ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Upload session not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Upload session could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendMigrationUploadChunk: {
+        parameters: {
+            query: {
+                /** @description Exact byte offset matching the session's current uploadedBytes */
+                offset: number;
+            };
+            header?: never;
+            path: {
+                /** @description Upload session ID returned by POST /api/migrations/uploads */
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Next raw byte chunk (1 byte up to maxChunkBytes) */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Chunk appended to the staged migration archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationUploadSession"];
+                };
+            };
+            /** @description Invalid upload ID, missing offset, or empty chunk */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Upload session not found or expired in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chunk offset does not match the session's current uploadedBytes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chunk exceeds maxChunkBytes or total exceeds configured maxStagedArchiveBytes */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -27072,7 +27380,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Preview could not be computed */
+            /** @description Chunk could not be staged */
             500: {
                 headers: {
                     [name: string]: unknown;
