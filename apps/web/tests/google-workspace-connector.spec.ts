@@ -748,7 +748,8 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     // Switch to Dark mode and verify contrast + zero overflow
     const nav = await openNavigation(page);
-    await nav.getByRole("button", { name: /Appearance/ }).click();
+    await nav.getByRole("button", { name: "Operator", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
     await closeCompactNavigation(page);
     await expect(page.getByRole("main")).toHaveCSS("color-scheme", "dark");

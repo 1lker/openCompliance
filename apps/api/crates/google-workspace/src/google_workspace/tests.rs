@@ -10,7 +10,10 @@ use std::collections::HashMap;
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::{AccountObservation, Directory, Outcome, SCOPES, Scope, SourceError, evaluate};
+use super::{
+    AccountObservation, Directory, HttpFailure, Outcome, SCOPES, Scope, SourceError,
+    classify_http_error, evaluate,
+};
 
 const ACCOUNT_PATH: &str = "/admin/directory/v1/users/{id}";
 
@@ -530,6 +533,74 @@ fn the_compose_file_no_longer_passes_the_retired_user_test_variables() {
         assert!(
             !compose.contains(setting),
             "compose.yaml still passes {setting}, which the test settings replace"
+        );
+    }
+}
+
+#[test]
+fn http_error_classification_distinguishes_auth_scope_quota_and_unknown_codes() {
+    // 401 is always Authentication, never ScopeDenied.
+    assert_eq!(
+        classify_http_error(401, None),
+        HttpFailure::Error(SourceError::Authentication)
+    );
+    assert_eq!(
+        classify_http_error(401, Some(br#"{"error":{"status":"PERMISSION_DENIED"}}"#)),
+        HttpFailure::Error(SourceError::Authentication)
+    );
+    // 400 with OAuth invalid_grant is Authentication.
+    assert_eq!(
+        classify_http_error(400, Some(br#"{"error":"invalid_grant"}"#)),
+        HttpFailure::Error(SourceError::Authentication)
+    );
+    // 403 with UNAUTHENTICATED / authError is Authentication, not ScopeDenied.
+    assert_eq!(
+        classify_http_error(403, Some(br#"{"error":{"status":"UNAUTHENTICATED"}}"#)),
+        HttpFailure::Error(SourceError::Authentication)
+    );
+    assert_eq!(
+        classify_http_error(
+            403,
+            Some(br#"{"error":{"errors":[{"reason":"authError"}]}}"#)
+        ),
+        HttpFailure::Error(SourceError::Authentication)
+    );
+    // 403 with insufficientPermissions / ACCESS_TOKEN_SCOPE_INSUFFICIENT / SERVICE_DISABLED -> ScopeDenied.
+    for body in [
+        br#"{"error":{"status":"PERMISSION_DENIED"}}"#.as_slice(),
+        br#"{"error":{"errors":[{"reason":"insufficientPermissions"}]}}"#.as_slice(),
+        br#"{"error":{"details":[{"reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}"#.as_slice(),
+        br#"{"error":{"details":[{"reason":"SERVICE_DISABLED"}]}}"#.as_slice(),
+        // Unknown 403 code refuses access and never grants permission.
+        br#"{"error":{"status":"UNKNOWN_FUTURE_CODE"}}"#.as_slice(),
+        b"".as_slice(),
+    ] {
+        assert_eq!(
+            classify_http_error(403, Some(body)),
+            HttpFailure::Error(SourceError::ScopeDenied),
+            "{}",
+            String::from_utf8_lossy(body)
+        );
+    }
+    // 429 and 403 quota/rate-limit -> RetryableQuota.
+    assert_eq!(classify_http_error(429, None), HttpFailure::RetryableQuota);
+    for body in [
+        br#"{"error":{"status":"RESOURCE_EXHAUSTED"}}"#.as_slice(),
+        br#"{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}"#.as_slice(),
+        br#"{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}"#.as_slice(),
+        br#"{"error":{"details":[{"reason":"QUOTA_EXCEEDED"}]}}"#.as_slice(),
+    ] {
+        assert_eq!(
+            classify_http_error(403, Some(body)),
+            HttpFailure::RetryableQuota
+        );
+    }
+    // Unknown non-403 status codes -> Unavailable (never grant permission).
+    for status in [400, 402, 418, 500, 503] {
+        assert_eq!(
+            classify_http_error(status, Some(br#"{"error":"mystery"}"#)),
+            HttpFailure::Error(SourceError::Unavailable),
+            "{status}"
         );
     }
 }

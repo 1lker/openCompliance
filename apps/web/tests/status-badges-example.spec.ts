@@ -39,7 +39,7 @@ async function enterAs(page: Page, role: "Operator" | "Reviewer") {
   await page.goto("/");
   const signedIn = page.waitForResponse((response) =>
     response.url().endsWith("/api/example/session") && response.request().method() === "POST");
-  await exampleChooser(page).getByRole("button", { name: new RegExp(`^${role}`) }).click();
+  await exampleChooser(page).getByRole("button", { name: new RegExp(`· ${role}`) }).click();
   expect((await signedIn).ok()).toBe(true);
   await expect(exampleChooser(page)).toHaveCount(0, { timeout: EXAMPLE_READY_MS });
 }

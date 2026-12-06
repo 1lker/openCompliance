@@ -18406,7 +18406,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -54213,6 +54213,13 @@
           "workspaceId"
         ],
         "properties": {
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen."
+          },
           "workspaceId": {
             "type": "string"
           }

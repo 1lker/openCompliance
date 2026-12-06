@@ -2481,30 +2481,38 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     let (status, view) = get(&app, &control_tests_path(SOC2, "CC7.1"), &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     let non_cc71 = [
+        "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chrome-browser-version-extensions",
         "google-cloud.vm-os-vulnerability-remediation-sla",
         "google-cloud.vulnerability-scanning-cadence",
         "google-cloud.scc-vulnerability-sla",
         "google-cloud.vm-os-version-and-eol",
         "google-cloud.unsupported-online-service-runtimes",
+        "azure-defender-vulnerability-sla",
+        "azure-defender-vulnerability-scanning-coverage",
+        "azure-vm-os-version-and-eol",
+        "azure-unsupported-online-service-runtimes",
         "github.code-scanning-enabled",
         "github.secret-alerts-resolved",
         "aws-inspector-vulnerability-sla",
         "aws-inspector-scanning-coverage",
         "aws-ssm-os-version-and-eol",
         "aws-unsupported-online-service-runtimes",
+        "microsoft-entra-id-device-os-version-inventory",
     ];
     assert_eq!(listed_rules(&view), non_cc71);
     let entry = library.entry("vulnerability-management").unwrap();
-    let code_scanning = view["tests"]
+    let code_scanning_row = view["tests"]
         .as_array()
         .unwrap()
         .iter()
         .find(|test| test["ruleId"] == "github.code-scanning-enabled")
         .unwrap();
-    assert_eq!(view["tests"][0]["provider"], "google_cloud");
-    assert_eq!(code_scanning["provider"], "github");
+    assert_eq!(view["tests"][0]["provider"], "google_workspace");
+    assert_eq!(view["tests"][2]["provider"], "google_cloud");
+    assert_eq!(code_scanning_row["provider"], "github");
     assert_eq!(
-        view["tests"][0]["controls"][0]["title"],
+        code_scanning_row["controls"][0]["title"],
         entry.title.as_str()
     );
     let direct = shipped_direct();
