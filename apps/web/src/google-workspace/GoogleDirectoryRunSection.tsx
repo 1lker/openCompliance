@@ -424,7 +424,6 @@ export default function GoogleDirectoryRunSection({
     );
   }
 
-  const { receipt } = latest;
   const isExporting = exportState.kind === "exporting" && exportState.runId === latest.id;
   const verifiedExport =
     exportState.kind === "verified" && exportState.runId === latest.id ? exportState : undefined;

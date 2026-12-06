@@ -400,33 +400,35 @@ export default function GoogleWorkspaceConnector({
         onRefresh={refresh}
       />
 
-      <Panel>
-        <ConnectionFacts>
-          <MetadataListItem label="Customer">
-            {customerId ? <Identifier value={customerId} label="Google customer ID" /> : "Not read yet"}
-          </MetadataListItem>
-          <MetadataListItem label="Schedule">
-            {!status || !unattended ? "Not set up" : scheduleEnabled ? intervalText(intervalHours) : "Off"}
-          </MetadataListItem>
-          <MetadataListItem label="Latest run">
-            {viewState.latest
-              ? <DateText value={viewState.latest.recordedAt} withTime />
-              : viewState.connector?.lastCompleteRunAt
-                ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
-                : "No run yet"}
-          </MetadataListItem>
-          <MetadataListItem label="Next run">
-            {blocked
-              ? "Stopped"
-              : scheduleEnabled && schedule?.nextRunAt
-                ? <DateText value={schedule.nextRunAt} withTime />
-                : "Not scheduled"}
-          </MetadataListItem>
-          {status && (
-            <MetadataListItem label="Roster">{rosterSummary(status.roster)}</MetadataListItem>
-          )}
-        </ConnectionFacts>
-      </Panel>
+      <section aria-label="Connection">
+        <Panel>
+          <ConnectionFacts>
+            <MetadataListItem label="Customer">
+              {customerId ? <Identifier value={customerId} label="Google customer ID" /> : "Not read yet"}
+            </MetadataListItem>
+            <MetadataListItem label="Schedule">
+              {!status || !unattended ? "Not set up" : scheduleEnabled ? intervalText(intervalHours) : "Off"}
+            </MetadataListItem>
+            <MetadataListItem label="Latest run">
+              {viewState.latest
+                ? <DateText value={viewState.latest.recordedAt} withTime />
+                : viewState.connector?.lastCompleteRunAt
+                  ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
+                  : "No run yet"}
+            </MetadataListItem>
+            <MetadataListItem label="Next run">
+              {blocked
+                ? "Stopped"
+                : scheduleEnabled && schedule?.nextRunAt
+                  ? <DateText value={schedule.nextRunAt} withTime />
+                  : "Not scheduled"}
+            </MetadataListItem>
+            {status && (
+              <MetadataListItem label="Roster">{rosterSummary(status.roster)}</MetadataListItem>
+            )}
+          </ConnectionFacts>
+        </Panel>
+      </section>
 
       <GoogleDirectoryRunSection
         latest={viewState.latest}

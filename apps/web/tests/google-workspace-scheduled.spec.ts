@@ -111,7 +111,9 @@ function pageHeader(page: Page) {
 }
 
 function fact(page: Page, label: string) {
-  return page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+  return page.getByRole("region", { name: "Connection", exact: true })
+    .locator("dt", { hasText: new RegExp(`^${label}$`) })
+    .locator("xpath=following-sibling::dd[1]");
 }
 
 async function openScreen(

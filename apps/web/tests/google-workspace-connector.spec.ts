@@ -198,7 +198,9 @@ function pageHeader(page: Page) {
 }
 
 function fact(page: Page, label: string) {
-  return page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+  return page.getByRole("region", { name: "Connection", exact: true })
+    .locator("dt", { hasText: new RegExp(`^${label}$`) })
+    .locator("xpath=following-sibling::dd[1]");
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -584,7 +586,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.goto("/?view=google-workspace");
     await expect(runAgain).toBeEnabled();
     await expect(link).toHaveCount(0);
-    await expect(header.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(header.locator('[data-status-form="on"]')).toContainText("Connected");
     expect(reads()).toBe(1);
 
     item = disconnected("google_workspace");
@@ -595,8 +597,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(notice.locator('time[datetime="2026-12-03T09:10:00Z"]')).toHaveCount(1);
     await expect(runAgain).toBeDisabled();
     // The inventory's disconnection replaces the last recorded health beside the title, as on Connectors.
-    await expect(header.getByText("Disconnected", { exact: true })).toBeVisible();
-    await expect(header.getByText("Connected", { exact: true })).toHaveCount(0);
+    await expect(header.locator('[data-status-form="plain"]')).toContainText("Disconnected");
+    await expect(header.locator('[data-status-form="on"]')).toHaveCount(0);
     await expect(fact(page, "Next run")).toHaveText("Stopped");
     await expect(page.getByRole("button", { name: "Export collection", exact: true })).toBeEnabled();
     await expectZeroAxeViolations(page);
