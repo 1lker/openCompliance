@@ -566,7 +566,7 @@ test("tester records original report then retest with validation, requestId stab
   await originalDrawer.getByLabel(/Report summary/i).fill("Concurrent original report.");
   postBehavior = "409_already";
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
-  await expect(originalDrawer.getByRole("alert").filter({
+  await expect(page.getByRole("dialog", { name: /^Record (original report|retest)$/ }).getByRole("alert").filter({
     hasText: "The original report was already recorded. Refreshing report history so you can submit a retest.",
   })).toBeVisible();
 
