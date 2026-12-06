@@ -873,8 +873,7 @@ async fn verify_connection_without_legacy_repository_enforces_exact_read_only_pe
         .await;
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{permissions}: {body}");
         assert_eq!(
-            body["error"],
-            "source_scope_unavailable",
+            body["error"], "source_scope_unavailable",
             "{permissions}: {body}"
         );
         assert_health(&router, &operator, "failing", Some("missing_permission")).await;

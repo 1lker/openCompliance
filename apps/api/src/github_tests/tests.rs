@@ -3613,14 +3613,10 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
-    let secret_scanning = repository_test(&report, rules::SECRET_SCANNING.id);
+    let secret = repository_test(&report, rules::SECRET_SCANNING.id);
+    assert_eq!(secret["outcome"], "insufficient_evidence", "{report}");
     assert_eq!(
-        secret_scanning["outcome"],
-        "insufficient_evidence",
-        "{report}"
-    );
-    assert_eq!(
-        secret_scanning["coverageReasons"],
+        secret["coverageReasons"],
         json!(["source_unavailable"]),
         "{report}"
     );
