@@ -18,7 +18,9 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import PackLicence from "./PackLicence";
 import RequirementControlTests from "./RequirementControlTests";
+import RequirementLevels from "./RequirementLevels";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
@@ -307,6 +309,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
             <Mark kind="framework" id={view.pack.framework} size="lg"><Heading level={2}>{view.pack.name}</Heading></Mark>
             <OriginLabel pack={view.pack} />
           </HStack>
+          <PackLicence pack={view.pack} />
           <MetadataList orientation="horizontal" aria-label="Framework summary">
             <MetadataListItem label="Edition"><Text>{view.pack.edition}</Text></MetadataListItem>
             {view.pack.activation && (
@@ -371,6 +374,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
               )}
               {selected.readiness && <ReadinessText state={selected.readiness} />}
               {selected.description && <Text as="p">{selected.description}</Text>}
+              <RequirementLevels requirement={selected} />
             </VStack>
             {selected.state === "section"
               ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
