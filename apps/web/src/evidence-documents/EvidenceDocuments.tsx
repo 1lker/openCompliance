@@ -17,6 +17,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { Identifier } from "../ui/Identifier";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
+import { ThroughApiToken } from "./ThroughApiToken";
 import {
   classificationLabels,
   downloadHref,
@@ -131,7 +132,7 @@ function VersionTable({ detail, isStorageSetUp }: { detail: DocumentDetail; isSt
               <Text weight="semibold">Version {version.version}</Text>
               <Text><bdi>{version.fileName}</bdi> · {formatBytes(version.sizeBytes)}</Text>
               <Text type="supporting" color="secondary">
-                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>, <CheckTimestamp value={version.uploadedAt} />
+                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi><ThroughApiToken name={version.uploadedThrough} />, <CheckTimestamp value={version.uploadedAt} />
               </Text>
               <Identifier value={version.digest} label="SHA-256 hash" />
             </VStack>

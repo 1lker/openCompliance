@@ -30,6 +30,34 @@ test("an adopted control lists each evidence item with its type, cadence, provid
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("a linked document a token uploaded names the token, a member upload does not, and malformed uploadedThrough is rejected", async ({ page }) => {
+  const tokenItem = {
+    ...evidenceItems[0],
+    latestDocument: { ...evidenceItems[0].latestDocument, uploadedThrough: "Access review sync" },
+  };
+  await mockEvidenceItems(page, [], { items: [tokenItem, evidenceItems[1]] });
+  const section = await openControl(page);
+  const byToken = section.getByRole("listitem").filter({ hasText: evidenceItems[0].name });
+  const byMember = section.getByRole("listitem").filter({ hasText: evidenceItems[1].name });
+  await expect(byToken).toContainText("Access review sync");
+  await expect(byMember).toBeVisible();
+  await expect(byMember).not.toContainText(/API token/);
+
+  for (const invalid of [null, "   "]) {
+    await page.route("**/api/controls/12/evidence-items*", (route) => route.fulfill({
+      json: {
+        access: operator,
+        items: [{ ...evidenceItems[0], latestDocument: { ...evidenceItems[0].latestDocument, uploadedThrough: invalid } }],
+        nextAfter: null,
+      },
+    }));
+    await page.reload();
+    const reloaded = await openControl(page);
+    await expect(reloaded.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+    await expect(reloaded.getByRole("listitem")).toHaveCount(0);
+  }
+});
+
 test("not applicable needs a reason, and a document version is linked to one item with its evidence date", async ({ page }) => {
   const writes: Write[] = [];
   await mockEvidenceItems(page, writes);

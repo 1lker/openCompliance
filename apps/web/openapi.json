@@ -118,7 +118,7 @@
             }
           },
           "400": {
-            "description": "Invalid name, scopes, custom rules, request ID or expiry: the expiry must be after today, and a token names custom rules exactly when it has the push scope",
+            "description": "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -168,7 +168,7 @@
             }
           },
           "422": {
-            "description": "The expiry is later than the deployment allows, or a custom rule the token names does not exist in the workspace",
+            "description": "The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to",
             "content": {
               "application/json": {
                 "schema": {
@@ -189,6 +189,170 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/api-tokens/upload-targets/controls": {
+      "get": {
+        "tags": [
+          "evidence_upload"
+        ],
+        "operationId": "listApiTokenControlChoices",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 of the workspace's controls by ID, with their current titles, for a token's upload scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenControlChoices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "API tokens are unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The controls could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace & contribution:own_controls"
+      }
+    },
+    "/api/api-tokens/upload-targets/evidence-requests": {
+      "get": {
+        "tags": [
+          "evidence_upload"
+        ],
+        "operationId": "listApiTokenEvidenceRequestChoices",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 of the workspace's evidence requests that wait for a submission, by ID, for a token's upload scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenEvidenceRequestChoices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "API tokens are unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The evidence requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace & contribution:assigned_work"
       }
     },
     "/api/api-tokens/{token_id}/revoke": {
@@ -24166,6 +24330,224 @@
         "x-required-capability": "test_settings:workspace"
       }
     },
+    "/api/v1/controls/{controlId}/files": {
+      "post": {
+        "tags": [
+          "evidence_upload"
+        ],
+        "operationId": "uploadControlEvidenceFile",
+        "parameters": [
+          {
+            "name": "controlId",
+            "in": "path",
+            "description": "A control the token's upload scope names",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same upload returns what it stored and stores nothing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Document title, up to 160 characters",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "Document classification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the file computed by the client, prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceOn",
+            "in": "query",
+            "description": "The date the file is evidence for",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The idempotency key was sent before with the same upload: what it stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedEvidence"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Stored as a document under the token's creator, labelled as uploaded through the token, and pinned to the control's current revision. Recorded in Activity with the token's name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedEvidence"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, repeated or invalid idempotency key, invalid metadata or file name, an empty file, or the declared hash does not match the bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "scope_not_granted, recorded in Activity: the token's upload scope does not name this control, or it does not exist; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token routes are unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The idempotency key was sent before with a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:upload_evidence"
+      }
+    },
     "/api/v1/custom-rules/{ruleId}/results": {
       "post": {
         "tags": [
@@ -24302,6 +24684,254 @@
         "x-required-capability": "api_token:push_results"
       }
     },
+    "/api/v1/evidence-requests/{evidenceRequestId}/files": {
+      "post": {
+        "tags": [
+          "evidence_upload"
+        ],
+        "operationId": "uploadEvidenceRequestFile",
+        "parameters": [
+          {
+            "name": "evidenceRequestId",
+            "in": "path",
+            "description": "An evidence request the token's upload scope names",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same upload returns what it stored and stores nothing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Document and submission title, up to 160 characters",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "Document classification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the file computed by the client, prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceOn",
+            "in": "query",
+            "description": "The day the evidenced activity happened, or the as-of date; within the period the request asks for",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "coversFrom",
+            "in": "query",
+            "description": "With coversTo, the period the file covers, for a request that asks for no period",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "coversTo",
+            "in": "query",
+            "description": "With coversFrom, the last day of the period the file covers",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The idempotency key was sent before with the same upload: what it stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedEvidence"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Stored as a document under the token's creator, labelled as uploaded through the token, and submitted for the request, where it waits for a reviewer. The operator who asked for the evidence owns the document. Recorded in Activity with the token's name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedEvidence"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "scope_not_granted, recorded in Activity: the token's upload scope does not name this evidence request, or it does not exist; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token routes are unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The evidence date or the declared period ends after the upload (evidence_date_after_upload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:upload_evidence"
+      }
+    },
     "/api/v1/status": {
       "get": {
         "tags": [
@@ -24411,6 +25041,15 @@
             "schema": {
               "$ref": "#/components/schemas/VendorView"
             }
+          },
+          {
+            "name": "catalogVendorId",
+            "in": "query",
+            "description": "Starter catalog vendor ID to match exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -24425,7 +25064,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor or view",
+            "description": "Invalid page cursor, view or catalog vendor ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -27565,6 +28204,50 @@
           }
         }
       },
+      "ApiTokenControl": {
+        "type": "object",
+        "description": "A control a token with the upload scope may upload evidence files to.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The control's title in its current revision."
+          }
+        }
+      },
+      "ApiTokenControlChoices": {
+        "type": "object",
+        "description": "The controls a new token's upload scope may name, a page at a time.",
+        "required": [
+          "access",
+          "controls",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenControl"
+            },
+            "description": "By ID."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ApiTokenCustomRule": {
         "type": "object",
         "description": "A custom rule a token may report results for.",
@@ -27578,6 +28261,59 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ApiTokenEvidenceRequest": {
+        "type": "object",
+        "description": "An evidence request a token with the upload scope may upload evidence files to.",
+        "required": [
+          "id",
+          "controlId",
+          "controlTitle",
+          "prompt"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string",
+            "description": "The control's title in its current revision."
+          },
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What the request asks for."
+          }
+        }
+      },
+      "ApiTokenEvidenceRequestChoices": {
+        "type": "object",
+        "description": "The evidence requests a new token's upload scope may name, a page at a time.",
+        "required": [
+          "access",
+          "evidenceRequests",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "evidenceRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenEvidenceRequest"
+            },
+            "description": "By ID: the requests that wait for a submission, that is open or returned."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -27651,6 +28387,8 @@
           "name",
           "scopes",
           "customRules",
+          "controls",
+          "evidenceRequests",
           "hint",
           "state",
           "createdBy",
@@ -27661,6 +28399,13 @@
           "revokedBy"
         ],
         "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenControl"
+            },
+            "description": "The controls a token with the upload scope may upload evidence files to; empty for a token\nwithout it."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -27674,6 +28419,13 @@
               "$ref": "#/components/schemas/ApiTokenCustomRule"
             },
             "description": "The custom rules a token with the push scope may report results for, by identifier; empty\nfor a token without it."
+          },
+          "evidenceRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenEvidenceRequest"
+            },
+            "description": "The evidence requests a token with the upload scope may upload evidence files to; empty\nfor a token without it."
           },
           "expiresAt": {
             "type": "string",
@@ -27732,7 +28484,8 @@
         "description": "What a token may do. Each token route requires one; a token holds one or more.",
         "enum": [
           "read_status",
-          "push_results"
+          "push_results",
+          "upload_evidence"
         ]
       },
       "ApiTokenState": {
@@ -33164,12 +33917,26 @@
           "expiresOn"
         ],
         "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With the upload scope, the IDs of the controls the token may upload evidence files to.\nWith it the token names at least one control or evidence request; without it, none."
+          },
           "customRules": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "With the push scope, the identifiers of the custom rules the token may report results for:\nat least one. Without it, none."
+          },
+          "evidenceRequests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With the upload scope, the IDs of the evidence requests the token may upload evidence\nfiles to."
           },
           "expiresOn": {
             "type": "string",
@@ -33726,6 +34493,18 @@
           },
           {
             "$ref": "#/components/schemas/VendorFields"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "catalogVendorId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The starter catalog vendor ID this record was created from, if any."
+              }
+            }
           }
         ]
       },
@@ -34730,6 +35509,10 @@
             "format": "date-time",
             "description": "When the server stored this version."
           },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the pinned version was uploaded through; absent when a member\nuploaded it."
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -34831,6 +35614,10 @@
           },
           "uploadedByMemberId": {
             "type": "string"
+          },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the version was uploaded through, under its creator; absent\nwhen a member uploaded it."
           },
           "version": {
             "type": "integer",
@@ -37272,6 +38059,10 @@
           "title": {
             "type": "string"
           },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the examined version was uploaded through; absent when a member\nuploaded it."
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -37969,6 +38760,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the fix document version was uploaded through; absent when a\nmember uploaded it."
           },
           "version": {
             "type": "integer",
@@ -41492,6 +42287,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the linked version was uploaded through; absent when a member\nuploaded it."
           },
           "version": {
             "type": "integer",
@@ -50675,6 +51474,10 @@
             "format": "date-time",
             "description": "When the server stored this version."
           },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the version was uploaded through; absent when a member\nuploaded it."
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -51964,6 +52767,10 @@
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the version was uploaded through; absent when a member\nuploaded it."
           },
           "version": {
             "type": "integer",
@@ -53583,6 +54390,59 @@
         },
         "additionalProperties": false
       },
+      "UploadedEvidence": {
+        "type": "object",
+        "description": "A file a token uploaded, and where it went.",
+        "required": [
+          "documentId",
+          "version",
+          "digest",
+          "sizeBytes",
+          "contentType",
+          "fileName",
+          "uploadedAt",
+          "controlId",
+          "evidenceRequestId"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string",
+            "description": "The control the file is evidence for."
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "evidenceRequestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an upload to an evidence request, the request the file was submitted for; it waits\nfor a reviewer. Null for an upload to a control, which pins the file to the control."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Vendor": {
         "type": "object",
         "required": [
@@ -53618,8 +54478,10 @@
           "legalEntity",
           "website",
           "trustPageUrl",
+          "securityPageUrl",
           "dpaUrl",
           "subprocessorsUrl",
+          "catalogVendorId",
           "certificateName",
           "certificateExpiresOn",
           "certificateState",
@@ -53659,6 +54521,13 @@
               "null"
             ],
             "format": "date"
+          },
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The starter catalog vendor ID this record was created from, if any."
           },
           "certificateExpiresOn": {
             "type": [
@@ -53811,6 +54680,12 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "service": {
             "type": "string"
@@ -54068,6 +54943,12 @@
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "service": {
             "type": "string",

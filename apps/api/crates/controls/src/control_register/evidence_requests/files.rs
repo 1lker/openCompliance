@@ -119,6 +119,7 @@ pub async fn upload(
             owner_member_id: &owner,
             request_id: &key,
             evidence_request: Some((control_id, evidence_request_id)),
+            api_token_id: None,
         },
         received,
         OwnerCheck::FromRecord,

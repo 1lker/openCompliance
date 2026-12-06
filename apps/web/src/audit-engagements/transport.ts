@@ -58,6 +58,7 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.documentTitle === "string" && typeof value.fileName === "string"
     && typeof value.digest === "string" && isValidSha256(value.digest)
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
+    && (value.uploadedThrough === undefined || (typeof value.uploadedThrough === "string" && value.uploadedThrough.trim() !== ""))
     && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
 }
 

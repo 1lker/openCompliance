@@ -17,6 +17,7 @@ export interface DocumentVersionChoice {
   documentId: string;
   version: number;
   title: string;
+  uploadedThrough?: string;
 }
 
 type DocumentPinDrawerProps = {
@@ -149,8 +150,17 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
   function submit() {
     setSubmitted(true);
     if (busy || missing || !documentId || !version || !chosen) return;
-    if (props.evidenceDate === false) props.onPin({ documentId, version, title: chosen.title });
-    else if (evidenceOn) props.onPin({ documentId, version, evidenceOn });
+    const chosenVersion = versions?.find((item) => item.version === version);
+    if (props.evidenceDate === false) {
+      props.onPin({
+        documentId,
+        version,
+        title: chosen.title,
+        ...(chosenVersion?.uploadedThrough ? { uploadedThrough: chosenVersion.uploadedThrough } : {}),
+      });
+    } else if (evidenceOn) {
+      props.onPin({ documentId, version, evidenceOn });
+    }
   }
 
   return (
@@ -186,7 +196,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         onChange={(value) => { if (value) setVersion(Number(value)); }}
         options={(versions ?? []).map((item) => ({
           value: String(item.version),
-          label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}`,
+          label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}${
+            item.uploadedThrough ? ` through the API token ${item.uploadedThrough}` : ""}`,
         }))}
         isDisabled={busy || !versions}
       />

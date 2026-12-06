@@ -172,6 +172,39 @@ fn a_route_that_admits_nobody_names_no_capability_and_is_refused() {
     };
     assert!(holding_none.is_empty());
     assert_eq!(Requirement::Members(holding_none).capability_label(), "");
+    let holding_all_none = crate::route_guard::Admits {
+        internal: crate::route_guard::Internal::HoldingAll(&[]),
+        external: &[],
+    };
+    assert!(holding_all_none.is_empty());
+    assert_eq!(
+        Requirement::Members(holding_all_none).capability_label(),
+        ""
+    );
+    let admin_and_own = crate::route_guard::ADMINISTER_AND_OWN_CONTROLS;
+    assert!(!admin_and_own.is_empty());
+    assert_eq!(
+        Requirement::Members(admin_and_own).capability_label(),
+        "workspace_administration:workspace & contribution:own_controls"
+    );
+    let pure_admin = access::Member::new("w", "a", Role::Operator, &[Preset::Administrator]);
+    let admin_owner = access::Member::new(
+        "w",
+        "ao",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ControlOwner],
+    );
+    let admin_contributor = access::Member::new(
+        "w",
+        "ac",
+        Role::Operator,
+        &[Preset::Administrator, Preset::Contributor],
+    );
+    assert!(!admin_and_own.admits(&pure_admin));
+    assert!(!admin_and_own.admits(&admin_contributor));
+    assert!(admin_and_own.admits(&admin_owner));
+    assert!(crate::route_guard::ADMINISTER_AND_ASSIGNED_WORK.admits(&admin_contributor));
+    assert!(!crate::route_guard::ADMINISTER_AND_ASSIGNED_WORK.admits(&pure_admin));
     let internal_by_role = crate::route_guard::Admits::external(&[Role::Operator]);
     let operator = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
     assert!(

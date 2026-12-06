@@ -20,7 +20,7 @@ export type AssignedTask = {
   /** The assignee, who records the fix. */
   owner: PersonRecord | null;
   dueOn: string | null;
-  fixDocument: { id: string; version: number; title: string } | null;
+  fixDocument: { id: string; version: number; title: string; uploadedThrough?: string } | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
   /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
@@ -81,7 +81,16 @@ function decodeFixDocument(value: unknown): AssignedTask["fixDocument"] {
   if (value === null || value === undefined) return null;
   const document = record(value);
   if (typeof document.version !== "number") throw new TaskShapeError();
-  return { id: text(document.id), version: document.version, title: text(document.title) };
+  const { uploadedThrough } = document;
+  if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
+    throw new TaskShapeError();
+  }
+  return {
+    id: text(document.id),
+    version: document.version,
+    title: text(document.title),
+    ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
+  };
 }
 
 const closures = ["run", "evidence", "decision"] as const;

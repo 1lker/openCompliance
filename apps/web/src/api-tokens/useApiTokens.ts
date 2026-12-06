@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { apiTokenUploadTargetKeys } from "./queries";
 import {
   createApiToken, listApiTokens, revokeApiToken,
   type ApiTokenRegister, type ApiTokenRow, type CreatedApiToken, type NewApiToken,
@@ -17,11 +19,13 @@ const refusals: Record<string, ApiTokenFailure> = {
   request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
   invalid_custom_rules: { message: "Choose the custom rules a token with the push scope reports for." },
   unknown_custom_rule: { message: "A chosen custom rule no longer exists. Close the form and try again." },
+  invalid_evidence_targets: { message: "Choose the evidence requests or controls a token with the upload scope uploads to." },
+  unknown_evidence_target: { message: "A chosen evidence request or control no longer exists. Close the form and try again." },
 };
-/** What the server answers before the request reaches the token code: the body is over its limit when many rules are chosen. */
+/** What the server answers before the request reaches the token code: the body is over its limit when many choices are made. */
 const statusRefusals: Record<number, ApiTokenFailure> = {
   413: {
-    message: "A token cannot be created with this many custom rules. Choose fewer rules for this token, then create another token for the rest.",
+    message: "A token cannot be created with this many custom rules, evidence requests or controls. Choose fewer for this token, then create another token for the rest.",
   },
 };
 const TOKEN_CHANGED = "This API token was changed by another administrator. The list now shows the current state.";
@@ -35,6 +39,7 @@ function merge(existing: ApiTokenRow[], incoming: ApiTokenRow[]) {
 }
 
 export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const queryClient = useQueryClient();
   const [register, setRegister] = useState<ApiTokenRegister>();
   const [status, setStatus] = useState<ApiTokensStatus>("loading");
   const [pageState, setPageState] = useState<"idle" | "loading" | "error">("idle");
@@ -128,13 +133,23 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
         return { message: TOKEN_CHANGED, changed: true };
       }
       if (rejectScope(failure)) return { message: "" };
+      if (code === "unknown_evidence_target") {
+        void queryClient.invalidateQueries({
+          queryKey: apiTokenUploadTargetKeys.list("evidence-requests", access),
+          exact: true,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: apiTokenUploadTargetKeys.list("controls", access),
+          exact: true,
+        });
+      }
       const refusal = (code && refusals[code]) || (failure instanceof ApiError ? statusRefusals[failure.status] : undefined);
       return { ...(refusal || { message: "Could not save the change. Try again." }) };
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
     }
-  }, [load, rejectScope]);
+  }, [access, load, queryClient, rejectScope]);
 
   return {
     register,

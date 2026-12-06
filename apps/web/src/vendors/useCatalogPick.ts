@@ -32,7 +32,7 @@ export function useCatalogPick({ onAccessChange, onFill, onOpenExisting }: {
     controller.current = own;
     setPending(vendor);
     setFailed(null);
-    void findRegisteredVendor(vendor.name, own.signal).then(
+    void findRegisteredVendor(vendor, own.signal).then(
       (existing) => {
         if (own.signal.aborted) return;
         setPending(null);

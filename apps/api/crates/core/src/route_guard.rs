@@ -60,6 +60,8 @@ pub enum Internal {
     Holding(Capability, Reach),
     /// An internal member whose presets grant any of these capabilities at least this far.
     HoldingAny(&'static [(Capability, Reach)]),
+    /// An internal member whose presets grant every one of these capabilities at least this far.
+    HoldingAll(&'static [(Capability, Reach)]),
 }
 
 /// Who a route admits: internal members by capability, external members by role.
@@ -106,37 +108,56 @@ impl Admits {
             Internal::HoldingAny(grants) => grants.iter().any(|(capability, reach)| {
                 member.reach(*capability).is_some_and(|held| held >= *reach)
             }),
+            Internal::HoldingAll(grants) => {
+                !grants.is_empty()
+                    && grants.iter().all(|(capability, reach)| {
+                        member.reach(*capability).is_some_and(|held| held >= *reach)
+                    })
+            }
         }
     }
 
     /// Admits nobody at all: a declaration no test lets through.
     pub fn is_empty(&self) -> bool {
-        matches!(self.internal, Internal::Nobody | Internal::HoldingAny(&[]))
-            && self.external.is_empty()
+        matches!(
+            self.internal,
+            Internal::Nobody | Internal::HoldingAny(&[]) | Internal::HoldingAll(&[])
+        ) && self.external.is_empty()
     }
 
     /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
     /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
     pub fn member_sql(&self, alias: &str) -> String {
         let mut alternatives = Vec::new();
+        let presets_for = |capability, reach| -> Vec<String> {
+            PRESETS
+                .into_iter()
+                .filter(|preset| {
+                    capabilities::reach(&[*preset], capability).is_some_and(|held| held >= reach)
+                })
+                .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
+                .collect()
+        };
         match self.internal {
             Internal::Nobody => {}
             Internal::Anyone => alternatives.push(format!("{alias}.role='operator'")),
-            Internal::Holding(..) | Internal::HoldingAny(_) => {
+            Internal::Holding(capability, reach) => {
+                let presets = presets_for(capability, reach);
+                if !presets.is_empty() {
+                    alternatives.push(format!(
+                        "({alias}.role='operator' AND {alias}.presets && ARRAY[{}]::member_preset[])",
+                        presets.join(",")
+                    ));
+                }
+            }
+            Internal::HoldingAny(grants) => {
                 let presets: Vec<String> = PRESETS
                     .into_iter()
                     .filter(|preset| {
-                        let held = |capability, reach| {
-                            capabilities::reach(&[*preset], capability)
-                                .is_some_and(|held| held >= reach)
-                        };
-                        match self.internal {
-                            Internal::Holding(capability, reach) => held(capability, reach),
-                            Internal::HoldingAny(grants) => grants
-                                .iter()
-                                .any(|(capability, reach)| held(*capability, *reach)),
-                            Internal::Nobody | Internal::Anyone => false,
-                        }
+                        grants.iter().any(|(capability, reach)| {
+                            capabilities::reach(&[*preset], *capability)
+                                .is_some_and(|held| held >= *reach)
+                        })
                     })
                     .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
                     .collect();
@@ -147,6 +168,27 @@ impl Admits {
                     ));
                 }
             }
+            Internal::HoldingAll(grants) if !grants.is_empty() => {
+                let clauses: Option<Vec<String>> = grants
+                    .iter()
+                    .map(|(capability, reach)| {
+                        let presets = presets_for(*capability, *reach);
+                        (!presets.is_empty()).then(|| {
+                            format!(
+                                "{alias}.presets && ARRAY[{}]::member_preset[]",
+                                presets.join(",")
+                            )
+                        })
+                    })
+                    .collect();
+                if let Some(clauses) = clauses {
+                    alternatives.push(format!(
+                        "({alias}.role='operator' AND {})",
+                        clauses.join(" AND ")
+                    ));
+                }
+            }
+            Internal::HoldingAll(_) => {}
         }
         if !self.external.is_empty() {
             alternatives.push(format!(
@@ -197,6 +239,25 @@ pub const READ_TESTS: Admits = Admits {
         (Capability::TestSettings, Reach::Workspace),
     ]),
     external: &[Role::Reviewer],
+};
+/// An administrator whose contribution reaches at least their own controls: choosing controls for
+/// an upload token, which never grants more than its creator can upload in the browser.
+pub const ADMINISTER_AND_OWN_CONTROLS: Admits = Admits {
+    internal: Internal::HoldingAll(&[
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[],
+};
+/// An administrator whose contribution reaches at least their assigned work: choosing evidence
+/// requests for an upload token, which never grants more than its creator can upload in the
+/// browser.
+pub const ADMINISTER_AND_ASSIGNED_WORK: Admits = Admits {
+    internal: Internal::HoldingAll(&[
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::Contribution, Reach::AssignedWork),
+    ]),
+    external: &[],
 };
 /// Every member, each reading only their own.
 pub const ANY_MEMBER: Admits = Admits {
@@ -251,6 +312,13 @@ impl Requirement {
                     .collect::<Vec<_>>()
                     .join(" | "),
             ),
+            Internal::HoldingAll(grants) => (!grants.is_empty()).then(|| {
+                grants
+                    .iter()
+                    .map(|(capability, reach)| grant_label(*capability, *reach))
+                    .collect::<Vec<_>>()
+                    .join(" & ")
+            }),
         };
         internal
             .into_iter()

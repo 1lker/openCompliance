@@ -95,12 +95,14 @@ function timed(signal: AbortSignal): AbortSignal {
 export interface VendorQuery {
   view: VendorView;
   search: string;
+  catalogVendorId?: string;
 }
 
 export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal): Promise<VendorPage> {
   const params = new URLSearchParams();
   if (query.view !== "all") params.set("view", query.view);
   if (query.search.trim()) params.set("search", query.search.trim());
+  if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
   if (before) params.set("before", before);
   const suffix = params.size > 0 ? `?${params}` : "";
   return readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: timed(signal) }));
@@ -137,7 +139,12 @@ async function post<T>(path: string, body: Record<string, unknown>, signal: Abor
   }));
 }
 
-export function createVendor(access: WorkspaceAccess, requestId: string, fields: VendorFields, signal: AbortSignal) {
+export function createVendor(
+  access: WorkspaceAccess,
+  requestId: string,
+  fields: VendorFields & { catalogVendorId?: string | null },
+  signal: AbortSignal,
+) {
   return post<components["schemas"]["VendorResponse"]>("/api/vendors", {
     workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...fields,
   }, signal);

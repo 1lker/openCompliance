@@ -285,6 +285,10 @@ test.describe("forms that open with the signed-in operator as owner", () => {
       if (form === "Add vendor") {
         await drawer.getByRole("textbox", { name: /^Name/ }).fill("Courier Mail");
         await drawer.getByRole("textbox", { name: /^Service provided/ }).fill("Transactional email for receipts");
+        await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+        await page.getByRole("option", { name: "Internal data", exact: true }).click();
+        await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
+        await page.getByRole("option", { name: "Not a processor", exact: true }).click();
         await drawer.getByRole("textbox", { name: /^Country/ }).fill("Ireland");
       } else {
         await drawer.locator("input[type=file]").setInputFiles({

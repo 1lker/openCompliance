@@ -144,6 +144,7 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
 const linkFields = [
   ["website", "Website"],
   ["trustPageUrl", "Trust page"],
+  ["securityPageUrl", "Security page"],
   ["dpaUrl", "Data processing agreement link"],
   ["subprocessorsUrl", "Subprocessor list"],
 ] as const;
@@ -151,8 +152,8 @@ const linkFields = [
 type LinkField = (typeof linkFields)[number][0];
 
 /**
- * The form's fields. Data shared and processing role are empty until the operator answers, once a catalog vendor has
- * filled the form; the legal entity and the links are empty text until given.
+ * The form's fields. On add, data shared and processing role start empty until the operator answers; the legal entity
+ * and the links are empty text until given.
  */
 type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "legalEntity" | LinkField>
   & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; legalEntity: string } & Record<LinkField, string>;
@@ -168,8 +169,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
     ownerMemberId: vendor?.ownerMemberId ?? access.memberId,
-    dataShared: vendor?.dataShared ?? "none",
-    processingRole: vendor?.processingRole ?? "none",
+    dataShared: vendor?.dataShared ?? "",
+    processingRole: vendor?.processingRole ?? "",
     country: vendor?.country ?? "",
     contractReference: vendor?.contractReference ?? null,
     contractSignedOn: vendor?.contractSignedOn ?? null,
@@ -178,6 +179,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     legalEntity: vendor?.legalEntity ?? "",
     website: vendor?.website ?? "",
     trustPageUrl: vendor?.trustPageUrl ?? "",
+    securityPageUrl: vendor?.securityPageUrl ?? "",
     dpaUrl: vendor?.dpaUrl ?? "",
     subprocessorsUrl: vendor?.subprocessorsUrl ?? "",
   }));
@@ -223,7 +225,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   function submit() {
     const { dataShared, processingRole } = fields;
     if (missing || pick.checking || !dataShared || !processingRole) return;
-    const body = {
+    const base = {
       ...fields,
       dataShared,
       processingRole,
@@ -232,13 +234,13 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       legalEntity: fields.legalEntity.trim() || null,
       website: fields.website.trim() || null,
       trustPageUrl: fields.trustPageUrl.trim() || null,
+      securityPageUrl: fields.securityPageUrl.trim() || null,
       dpaUrl: fields.dpaUrl.trim() || null,
       subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
-      ...(vendor ? { dpaExemptionReason: needsReason ? reason.trim() : null } : {}),
     };
     void write.run((requestId, signal) => vendor
-      ? changeVendor(access, vendor, "revisions", requestId, body, signal)
-      : createVendor(access, requestId, body, signal).then((result) => { createdId.current = result.vendor.id; }),
+      ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: needsReason ? reason.trim() : null }, signal)
+      : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`));
   }
   const createdId = useRef<string | null>(null);

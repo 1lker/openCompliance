@@ -75,7 +75,7 @@ export type RemediationTask = {
   closedBy: "run" | "evidence" | "decision" | null;
   proofCheckId: string | null;
   proofCheckedAt: string | null;
-  fixDocument: { id: string; version: number; title: string } | null;
+  fixDocument: { id: string; version: number; title: string; uploadedThrough?: string } | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
   /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
@@ -136,6 +136,23 @@ function decodeTask(value: unknown): RemediationTask {
   const history = (value.history ?? []) as unknown[];
   if (!history.every(isHistoryEntry)) throw new RemediationApiError(500);
   const text = (field: unknown) => (typeof field === "string" ? field : null);
+  const fixDocument = (() => {
+    if (value.fixDocument === null || value.fixDocument === undefined) return null;
+    if (!isRecord(value.fixDocument) || typeof value.fixDocument.id !== "string"
+      || typeof value.fixDocument.version !== "number" || typeof value.fixDocument.title !== "string") {
+      throw new RemediationApiError(500);
+    }
+    const { uploadedThrough } = value.fixDocument;
+    if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
+      throw new RemediationApiError(500);
+    }
+    return {
+      id: value.fixDocument.id,
+      version: value.fixDocument.version,
+      title: value.fixDocument.title,
+      ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
+    };
+  })();
   return {
     id: value.id,
     sourceKind: value.sourceKind as RemediationSourceKind,
@@ -156,8 +173,7 @@ function decodeTask(value: unknown): RemediationTask {
     closedBy: closedBy.find((item) => item === value.closedBy) ?? null,
     proofCheckId: text(value.proofCheckId),
     proofCheckedAt: text(value.proofCheckedAt),
-    fixDocument: isRecord(value.fixDocument) && typeof value.fixDocument.id === "string"
-      ? value.fixDocument as RemediationTask["fixDocument"] : null,
+    fixDocument,
     fixedAt: text(value.fixedAt),
     fixedBy: value.fixedBy ?? null,
     selfVerified: value.selfVerified === true,
