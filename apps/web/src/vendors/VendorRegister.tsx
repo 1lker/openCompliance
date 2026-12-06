@@ -412,7 +412,8 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
 }
 
 /** The vendor's own pages the register keeps, each named for what it is. */
-function VendorLinks({ vendor }: { vendor: Vendor }) {
+/** Narrow, every link has a full touch height, so the links stack one to a line instead of wrapping with a wide gap. */
+function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
   const links = [
     ["Website", vendor.website],
     ["Trust page", vendor.trustPageUrl],
@@ -420,11 +421,8 @@ function VendorLinks({ vendor }: { vendor: Vendor }) {
     ["Subprocessor list", vendor.subprocessorsUrl],
   ].filter((link): link is [string, string] => Boolean(link[1]));
   if (links.length === 0) return <Text color="secondary">None recorded</Text>;
-  return (
-    <HStack gap={4} wrap="wrap">
-      {links.map(([label, href]) => <Link key={label} href={href} isExternalLink hasUnderline>{label}</Link>)}
-    </HStack>
-  );
+  const items = links.map(([label, href]) => <Link key={label} href={href} isExternalLink hasUnderline>{label}</Link>);
+  return narrow ? <VStack gap={0} align="start">{items}</VStack> : <HStack gap={4} wrap="wrap">{items}</HStack>;
 }
 
 function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
@@ -440,7 +438,7 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
       <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
       <MetadataListItem label="Country">{vendor.country}</MetadataListItem>
       <MetadataListItem label="Legal entity">{vendor.legalEntity ?? "Not recorded"}</MetadataListItem>
-      <MetadataListItem label="Links"><VendorLinks vendor={vendor} /></MetadataListItem>
+      <MetadataListItem label="Links"><VendorLinks vendor={vendor} narrow={narrow} /></MetadataListItem>
       <MetadataListItem label="Contract">
         {vendor.contractReference && vendor.contractSignedOn
           ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></> : "No contract recorded"}
