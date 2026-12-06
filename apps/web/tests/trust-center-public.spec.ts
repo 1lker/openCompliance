@@ -450,10 +450,7 @@ test(
       await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
 
       harness.failNextPublicRead(500);
-      await page.evaluate(() => {
-        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-        document.dispatchEvent(new Event("visibilitychange"));
-      });
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
       const refreshHeading = main.getByRole("heading", { name: "Could not refresh the Trust Center", level: 2 });
       await expect(refreshHeading).toBeVisible();

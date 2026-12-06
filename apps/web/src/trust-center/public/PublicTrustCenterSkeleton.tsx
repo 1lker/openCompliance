@@ -8,9 +8,9 @@ import { RowWithAction } from "../../ui/RowWithAction";
 /** Companion skeleton preserving the public Trust Center's header, facts strip, and document list layout. */
 export function PublicTrustCenterSkeleton() {
   return (
-    <VStack gap={5} aria-busy="true">
+    <VStack gap={6} aria-busy="true">
       <VisuallyHidden role="status">Loading Trust Center</VisuallyHidden>
-      <VStack gap={5} aria-hidden="true">
+      <VStack gap={6} aria-hidden="true">
         <VStack gap={1}>
           <Skeleton width="min(55%, 16rem)" height="var(--spacing-7)" radius={1} />
           <Skeleton width="min(85%, 28rem)" height="var(--spacing-4)" radius={1} />

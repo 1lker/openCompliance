@@ -20,10 +20,12 @@ import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
+import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { homePath, hrefForViewSearch, isLegacyViewSearch, publicTrustCenterPath, viewPaths, viewSearchForLocation } from "./paths";
+import { usePublicAppearanceMenu } from "./publicAppearance";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
@@ -66,17 +68,18 @@ function screenOptions(view: WorkspaceView, load: () => Promise<{ default: Route
 }
 
 function PublicTrustCenterPending() {
+  const appearanceMenu = usePublicAppearanceMenu();
   return (
-    <VStack as="main" gap={5} className="evidence-page">
-      <VisuallyHidden role="status">Loading Trust Center</VisuallyHidden>
-      <div aria-busy="true">
+    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <VStack gap={4} aria-busy="true">
+        <VisuallyHidden role="status">Loading Trust Center</VisuallyHidden>
         <VStack gap={4} aria-hidden="true">
           <Skeleton width="min(60%, 16rem)" height="var(--spacing-7)" />
           <Skeleton width="min(90%, 28rem)" height="var(--spacing-4)" />
           <Skeleton width="100%" height="var(--spacing-12)" />
         </VStack>
-      </div>
-    </VStack>
+      </VStack>
+    </PublicTrustCenterShell>
   );
 }
 

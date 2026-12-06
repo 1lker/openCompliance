@@ -14,13 +14,6 @@ import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import type { PublicTrustCenter, PublicTrustCenterState } from "./types";
 
-/** DESIGN.md section 3 question 8: a page header description is one line of at most 90 characters. */
-const HEADER_DESCRIPTION_MAX_CHARS = 90;
-
-function isShortSingleLine(text: string): boolean {
-  return !text.includes("\n") && text.length <= HEADER_DESCRIPTION_MAX_CHARS;
-}
-
 function defaultDescription(data: PublicTrustCenter): string {
   return data.subprocessorsEnabled
     ? "Published security documents and subprocessors approved for public disclosure."
@@ -74,15 +67,13 @@ export function PublicTrustCenterPage({
   }
 
   const { data } = state;
-  const trimmedSummary = data.summary?.trim() || null;
-  const inlineSummary = trimmedSummary && isShortSingleLine(trimmedSummary) ? trimmedSummary : null;
-  const longSummary = trimmedSummary && !inlineSummary ? trimmedSummary : null;
+  const summary = data.summary?.trim() || null;
 
   return (
     <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
       <PageHeader
         title={data.title}
-        description={inlineSummary ?? defaultDescription(data)}
+        description={defaultDescription(data)}
       />
 
       {state.refreshFailed && (
@@ -105,9 +96,9 @@ export function PublicTrustCenterPage({
 
       <PublicTrustCenterFacts data={data} />
 
-      {longSummary && (
+      {summary && (
         <Region title="Overview" level={2}>
-          <WrittenText as="p" type="body" color="secondary">{longSummary}</WrittenText>
+          <WrittenText as="p">{summary}</WrittenText>
         </Region>
       )}
 
