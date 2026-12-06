@@ -334,7 +334,7 @@ test("a test record's heading that wraps keeps its mark level with the heading's
   await mockTestCatalog(page, undefined, longTitles);
   await setAppearance(page, "light");
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-  const heading = page.getByRole("heading", { level: 2, name: longTitles.google });
+  const heading = page.getByRole("heading", { level: 1, name: longTitles.google });
   await expectMarked(heading, manifestForm("connector", "google_workspace"), "lg");
   await expectLevelWithFirstLine(heading);
 });
@@ -565,7 +565,7 @@ test("an unbroken framework name beside a heading's mark wraps inside the page a
   await mockRequirements(page, name);
   await setAppearance(page, "light");
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
-  const heading = page.getByRole("heading", { level: 2, name });
+  const heading = page.getByRole("heading", { level: 1, name });
   await expectMarked(heading, manifestForm("framework", "iso-iec-27001"), "lg");
   await expectContained(heading);
 });

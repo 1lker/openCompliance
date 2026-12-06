@@ -177,11 +177,13 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audit-engagements"],
 ];
 
-test("a fresh workspace shows every stage at 0 with each stage's action on Home, before the queue", { tag: "@matrix" }, async ({ page }) => {
+test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", { tag: "@matrix" }, async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");
   await expect(region(page)).toBeVisible();
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toHaveText("Setup checklist");
+  const headings = page.getByRole("main").getByRole("heading", { level: 2 });
+  await expect(headings.nth(0)).toHaveText("Needs attention");
+  await expect(headings.nth(1)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
   await expect(stageRow(page, "Frameworks and scope").getByText(`0 of ${SHIPPED_PACKS} frameworks active`)).toBeVisible();
@@ -301,6 +303,15 @@ test("reviewers, testers, participants, contributors and members without program
   }
 });
 
+test("when the queue and setup checklist both fail to load, Home's banner names the queue first", async ({ page }) => {
+  await routeHome(page, operator, fresh);
+  await page.route("**/api/my-work", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.route(CHECKLIST, (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.goto("/");
+  const banner = page.getByRole("alert").filter({ hasText: /the queue and the setup checklist/ });
+  await expect(banner).toBeVisible();
+});
+
 test("a failed read names the setup checklist in Home's one banner, and Retry reads it again", async ({ page }) => {
   let fail = true;
   await routeHome(page, operator, fresh);
@@ -400,17 +411,67 @@ const twoFrameworks = checklist({
   evidence_collected: step("evidence_collected", [count(34, 34, soc2), count(2, 40, iso)]),
 });
 
-test("with two frameworks active, each count names its framework and each action opens the one still open", async ({ page }) => {
+test("with several frameworks active, each stage summarizes across frameworks and keeps per-framework detail on the page it opens", async ({ page }) => {
   await routeHome(page, operator, twoFrameworks);
   await page.goto("/");
   const controls = stageRow(page, "Controls and owners");
-  await expect(controls.getByText("SOC 2 Security: 33 of 33 requirements have a control")).toBeVisible();
-  await expect(controls.getByText("ISO/IEC 27001: 10 of 93 requirements have a control")).toBeVisible();
+  const policies = stageRow(page, "Policies");
+  const evidence = stageRow(page, "Evidence");
+  for (const row of [controls, policies, evidence]) {
+    await expect(row).toContainText("1 of 2");
+    await expect(row).not.toContainText(soc2.name);
+    await expect(row).not.toContainText(iso.name);
+    const facts = await row.locator(".oc-fact").count();
+    expect(facts).toBeGreaterThan(0);
+    expect(facts).toBeLessThanOrEqual(3);
+  }
+  // When only one active framework still has open work, the stage opens it directly.
   await expect(controls.getByRole("link", { name: "Map controls", exact: true })).toHaveAttribute("href", ISO_HREF);
-  await expect(stageRow(page, "Evidence").getByRole("link", { name: "Collect evidence", exact: true }))
+  await expect(policies.getByRole("link", { name: "Publish policies", exact: true })).toHaveAttribute("href", "/policies");
+  await expect(evidence.getByRole("link", { name: "Collect evidence", exact: true }))
     .toHaveAttribute("href", `${ISO_HREF}&missing=documents`);
 
-  // Two editions under one name are told apart.
+  // With five active frameworks and several still open, every stage stays within three supporting facts and
+  // opens the register where the per-framework detail lives.
+  const gdpr = { origin: "shipped", framework: "eu-gdpr", edition: "2016", name: "GDPR" } as const;
+  const nis2 = { origin: "shipped", framework: "eu-nis2", edition: "2022", name: "NIS2" } as const;
+  const dora = { origin: "shipped", framework: "eu-dora", edition: "2022", name: "DORA" } as const;
+  const fiveFrameworks = checklist({
+    frameworks_active: step("frameworks_active", [count(5, 9)], "done"),
+    requirements_mapped: step("requirements_mapped", [
+      count(33, 33, soc2), count(10, 93, iso), count(0, 45, gdpr), count(0, 30, nis2), count(0, 25, dora),
+    ]),
+    owners_assigned: step("owners_assigned", [count(70, 70)]),
+    reviews_scheduled: step("reviews_scheduled", [count(70, 70)]),
+    policies_in_force: step("policies_in_force", [
+      count(8, 8, soc2), count(3, 9, iso), count(0, 6, gdpr), count(0, 5, nis2), count(0, 4, dora),
+    ]),
+    evidence_collected: step("evidence_collected", [
+      count(34, 34, soc2), count(2, 40, iso), count(0, 20, gdpr), count(0, 15, nis2), count(0, 12, dora),
+    ]),
+  });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeHome(page, operator, fiveFrameworks);
+  await page.goto("/");
+  for (const row of [stageRow(page, "Controls and owners"), stageRow(page, "Policies"), stageRow(page, "Evidence")]) {
+    await expect(row).toContainText("1 of 5");
+    for (const fw of [soc2, iso, gdpr, nis2, dora]) {
+      await expect(row).not.toContainText(fw.name);
+    }
+  }
+  for (const [stage] of freshActions) {
+    const facts = await stageRow(page, stage).locator(".oc-fact").count();
+    expect(facts, stage).toBeGreaterThan(0);
+    expect(facts, stage).toBeLessThanOrEqual(3);
+  }
+  await expect(stageRow(page, "Controls and owners").getByRole("link", { name: "Map controls", exact: true }))
+    .toHaveAttribute("href", "/frameworks");
+  await expect(stageRow(page, "Policies").getByRole("link", { name: "Publish policies", exact: true }))
+    .toHaveAttribute("href", "/policies");
+  await expect(stageRow(page, "Evidence").getByRole("link", { name: "Collect evidence", exact: true }))
+    .toHaveAttribute("href", "/frameworks");
+
+  // Two open editions of the same framework name also summarize without expanding the row.
   const editions = checklist({
     frameworks_active: step("frameworks_active", [count(2, SHIPPED_PACKS + 1)], "done"),
     requirements_mapped: step("requirements_mapped", [count(1, 2, internal), count(1, 2, { ...internal, edition: "2027" })]),
@@ -420,8 +481,12 @@ test("with two frameworks active, each count names its framework and each action
   await routeHome(page, operator, editions);
   await page.goto("/");
   const row = stageRow(page, "Controls and owners");
-  await expect(row.getByText("Internal operations 2026: 1 of 2 requirements have a control")).toBeVisible();
-  await expect(row.getByText("Internal operations 2027: 1 of 2 requirements have a control")).toBeVisible();
+  await expect(row).toContainText("0 of 2");
+  await expect(row).not.toContainText(internal.name);
+  const editionFacts = await row.locator(".oc-fact").count();
+  expect(editionFacts).toBeGreaterThan(0);
+  expect(editionFacts).toBeLessThanOrEqual(3);
+  await expect(row.getByRole("link", { name: "Map controls", exact: true })).toHaveAttribute("href", "/frameworks");
 });
 
 /** A workspace with records in every stage but none finished: each stage's action finishes what is there. */
