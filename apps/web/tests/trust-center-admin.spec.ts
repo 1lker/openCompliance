@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
 import type {
   PublicSubprocessor,
   TrustCenterDocument,
@@ -136,68 +137,55 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   let overview = makeOverview();
   const publishRequests: unknown[] = [];
 
+  const mockVersion: components["schemas"]["DocumentVersion"] = {
+    version: 2,
+    fileName: "soc2-type-ii-2026.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 245760,
+    digest: publishedDoc.digest,
+    uploadedAt: "2026-12-04T09:00:00Z",
+    uploadedByMemberId: operator.memberId,
+    uploadedBy: priya,
+  };
+  const mockDocument: components["schemas"]["Document"] = {
+    id: "42",
+    title: "SOC 2 Type II Report",
+    classification: "confidential",
+    ownerMemberId: operator.memberId,
+    owner: priya,
+    createdAt: "2026-12-01T09:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+    versionCount: 2,
+    currentVersion: mockVersion,
+  };
+  const mockLimits: components["schemas"]["DocumentLimits"] = {
+    maxBytes: 8 * 1024 * 1024,
+    contentTypes: ["application/pdf"],
+  };
+
   await signedInAs(page, operator);
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
         access: operator,
-        limits: { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf"] },
-        documents: [
-          {
-            id: "42",
-            title: "SOC 2 Type II Report",
-            classification: "confidential",
-            ownerMemberId: operator.memberId,
-            owner: priya,
-            latestVersion: 2,
-            latestFileName: "soc2-type-ii-2026.pdf",
-            latestContentType: "application/pdf",
-            latestSizeBytes: 245760,
-            latestDigest: publishedDoc.digest,
-            latestUploadedAt: "2026-12-04T09:00:00Z",
-            latestUploadedByMemberId: operator.memberId,
-            latestUploadedBy: priya,
-          },
-        ],
+        limits: mockLimits,
+        documents: [mockDocument],
         total: 1,
         nextBefore: null,
-      },
+      } satisfies components["schemas"]["DocumentPage"],
     }),
   );
   await page.route(/\/api\/documents\/42(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
         access: operator,
-        document: {
-          id: "42",
-          title: "SOC 2 Type II Report",
-          classification: "confidential",
-          ownerMemberId: operator.memberId,
-          owner: priya,
-          latestVersion: 2,
-          latestFileName: "soc2-type-ii-2026.pdf",
-          latestContentType: "application/pdf",
-          latestSizeBytes: 245760,
-          latestDigest: publishedDoc.digest,
-          latestUploadedAt: "2026-12-04T09:00:00Z",
-          latestUploadedByMemberId: operator.memberId,
-          latestUploadedBy: priya,
-        },
-        versions: [
-          {
-            version: 2,
-            fileName: "soc2-type-ii-2026.pdf",
-            contentType: "application/pdf",
-            sizeBytes: 245760,
-            digest: publishedDoc.digest,
-            uploadedAt: "2026-12-04T09:00:00Z",
-            uploadedByMemberId: operator.memberId,
-            uploadedBy: priya,
-          },
-        ],
+        limits: mockLimits,
+        document: mockDocument,
+        versions: [mockVersion],
         nextBefore: null,
-      },
+      } satisfies components["schemas"]["DocumentDetail"],
     }),
   );
   await page.route("**/api/trust-center/documents", (route) => {
@@ -213,9 +201,9 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const drawer = page.getByRole("dialog", { name: "Publish document" });
   await expect(drawer).toBeVisible();
 
-  await drawer.getByLabel("Evidence document").click();
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
   await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
-  await expect(drawer.getByLabel("Version")).toContainText("Version 2");
+  await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
 
   await drawer.getByLabel("Public title").fill("SOC 2 Type II Report (2026)");
   await drawer.getByLabel("Public summary").fill("Independent auditor report covering the 2026 observation period.");
@@ -442,24 +430,25 @@ test("recovers on Retry after an initial error and keeps loaded rows under a ref
   );
 
   await page.goto("/trust-center");
-  const alert = page.getByRole("main").getByRole("alert");
-  await expect(alert).toBeVisible();
+  const main = page.getByRole("main");
+  const loadErrorHeading = main.getByRole("heading", { name: "Could not load Trust Center", exact: true });
+  await expect(loadErrorHeading).toBeVisible();
 
   failReads = false;
-  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await main.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
-  await expect(alert).toHaveCount(0);
+  await expect(loadErrorHeading).toHaveCount(0);
 
   // Trigger a background invalidation refresh failure while keeping loaded rows visible.
   failReads = true;
   await page.getByRole("button", { name: "Turn on", exact: true }).click();
-  const warning = page.getByRole("main").getByRole("status").filter({ hasText: "Trust Center could not be refreshed" });
-  await expect(warning).toBeVisible();
+  const refreshWarningHeading = main.getByRole("heading", { name: "Trust Center could not be refreshed", exact: true });
+  await expect(refreshWarningHeading).toBeVisible();
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
 
   failReads = false;
-  await warning.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(warning).toHaveCount(0);
+  await main.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refreshWarningHeading).toHaveCount(0);
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
 });
 

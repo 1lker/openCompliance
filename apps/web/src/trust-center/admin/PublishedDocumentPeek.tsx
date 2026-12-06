@@ -131,7 +131,7 @@ export default function PublishedDocumentPeek({
         <Divider />
         <HStack gap={4} wrap="wrap">
           {published && (
-            <Link href={publicDocumentDownloadHref(slug, document.id)} download hasUnderline>
+            <Link href={publicDocumentDownloadHref(slug, document.id)} download={document.fileName} hasUnderline>
               Download public copy
             </Link>
           )}

@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -201,7 +202,7 @@ export default function PublishDocumentDrawer({
         <Banner
           status="warning"
           role="status"
-          title="Evidence documents cannot be listed"
+          title={<Heading level={3}>Evidence documents cannot be listed</Heading>}
           description="Reading Evidence documents requires contribution access. Ask a workspace administrator to update your presets."
         />
       ) : (
@@ -223,7 +224,7 @@ export default function PublishDocumentDrawer({
             <Banner
               status="error"
               role="alert"
-              title="Could not load Evidence documents."
+              title={<Heading level={3}>Could not load Evidence documents</Heading>}
               endContent={<Button label="Retry" variant="secondary" onClick={() => void documentsQuery.refetch()} />}
             />
           ) : noDocumentsInWorkspace ? (
@@ -265,7 +266,7 @@ export default function PublishDocumentDrawer({
                   <Banner
                     status="error"
                     role="alert"
-                    title="Could not load document versions."
+                    title={<Heading level={3}>Could not load document versions</Heading>}
                     endContent={<Button label="Retry" variant="secondary" onClick={() => void versionsQuery.refetch()} />}
                   />
                 ) : (
