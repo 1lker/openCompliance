@@ -127,11 +127,11 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
       { key: "requirements", header: "Supports", renderCell: (entry: TestCatalogEntry) => <Requirements entry={entry} /> },
     ];
   const reviewer = access.role === "reviewer";
-  // The custom rules count once their first page has answered for the search shown, or a page read before stays shown
-  // under a failed read.
+  // "No tests to show" waits until a page of custom rules has answered for the search shown, or a page read before stays
+  // shown under a failed read. Search tests stays while another page of them loads.
   const customTotal = custom.searchable && custom.data && (custom.current || custom.failure) ? custom.data.total : undefined;
   const noTests = entries.length === 0 && !custom.searching && customTotal === 0;
-  const searchable = entries.length > 0 || custom.searching || (customTotal ?? 0) > 0;
+  const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0;
 
   return (
     <VStack gap={5} className="test-catalog">

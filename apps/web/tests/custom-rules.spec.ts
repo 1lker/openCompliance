@@ -353,6 +353,29 @@ test("a later page that comes back empty keeps Pagination, so the first page sta
   await expect(titles).toHaveText([restore.title, rotation.title]);
 });
 
+test("Search tests stays while the next page of custom rules loads, with no shipped test to search", async ({ page }) => {
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/test-catalog\/custom-rules\?after=/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  const search = page.getByRole("textbox", { name: "Search tests" });
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  const asked = page.waitForRequest(/\/api\/test-catalog\/custom-rules\?after=/);
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await asked;
+  await expect(search).toBeVisible();
+  release();
+  await expect(titles).toHaveText([firewall.title]);
+  await expect(search).toBeVisible();
+});
+
 test("custom rules read for another session are not shown, and the session is read again", async ({ page }) => {
   let sessionReads = 0;
   await page.route("**/api/session", (route) => {
