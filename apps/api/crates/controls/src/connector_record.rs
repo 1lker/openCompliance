@@ -64,7 +64,10 @@ pub async fn export(
         record: record.0,
     };
     bundle
-        .replay(test_catalog::replayable_rules())
+        .replay_judged(
+            test_catalog::replayable_rules(),
+            &test_catalog::replay_judges(),
+        )
         .map_err(|_| refused())?;
     let bytes = serde_json::to_vec(&bundle).map_err(|_| refused())?;
     if bytes.len() > open_compliance_google_workspace::portable::MAX_BYTES {

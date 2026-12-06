@@ -9,6 +9,9 @@ const PACKS: &str = "/api/framework-packs/shipped";
 const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
 const ISO: (&str, &str) = ("iso-iec-27001", "2022");
 const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
+const KVKK: (&str, &str) = ("tr-kvkk", "6698-2024");
+const GUIDE: (&str, &str) = ("tr-big-rehberi", "1.1-2026-03");
+const ESSENTIAL_EIGHT: (&str, &str) = ("au-essential-eight", "2023-11-ism-2026.09.4");
 const CHANGE_APPROVAL: &str = "Independent approval of production changes";
 
 struct Setup {
@@ -1276,4 +1279,60 @@ async fn a_shipped_pack_file_imports_and_an_imported_pack_never_lists_policies()
     let page = setup.required_page().await;
     assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
     assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
+}
+
+/// Starter entry and title of each listed policy, by starter entry.
+fn listed_titles(page: &Value) -> Vec<(String, String)> {
+    let mut listed: Vec<(String, String)> = page["notAdopted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|policy| {
+            (
+                policy["starterEntryId"].as_str().unwrap().to_owned(),
+                policy["title"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    listed.sort();
+    listed
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn packs_without_policies_add_no_row_and_shared_rows_ignore_activation_order() {
+    // Essential Eight and KVKK list no policy: the list stays empty with them active.
+    let only = setup().await;
+    for pack in [ESSENTIAL_EIGHT, KVKK] {
+        only.set_active(pack, true).await;
+        let page = only.required_page().await;
+        assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
+        assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
+    }
+
+    // The guide lists five policies on starter controls ISO/IEC 27001 lists too; each row reads
+    // the same whichever pack the workspace activated first.
+    let iso_first = setup().await;
+    iso_first.set_active(ISO, true).await;
+    iso_first.set_active(GUIDE, true).await;
+    let guide_first = setup().await;
+    guide_first.set_active(GUIDE, true).await;
+    guide_first.set_active(ISO, true).await;
+    let listed = listed_titles(&iso_first.required_page().await);
+    assert_eq!(listed, listed_titles(&guide_first.required_page().await));
+    let entries: BTreeSet<&str> = listed.iter().map(|(entry, _)| entry.as_str()).collect();
+    assert_eq!(
+        entries,
+        listed_controls_ids(&[ISO, GUIDE]),
+        "every policy of both packs is listed once"
+    );
+}
+
+/// Starter entries that carry a policy one of `packs` lists.
+fn listed_controls_ids(packs: &[(&str, &str)]) -> BTreeSet<&'static str> {
+    packs
+        .iter()
+        .flat_map(|(framework, edition)| catalogue::required_policies(framework, edition))
+        .map(|item| item.starter_control.as_str())
+        .collect()
 }
