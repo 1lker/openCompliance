@@ -186,7 +186,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         onChange={(value) => { if (value) setVersion(Number(value)); }}
         options={(versions ?? []).map((item) => ({
           value: String(item.version),
-          label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}`,
+          label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}${
+            item.uploadedThrough ? ` through the API token ${item.uploadedThrough}` : ""}`,
         }))}
         isDisabled={busy || !versions}
       />

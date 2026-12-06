@@ -28,6 +28,7 @@ export function isDocumentPin(value: unknown): value is DocumentPin {
     && typeof pin.pinnedAt === "string" && Number.isFinite(Date.parse(pin.pinnedAt))
     && typeof pin.pinnedByMemberId === "string"
     && (pin.pinnedByName == null || typeof pin.pinnedByName === "string")
+    && (pin.uploadedThrough == null || (typeof pin.uploadedThrough === "string" && pin.uploadedThrough !== ""))
     && typeof pin.newerVersionExists === "boolean";
 }
 
