@@ -54,6 +54,9 @@ pub struct Sources {
     /// The interval of the Okta schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub okta_interval_hours: Option<i32>,
+    /// The interval of the Rippling schedule, when the connector is configured and connected
+    /// and an operator turned the schedule on.
+    pub rippling_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -517,6 +520,7 @@ fn entry(
         Provider::Aws => sources.aws_interval_hours,
         Provider::Entra => sources.entra_interval_hours,
         Provider::Okta => sources.okta_interval_hours,
+        Provider::Rippling => sources.rippling_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

@@ -564,6 +564,82 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
 3. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
 
+## Rippling setup
+
+The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and from the devices it runs one check: every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently. It reads with an API token that holds only read scopes and writes nothing to Rippling.
+
+### Create the API token
+
+1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission and go to **Developer** > **API credentials** > **New API token**. Creating a token notifies its owner, the API token admins and the company's super and full admins.
+2. Choose an owner who stays employed, ideally a dedicated service admin account. Rippling revokes a token when its owner is terminated, ownership does not move to anyone else, and a token unused for more than 30 days expires: keep a schedule on so the token is used at least weekly.
+3. The owner's own permission profile must be able to view every worker, department and device: a token returns only what both the profile and its scopes allow.
+4. Select exactly these scopes and no `.read-write` scope:
+
+   | Scope | What it lets the connector read |
+   | --- | --- |
+   | `workers.read` | Each person's status, start and end dates, work email, manager and title, and whose each device is (`GET /workers/`). |
+   | `departments.read` | The name of each person's department in the roster (`GET /departments/`). |
+   | `devices.read` | The devices Rippling IT manages, with their platform, encryption state and last sync (`GET /devices/`). |
+
+The device check needs Rippling IT. Rippling's token page says some APIs need a separate entitlement from the Rippling account manager.
+
+### Connect the server
+
+Configure shared OIDC sign-in first; the connector refuses to start without it and in public demo mode. Put only the token in a file readable by the app container's UID 10001 and mount it read-only. The token is read from the file when each run starts, so replacing the file needs no restart. It stays in memory: it is never stored, returned, logged or written to a receipt.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | The workspace that owns the connector. |
+| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. |
+| `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` | The device platforms in scope, comma separated: any of `MACOS`, `WINDOWS`, `IOS`, `IPADOS`. No default. |
+| `OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC` | The most whole days since a device last synced with device management before its encryption state is too old to decide on; at least 1. No default. |
+
+The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. A run made while one was not set never counts, also after the parameter is set: coverage counts again with the first run made with both set. The app refuses to start when a parameter is malformed, and the error names the setting.
+
+**Connectors** lists Rippling from the connector inventory, like Okta: its health, latest run and next run, and **Disconnect** and **Reconnect** in its actions menu. A disconnected Rippling runs nothing, on demand or on a schedule, until it is reconnected.
+
+The schedule is not a setting: an operator sets it on the Rippling screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (`POST /api/connectors/rippling/schedule`). Once it is on, **Edit schedule** and **Disable schedule** in the screen's menu change or stop it. **Run now** runs the check on demand. Every schedule change is an Activity entry.
+
+### People roster
+
+Each run lists every worker, then every department, following `next_link` until Rippling returns none. A link to another host or back to a page already read is refused as an invalid answer, and a later page that fails is a pagination gap. A request names no fields: it asks for a page of 100 and Rippling sends every field the token may see, so the connector keeps only the fields it reads and drops the rest as it reads a page. Before it reads any record of a page, it checks the page's `__meta.redacted_fields` against the fields it keeps. When the token owner's permission profile hides one of them, that listing stops there, whatever shape the hidden field has in the records: the scope counts as granted, and what needs the listing is insufficient evidence. A hidden field the connector does not read changes nothing. A record served on two pages counts once, as it was read last.
+
+A roster is complete only when both listings were read in full. A roster read in part lists nobody, matches nobody when another source looks a person up, and is never used to decide.
+
+When Rippling answers that the rate limit is reached, the connector waits as long as `Retry-After` asks, in seconds or as an HTTP date, and asks again. A `Retry-After` of zero, or a date already past, asks for no wait, so the connector waits the backoff the Google Workspace reads follow instead: one second, doubling each time up to sixteen. A request is asked again at most five times, then the listing stops as rate limited. A wait that would end after the run's time is up, an answer with no `Retry-After`, and one that cannot be read (not whole seconds and not a date, a negative number, or one too large) stop the listing as rate limited at once.
+
+A token Rippling refuses is revoked, and the connection's health says so, when every listing failed, one of them for the token, and none read anything. A listing that answered, even with no record, read the company, so a refusal on another listing leaves the run recorded as it read. A listing that stopped for another reason before it read anything leaves its scope not checked.
+
+Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINATED` is a leaver, `HIRED`, `ACCEPTED` and `INIT` have not started), start and end dates, work email, manager, department and title. No personal email, address, birth date, pay or other field is kept.
+
+**Joiners and leavers** on the Rippling screen lists the people whose start or end date falls in the period an operator chooses, both days included (`GET /api/connectors/rippling/joiners-and-leavers?from=YYYY-MM-DD&to=YYYY-MM-DD`). There is no default period. The list comes from the latest run's roster; when that roster was not read in full the API answers `409 roster_incomplete` and the screen lists nobody.
+
+### What the device check decides
+
+The check reads every device and decides each one in this order:
+
+- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` are out of scope and not listed.
+- While a parameter is not set, every other device is **Not decided**.
+- A device Rippling does not say is managed is **Management not reported**, one with no lifecycle state is **Lifecycle not reported**, and one with no platform, or one the connector does not know, is **Unknown platform**.
+- A device that last synced longer ago than the sync window, or never, is **Sync too old**, whatever encryption state it reports.
+- Otherwise a device that reports its disk encrypted is **Encrypted**, one that reports it not encrypted is **Not encrypted**, and one that reports no state is **No encryption state**.
+
+While a parameter is not set, the run is insufficient evidence. Otherwise it fails when any device in scope is not encrypted, even if another part was incomplete. It passes when every device in scope is encrypted, the worker and device listings were read in full, and at least one device is in scope. Anything else is insufficient evidence.
+
+The recorded check counts every device in scope. It lists each device that is not encrypted first, then each undecided one, then each encrypted one, as many as the exported check holds; one more line says how many devices are counted and not listed, and the run's receipt holds each of them.
+
+Each run is recorded as an Evidence check through the shared connector contract (rule `rippling.device-disk-encryption`), with health recorded on its own. The check is mapped to the starter controls for endpoint management and encryption.
+
+### Replay a run
+
+Each run keeps a receipt with everything the rule read: the parameters, the workers, departments and devices, the missing scopes and the errors that stopped a listing. The receipt names its rule version and replays offline to the same outcome. The check itself is exported and verified like any connector check (see [Replay a connector check](#replay-a-connector-check)).
+
+### Check it works
+
+1. With a consenting Rippling test company, create the token as above, add the settings, start the server and open **Rippling** from **Connectors**. The screen lists the three scopes and both parameters.
+2. Choose **Run now**. When the run ends, the screen shows the outcome, how many devices in scope are encrypted, one row for each device in scope, and the roster's counts by status. Choose a period under **Joiners and leavers** and choose **Show**.
+3. Find the check under **Evidence** and the test in **Tests**. Take `devices.read` away from the token and run again: the screen names the missing scope and the result is insufficient evidence.
+
 ## Google Cloud setup
 
 The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
