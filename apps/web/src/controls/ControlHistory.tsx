@@ -9,9 +9,12 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { MemberPerson } from "../people/useMemberPeople";
+import { versionLabel } from "../test-catalog/display";
+import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
@@ -28,12 +31,56 @@ interface FieldRow {
   key: string;
   label: string;
   read: (control: Control) => string | null;
-  show: (control: Control) => ReactNode;
+  show: (control: Control, entries?: readonly TestCatalogEntry[]) => ReactNode;
   compareOnlyWhenBothPresent?: boolean;
 }
 
 function Absent() {
   return <Text color="secondary">None</Text>;
+}
+
+function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
+  return entries?.find(
+    (entry) => entry.ruleId === rule || entry.versions.some((version) => version.version === rule),
+  )?.title;
+}
+
+function AutomatedRuleValue({
+  rule,
+  entries,
+  includeVersion = false,
+}: {
+  rule: string;
+  entries: readonly TestCatalogEntry[] | undefined;
+  includeVersion?: boolean;
+}) {
+  const title = entryTitle(entries, rule);
+  if (!title) return <Text className="oc-machine-text">{rule}</Text>;
+  return <Text>{includeVersion ? `${title} · ${versionLabel(rule)}` : title}</Text>;
+}
+
+function hasAutomatedRuleReference(revisions: readonly ControlRevision[]): boolean {
+  return revisions.some((revision) => Boolean(revision.automatedRule)
+    || revision.changes?.some((change) => change.field === "automated_rule") === true);
+}
+
+function RuleCatalogLoader({
+  access,
+  onAccessError,
+  onEntries,
+}: {
+  access: WorkspaceAccess;
+  onAccessError: (failure: unknown) => boolean;
+  onEntries: (entries: readonly TestCatalogEntry[] | undefined) => void;
+}) {
+  const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
+  const onAccessChange = useCallback((error?: ApiError) => { if (error) onAccessError(error); }, [onAccessError]);
+  const catalog = useFrameworkResource(read, onAccessChange);
+  const entries = catalog.data?.value.entries;
+  useEffect(() => {
+    onEntries(entries);
+  }, [entries, onEntries]);
+  return null;
 }
 
 function formatGraceDays(days: number): string {
@@ -117,8 +164,8 @@ const CONTROL_HISTORY_FIELDS: readonly FieldRow[] = [
     key: "automatedRule",
     label: "Automated test",
     read: (control) => control.automatedRule ?? null,
-    show: (control) => (control.automatedRule
-      ? <Text className="oc-machine-text">{control.automatedRule}</Text>
+    show: (control, entries) => (control.automatedRule
+      ? <AutomatedRuleValue rule={control.automatedRule} entries={entries} />
       : <Absent />),
   },
   {
@@ -139,7 +186,10 @@ interface RenderedChange {
   after: ReactNode;
 }
 
-function renderServerChange(change: ControlFieldChange): RenderedChange {
+function renderServerChange(
+  change: ControlFieldChange,
+  entries: readonly TestCatalogEntry[] | undefined,
+): RenderedChange {
   switch (change.field) {
     case "title":
       return { key: change.field, label: "Title", before: <Text>{change.before}</Text>, after: <Text>{change.after}</Text> };
@@ -177,13 +227,19 @@ function renderServerChange(change: ControlFieldChange): RenderedChange {
         before: <Text>{evidenceTypeLabel(change.before)}</Text>,
         after: <Text>{evidenceTypeLabel(change.after)}</Text>,
       };
-    case "automated_rule":
+    case "automated_rule": {
+      const sameEntry = Boolean(
+        change.before && change.after
+        && entryTitle(entries, change.before)
+        && entryTitle(entries, change.before) === entryTitle(entries, change.after),
+      );
       return {
         key: change.field,
         label: "Automated test",
-        before: change.before ? <Text className="oc-machine-text">{change.before}</Text> : <Absent />,
-        after: change.after ? <Text className="oc-machine-text">{change.after}</Text> : <Absent />,
+        before: change.before ? <AutomatedRuleValue rule={change.before} entries={entries} includeVersion={sameEntry} /> : <Absent />,
+        after: change.after ? <AutomatedRuleValue rule={change.after} entries={entries} includeVersion={sameEntry} /> : <Absent />,
       };
+    }
     case "evidence_interval":
       return {
         key: change.field,
@@ -208,9 +264,13 @@ function renderServerChange(change: ControlFieldChange): RenderedChange {
   }
 }
 
-function renderedChanges(revision: ControlRevision, previous: Control | undefined): RenderedChange[] {
+function renderedChanges(
+  revision: ControlRevision,
+  previous: Control | undefined,
+  entries: readonly TestCatalogEntry[] | undefined,
+): RenderedChange[] {
   if (revision.changes !== undefined) {
-    return revision.changes.map(renderServerChange);
+    return revision.changes.map((change) => renderServerChange(change, entries));
   }
   if (!previous) return [];
   return CONTROL_HISTORY_FIELDS
@@ -220,21 +280,46 @@ function renderedChanges(revision: ControlRevision, previous: Control | undefine
       if (field.compareOnlyWhenBothPresent && (before === null || after === null)) return false;
       return before !== after;
     })
-    .map((field) => ({
-      key: field.key,
-      label: field.label,
-      before: field.read(previous) === null ? <Absent /> : field.show(previous),
-      after: field.read(revision) === null ? <Absent /> : field.show(revision),
-    }));
+    .map((field) => {
+      if (field.key === "automatedRule") {
+        const beforeRule = previous.automatedRule ?? null;
+        const afterRule = revision.automatedRule ?? null;
+        const sameEntry = Boolean(
+          beforeRule && afterRule
+          && entryTitle(entries, beforeRule)
+          && entryTitle(entries, beforeRule) === entryTitle(entries, afterRule),
+        );
+        return {
+          key: field.key,
+          label: field.label,
+          before: beforeRule ? <AutomatedRuleValue rule={beforeRule} entries={entries} includeVersion={sameEntry} /> : <Absent />,
+          after: afterRule ? <AutomatedRuleValue rule={afterRule} entries={entries} includeVersion={sameEntry} /> : <Absent />,
+        };
+      }
+      return {
+        key: field.key,
+        label: field.label,
+        before: field.read(previous) === null ? <Absent /> : field.show(previous, entries),
+        after: field.read(revision) === null ? <Absent /> : field.show(revision, entries),
+      };
+    });
 }
 
-function FullRevisionFacts({ control, stacked }: { control: Control; stacked: boolean }) {
+function FullRevisionFacts({
+  control,
+  stacked,
+  entries,
+}: {
+  control: Control;
+  stacked: boolean;
+  entries: readonly TestCatalogEntry[] | undefined;
+}) {
   const populated = CONTROL_HISTORY_FIELDS.filter((field) => field.read(control) !== null);
   return (
     <MetadataList aria-label="Full revision" label={stacked ? { position: "top" } : undefined}>
       {populated.map((field) => (
         <MetadataListItem key={field.key} label={field.label}>
-          {field.show(control)}
+          {field.show(control, entries)}
         </MetadataListItem>
       ))}
     </MetadataList>
@@ -245,12 +330,14 @@ function RevisionEntry({
   revision,
   previous,
   stacked,
+  entries,
 }: {
   revision: ControlRevision;
   previous: Control | undefined;
   stacked: boolean;
+  entries: readonly TestCatalogEntry[] | undefined;
 }) {
-  const changes = renderedChanges(revision, previous);
+  const changes = renderedChanges(revision, previous, entries);
   const compared = revision.changes !== undefined || previous !== undefined;
   return (
     <li>
@@ -288,7 +375,7 @@ function RevisionEntry({
           <Text as="p" type="supporting" color="secondary">No definition fields changed.</Text>
         )}
         <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-          <FullRevisionFacts control={revision} stacked={stacked} />
+          <FullRevisionFacts control={revision} stacked={stacked} entries={entries} />
         </Collapsible>
       </VStack>
     </li>
@@ -308,9 +395,22 @@ export default function ControlHistory({
   const subsectionLevel = useControlSubsectionLevel();
   const stacked = useMediaQuery(STACKED_QUERY);
   const { state, paging, retry, loadOlder } = useControlHistory(access, controlId, onAccessError);
+  const [catalogEntries, setCatalogEntries] = useState<readonly TestCatalogEntry[] | undefined>(undefined);
+  useEffect(() => {
+    setCatalogEntries(undefined);
+  }, [access.workspaceId, access.memberId, access.role]);
+  const needsCatalog = state.kind === "ready" && hasAutomatedRuleReference(state.revisions);
 
   return (
     <Region title="Revision history" level={sectionLevel} headingId="control-history-heading">
+      {needsCatalog && (
+        <RuleCatalogLoader
+          key={`${access.workspaceId}:${access.memberId}:${access.role}`}
+          access={access}
+          onAccessError={onAccessError}
+          onEntries={setCatalogEntries}
+        />
+      )}
       {state.kind === "loading" && (
         <Panel layout="rows" aria-busy>
           {[0, 1].map((row) => (
@@ -347,6 +447,7 @@ export default function ControlHistory({
                   revision={revision}
                   previous={state.revisions.find(({ revision: number }) => number === revision.revision - 1)}
                   stacked={stacked}
+                  entries={catalogEntries}
                 />
               ))}
             </Panel>
