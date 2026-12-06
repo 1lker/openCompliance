@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
+use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use serde_json::json;
 
 use super::{
     Config, Failure,
-    client::retry_after,
+    client::{Rippling, Token, retry_after},
     observe,
     rules::{
         self, DEPARTMENTS_SCOPE, DEVICES_SCOPE, Device, Inputs, Outcome, PLATFORMS_PARAMETER,
@@ -908,14 +909,14 @@ fn retry_after_reads_delay_seconds_and_every_http_date_form() {
 }
 
 #[tokio::test]
-async fn a_rate_limit_waits_until_its_http_date_and_one_that_never_lifts_ends_at_the_deadline() {
+async fn a_rate_limit_waits_until_its_http_date_and_a_wait_past_the_deadline_stops_at_once() {
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
     let at = (Utc::now() + Duration::seconds(2))
         .format("%a, %d %b %Y %H:%M:%S GMT")
         .to_string();
     fake.set(
-        "/devices/?limit=100",
+        DEVICES_PATH,
         vec![
             Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", &at),
             Page::ok(listing(
@@ -926,34 +927,79 @@ async fn a_rate_limit_waits_until_its_http_date_and_one_that_never_lifts_ends_at
     );
     let receipt = collect(&fake, parameters()).await.receipt;
     assert_eq!(receipt.assessment.outcome, Outcome::Passed);
-    assert_eq!(fake.hits("/devices/?limit=100"), 2);
+    assert_eq!(fake.hits(DEVICES_PATH), 2);
 
-    for retry in ["0", "later"] {
+    for wait in ["86400", "18446744073709551615"] {
         let fake = FakeRippling::start().await;
         fake.set(
-            "/devices/?limit=100",
-            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", retry)],
+            DEVICES_PATH,
+            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", wait)],
         );
-        let (_directory, file) = token_file();
-        let config = Config::fixture(WORKSPACE, fake.origin.clone(), file, parameters());
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
-        let receipt = observe(&config, deadline).await.receipt;
-        assert_eq!(
-            receipt.inputs.devices_error,
-            Some(SourceError::RateLimited),
-            "{retry}"
-        );
-        assert!(fake.hits("/devices/?limit=100") > 1, "{retry}");
+        let receipt = collect(&fake, parameters()).await.receipt;
+        assert_eq!(receipt.inputs.devices_error, Some(SourceError::RateLimited));
+        assert_eq!(fake.hits(DEVICES_PATH), 1, "{wait}");
     }
+}
 
-    let fake = FakeRippling::start().await;
-    fake.set(
-        "/devices/?limit=100",
-        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", "86400")],
-    );
-    let receipt = collect(&fake, parameters()).await.receipt;
-    assert_eq!(receipt.inputs.devices_error, Some(SourceError::RateLimited));
-    assert_eq!(fake.hits("/devices/?limit=100"), 1);
+/// A Rippling client against `fake` whose backoff counts `unit` instead of seconds.
+fn client(fake: &FakeRippling, unit: std::time::Duration) -> Rippling {
+    Rippling::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(unit)
+}
+
+#[tokio::test]
+async fn a_retry_after_that_asks_for_no_wait_is_retried_on_the_backoff_and_stops_at_the_cap() {
+    let unit = std::time::Duration::from_millis(5);
+    let past = (Utc::now() - Duration::hours(1))
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    for value in ["0", "000", past.as_str()] {
+        let fake = FakeRippling::start().await;
+        fake.set(
+            DEVICES_PATH,
+            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", value)],
+        );
+        let token = Token::new(TOKEN).unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let started = std::time::Instant::now();
+        let read = client(&fake, unit).devices(&token, deadline).await;
+        let waited = started.elapsed();
+        assert_eq!(read.error, Some(SourceError::RateLimited), "{value}");
+        // The read and every retry the cap allows, then it stops.
+        assert_eq!(
+            fake.hits(DEVICES_PATH),
+            BACKOFF_DOUBLINGS as usize + 2,
+            "{value}"
+        );
+        // Each retry waited its step of the backoff: one unit, then double the one before.
+        let steps: u32 = (0..=BACKOFF_DOUBLINGS).map(|step| 2u32.pow(step)).sum();
+        assert!(waited >= unit * steps, "{value}: waited {waited:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_retry_after_that_cannot_be_read_stops_the_read_as_rate_limited_at_once() {
+    let unit = std::time::Duration::from_millis(5);
+    for value in [
+        "soon",
+        "-5",
+        "1.5",
+        "",
+        "99999999999999999999",
+        "Sun, 31 Feb 2026 03:05:00 GMT",
+    ] {
+        let fake = FakeRippling::start().await;
+        fake.set(
+            DEVICES_PATH,
+            vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", value)],
+        );
+        let token = Token::new(TOKEN).unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let read = client(&fake, unit).devices(&token, deadline).await;
+        assert_eq!(read.error, Some(SourceError::RateLimited), "{value:?}");
+        assert_eq!(fake.hits(DEVICES_PATH), 1, "{value:?}");
+    }
 }
 
 #[tokio::test]

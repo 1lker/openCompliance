@@ -4,6 +4,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -73,9 +74,9 @@ pub struct Listing<T> {
     pub error: Option<SourceError>,
 }
 
-#[derive(Deserialize)]
 /// What a page says about itself before its records are read. The records of a page that hides
 /// a field the connector reads are not decoded: the hidden field may be the one a record needs.
+#[derive(Deserialize)]
 struct Envelope {
     #[serde(default, rename = "__meta")]
     meta: Option<Meta>,
@@ -106,7 +107,6 @@ impl Envelope {
     }
 }
 
-/// How long a Retry-After value asks to wait: delay-seconds, or an HTTP-date as RFC 9110 defines
 #[derive(Deserialize)]
 struct Page<T> {
     results: Vec<T>,
@@ -126,6 +126,7 @@ fn page<T: DeserializeOwned>(bytes: &[u8], fields: &[&str]) -> Result<Page<T>, S
     serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)
 }
 
+/// How long a Retry-After value asks to wait: delay-seconds, or an HTTP-date as RFC 9110 defines
 /// it (IMF-fixdate, or the obsolete RFC 850 and asctime forms recipients must accept). A date
 /// already past asks for no wait. `None` when the value is neither.
 pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
@@ -209,6 +210,8 @@ struct RawDevice {
 pub struct Rippling {
     client: Client,
     origin: Url,
+    /// The wait of the first retry of a rate-limited read that names no wait; it doubles.
+    backoff_unit: Duration,
 }
 
 impl fmt::Debug for Rippling {
@@ -229,13 +232,26 @@ impl Rippling {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Unavailable)?;
-        Ok(Self { client, origin })
+        Ok(Self {
+            client,
+            origin,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+
+    /// The same backoff schedule counted in `unit` instead of seconds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
     }
 
     /// One GET. A rate limit is waited out for as long as Retry-After asks, in seconds or until
-    /// an HTTP-date, while the wait ends before `deadline`. A Retry-After of zero, or one that
-    /// cannot be read, is tried again at once, until the deadline: then the read is rate limited.
-    /// Without Retry-After the read stops as rate limited.
+    /// an HTTP-date, while the wait ends before `deadline`. A Retry-After of zero, or a date
+    /// already past, asks for no wait: the read waits the backoff Google Workspace's reads
+    /// follow instead, one unit that doubles. A rate-limited read is asked again at most
+    /// `BACKOFF_DOUBLINGS + 1` times, then stops as rate limited. Without a Retry-After, or with
+    /// one that cannot be read, the read stops as rate limited at once.
     async fn fetch(
         &self,
         url: Url,
@@ -243,6 +259,7 @@ impl Rippling {
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
         let mut rate_limited = false;
+        let mut retries = 0;
         loop {
             let request = self
                 .client
@@ -267,19 +284,25 @@ impl Rippling {
                 StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
-                    let value = response
+                    let named = response
                         .headers()
                         .get(header::RETRY_AFTER)
-                        .ok_or(SourceError::RateLimited)?;
-                    let wait = value
-                        .to_str()
-                        .ok()
+                        .and_then(|value| value.to_str().ok())
                         .and_then(|value| retry_after(value, Utc::now()))
-                        .unwrap_or(Duration::ZERO);
+                        .ok_or(SourceError::RateLimited)?;
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = if named.is_zero() {
+                        self.backoff_unit * 2u32.pow(retries)
+                    } else {
+                        named
+                    };
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);
                     }
                     tokio::time::sleep(wait).await;
+                    retries += 1;
                 }
                 _ => return Err(SourceError::Unavailable),
             }

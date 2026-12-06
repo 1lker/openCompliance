@@ -507,7 +507,7 @@ Each run lists every worker, then every department, following `next_link` until 
 
 A roster is complete only when both listings were read in full. A roster read in part lists nobody, matches nobody when another source looks a person up, and is never used to decide.
 
-When Rippling answers that the rate limit is reached, the connector waits as long as `Retry-After` asks, in seconds or as an HTTP date, and asks again. A wait that would end after the run's time is up, or an answer with no `Retry-After`, stops the listing as rate limited at once. A `Retry-After` of zero, or one that cannot be read, is asked again until the run's time is up, and the listing then stops as rate limited.
+When Rippling answers that the rate limit is reached, the connector waits as long as `Retry-After` asks, in seconds or as an HTTP date, and asks again. A `Retry-After` of zero, or a date already past, asks for no wait, so the connector waits the backoff the Google Workspace reads follow instead: one second, doubling each time up to sixteen. A request is asked again at most five times, then the listing stops as rate limited. A wait that would end after the run's time is up, an answer with no `Retry-After`, and one that cannot be read (not whole seconds and not a date, a negative number, or one too large) stop the listing as rate limited at once.
 
 A token Rippling refuses on any listing before anything was read is a refused token: the connection's health is revoked. A listing that stopped for another reason before it read anything leaves its scope not checked.
 
