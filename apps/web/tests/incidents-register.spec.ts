@@ -470,7 +470,7 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
 
   // Retry succeeds and shows page 2 row.
   failSecondPage = false;
-  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("region", { name: "Recorded incidents" }).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
   await expect(alert).toHaveCount(0);
 });
