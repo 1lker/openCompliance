@@ -278,16 +278,19 @@ test("the requirements not met list names each one with its readiness and opens 
 });
 
 test("a requirement shows its readiness, and each mapped control its owner and evidence", { tag: "@matrix" }, async ({ page }) => {
-  await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const reads = await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await expect(page.getByRole("treeitem", { name: /A\.5\.9/ })).toContainText("Met");
+  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toContainText("Not met");
+  await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
   const detail = page.getByRole("region", { name: /A\.5\.15 Access control/ });
   await expect(detail.getByText("Not met", { exact: true })).toBeVisible();
   const row = detail.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) });
   await expect(row).toContainText("Priya Shah");
   await expect(row.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(page.getByRole("treeitem", { name: /A\.5\.9/ })).toContainText("Met");
-  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toContainText("Not met");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // Opening a requirement reads nothing again: the figure and the tree come from the answers already loaded.
+  expect(reads).toHaveLength(1);
 });
 
 test("a failed readiness read says so with Retry, and Retry reads it again", async ({ page }) => {
@@ -306,7 +309,7 @@ test("a failed readiness read says so with Retry, and Retry reads it again", asy
   await expect(page.getByRole("tree")).toBeVisible();
   const before = reads.length;
   fail = false;
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await readiness.getByRole("button", { name: "Retry" }).click();
   await expect(failure).toHaveCount(0);
   await expect(readiness).toContainText("1 of 2");
   expect(reads.length).toBe(before + 1);
@@ -316,14 +319,20 @@ test("mapping a control reads the readiness again", async ({ page }) => {
   await mockSession(page);
   const state = { isoActive: true, mapped: false, writes: [] as unknown[] };
   await mockPackRoutes(page, state);
-  const reads = await mockReadiness(page, operator);
+  await mockReadiness(page, operator, () => {
+    const answer = isoReadiness();
+    answer.figure = state.mapped
+      ? { ...answer.figure, met: 1, notMet: 1 }
+      : { ...answer.figure, met: 0, notMet: 2, percent: 0 };
+    return answer;
+  });
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
-  await expect(page.getByRole("region", { name: "Readiness", exact: true })).toBeVisible();
-  await expect.poll(() => reads.length).toBe(1);
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness).toContainText("0 of 2");
   await page.getByRole("button", { name: `Map ${control.title} to A.5.15` }).click();
   await page.getByRole("dialog", { name: "Map control" }).getByRole("button", { name: "Map control" }).click();
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
-  await expect.poll(() => reads.length).toBe(2);
+  await expect(readiness).toContainText("1 of 2");
 });
 
 test("lists frameworks as a register with search, a status filter and a result count", async ({ page }) => {
