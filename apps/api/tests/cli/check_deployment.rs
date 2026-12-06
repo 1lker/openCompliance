@@ -274,7 +274,7 @@ fn database_url_sources_fail_without_exposing_the_file_path_or_contents() {
 }
 
 /// The newest migration main had before API tokens.
-const MAIN_BEFORE_API_TOKENS: i64 = 113;
+const MAIN_BEFORE_API_TOKENS: i64 = 114;
 
 async fn ledger(pool: &PgPool) -> Value {
     sqlx::query_scalar(
@@ -343,9 +343,9 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("pending", 1);
     assert_eq!(ledger(&pool).await, pending);
     assert_eq!(schema(&pool).await, pending_schema);
-    // An installation on main before API tokens holds every migration up to 0113 and none of the
+    // An installation on main before API tokens holds every migration up to 0114 and none of the
     // later ones. It is behind this binary, not incompatible with it, so a migration this binary
-    // adds after 0113 must be numbered above 0113.
+    // adds after 0114 must be numbered above 0114.
     for migration in migrations
         .iter()
         .filter(|migration| {
