@@ -23,9 +23,7 @@ use crate::{
 };
 
 use super::{
-    archive::{
-        ParsedArchive, sanitize_json_value, sanitize_single_line, truncate_chars,
-    },
+    archive::{ParsedArchive, sanitize_json_value, sanitize_single_line, truncate_chars},
     constants::{
         DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX,
         TEXT_MAX,

@@ -1667,9 +1667,9 @@ async fn duplicate_model_pk_imports_first_entry_and_records_duplicate_source_rec
         has_finding(unsupported, |item| {
             item["reasonCode"] == "duplicate_source_record"
                 && item["sourceId"] == CTRL_ACCESS_ID
-                && item["detail"]
-                    .as_str()
-                    .is_some_and(|d| d.contains("core.appliedcontrol") && d.contains(CTRL_ACCESS_ID))
+                && item["detail"].as_str().is_some_and(|d| {
+                    d.contains("core.appliedcontrol") && d.contains(CTRL_ACCESS_ID)
+                })
         }),
         "expected duplicate_source_record for duplicate control: {unsupported:#?}"
     );
@@ -1983,8 +1983,7 @@ async fn zero_revision_evidence_orphan_doc_revision_and_rejected_core_policy_emi
     assert!(has_finding(unresolved, |item| item["sourceId"] == placeholder_ev_pk));
     assert!(has_finding(unresolved, |item| item["sourceId"] == expected_ev_link_id));
     assert!(has_finding(unresolved, |item| {
-        item["sourceId"] == orphan_doc_rev_pk
-            && item["reasonCode"] == "dangling_source_reference"
+        item["sourceId"] == orphan_doc_rev_pk && item["reasonCode"] == "dangling_source_reference"
     }));
     assert!(has_finding(unresolved, |item| {
         item["sourceId"] == expected_pol_link_id

@@ -529,9 +529,7 @@ pub(crate) fn sanitize_multiline(raw: &str) -> String {
     raw.replace("\r\n", "\n")
         .replace('\r', "\n")
         .chars()
-        .filter(|&ch| {
-            matches!(ch, '\n' | '\t') || (!ch.is_control() && !unsafe_file_name_char(ch))
-        })
+        .filter(|&ch| matches!(ch, '\n' | '\t') || (!ch.is_control() && !unsafe_file_name_char(ch)))
         .collect::<String>()
         .trim()
         .to_owned()

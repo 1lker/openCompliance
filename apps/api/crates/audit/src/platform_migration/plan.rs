@@ -759,9 +759,7 @@ pub(crate) async fn build_plan(
                         source_label: clamp_source_id(&label),
                         category: MigrationFindingCategory::UnsupportedEntity,
                         reason_code: "unsupported_source_model".to_owned(),
-                        detail: format!(
-                            "{model_label} records have no target in Open Compliance."
-                        ),
+                        detail: format!("{model_label} records have no target in Open Compliance."),
                         governing_date: None,
                         framework_key: None,
                     },
@@ -1285,7 +1283,8 @@ pub(crate) async fn build_plan(
                         reason_code: "unsupported_evidence_link".to_owned(),
                         detail: "External URL evidence links are not imported as stored files"
                             .to_owned(),
-                        governing_date: str_field(&ev.fields, "created_at").and_then(parse_date_utc),
+                        governing_date: str_field(&ev.fields, "created_at")
+                            .and_then(parse_date_utc),
                         framework_key: None,
                     },
                 )
@@ -1301,7 +1300,8 @@ pub(crate) async fn build_plan(
                         category: MigrationFindingCategory::MissingLink,
                         reason_code: "evidence_without_revision".to_owned(),
                         detail: "Evidence record has no file revision to import".to_owned(),
-                        governing_date: str_field(&ev.fields, "created_at").and_then(parse_date_utc),
+                        governing_date: str_field(&ev.fields, "created_at")
+                            .and_then(parse_date_utc),
                         framework_key: None,
                     },
                 )
@@ -1894,8 +1894,7 @@ pub(crate) async fn build_plan(
                     };
                     let pin_source_id =
                         clamp_source_id(&format!("{ctrl_pk}:{}", ver.revision_source_id));
-                    let pin_label =
-                        clamp_source_id(&format!("{} — {}", ctrl.title, ver.file_name));
+                    let pin_label = clamp_source_id(&format!("{} — {}", ctrl.title, ver.file_name));
 
                     preserved_records.push(MigrationPreviewPreservedItem {
                         source_entity_type: "control_document_pin".to_owned(),
@@ -2281,7 +2280,8 @@ pub(crate) async fn build_plan(
         if let Some(fw_key) = &ca_framework_key {
             compliance_assessment_frameworks.insert(ca.pk.clone(), fw_key.clone());
         }
-        let ca_label = object_name(ca).unwrap_or_else(|| "Unnamed compliance assessment".to_owned());
+        let ca_label =
+            object_name(ca).unwrap_or_else(|| "Unnamed compliance assessment".to_owned());
         let status = str_field(&ca.fields, "status");
         let ready = bool_field(&ca.fields, "is_ready").unwrap_or(false);
         if ready || status.is_some_and(|s| !s.is_empty() && !s.eq_ignore_ascii_case("planned")) {
@@ -2407,10 +2407,8 @@ pub(crate) async fn build_plan(
                     for ctrl_pk in &linked_controls {
                         let detail = match all_control_names.get(ctrl_pk) {
                             Some(ctrl_name) => format!("Control: {ctrl_name}."),
-                            None => {
-                                "Requirement is a section heading, not a mappable requirement"
-                                    .to_owned()
-                            }
+                            None => "Requirement is a section heading, not a mappable requirement"
+                                .to_owned(),
                         };
                         push_finding(
                             &mut missing_links,
@@ -2472,9 +2470,7 @@ pub(crate) async fn build_plan(
                     for ctrl_pk in &linked_controls {
                         let detail = match all_control_names.get(ctrl_pk) {
                             Some(ctrl_name) => format!("Control: {ctrl_name}."),
-                            None => {
-                                "Framework not matched to an active or shipped pack".to_owned()
-                            }
+                            None => "Framework not matched to an active or shipped pack".to_owned(),
                         };
                         push_finding(
                             &mut missing_links,
@@ -2729,7 +2725,11 @@ fn convert_and_plan_policy(
                 reason_code: "policy_embedded_images_stripped".to_owned(),
                 detail: format!(
                     "Removed {}.",
-                    plural(conversion.stripped_images, "embedded image", "embedded images")
+                    plural(
+                        conversion.stripped_images,
+                        "embedded image",
+                        "embedded images"
+                    )
                 ),
                 governing_date: source_published_at.and_then(parse_date_utc),
                 framework_key: None,
@@ -2982,10 +2982,7 @@ fn match_custom_pack(
                 normalize_token(pack_name),
                 normalize_token(&format!("{pack_name}-{}", key.edition)),
             ];
-            if ids
-                .iter()
-                .any(|id| !id.is_empty() && id == candidate)
-            {
+            if ids.iter().any(|id| !id.is_empty() && id == candidate) {
                 return Some(key.clone());
             }
         }
