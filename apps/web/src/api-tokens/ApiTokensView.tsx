@@ -111,7 +111,9 @@ function TokenTable({ tokens, layout, onRevoke }: {
     key: "createdBy",
     header: "Created by",
     width: proportional(1),
-    renderCell: (token) => <Person person={token.createdBy} secondary={<DateText value={token.createdAt} />} inline />,
+    renderCell: (token) => layout === "wide"
+      ? <Person person={token.createdBy} secondary={<DateText value={token.createdAt} />} inline />
+      : <Person person={token.createdBy} inline />,
   };
   const actions: TableColumn<ApiTokenRow> = {
     key: "actions",
