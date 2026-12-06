@@ -1,0 +1,348 @@
+{
+  "formatVersion": 2,
+  "framework": "tr-kvkk",
+  "name": "KVKK (Law No. 6698)",
+  "edition": "6698-2024",
+  "sourceEdition": "Law No. 6698 of 24 March 2016, as amended by Law No. 7499 (applying from 1 June 2024), with the implementing regulations, communiqués and binding Personal Data Protection Board decisions in force in December 2026",
+  "sourceNote": "Identifiers name the operative articles of Law No. 6698 (Kişisel Verilerin Korunması Kanunu) and of its binding regulations, communiqués and Board decisions (2018/10, 2019/10, 2019/271, 2024/959, 2025/1572, 2025/2393, 2026/347), grouped into project-defined sections S1 to S8. Titles are short English paraphrases written for this project, not the official text. Consult mevzuat.gov.tr, resmigazete.gov.tr and kvkk.gov.tr for the authoritative Turkish texts.",
+  "licenceNote": "Officially published Turkish laws, regulations and communiqués may be reused freely under Article 31 of Law No. 5846 on Intellectual and Artistic Works, so no attribution is required. This pack contains statutory and regulatory identifiers with project-written English titles only. It contains no text from the Personal Data Protection Authority’s explanatory guides (Rehberler), which carry restrictive copyright notices.",
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "Principles, lawful basis and special categories"
+    },
+    {
+      "identifier": "MADDE-4",
+      "title": "General principles of personal data processing",
+      "parent": "S1"
+    },
+    {
+      "identifier": "MADDE-5",
+      "title": "Lawful conditions for processing personal data: explicit consent by default, or a statutory exception",
+      "parent": "S1"
+    },
+    {
+      "identifier": "MADDE-6",
+      "title": "Lawful conditions for processing special categories of personal data, as amended in 2024",
+      "parent": "S1"
+    },
+    {
+      "identifier": "MADDE-6-4",
+      "title": "Implementation of Board-mandated adequate measures for special categories of personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "S2",
+      "title": "Retention, erasure, destruction and anonymisation"
+    },
+    {
+      "identifier": "MADDE-7",
+      "title": "Erasure, destruction or anonymisation when processing reasons cease",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-5",
+      "title": "Personal data retention and destruction policy aligned with processing inventory",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-7",
+      "title": "Logging destruction operations and retaining records for at least three years",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-8",
+      "title": "Technical and administrative measures for personal data erasure",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-9",
+      "title": "Technical and administrative measures for irrecoverable destruction",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-10",
+      "title": "Technical and administrative measures for irreversible anonymisation",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-11",
+      "title": "Periodic ex officio destruction at most every six months with a retention policy, or every three months without one",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-12",
+      "title": "Erasure or destruction on data subject request within 30 days, with notice to third-party recipients",
+      "parent": "S2"
+    },
+    {
+      "identifier": "S3",
+      "title": "Domestic and cross-border data transfers"
+    },
+    {
+      "identifier": "MADDE-8",
+      "title": "Domestic transfer of personal data to third parties",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-1",
+      "title": "Cross-border transfer based on a Board adequacy decision for a country, sector or international organisation",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4A",
+      "title": "Cross-border transfer via a non-treaty agreement between public bodies with Board permission",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4B",
+      "title": "Cross-border transfer via Board-approved Binding Corporate Rules",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4C",
+      "title": "Cross-border transfer via unmodified Board-published Standard Contracts SS-1 to SS-4",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-5",
+      "title": "Notifying signed Standard Contracts, their amendments and terminations to the Authority within five business days",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4CH",
+      "title": "Cross-border transfer via written undertaking with Board permission",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-6",
+      "title": "Incidental (non-continuous, occasional) cross-border transfers under statutory derogations",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-8",
+      "title": "Onward transfers and transfers to international organisations under equivalent safeguards",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-9",
+      "title": "Board permission where a cross-border transfer risks serious harm to national or data subject interests",
+      "parent": "S3"
+    },
+    {
+      "identifier": "YDA-7",
+      "title": "Processor cross-border transfer duties, controller oversight and the processor's own Standard Contract notification",
+      "parent": "S3"
+    },
+    {
+      "identifier": "S4",
+      "title": "Transparency and illumination obligation"
+    },
+    {
+      "identifier": "MADDE-10",
+      "title": "Obligation to inform data subjects at data collection",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-A",
+      "title": "Notice owed whatever the legal ground, prior notice before a purpose change, and proof that it was given",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-CH",
+      "title": "Consistency of privacy notices with VERBİS registry disclosures",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-F",
+      "title": "Strict separation of illumination notices and explicit consent capture",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-G",
+      "title": "Plain, specific and non-misleading notice stating the exact legal ground, recipient groups and collection method",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-6",
+      "title": "Delayed illumination when personal data is not collected directly from the data subject",
+      "parent": "S4"
+    },
+    {
+      "identifier": "S5",
+      "title": "Data subject rights and application handling"
+    },
+    {
+      "identifier": "MADDE-11-A",
+      "title": "Right to learn whether personal data is processed and request information",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-C",
+      "title": "Right to learn the processing purpose, whether use matches it, and domestic or foreign recipients",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-D",
+      "title": "Right to request rectification of incomplete or inaccurate personal data",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-E",
+      "title": "Right to request erasure or destruction of personal data once the reasons for processing cease",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-F",
+      "title": "Right to request that rectification, erasure or destruction be notified to third-party recipients",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-G",
+      "title": "Right to object to an adverse outcome produced exclusively by automated analysis",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-GH",
+      "title": "Right to claim compensation for damage from unlawful processing",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-13",
+      "title": "Handling Turkish-language data subject applications within 30 days, under the application rules and fee tariff",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-14",
+      "title": "Controller-application exhaustion workflow and Board complaint timelines (30/60 days)",
+      "parent": "S5"
+    },
+    {
+      "identifier": "S6",
+      "title": "Data security, audits, confidentiality and breach notification"
+    },
+    {
+      "identifier": "MADDE-12-1",
+      "title": "Technical and administrative measures to prevent unlawful processing and access and to safeguard personal data",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-2",
+      "title": "Joint security responsibility with data processors processing personal data on the controller's behalf",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-3",
+      "title": "Conducting or commissioning periodic compliance audits within the organisation",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-4",
+      "title": "Confidentiality and purpose-limitation duty for controllers and processors that survives the end of their duty",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-5",
+      "title": "Notifying personal data breaches to the Board within 72 hours of awareness, by official form, and to affected data subjects",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2019-10-LOG",
+      "title": "Recording breach details and measures, immediate processor breach reporting, and a periodically reviewed breach response plan",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2019-271",
+      "title": "Minimum mandatory content in breach notifications sent to affected data subjects",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-1",
+      "title": "Dedicated security policy and procedure for special categories of personal data",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-2",
+      "title": "Staff safeguards for special-category data: training, confidentiality, scoped access, reviews and prompt revocation",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-3",
+      "title": "Electronic safeguards for special-category data: encryption, key separation, logs, patching, tests, two-factor remote access",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-4",
+      "title": "Physical environment safeguards and restricted access controls for special-category data",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-5",
+      "title": "Protected transfer channels for special-category data: encrypted email or KEP, encrypted media with a separate key, VPN or sFTP",
+      "parent": "S6"
+    },
+    {
+      "identifier": "S7",
+      "title": "VERBİS registration, processing inventory, representative and contact person"
+    },
+    {
+      "identifier": "MADDE-16",
+      "title": "Prior registration in the public Data Controllers' Registry (VERBİS) unless a Board threshold or sector decision exempts",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-5-CH",
+      "title": "Keep the personal data processing inventory that VERBİS, notices, consent and retention rely on",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-8-2",
+      "title": "Completing VERBİS registration within 30 days of becoming subject to the registration obligation",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-11-2",
+      "title": "Appointing a Turkey-based Data Controller Representative for non-resident controllers",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-11-4",
+      "title": "Designating and registering a Contact Person (İrtibat Kişisi) in VERBİS for communications with the Authority",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-13",
+      "title": "Notifying changes to VERBİS-registered information within seven days",
+      "parent": "S7"
+    },
+    {
+      "identifier": "S8",
+      "title": "Authority cooperation, enforcement, sanctions and exemptions"
+    },
+    {
+      "identifier": "MADDE-15-3",
+      "title": "Providing requested information and documents to the Board within 15 days and enabling on-site inspections",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-15-5",
+      "title": "Executing Board remediation decisions within 30 days and complying with processing or transfer suspension orders",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-17",
+      "title": "Preventing personal data offences under the Turkish Penal Code, including failing to erase or anonymise when required",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-18",
+      "title": "Managing administrative fine exposure, including fines for missed Standard Contract notifications",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-28",
+      "title": "Applying full and partial statutory exemptions strictly within proportionality and legal limits",
+      "parent": "S8"
+    }
+  ]
+}
