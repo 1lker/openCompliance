@@ -4393,6 +4393,7 @@ export interface components {
             /** @description Policy revisions in force on the as-of date or during the period. */
             policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
+            reviewSummary: components["schemas"]["ReviewSummary"];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
             selections: components["schemas"]["PinnedSelection"][];
@@ -9634,6 +9635,19 @@ export interface components {
          * @enum {string}
          */
         ReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
+        /**
+         * @description The selected checks and external reports by the latest disposition the audit team recorded on
+         *     each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
+         *     yet). Other kinds carry no disposition, so they are not counted.
+         */
+        ReviewSummary: {
+            /** Format: int64 */
+            accepted: number;
+            /** Format: int64 */
+            flagged: number;
+            /** Format: int64 */
+            waitingForReview: number;
+        };
         ReviseControl: components["schemas"]["CreateControl"] & {
             /** Format: int32 */
             expectedRevision: number;

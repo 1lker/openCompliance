@@ -27106,7 +27106,8 @@
           "access",
           "engagement",
           "reviewers",
-          "selections"
+          "selections",
+          "reviewSummary"
         ],
         "properties": {
           "access": {
@@ -27159,6 +27160,9 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "reviewSummary": {
+            "$ref": "#/components/schemas/ReviewSummary"
           },
           "reviewers": {
             "type": "array",
@@ -45326,6 +45330,29 @@
           "due_soon",
           "overdue"
         ]
+      },
+      "ReviewSummary": {
+        "type": "object",
+        "description": "The selected checks and external reports by the latest disposition the audit team recorded on\neach: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none\nyet). Other kinds carry no disposition, so they are not counted.",
+        "required": [
+          "accepted",
+          "flagged",
+          "waitingForReview"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "flagged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingForReview": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "ReviseControl": {
         "allOf": [
