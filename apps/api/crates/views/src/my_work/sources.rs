@@ -8,7 +8,7 @@ mod evidence_requests;
 pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
-mod governance;
+pub(crate) mod governance;
 mod missing_owners;
 mod policy_acknowledgements;
 mod policy_approvals;

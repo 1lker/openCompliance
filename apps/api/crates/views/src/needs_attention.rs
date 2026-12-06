@@ -19,6 +19,9 @@ use crate::{
     remediation_tasks::{self, REMEDIATION_OWNERS},
     vendors,
 };
+use crate::my_work::sources::governance::{
+    EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
+};
 
 /// The OpenAPI tag the published contract groups this route under.
 const OPENAPI_TAG: &str = "control_register::needs_attention";
@@ -440,10 +443,11 @@ pub async fn list(
                   UNION ALL
                   SELECT 'cadence'::text AS id, 'Scheduled management review'::text AS title,
                          NULL::text AS owner_member_id,
-                         cadence.management_review_next_due_on AS due_on, NULL::int AS revision
+                         effective.due_on AS due_on, NULL::int AS revision
                   FROM program_governance_cadences cadence
+                  CROSS JOIN LATERAL (SELECT {EFFECTIVE_MANAGEMENT_REVIEW_DUE} AS due_on) effective
                   WHERE cadence.workspace_id = $1
-                    AND cadence.management_review_next_due_on IS NOT NULL
+                    AND effective.due_on IS NOT NULL
                     AND {cadence_overdue}
                     AND NOT EXISTS (
                         SELECT 1 FROM management_reviews review
@@ -463,7 +467,7 @@ pub async fn list(
                 )
             ),
             review_overdue = date_overdue("latest.review_date"),
-            cadence_overdue = date_overdue("cadence.management_review_next_due_on"),
+            cadence_overdue = date_overdue("effective.due_on"),
         ),
         "due_on, id COLLATE \"C\"",
     );
@@ -486,10 +490,11 @@ pub async fn list(
                   UNION ALL
                   SELECT 'cadence'::text AS id, 'Scheduled internal audit'::text AS title,
                          NULL::text AS owner_member_id,
-                         cadence.internal_audit_next_due_on AS due_on, NULL::int AS revision
+                         effective.due_on AS due_on, NULL::int AS revision
                   FROM program_governance_cadences cadence
+                  CROSS JOIN LATERAL (SELECT {EFFECTIVE_INTERNAL_AUDIT_DUE} AS due_on) effective
                   WHERE cadence.workspace_id = $1
-                    AND cadence.internal_audit_next_due_on IS NOT NULL
+                    AND effective.due_on IS NOT NULL
                     AND {cadence_overdue}
                     AND NOT EXISTS (
                         SELECT 1 FROM internal_audits audit
@@ -509,7 +514,7 @@ pub async fn list(
                 )
             ),
             audit_overdue = date_overdue("latest.planned_date"),
-            cadence_overdue = date_overdue("cadence.internal_audit_next_due_on"),
+            cadence_overdue = date_overdue("effective.due_on"),
         ),
         "due_on, id COLLATE \"C\"",
     );
