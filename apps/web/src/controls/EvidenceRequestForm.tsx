@@ -1,19 +1,108 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { trimProgramText } from "../program-scope/transport";
+import { bounded } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
-import { useServerError } from "../ui/feedback";
+import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
-import type { RequestDraft } from "./evidenceRequestTransport";
-import { isControlDate, type Control } from "./transport";
+import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
+import { ControlApiError, ControlScopeError, isControlDate, type Control } from "./transport";
 
 const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
+
+/**
+ * Self-contained `Request evidence` form drawer usable from a control peek or record page
+ * without mounting the full `ControlEvidenceRequests` list.
+ */
+export function RequestEvidenceDrawer({
+  access,
+  control,
+  onClose,
+  onCreated,
+  onStaleControl,
+  onAccessError,
+}: {
+  access: WorkspaceAccess;
+  control: Control;
+  onClose: () => void;
+  onCreated?: (request: EvidenceRequest) => void;
+  onStaleControl?: () => void;
+  onAccessError: (failure: unknown) => boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const toast = useActionToast();
+  const mutation = useRef<AbortController | null>(null);
+  const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
+
+  useEffect(() => () => mutation.current?.abort(), []);
+
+  function send(draft: RequestDraft) {
+    if (mutation.current) return;
+    const key = JSON.stringify({ revision: control.revision, draft });
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    const { id } = requestKey.current;
+    const controller = new AbortController();
+    mutation.current = controller;
+    setBusy(true);
+    setError("");
+    void createEvidenceRequest(access, control, draft, id, bounded(controller.signal)).then(
+      (saved) => {
+        if (controller.signal.aborted) return;
+        requestKey.current = undefined;
+        toast.done("Evidence request sent.");
+        onCreated?.(saved);
+        onClose();
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        const code = failure instanceof ControlApiError ? failure.code : undefined;
+        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          onAccessError(failure);
+          onClose();
+        } else if (failure instanceof ControlScopeError) {
+          onAccessError(failure);
+          onClose();
+        } else if (failure instanceof ApiError && failure.status === 404) {
+          setError("The control or assignee is unavailable.");
+        } else if (code === "revision_changed") {
+          onStaleControl?.();
+          setError("The control revision changed. Reload the control before requesting evidence.");
+        } else if (code === "invalid_due_date") {
+          setError("Choose today or a later UTC date.");
+        } else if (code === "evidence_request_assignee_role_not_allowed") {
+          setError("Only an operator or a participant can be asked for evidence.");
+        } else if (code === "request_id_reused") {
+          requestKey.current = undefined;
+          setError("This request conflicts with a saved operation. Review the details before retrying.");
+        } else {
+          setError("Could not send the evidence request. Try again.");
+        }
+      },
+    ).finally(() => {
+      if (mutation.current === controller) mutation.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    });
+  }
+
+  return (
+    <EvidenceRequestForm
+      access={access}
+      control={control}
+      busy={busy}
+      error={error}
+      onCancel={() => { if (!mutation.current) onClose(); }}
+      onSend={send}
+      onAuthFailure={(failure) => { onAccessError(failure ?? new ControlScopeError()); }}
+    />
+  );
+}
 
 export default function EvidenceRequestForm({ access, control, busy, error, onCancel, onSend, onAuthFailure }: {
   access: WorkspaceAccess;
