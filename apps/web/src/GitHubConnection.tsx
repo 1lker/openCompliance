@@ -200,29 +200,29 @@ function ConfiguredView({
   const blocked = collectionBlock(connector) !== undefined;
   return (
     <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
-      <VStack gap={6} maxWidth="26rem">
-        {connector && <CollectionNotice connector={connector} />}
-        {((connector && connector.collection !== "disconnected") || (connection.repository && bootstrapRead)) && (
-          <MetadataList orientation="horizontal">
-            {connector && connector.collection !== "disconnected" && (
-              <>
-                <MetadataListItem label="Connection">
-                  <ConnectionStateText connector={connector} />
-                </MetadataListItem>
-                <MetadataListItem label="Last complete run">
-                  {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
-                </MetadataListItem>
-              </>
-            )}
-            {connection.repository && bootstrapRead && (
-              <MetadataListItem label="Repository">
-                <Code>{connection.repository}</Code>
+      {connector && collectionBlock(connector) && (
+        <VStack maxWidth="26rem"><CollectionNotice connector={connector} /></VStack>
+      )}
+      {((connector && connector.collection !== "disconnected") || (connection.repository && bootstrapRead)) && (
+        <MetadataList orientation="horizontal">
+          {connector && connector.collection !== "disconnected" && (
+            <>
+              <MetadataListItem label="Connection">
+                <ConnectionStateText connector={connector} />
               </MetadataListItem>
-            )}
-          </MetadataList>
-        )}
-        <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
-      </VStack>
+              <MetadataListItem label="Last complete run">
+                {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
+              </MetadataListItem>
+            </>
+          )}
+          {connection.repository && bootstrapRead && (
+            <MetadataListItem label="Repository">
+              <Code>{connection.repository}</Code>
+            </MetadataListItem>
+          )}
+        </MetadataList>
+      )}
+      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       <GitHubRepositories scope={connection} repositories={repositories} onAccessFailure={onAccessFailure} />
       <SettingsTests tests={settingsTests} />
       <VStack gap={6} maxWidth="26rem">

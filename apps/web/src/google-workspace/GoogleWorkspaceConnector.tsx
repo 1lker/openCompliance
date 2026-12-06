@@ -163,7 +163,6 @@ export default function GoogleWorkspaceConnector({
       <PageHeaderDescription>
         Checks that every administrator in the confirmed roster has 2-Step Verification enrolled and enforced.
       </PageHeaderDescription>
-      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
       {collectionBlock(viewState.connector) !== "disconnected" && (
@@ -182,6 +181,7 @@ export default function GoogleWorkspaceConnector({
           )}
         </MetadataList>
       )}
+      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
 
       {status?.unattended === "not_set_up" && (
         <Banner
