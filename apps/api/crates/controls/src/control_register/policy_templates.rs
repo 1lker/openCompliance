@@ -541,11 +541,9 @@ mod tests {
                     .entry(item.policy.as_str())
                     .or_insert(item.title.as_str());
                 assert_eq!(
-                    *first,
-                    item.title,
+                    *first, item.title,
                     "{} is titled differently in {}",
-                    item.policy,
-                    pack.file.framework
+                    item.policy, pack.file.framework
                 );
             }
         }
