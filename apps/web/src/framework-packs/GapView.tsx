@@ -91,7 +91,7 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
     <VStack as="section" gap={2} aria-labelledby="framework-mapped-heading">
       <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
         <Text id="framework-mapped-heading" type="label" weight="semibold">Mapped controls</Text>
-        <Button label="Map control" variant="secondary" size="sm" onClick={onMap} />
+        <Button label="Map control" variant="secondary" onClick={onMap} />
       </HStack>
       <Table
         data={rows}
@@ -127,7 +127,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
     <VStack as="section" gap={2} aria-labelledby="framework-policies-heading">
       <Text id="framework-policies-heading" type="label" weight="semibold">Linked policies</Text>
       {policies.length === 0 ? (
-        <Text type="supporting">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} hasUnderline>Link one from Policies</Link></Text>
+        <Text type="supporting" color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
       ) : (
         <VStack as="ul" gap={2} aria-label="Linked policies">
           {policies.map((policy) => (
