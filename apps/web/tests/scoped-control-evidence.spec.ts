@@ -1009,7 +1009,11 @@ test("keeps the last readiness on a failed manual refresh with a titled banner a
   const section = panel(page);
   const scopeError = titledAlert(page, section, /could not load program scope/i);
   await expect(scopeError).toBeVisible();
-  await scopeError.getByRole("button", { name: "Retry", exact: true }).click();
+  await section
+    .locator(".astryx-banner")
+    .filter({ has: page.getByRole("heading", { level: 3, name: /could not load program scope/i }) })
+    .getByRole("button", { name: "Retry", exact: true })
+    .click();
 
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
@@ -1020,7 +1024,11 @@ test("keeps the last readiness on a failed manual refresh with a titled banner a
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
-  await refreshAlert.getByRole("button", { name: "Retry", exact: true }).click();
+  await section
+    .locator(".astryx-banner")
+    .filter({ has: page.getByRole("heading", { level: 3, name: /could not refresh scoped control evidence/i }) })
+    .getByRole("button", { name: "Retry", exact: true })
+    .click();
   await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
