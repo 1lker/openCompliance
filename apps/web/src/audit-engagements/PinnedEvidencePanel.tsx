@@ -16,10 +16,13 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { parsePinnedCheckEvidence } from "./helpers";
+import { PinnedException } from "./PinnedException";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 
 export function PinnedEvidencePanel({
@@ -108,9 +111,13 @@ export function PinnedEvidencePanel({
 
         <div className="evidence-metadata-panel">
           <MetadataList label={{ position: "top" }} orientation="horizontal">
-            <MetadataListItem label="Repository">
-              <Code className="engagements-code"><bdi>{parsedCheck.repository}</bdi></Code>
-            </MetadataListItem>
+            {parsedCheck.selfReported ? (
+              <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
+            ) : (
+              <MetadataListItem label="Repository">
+                <Code className="engagements-code"><bdi>{parsedCheck.repository}</bdi></Code>
+              </MetadataListItem>
+            )}
             <MetadataListItem label="Checked">
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
@@ -129,6 +136,10 @@ export function PinnedEvidencePanel({
           <Heading level={5}>Rule</Heading>
           <Text as="p">{parsedCheck.rule}</Text>
         </VStack>
+
+        {checkEvidence.exception
+          ? <PinnedException exception={checkEvidence.exception} />
+          : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
 
         <VStack gap={2}>
           <Heading level={5}>Observations</Heading>

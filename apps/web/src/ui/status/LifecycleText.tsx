@@ -73,6 +73,7 @@ export const LIFECYCLES = {
   api_token: { active: on("Active"), expired: plain("Expired"), revoked: plain("Revoked") },
   test: { enabled: on("Enabled"), disabled: plain("Disabled") },
   test_rule: { unknown_version: attention("Unknown rule version") },
+  custom_rule: { reported: on("Reported"), not_reported: attention("Not reported") },
   finding: {
     awaiting_report: progress("Awaiting original report"),
     finding_confirmed: attention("Finding confirmed"),
@@ -155,7 +156,19 @@ export const LIFECYCLES = {
     outside_roster: attention("Not in the roster"),
     unread: attention("Not read"),
   },
-  okta_scope: { granted: on("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  connector_scope: { granted: on("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  rippling_device: {
+    encrypted: on("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    encryption_unknown: attention("No encryption state"),
+    sync_stale: attention("Sync too old"),
+    management_unknown: attention("Management not reported"),
+    lifecycle_unknown: attention("Lifecycle not reported"),
+    platform_unknown: attention("Unknown platform"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

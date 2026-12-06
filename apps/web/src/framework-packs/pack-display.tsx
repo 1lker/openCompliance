@@ -4,16 +4,20 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { packKey, type PackKey, type PackSummary } from "./transport";
 import { hrefForViewSearch } from "../routes/paths";
 
-/** The Frameworks view search for a pack and requirement, as `onNavigateSearch` takes it. */
-export function packSearch(pack?: PackKey, requirement?: string) {
+/**
+ * The Frameworks view search for a pack and requirement, or for the list one readiness part is missing, as
+ * `onNavigateSearch` takes it.
+ */
+export function packSearch(pack?: PackKey, requirement?: string, missing?: string) {
   const params = new URLSearchParams({ view: "frameworks" });
   if (pack) params.set("pack", packKey(pack));
   if (requirement) params.set("requirement", requirement);
+  if (missing) params.set("missing", missing);
   return `?${params}`;
 }
 
-export function packHref(pack?: PackKey, requirement?: string) {
-  return hrefForViewSearch(packSearch(pack, requirement));
+export function packHref(pack?: PackKey, requirement?: string, missing?: string) {
+  return hrefForViewSearch(packSearch(pack, requirement, missing));
 }
 
 /** Whose identifiers the pack uses: the source's own, ones this project assigned, or a custom pack's. */

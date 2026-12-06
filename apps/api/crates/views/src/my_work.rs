@@ -201,6 +201,9 @@ struct WorkItem {
     /// Records this row stands for. Above one, the row is every item of its kind in its group, and
     /// the other fields describe the first of them in the group's order.
     count: i64,
+    /// Set on a check result a script pushed for a custom rule through an API token; left out for a connector's check.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    self_reported: bool,
 }
 
 impl WorkItem {
@@ -384,11 +387,15 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::date AS waiting_since WHERE false";
+    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported WHERE false";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-    'dueOn',due_on,'waitingSince',waiting_since,'count',count)";
+    'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported)";
+
+/// SQL: whether the check of a check result item is one a script pushed for a custom rule.
+const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
+    WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
 
 /// The sources that ask this member, in source order.
 fn asking(member: &Member) -> impl Iterator<Item = &'static &'static Source> {
@@ -412,11 +419,16 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
         .fold(EMPTY_ITEMS.to_owned(), |sql, source| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
                 items = (source.items)(),
+                self_reported = if matches!(source.kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence) {
+                    SELF_REPORTED_CHECK
+                } else {
+                    "FALSE"
+                },
             )
         });
     let dated_state = date_state("due_on", "$4::int");
@@ -543,10 +555,11 @@ pub async fn due_work(
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
-/// The exception proposals the member's queue reads that a reviewer can no longer decide. A member
-/// asked to decide exceptions looks only at their own proposals to decide. A member asked about
-/// failing checks looks at every pending proposal, because one a reviewer can no longer decide
-/// stops following its check, which is then that member's work again.
+/// The exception proposals the member's queue reads that an approver can no longer decide. A
+/// member asked about failing checks looks at every pending proposal, because one an approver can
+/// no longer decide stops following its check, which is then that member's work again; those
+/// include the proposals the member is asked to decide. A member asked only to decide exceptions
+/// looks only at their own proposals to decide.
 async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -557,18 +570,18 @@ async fn undecidable_exceptions(
             .iter()
             .any(|source| kind(source.kind) && source.asks.admits(member))
     };
-    let candidates = if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
-        Some(
-            exception_decisions::candidate_ids(tx, member)
-                .await
-                .map_err(access::unavailable)?,
-        )
-    } else if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence))
-    {
-        None
-    } else {
-        return Ok(Vec::new());
-    };
+    let candidates =
+        if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence)) {
+            None
+        } else if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
+            Some(
+                exception_decisions::candidate_ids(tx, member)
+                    .await
+                    .map_err(access::unavailable)?,
+            )
+        } else {
+            return Ok(Vec::new());
+        };
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }

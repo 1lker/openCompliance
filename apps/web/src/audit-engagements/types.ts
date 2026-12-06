@@ -1,5 +1,6 @@
 import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
+import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
 import type { OptionalPeople } from "../people/personRecord";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
@@ -10,8 +11,11 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement">
-  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample };
+    "engagement" | "applicabilityStatement" | "reviewSummary">
+  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample;
+    reviewSummary?: ReviewSummary };
+/** The selected checks and reports counted by the reviewer's latest disposition on each. */
+export type ReviewSummary = components["schemas"]["ReviewSummary"];
 export type AuditSelection = components["schemas"]["AuditSelection"];
 /** A selection as the engagement detail reads it back, with the title people know it by. */
 export type PinnedSelection = components["schemas"]["PinnedSelection"];
@@ -40,8 +44,11 @@ export type EngagementState = components["schemas"]["EngagementState"];
 export type EngagementReviewer = components["schemas"]["EngagementReviewer"];
 export type InvitedPerson = components["schemas"]["InvitedPerson"];
 export type InvitedReviewer = components["schemas"]["InvitedReviewer"];
-export type AuditCheckEvidence =
-  paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
+/** A pinned check revision with the exception recorded on it, or the one that covered the failed run, read-only. */
+export type AuditCheckEvidence = Omit<
+  paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"],
+  "exception" | "coveredBy"
+> & { exception: CheckException | null; coveredBy: CoveringException | null };
 export type AuditReportEvidence = Omit<
   paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"],
   "report"

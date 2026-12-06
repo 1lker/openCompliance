@@ -3,6 +3,7 @@ import { ApiError, loadSession, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { withoutPageCursor } from "../evidence/route";
 import { viewPaths, viewSearchForLocation } from "../routes/paths";
@@ -94,7 +95,8 @@ export function useWorkspaceSession() {
   const view = requestedView;
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
   const evidenceDocuments = view === "evidence" && isEvidenceDocumentsRoute(search);
-  const evidenceSessionRoute = focusedException || evidenceDocuments;
+  const evidenceRequests = view === "evidence" && isEvidenceRequestsRoute(search);
+  const evidenceSessionRoute = focusedException || evidenceDocuments || evidenceRequests;
   const checkView = isCheckView(view) && !evidenceSessionRoute;
   const sessionView = isSessionView(view) || evidenceSessionRoute;
   const protectedView = isProtectedView(view);
@@ -316,13 +318,14 @@ export function useWorkspaceSession() {
 
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
-  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute) || refused;
+  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests) || refused;
 
   return {
     search,
     view,
     focusedException,
     evidenceDocuments,
+    evidenceRequests,
     shellView,
     checkView,
     protectedView,

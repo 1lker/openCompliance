@@ -1,5 +1,6 @@
-import type { WorkspaceAccess } from "../api";
+import { isNonNegativeSafeInteger, type WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
+import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
@@ -42,6 +43,7 @@ import {
   type RecordPeriod,
   type SelectedDocumentVersion,
   type ReviewResponse,
+  type ReviewSummary,
   type WriteAuditFeedback,
 } from "./types";
 
@@ -215,6 +217,15 @@ export async function getAuditEngagement(
   if (policies !== undefined && (!Array.isArray(policies) || !policies.every(isSelectedPolicy))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const vendorIds = payload.vendorIds;
+  if (vendorIds !== undefined && (!Array.isArray(vendorIds) || !vendorIds.every(isProgramRecordId))) {
+    throw new Error("Invalid audit engagement detail");
+  }
+  const reviewSummary = payload.reviewSummary;
+  if (reviewSummary !== undefined && (!isRecord(reviewSummary)
+    || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
@@ -240,6 +251,8 @@ export async function getAuditEngagement(
     ...(githubWindowSample && { githubWindowSample }),
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(policies?.length ? { policies } : {}),
+    ...(vendorIds?.length ? { vendorIds } : {}),
+    ...(reviewSummary && { reviewSummary: reviewSummary as ReviewSummary }),
   };
 }
 
@@ -307,7 +320,16 @@ export async function readAuditCheckRevision(
     || !isMember(payload.access)
     || payload.evidenceRevisionDigest !== digest
     || !isRecord(payload.evidence) || payload.evidence.id !== checkId
-    || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")) {
+    || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")
+    || payload.exception === undefined || payload.coveredBy === undefined) {
+    throw new Error("Invalid pinned check evidence");
+  }
+  let exception: AuditCheckEvidence["exception"];
+  let coveredBy: AuditCheckEvidence["coveredBy"];
+  try {
+    exception = decodeException(payload.exception);
+    coveredBy = decodeCoveringException(payload.coveredBy);
+  } catch {
     throw new Error("Invalid pinned check evidence");
   }
   return {
@@ -315,6 +337,8 @@ export async function readAuditCheckRevision(
     evidenceRevisionDigest: payload.evidenceRevisionDigest,
     captureDigest: payload.captureDigest ?? null,
     evidence: payload.evidence,
+    exception,
+    coveredBy,
   };
 }
 

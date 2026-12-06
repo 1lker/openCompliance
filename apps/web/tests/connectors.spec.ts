@@ -83,6 +83,26 @@ const okta: Connector = {
   actions: { validate: false, changeScope: false, rotateSecret: false },
 };
 
+/** Rippling reads one company with an API token file; its settings name no company, so the inventory lists none. */
+const rippling: Connector = {
+  provider: "rippling",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: [],
+  secretReference: { source: "file", reference: "/run/secrets/rippling_api_token" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
 const googleCloudOff: GoogleCloud = {
   access: operator, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
   credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
@@ -443,6 +463,59 @@ test("Okta is listed from the inventory: its name opens its page, and its health
   await expect(page.getByRole("heading", { name: "Okta", level: 1 })).toBeVisible();
 });
 
+test("Rippling is listed from the inventory, never from its own page's read, with the inventory's health and runs", { tag: "@matrix" }, async ({ page }) => {
+  let ownReads = 0;
+  await page.route(/\/api\/connectors\/rippling$/, (route) => {
+    ownReads += 1;
+    return route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+  await openInventory(page, [github, rippling]);
+  const row = connectorRow(page, "Rippling");
+  await expect(row.getByRole("link", { name: "Rippling", exact: true })).toHaveAttribute("href", "/rippling");
+  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
+  await expect(row).toContainText(providerDisplay.rippling.resources);
+  await expect(row.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 1024)) await expect(row.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Rippling" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(ownReads).toBe(0);
+
+  await openInventory(page, [github]);
+  await expect(connectorRow(page, "Rippling").getByText(NOT_ENABLED, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Rippling" })).toHaveCount(0);
+  expect(ownReads).toBe(0);
+});
+
+test("Rippling disconnects and reconnects through the inventory from its actions menu", { tag: "@matrix" }, async ({ page }) => {
+  await openInventory(page, [github, rippling]);
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const connector: Connector = path.endsWith("/disconnect")
+      ? {
+        ...rippling, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : rippling;
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+  await openMenu(page, "Rippling");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect Rippling?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(connectorRow(page, "Rippling")).toContainText("Priya Shah");
+  expect(posted).toEqual(["/api/connectors/inventory/rippling/disconnect"]);
+
+  await openMenu(page, "Rippling");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/rippling/disconnect", "/api/connectors/inventory/rippling/reconnect",
+  ]);
+  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
+});
+
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
   const table = page.getByRole("table", { name: "Connectors" });
@@ -535,7 +608,9 @@ test("every connector page a row links to needs the capability that Connectors n
     expect(view, href).toBeDefined();
     expect(viewRequirements[view!]?.requires, `${provider}: ${href}`).toBe(needed);
   }
-  expect(viewRequirements["connector-coverage"]?.requires).toBe(needed);
+  // Connector coverage admits whoever Connectors admits, and program management too; its panel offers a
+  // connector's page only to those who may open it.
+  expect(viewRequirements["connector-coverage"]?.requires.split(" | ")).toContain(needed);
 });
 
 test("an Administrator, who holds only workspace administration, reads every connector and opens the page each row links to", { tag: "@matrix" }, async ({ page }) => {

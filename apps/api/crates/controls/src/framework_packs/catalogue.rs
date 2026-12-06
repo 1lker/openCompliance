@@ -30,7 +30,7 @@ pub(crate) enum PolicyNeed {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RequiredPolicyItem {
-    pub(crate) policy: String,
+    pub policy: String,
     pub(crate) title: String,
     pub(crate) need: PolicyNeed,
     /// Pack requirements the policy answers.
@@ -287,10 +287,13 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 9] = [
+const SHIPPED: [(&str, &str); 12] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
+    shipped_pack!("tr-kvkk-6698-2024.json"),
+    shipped_pack!("tr-big-rehberi-1.1-2026-03.json"),
+    shipped_pack!("au-essential-eight-2023-11-ism-2026.09.4.json"),
     shipped_pack!("eu-nis2-2022-2555-2024-2690.json"),
     shipped_pack!("eu-dora-2022-2554-l2-2024-2025.json"),
     shipped_pack!("eu-ai-act-2024-1689-2026-07-27.json"),
@@ -321,6 +324,14 @@ pub(crate) fn find(framework: &str, edition: &str) -> Option<&'static ValidPack>
 mod tests {
     use super::*;
 
+    /// Packs none of whose requirements asks for a policy document: they list no required policies.
+    /// The NCSC Cyber Essentials requirements describe what to do, not which documents to hold.
+    const PACKS_ASKING_FOR_NO_POLICY: [&str; 2] = ["au-essential-eight", "uk-cyber-essentials"];
+
+    /// Packs whose policies no shipped template fits yet: a template written for another law would
+    /// contradict theirs, so they list no required policies until templates of their own ship.
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 1] = ["tr-kvkk"];
+
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
             .iter()
@@ -330,10 +341,6 @@ mod tests {
         };
         text
     }
-
-    /// Packs whose source names no policy: the NCSC requirements describe what to do, not which
-    /// documents to hold, so the pack lists none.
-    const NAMES_NO_POLICY: [&str; 1] = ["uk-cyber-essentials"];
 
     #[test]
     fn every_listed_policy_names_requirements_of_its_pack_and_a_starter_control_mapped_to_it() {
@@ -357,7 +364,8 @@ mod tests {
             let file = &shipped.pack.file;
             assert_eq!(
                 shipped.required_policies.is_empty(),
-                NAMES_NO_POLICY.contains(&file.framework.as_str()),
+                PACKS_ASKING_FOR_NO_POLICY.contains(&file.framework.as_str())
+                    || PACKS_AWAITING_THEIR_OWN_TEMPLATES.contains(&file.framework.as_str()),
                 "{}",
                 file.framework
             );
@@ -380,6 +388,32 @@ mod tests {
                     !entry.codes(&file.framework, &file.edition).is_empty(),
                     "{}",
                     item.policy
+                );
+            }
+        }
+    }
+
+    /// The Required policies list merges the packs' entries on their starter control, so packs
+    /// that list a policy on the same control name the same template and title: the row reads
+    /// the same whichever pack was activated first.
+    #[test]
+    fn packs_listing_a_policy_on_one_starter_control_give_it_one_template_and_title() {
+        let mut named: std::collections::HashMap<&str, (&str, &str, &str)> =
+            std::collections::HashMap::new();
+        for shipped in shipped() {
+            for item in &shipped.required_policies {
+                let first = *named.entry(item.starter_control.as_str()).or_insert((
+                    item.policy.as_str(),
+                    item.title.as_str(),
+                    shipped.pack.file.framework.as_str(),
+                ));
+                assert_eq!(
+                    (first.0, first.1),
+                    (item.policy.as_str(), item.title.as_str()),
+                    "{} lists {} differently from {}",
+                    shipped.pack.file.framework,
+                    item.starter_control,
+                    first.2
                 );
             }
         }
@@ -421,6 +455,24 @@ mod tests {
                     "2016-679",
                     "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
                     43
+                ),
+                (
+                    "tr-kvkk",
+                    "6698-2024",
+                    "241559065ad989aada64e56588562307d79751a130513223bd5e98e8cb3ac989",
+                    61
+                ),
+                (
+                    "tr-big-rehberi",
+                    "1.1-2026-03",
+                    "2d14fecbf8a3fa9123199a2a0a90bb8f7c922bcc8a292eeb99b34b93a478820d",
+                    661
+                ),
+                (
+                    "au-essential-eight",
+                    "2023-11-ism-2026.09.4",
+                    "fd96f471cdf9ef479ecb953106092f83db40c29224c28dde8bc97743cb312fb7",
+                    126
                 ),
                 (
                     "eu-nis2",
@@ -473,6 +525,122 @@ mod tests {
             );
         }
         assert_eq!(all().len(), SHIPPED.len());
+    }
+
+    fn pack_of(framework: &str) -> &'static ValidPack {
+        all()
+            .iter()
+            .find(|pack| pack.file.framework == framework)
+            .unwrap_or_else(|| panic!("no shipped {framework} pack"))
+    }
+
+    /// One field of what a requirement says about itself, read from the pack entry by the field's
+    /// name; the gap view returns the same fields under the requirement's `details`.
+    fn detail(requirement: &format::RequirementEntry, field: &str) -> Option<serde_json::Value> {
+        serde_json::to_value(requirement).ok()?.get(field).cloned()
+    }
+
+    #[test]
+    fn the_turkish_and_australian_packs_load_with_their_counts_edition_and_licence_credit() {
+        // Framework, total entries, requirements controls map to, and what the licence note must
+        // carry: the publisher's credit, the licence link and the notice of changes that
+        // Creative Commons Attribution 4.0 asks for, or the statute that frees the text.
+        let expected: [(&str, usize, i64, &[&str]); 3] = [
+            (
+                "tr-kvkk",
+                69,
+                61,
+                &["Article 31 of Law No. 5846", "(Rehberler)"],
+            ),
+            (
+                "tr-big-rehberi",
+                741,
+                661,
+                &[
+                    "T.C. Cumhurbaşkanlığı Siber Güvenlik Başkanlığı",
+                    "https://www.siberguvenlik.gov.tr",
+                    "https://creativecommons.org/licenses/by/4.0/",
+                    "Changes:",
+                    "translated into English",
+                ],
+            ),
+            (
+                "au-essential-eight",
+                135,
+                126,
+                &[
+                    "Commonwealth of Australia",
+                    "https://www.cyber.gov.au/ism/oscal",
+                    "https://creativecommons.org/licenses/by/4.0/",
+                    "Changes:",
+                    "excluding the Commonwealth Coat of Arms and the ASD logo",
+                ],
+            ),
+        ];
+        for (framework, entries, requirements, credits) in expected {
+            let pack = pack_of(framework);
+            assert_eq!(pack.file.requirements.len(), entries, "{framework}");
+            assert_eq!(pack.requirement_count(), requirements, "{framework}");
+            assert!(pack.file.source_edition.is_some(), "{framework}");
+            for credit in credits {
+                assert!(
+                    pack.file.licence_note.contains(credit),
+                    "{framework} licence note lacks {credit}"
+                );
+            }
+        }
+    }
+
+    fn mappable_requirements(pack: &ValidPack) -> Vec<&format::RequirementEntry> {
+        let mappable = pack.mappable();
+        pack.file
+            .requirements
+            .iter()
+            .filter(|requirement| mappable.contains(requirement.identifier.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn every_requirement_of_the_guide_and_the_maturity_model_states_its_level() {
+        let guide = pack_of("tr-big-rehberi");
+        let model = pack_of("au-essential-eight");
+        for requirement in mappable_requirements(guide) {
+            let level = detail(requirement, "criticalityLevel");
+            let level = level.as_ref().and_then(serde_json::Value::as_str);
+            assert!(
+                matches!(level, Some("1" | "2" | "3" | "1,2,3")),
+                "{} has criticality level {level:?}",
+                requirement.identifier
+            );
+        }
+        for requirement in mappable_requirements(model) {
+            let levels: Vec<String> = detail(requirement, "maturityLevels")
+                .and_then(|levels| serde_json::from_value(levels).ok())
+                .unwrap_or_default();
+            let distinct: HashSet<&str> = levels.iter().map(String::as_str).collect();
+            assert!(
+                !levels.is_empty()
+                    && distinct.len() == levels.len()
+                    && levels
+                        .iter()
+                        .all(|level| matches!(level.as_str(), "ML1" | "ML2" | "ML3")),
+                "{} has maturity levels {levels:?}",
+                requirement.identifier
+            );
+        }
+        for pack in [guide, model] {
+            let mappable = pack.mappable();
+            for requirement in &pack.file.requirements {
+                if !mappable.contains(requirement.identifier.as_str()) {
+                    assert!(
+                        detail(requirement, "criticalityLevel").is_none()
+                            && detail(requirement, "maturityLevels").is_none(),
+                        "section {} states a level",
+                        requirement.identifier
+                    );
+                }
+            }
+        }
     }
 
     #[test]

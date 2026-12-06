@@ -2,13 +2,16 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
-import { controlEventLabels } from "./controlEventLabels";
+import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle> & {
+type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
+export type ActivityEvent = Omit<
+  components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle | DueDateChange
+> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -44,6 +47,22 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The custom rule the event is about, by title. */
+  customRuleTitle: string | null;
+  /** A due date change: the request by its prompt, its earlier and new due dates, and the reason given. */
+  evidenceRequestPrompt: string | null;
+  previousDueOn: string | null;
+  dueOn: string | null;
+  dueChangeReason: string | null;
+  /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
+  exceptionDecision: ExceptionDecisionDetail | null;
+};
+export type ExceptionDecisionDetail = {
+  proposedBy: PersonRef;
+  /** The role the decider held: decisions from before internal approval were made by an external reviewer. */
+  decidedAs: "operator" | "reviewer";
+  /** The proposer or owner approved without an independent approver. */
+  singleOperator: boolean;
 };
 export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
 const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "out_of_scope"]);
@@ -216,15 +235,20 @@ function decodeEvent(value: unknown): ActivityEvent {
   const actorMemberId = decodeActor(value);
   const reportFileId = decodeReportFile(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
-  if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
+  // A due date change also names the recorded change, as its audit item.
+  const controlTargets = kind === dueDateChanged ? [checkId, externalFindingId, auditEngagementId] : otherTargets;
+  if (control.controlId !== null && controlTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
+  if (kind === dueDateChanged && !isPositiveId(auditItemId)) throw new Error("Invalid activity due date change");
   if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
-    || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
+    || externalFindingId !== null || auditEngagementId !== null
+    || (auditItemId !== null && !(exceptionDecisionKinds.has(kind) && isPositiveId(auditItemId))))) {
     throw new Error("Invalid activity exception target");
   }
+  const exceptionDecision = decodeExceptionDecision(kind, value);
   if (kind === statementExported || kind === auditStatementRead) {
     const engagementValid = kind === auditStatementRead
       ? auditEngagementId !== null && !auditEngagementId.startsWith("sha256:")
@@ -252,14 +276,48 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
+    ...decodeDueDateChange(value),
+    exceptionDecision,
+  };
+}
+
+/** The request, the two due dates and the reason the server adds to a due date change. */
+function decodeDueDateChange({ evidenceRequestPrompt, previousDueOn, dueOn, dueChangeReason }: Record<string, unknown>) {
+  const dates = [optionalText(previousDueOn), optionalText(dueOn)];
+  if (dates.some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date))) throw new Error("Invalid activity detail");
+  return {
+    evidenceRequestPrompt: optionalText(evidenceRequestPrompt),
+    previousDueOn: dates[0] ?? null,
+    dueOn: dates[1] ?? null,
+    dueChangeReason: optionalText(dueChangeReason),
   };
 }
 
 /** The token name and the refusal reason the server adds to an API token event. */
-function decodeApiToken({ apiTokenName, apiTokenRefusal }: Record<string, unknown>) {
+function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleTitle }: Record<string, unknown>) {
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
-  return { apiTokenName: optionalText(apiTokenName), apiTokenRefusal: refusal as ApiTokenRefusal | null };
+  return {
+    apiTokenName: optionalText(apiTokenName),
+    apiTokenRefusal: refusal as ApiTokenRefusal | null,
+    customRuleTitle: optionalText(customRuleTitle),
+  };
+}
+
+/** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */
+const exceptionDecisionKinds: ReadonlySet<string> = new Set(["check_exception_approved", "check_exception_rejected"]);
+
+function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId }: Record<string, unknown>): ExceptionDecisionDetail | null {
+  if (exceptionDecision === undefined || exceptionDecision === null) return null;
+  if (exceptionDecisionKinds.has(kind) && auditItemId !== null && isRecord(exceptionDecision)) {
+    const { proposedBy, decidedAs, singleOperator } = exceptionDecision;
+    const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
+    if (proposer && (decidedAs === "operator" || decidedAs === "reviewer") && typeof singleOperator === "boolean"
+      && (!singleOperator || (kind === "check_exception_approved" && decidedAs === "operator"))) {
+      return { proposedBy: proposer, decidedAs, singleOperator };
+    }
+  }
+  throw new Error("Invalid activity exception decision");
 }
 
 /** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */

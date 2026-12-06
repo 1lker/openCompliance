@@ -108,7 +108,10 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   });
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["17"]);
   expect(pinnedReads).toBe(0);
-  await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toHaveCount(0);
+  // Nothing else is selected: the section holds only the operator's action to add evidence.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
+  await expect(selectedEvidence.getByRole("button", { name: "Add evidence", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button")).toHaveCount(1);
 });
 
 test("assigned reviewer reads only the pinned statement and loses it on a later revocation", { tag: "@matrix" }, async ({ page }) => {

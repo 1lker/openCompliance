@@ -407,38 +407,14 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
     assert_eq!(setup.replay(&passed_id).await.outcome.as_str(), "passed");
     assert_eq!(setup.replay(&failed_id).await.outcome.as_str(), "failed");
 
-    // The result belongs to the starter control that names the test, and its codes.
+    // The test supports only what its reviewed mapping lists, not every code of the starter
+    // control that names it.
     assert_eq!(
         mapped_codes(&setup, ALL_USERS).await,
         [
             ("aicpa-soc2-security", "CC6.1"),
-            ("eu-dora", "RTS-1774-ART-21"),
-            ("eu-dora", "RTS-1774-ART-33"),
-            ("eu-nis2", "ART-21(2)(j)"),
-            ("eu-nis2", "CIR-11.3.2"),
-            ("eu-nis2", "CIR-11.5.3"),
-            ("eu-nis2", "CIR-11.6"),
-            ("eu-nis2", "CIR-11.6.1"),
-            ("eu-nis2", "CIR-11.6.2"),
-            ("eu-nis2", "CIR-11.6.3"),
-            ("eu-nis2", "CIR-11.6.4"),
-            ("eu-nis2", "CIR-11.7"),
-            ("eu-nis2", "CIR-11.7.1"),
-            ("eu-nis2", "CIR-11.7.2"),
-            ("iso-iec-27001", "A.5.17"),
+            ("au-essential-eight", "ISM-1679"),
             ("iso-iec-27001", "A.8.5"),
-            ("uk-cyber-essentials", "CE-1.2"),
-            ("uk-cyber-essentials", "CE-2.2"),
-            ("uk-cyber-essentials", "CE-2.5"),
-            ("uk-cyber-essentials", "CE-2.6"),
-            ("uk-cyber-essentials", "CE-2.7"),
-            ("uk-cyber-essentials", "CE-4.10"),
-            ("uk-cyber-essentials", "CE-4.2"),
-            ("uk-cyber-essentials", "CE-4.4"),
-            ("uk-cyber-essentials", "CE-4.7"),
-            ("uk-cyber-essentials", "CE-4.8"),
-            ("uk-cyber-essentials", "CE-4.9"),
-            ("uk-cyber-essentials", "CEP-TC4"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
@@ -619,30 +595,12 @@ async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_s
     assert_eq!(outcome, "failed");
     assert_eq!(setup.replay(&above).await.outcome.as_str(), "failed");
 
-    // The result belongs to the starter control for privileged access, with its codes.
+    // The test supports only what its reviewed mapping lists, not every code of the starter
+    // control for privileged access.
     assert_eq!(
         mapped_codes(&setup, SUPER_ADMIN_COUNT).await,
-        [
-            ("aicpa-soc2-security", "CC6.1"),
-            ("aicpa-soc2-security", "CC6.3"),
-            ("eu-dora", "RTS-1774-ART-21"),
-            ("eu-dora", "RTS-1774-ART-33"),
-            ("eu-nis2", "ART-21(2)(i)"),
-            ("eu-nis2", "CIR-10.1.2"),
-            ("eu-nis2", "CIR-11.3"),
-            ("eu-nis2", "CIR-11.3.1"),
-            ("eu-nis2", "CIR-11.3.2"),
-            ("eu-nis2", "CIR-11.3.3"),
-            ("eu-nis2", "CIR-11.4"),
-            ("eu-nis2", "CIR-11.4.1"),
-            ("eu-nis2", "CIR-11.4.2"),
-            ("iso-iec-27001", "A.8.18"),
-            ("iso-iec-27001", "A.8.2"),
-            ("uk-cyber-essentials", "CE-4.5"),
-            ("uk-cyber-essentials", "CE-4.6"),
-            ("uk-cyber-essentials", "CEP-TC5"),
-        ]
-        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+        [("aicpa-soc2-security", "CC6.1"), ("iso-iec-27001", "A.8.2")]
+            .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
     setup.assert_no_secret_leaked();
 }
@@ -767,40 +725,16 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
         "{record}"
     );
 
-    // The result belongs to both starter controls that name the test, with their codes.
+    // The test supports only what its reviewed mapping lists, not every code of the two starter
+    // controls that name it.
     assert_eq!(
         mapped_codes(&setup, ENFORCEMENT).await,
         [
             ("aicpa-soc2-security", "CC6.1"),
-            ("eu-dora", "RTS-1774-ART-21"),
-            ("eu-dora", "RTS-1774-ART-33"),
+            ("au-essential-eight", "ISM-1679"),
             ("eu-gdpr", "ART-32"),
-            ("eu-nis2", "ART-21(2)(j)"),
-            ("eu-nis2", "CIR-11.3.2"),
-            ("eu-nis2", "CIR-11.5.3"),
-            ("eu-nis2", "CIR-11.6"),
-            ("eu-nis2", "CIR-11.6.1"),
-            ("eu-nis2", "CIR-11.6.2"),
-            ("eu-nis2", "CIR-11.6.3"),
-            ("eu-nis2", "CIR-11.6.4"),
-            ("eu-nis2", "CIR-11.7"),
-            ("eu-nis2", "CIR-11.7.1"),
-            ("eu-nis2", "CIR-11.7.2"),
-            ("iso-iec-27001", "A.5.17"),
             ("iso-iec-27001", "A.8.5"),
-            ("uk-cyber-essentials", "CE-1.2"),
-            ("uk-cyber-essentials", "CE-2.2"),
-            ("uk-cyber-essentials", "CE-2.5"),
-            ("uk-cyber-essentials", "CE-2.6"),
-            ("uk-cyber-essentials", "CE-2.7"),
-            ("uk-cyber-essentials", "CE-4.10"),
-            ("uk-cyber-essentials", "CE-4.2"),
-            ("uk-cyber-essentials", "CE-4.4"),
-            ("uk-cyber-essentials", "CE-4.7"),
-            ("uk-cyber-essentials", "CE-4.8"),
-            ("uk-cyber-essentials", "CE-4.9"),
-            ("uk-cyber-essentials", "CEP-TC4"),
-            ("uk-gdpr", "ART-32"),
+            ("tr-kvkk", "MADDE-12-1"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );

@@ -3,7 +3,7 @@ import { ApiError, type Check, type CheckCursor, type CheckSummary, type Workspa
 import type { ConfirmedReview404 } from "../AuditorReview";
 import { sessionScopeKey } from "../data/queryClient";
 import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
-import { lacksViewCapability } from "./capabilities";
+import { lacksViewCapability, reachesSection } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
 export function parseView(search: string): WorkspaceView {
@@ -32,6 +32,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "aws"
     || requestedView === "entra"
     || requestedView === "okta"
+    || requestedView === "rippling"
     || requestedView === "setup-check"
     || requestedView === "connectors"
     || requestedView === "notifications"
@@ -49,7 +50,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
-    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
+    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
     || view === "connector-coverage" || view === "github";
 }
 
@@ -102,7 +103,7 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -127,9 +128,11 @@ export function isRouteRestricted(
   access: WorkspaceAccess | undefined,
   view: WorkspaceView,
   evidenceSessionRoute: boolean,
+  evidenceRequestsRoute = false,
 ): boolean {
   return isRoleRestricted(access, view)
-    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
+    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"))
+    || (evidenceRequestsRoute && access !== undefined && !reachesSection(access, "evidenceRegister"));
 }
 
 export function accessFailure(error: unknown): WorkspaceState {
@@ -187,6 +190,7 @@ function summarize(check: Check): CheckSummary {
     checkedAt: check.checkedAt,
     status: check.status,
     ...(check.source ? { provider: check.source.provider } : {}),
+    ...(check.selfReported ? { selfReported: check.selfReported } : {}),
   };
 }
 

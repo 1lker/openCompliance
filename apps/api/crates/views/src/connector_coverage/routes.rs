@@ -9,9 +9,9 @@ use crate::{
     ApiError, ApiFailure, AppState, access,
     control_register::starter_controls::library,
     github_routes,
-    test_catalog::SHIPPED,
+    test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, sources,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig, sources,
     },
 };
 
@@ -20,7 +20,7 @@ use crate::{
     path = "/api/connector-coverage",
     operation_id = "readConnectorCoverage",
     responses(
-        (status = 200, description = "Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope in every scope the connector reads now", body = Coverage),
+        (status = 200, description = "Every connector the release supports with its state and tests, and for each active framework how many requirements a shipped test maps to directly, how many have only manual evidence, and how many are covered by such a test whose connector is connected and whose latest run read its whole scope in every scope the connector reads now", body = Coverage),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access is required", body = ApiError),
         (status = 404, description = "Unavailable in public demo mode", body = ApiError),
@@ -36,10 +36,12 @@ pub async fn read(
     okta: OktaConfig,
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
+    rippling: RipplingConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
+    let direct = direct::shipped()?;
     let sources = sources(
         &state,
         &google_cloud,
@@ -47,6 +49,7 @@ pub async fn read(
         &aws,
         entra.clone(),
         &okta,
+        &rippling,
         &mut tx,
         &member.workspace_id,
     )
@@ -64,12 +67,21 @@ pub async fn read(
         &okta,
         &google_workspace,
         &entra,
+        &rippling,
     )
     .await
     .map_err(access::unavailable)?;
-    let coverage = store::read(&mut tx, member, &sources, &configured, SHIPPED, library)
-        .await
-        .map_err(access::unavailable)?;
+    let coverage = store::read(
+        &mut tx,
+        member,
+        &sources,
+        &configured,
+        SHIPPED,
+        library,
+        direct,
+    )
+    .await
+    .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(coverage))
 }

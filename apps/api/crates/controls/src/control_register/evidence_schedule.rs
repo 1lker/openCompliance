@@ -267,7 +267,7 @@ pub(crate) enum FreshnessState {
     NeverProvided,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Freshness {
     pub(crate) state: FreshnessState,
@@ -276,8 +276,8 @@ pub(crate) struct Freshness {
     pub(crate) date: Option<chrono::NaiveDate>,
 }
 
-/// SQL: a control's evidence records (manual records and linked check results) with the control
-/// revision they were recorded on, the dates they cover, the date the activity happened and
+/// SQL: a control's evidence records (manual records and linked check results; a linked check that
+/// was not applicable is not evidence) with the control revision they were recorded on, the dates they cover, the date the activity happened and
 /// whether the record is still valid on `day`. `revision` limits them to one control revision;
 /// `None` reads every revision.
 fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &str) -> String {
@@ -300,7 +300,8 @@ fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &
                 daterange((link.checked_at AT TIME ZONE 'UTC')::date,(link.checked_at AT TIME ZONE 'UTC')::date,'[]'),
                 (link.checked_at AT TIME ZONE 'UTC')::date, TRUE
          FROM control_evidence_links link
-         WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}"
+         WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}
+           AND link.result<>'not_applicable'"
     )
 }
 

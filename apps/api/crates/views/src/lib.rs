@@ -6,6 +6,7 @@
 pub mod api_status;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
+pub mod custom_rule_view;
 pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
@@ -26,5 +27,6 @@ use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
+use open_compliance_hr::rippling;
 use open_compliance_okta::okta_connector;
 use open_compliance_remediation::remediation_tasks;

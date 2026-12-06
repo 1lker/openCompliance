@@ -15,9 +15,11 @@ use crate::{
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, okta_connector,
+    google_routes, okta_connector, rippling,
     test_catalog::reads_email_domain,
-    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig},
+    test_catalog_routes::{
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+    },
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -75,6 +77,7 @@ impl Configured {
         okta: &OktaConfig,
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
+        rippling: &RipplingConfig,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -114,6 +117,18 @@ impl Configured {
                 },
             ),
         ));
+        // Rippling reads the deployment's company. With none set for this workspace, while a
+        // parameter that decides which devices are in scope is unset, or while the latest run was
+        // made with one unset, no result counts: that run decided no device, and setting the
+        // parameter afterwards does not decide it.
+        let mut rippling_scopes = BTreeSet::new();
+        if let Some(config) = rippling::routes::configured_for(rippling, workspace)
+            && config.parameters().missing().is_empty()
+            && rippling::latest_run_decided(connection, workspace).await?
+        {
+            rippling_scopes.insert(rippling::rules::TARGET.to_owned());
+        }
+        listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

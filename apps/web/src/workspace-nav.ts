@@ -24,6 +24,7 @@ export const views = {
   aws: { label: "AWS account", href: workspaceHref("aws") },
   entra: { label: "Microsoft Entra ID", href: workspaceHref("entra") },
   okta: { label: "Okta", href: workspaceHref("okta") },
+  rippling: { label: "Rippling", href: workspaceHref("rippling") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   controls: { label: "Controls", href: workspaceHref("controls") },
@@ -71,11 +72,12 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   members: "People who can sign in to this workspace, and their roles.",
-  "api-tokens": "Tokens that let a script or internal tool read this workspace through the API.",
+  "api-tokens": "Tokens that let scripts read workspace status or push custom rule results.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
+  rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
 };
 
 export function viewDescription(key: View): string | undefined {
@@ -99,6 +101,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "aws",
     "entra",
     "okta",
+    "rippling",
     "engagements",
     "findings",
     "controls",

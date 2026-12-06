@@ -131,6 +131,37 @@ struct ActivityEvent {
     /// Why a request with the API token was refused: expired, revoked or out_of_scope.
     #[serde(skip_serializing_if = "Option::is_none")]
     api_token_refusal: Option<String>,
+    /// Title of the custom rule the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_rule_title: Option<String>,
+    /// The due date an evidence request had before a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_due_on: Option<NaiveDate>,
+    /// The due date an evidence request was given by a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_on: Option<NaiveDate>,
+    /// The reason recorded with a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_change_reason: Option<String>,
+    /// What the evidence request a due date change is about asks for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence_request_prompt: Option<String>,
+    /// For a check exception decision that names its exception (`auditItemId`): who proposed the
+    /// exception and the rule that allowed the decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    exception_decision: Option<ActivityExceptionDecision>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActivityExceptionDecision {
+    /// The member who proposed the exception, by display name.
+    proposed_by: PersonRef,
+    /// The role the decider held when deciding.
+    decided_as: Role,
+    /// The proposer or owner approved it without an independent approver.
+    single_operator: bool,
 }
 
 impl ActivityEvent {
@@ -230,7 +261,11 @@ pub async fn list(
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
                  LIMIT 1) AS github_repository_name,
-                api_token.name AS api_token_name, a.api_token_refusal
+                api_token.name AS api_token_name, a.api_token_refusal,
+                custom_rule.title AS custom_rule_title,
+                due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
+                due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
+                {exception_decision}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -273,6 +308,24 @@ pub async fn list(
             = (roster_decision.workspace_id, roster_decision.user_id)
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
+         LEFT JOIN custom_rules custom_rule
+           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+         LEFT JOIN control_evidence_request_due_changes due_change
+           ON a.kind = 'control_evidence_request_due_date_changed'
+          AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
+            = (a.workspace_id, a.control_id, a.audit_item_id)
+         LEFT JOIN control_evidence_requests due_request
+           ON (due_request.workspace_id, due_request.control_id, due_request.id)
+            = (due_change.workspace_id, due_change.control_id, due_change.evidence_request_id)
+         LEFT JOIN check_exception_decisions exception_decision
+           ON a.kind IN ('check_exception_approved', 'check_exception_rejected')
+          AND (exception_decision.workspace_id, exception_decision.check_id,
+               exception_decision.exception_id::text)
+            = (a.workspace_id, a.check_id, a.audit_item_id)
+         LEFT JOIN check_exception_proposals exception_proposal
+           ON (exception_proposal.workspace_id, exception_proposal.check_id, exception_proposal.id)
+            = (exception_decision.workspace_id, exception_decision.check_id,
+               exception_decision.exception_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),
@@ -280,6 +333,12 @@ pub async fn list(
         previous_member = format_args!(
             "{} AS previous_member",
             person_json("$1", "a.previous_member_id")
+        ),
+        exception_decision = format_args!(
+            "CASE WHEN exception_proposal.id IS NOT NULL THEN jsonb_build_object(
+                  'proposedBy', {}, 'decidedAs', exception_decision.decided_as,
+                  'singleOperator', exception_decision.single_operator) END AS exception_decision",
+            person_json("$1", "exception_proposal.proposed_by_member_id")
         ),
         reviewer = format_args!(
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')

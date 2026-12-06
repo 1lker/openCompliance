@@ -462,6 +462,17 @@
           ]
         },
         {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.12.1, 4.1.3.4)",
+          "requirements": [
+            "3.1.12.1",
+            "4.1.3.4"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "need": "required",
@@ -919,6 +930,17 @@
           ]
         },
         {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.13.7, 3.1.13.12)",
+          "requirements": [
+            "3.1.13.7",
+            "3.1.13.12"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "need": "required",
@@ -1070,6 +1092,16 @@
             "ART-32",
             "ART-33",
             "ART-34"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.10.1)",
+          "requirements": [
+            "3.1.10.1"
           ]
         },
         {
@@ -1265,6 +1297,17 @@
           ]
         },
         {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.5.3.1, 4.6.1.1)",
+          "requirements": [
+            "3.5.3.1",
+            "4.6.1.1"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "need": "required",
@@ -1441,6 +1484,21 @@
           ]
         },
         {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.3.1.1, 3.3.2.1, 3.3.3.1, 3.5.1.2, 3.5.1.3, 3.5.1.5)",
+          "requirements": [
+            "3.3.1.1",
+            "3.3.2.1",
+            "3.3.3.1",
+            "3.5.1.2",
+            "3.5.1.3",
+            "3.5.1.5"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "need": "required_when_applicable",
@@ -1566,6 +1624,17 @@
           "basis": "Supports timely restoration of availability and access to personal data (Art. 32(1)(c))",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.13.1, 3.1.13.2)",
+          "requirements": [
+            "3.1.13.1",
+            "3.1.13.2"
           ]
         },
         {
@@ -2343,8 +2412,8 @@
       "purpose": "Defines a four-level sensitivity classification scheme (Public, Internal, Confidential, Restricted including GDPR Art. 9/10 data), labelling rules, private-by-default storage, masking/pseudonymization, DLP, and secure internal/external information transfer rules.",
       "scope": "All electronic and physical information created, stored, processed, or transferred by or on behalf of the organization.",
       "ownerRole": "Chief Information Security Officer (CISO) or Privacy Lead",
-      "inShippedRequiredPolicies": false,
-      "shippedPrimaryStarterControl": null,
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "information-classification",
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
@@ -2398,6 +2467,16 @@
             "ART-9",
             "ART-10",
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.7.1)",
+          "requirements": [
+            "3.1.7.1"
           ]
         }
       ],
@@ -3006,8 +3085,8 @@
       "purpose": "Sets mandatory MDM enrollment, full-disk encryption, screen-lock, OS patching, EDR/anti-malware, remote-wipe, mobile/BYOD boundaries, and home-office/travel security rules for off-site Personnel.",
       "scope": "All company-issued laptops, workstations, mobile devices, approved BYOD devices, and remote/hybrid/traveling Personnel.",
       "ownerRole": "Head of IT or Chief Information Security Officer (CISO)",
-      "inShippedRequiredPolicies": false,
-      "shippedPrimaryStarterControl": null,
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "remote-working",
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
@@ -3062,6 +3141,16 @@
           "basis": "Protects personal data accessed on endpoints and in remote environments (Art. 32)",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.14.1)",
+          "requirements": [
+            "3.1.14.1"
           ]
         }
       ],
@@ -3265,8 +3354,8 @@
       "purpose": "Defines physical security perimeters, badge/entry access control, visitor escorting, secure equipment rooms, environmental/utility/cabling protections, clear desk rules, and explicit cloud-hosted / remote-first Statement of Applicability handling.",
       "scope": "All occupied corporate offices, coworking suites, equipment closets, physical assets, and cloud-provider physical assurance reviews (with explicit remote-first SoA exclusion guidance where no offices exist).",
       "ownerRole": "Head of Workplace Operations or Chief Operating Officer (COO)",
-      "inShippedRequiredPolicies": false,
-      "shippedPrimaryStarterControl": null,
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "physical-access",
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
@@ -3327,6 +3416,16 @@
           "basis": "Supports physical security measures protecting personal data equipment (Art. 32)",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.6.2.1)",
+          "requirements": [
+            "3.6.2.1"
           ]
         }
       ],

@@ -646,6 +646,103 @@ async fn fresh_manual_evidence_does_not_count_while_a_pinned_check_fails() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pinned_check_that_was_not_applicable_is_counted_but_never_evidences_or_fails_a_control()
+{
+    let fixture = fixture().await;
+    let alone = fixture
+        .control(
+            "not-applicable-alone",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let beside = fixture
+        .control(
+            "not-applicable-beside",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    for (control, result, letter) in [
+        (alone, "not_applicable", "e"),
+        (beside, "not_applicable", "f"),
+        (beside, "passed", "g"),
+    ] {
+        let check_id = format!("northwind-{}", letter.repeat(72));
+        sqlx::query(
+            "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+             VALUES ($1,$2,'Backup restore tested','Synthetic','orders-db',statement_timestamp(),$3::check_status,'Fixture')",
+        )
+        .bind(&fixture.workspace)
+        .bind(&check_id)
+        .bind(result)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+        let (status, review) = call(
+            &fixture.app,
+            &format!("/api/checks/{check_id}/review"),
+            Some(&fixture.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{review}");
+        let (status, attached) = call(
+            &fixture.app,
+            &format!("{CONTROLS}/{control}/evidence-links"),
+            Some(&fixture.operator),
+            Some(json!({
+                "workspaceId":fixture.workspace,"memberId":"operator","expectedRevision":1,
+                "checkId":check_id,"evidenceRevisionDigest":review["evidenceRevisionDigest"]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{attached}");
+        assert_eq!(attached["link"]["result"], result);
+    }
+
+    // The only pinned check was not applicable: the control has no evidence, and the pin is counted.
+    let row = fixture.row(alone).await;
+    assert_eq!(row["hasCurrentCheckEvidence"], false, "{row}");
+    assert_eq!(row["evidenceStatus"], "none");
+    assert_eq!(row["freshness"]["state"], "never_provided");
+    assert_eq!(row["evidenced"], false);
+    assert_eq!(
+        row["currentCheckOutcomes"],
+        json!({"passed":0,"failed":0,"insufficientEvidence":0,"notApplicable":1})
+    );
+    // Beside a passed check it holds nothing back.
+    let row = fixture.row(beside).await;
+    assert_eq!(row["hasCurrentCheckEvidence"], true, "{row}");
+    assert_eq!(row["evidenceStatus"], "current");
+    assert_eq!(row["freshness"]["state"], "current");
+    assert_eq!(row["evidenced"], true);
+    assert_eq!(
+        row["currentCheckOutcomes"],
+        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":1})
+    );
+    let counts = fixture.readiness().await["counts"].clone();
+    assert_eq!(
+        (&counts["currentEvidence"], &counts["noEvidence"]),
+        (&json!(1), &json!(1)),
+        "{counts}"
+    );
+    assert_eq!(
+        counts["currentCheckOutcomes"],
+        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notApplicable":2})
+    );
+    assert_eq!(
+        counts["freshness"],
+        json!({"current":1,"dueSoon":0,"stale":0,"neverProvided":1,"evidenced":1,"checkNotPassing":0})
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_scheduler_asks_once_per_period_even_when_it_runs_twice() {
     let fixture = fixture().await;
     let control = fixture

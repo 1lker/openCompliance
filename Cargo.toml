@@ -34,7 +34,7 @@ tar = { version = "0.4", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["fs", "set-header"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "fs", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 utoipa = { version = "5", features = ["chrono"] }
@@ -49,11 +49,18 @@ aws-sdk-sts = { version = "1.130.0", default-features = false, features = ["rt-t
 aws-sdk-s3control = { version = "1.143.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-cloudtrail = { version = "1.134.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-iam = { version = "1.141.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-kms = { version = "1.134.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-lambda = { version = "1.163.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-rds = { version = "1.167.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-guardduty = { version = "1.159.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-ec2 = { version = "1.286.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-ecr = { version = "1.144.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-accessanalyzer = { version = "1.132.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-config = { version = "1.136.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-securityhub = { version = "1.143.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-sns = { version = "1.125.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-sqs = { version = "1.123.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-ssm = { version = "1.140.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-smithy-http-client = { version = "1.5.3", default-features = false, features = ["rustls-ring", "rt-tokio"] }
 csv = "1.3"
 open-compliance-core = { path = "apps/api/crates/core" }
@@ -75,6 +82,7 @@ open-compliance-views = { path = "apps/api/crates/views" }
 open-compliance-aws = { path = "apps/api/crates/aws" }
 open-compliance-entra = { path = "apps/api/crates/entra" }
 open-compliance-okta = { path = "apps/api/crates/okta" }
+open-compliance-hr = { path = "apps/api/crates/hr" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

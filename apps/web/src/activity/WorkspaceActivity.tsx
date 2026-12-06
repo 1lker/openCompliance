@@ -7,11 +7,14 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { controlEventLabels } from "./controlEventLabels";
+import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
   auditStatementRead,
   checkExceptionEventLabels,
@@ -23,10 +26,12 @@ import {
   statementExported,
   type ActivityEvent,
   type ApiTokenRefusal,
+  type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
+import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 const labels = new Map([
@@ -41,6 +46,8 @@ const labels = new Map([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["api_token_result_pushed", "Self-reported result pushed with an API token"],
+  ["custom_rule_created", "Custom rule defined"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
@@ -52,6 +59,7 @@ const labels = new Map([
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
   ["audit_engagement_assurance_set", "Audit type and scope stated"],
+  ["audit_engagement_evidence_added", "Evidence added to an audit engagement"],
   ["audit_engagement_read", "Audit engagement viewed"],
   ["audit_engagement_revoked", "Audit engagement revoked"],
   ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],
@@ -93,6 +101,8 @@ const labels = new Map([
   ["okta_collected", "Okta check run"],
   ["okta_roster_changed", "Okta roster decision recorded"],
   ["okta_schedule_configured", "Okta schedule updated"],
+  ["rippling_collected", "Rippling check run"],
+  ["rippling_schedule_configured", "Rippling schedule updated"],
   ["review_disposition_recorded", "Review disposition recorded"],
   ["review_follow_up_opened", "Review follow-up opened"],
   ["review_follow_up_responded", "Review follow-up response recorded"],
@@ -169,8 +179,10 @@ function namedTargets(event: ActivityEvent) {
   if (event.kind === rosterDecision && event.googleRosterReason !== null) {
     named.push({ label: "Reason", value: event.googleRosterReason });
   }
-  if (event.checkTitle !== null) named.push({ label: "Check", value: event.checkTitle });
+  // A pushed result's check carries its rule's title, so the rule names it once.
+  if (event.checkTitle !== null && event.customRuleTitle === null) named.push({ label: "Check", value: event.checkTitle });
   if (event.externalFindingTitle !== null) named.push({ label: "External finding", value: event.externalFindingTitle });
+  if (event.evidenceRequestPrompt !== null) named.push({ label: "Evidence request", value: event.evidenceRequestPrompt });
   if (event.controlTitle !== null) {
     named.push({ label: "Control", value: withNumber(event.controlTitle, "revision", event.controlRevision) });
   }
@@ -181,9 +193,23 @@ function namedTargets(event: ActivityEvent) {
     named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
   }
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
+  if (event.customRuleTitle !== null) named.push({ label: "Custom rule", value: event.customRuleTitle });
   if (event.apiTokenName !== null) named.push({ label: "API token", value: event.apiTokenName });
   if (event.apiTokenRefusal !== null) named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal] });
   return named;
+}
+
+/** The custom rule and the API token of one pushed result read as a single supporting line. */
+const scriptLabels: ReadonlySet<string> = new Set(["Custom rule", "API token"]);
+
+function targetLines(named: ReturnType<typeof namedTargets>) {
+  const lines: Array<typeof named> = [];
+  for (const target of named) {
+    const last = lines.at(-1);
+    if (last !== undefined && scriptLabels.has(target.label) && scriptLabels.has(last[0]!.label)) last.push(target);
+    else lines.push([target]);
+  }
+  return lines;
 }
 
 /** "Access control policy, revision 3" */
@@ -214,14 +240,55 @@ function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
+    if (field === "auditItemId" && checkExceptionEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
     return [{ field, label, value: String(value) }];
   });
 }
 
+/** The rule that let the member decide a check exception. */
+function exceptionDecisionRule({ decidedAs, singleOperator }: ExceptionDecisionDetail): string {
+  if (singleOperator) return NO_INDEPENDENT_APPROVER;
+  return decidedAs === "reviewer" ? "External reviewer" : "Independent approver";
+}
+
 /** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
 function eventPerson(person: ActivityEvent["member"], memberId: string) {
   return person ?? memberId;
+}
+
+/**
+ * A due date change in three layers (DESIGN.md pattern 17: actor, action sentence, the record, then the details): who changed
+ * which request, one supporting line with when, the old and the new date and the control, then the reason in body text.
+ */
+function DueDateChangeRow({ event, people }: { event: ActivityEvent; people: ReturnType<typeof useMemberPeople> }) {
+  const actor = eventPerson(event.member, event.memberId);
+  const facts = [
+    <CheckTimestamp key="time" value={event.recordedAt} />,
+    event.previousDueOn !== null && event.dueOn !== null
+      ? <span key="due">Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} /></span>
+      : null,
+    event.controlTitle !== null ? <bdi key="control">{withNumber(event.controlTitle, "revision", event.controlRevision)}</bdi> : null,
+  ].filter((fact) => fact !== null);
+  return (
+    <ListItem
+      label={(
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          {people(actor)}
+          <Text weight="semibold">{labels.get(dueDateChanged)}</Text>
+          {event.evidenceRequestPrompt !== null && <Text><bdi>{event.evidenceRequestPrompt}</bdi></Text>}
+        </HStack>
+      )}
+      description={(
+        <VStack gap={1}>
+          <Text type="supporting">
+            {facts.flatMap((fact, index) => (index === 0 ? [fact] : [" · ", fact]))}
+          </Text>
+          {event.dueChangeReason !== null && <WrittenText as="p"><bdi>{event.dueChangeReason}</bdi></WrittenText>}
+        </VStack>
+      )}
+    />
+  );
 }
 
 /**
@@ -245,7 +312,12 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
       description={(
         <VStack gap={1}>
           <HStack gap={3} wrap="wrap" vAlign="center">
-            <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>
+            {event.exceptionDecision !== null ? (
+              <Text type="supporting" hasTabularNumbers>
+                <CheckTimestamp value={event.recordedAt} /> · Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi>
+                {" · "}{exceptionDecisionRule(event.exceptionDecision)}
+              </Text>
+            ) : <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>}
             {event.actorMemberId !== null && (
               <HStack gap={1} vAlign="center"><Text type="supporting">Member</Text>{people(eventPerson(event.member, event.memberId))}</HStack>
             )}
@@ -262,7 +334,15 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               </HStack>
             )}
           </HStack>
-          {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
+          {targetLines(namedTargets(event)).map((line) => line.length === 1
+            ? <ActivityText key={line[0]!.label} label={line[0]!.label} value={line[0]!.value} />
+            : (
+              <Text type="supporting" key={line.map(({ label }) => label).join()}>
+                {line.map(({ label, value }, index) => (
+                  <span key={label}>{index > 0 && " · "}{label}: <bdi>{value}</bdi></span>
+                ))}
+              </Text>
+            ))}
           {event.githubRepositoryName !== null && (
             <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>
           )}
@@ -274,7 +354,9 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             </HStack>
           )}
           {event.accessEndsOn !== null && (
-            <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
+            <Text type="supporting">
+              {isOpenEnded(event.accessEndsOn) ? NO_END_DATE : <>Access until <DateText value={event.accessEndsOn} /></>}
+            </Text>
           )}
           {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
         </VStack>
@@ -311,7 +393,9 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   return (
     <VStack as="section" aria-label="Recorded workspace activity" gap={3}>
       <List aria-label="Activity events" hasDividers>
-        {state.events.map((event) => <ActivityRow key={event.id} event={event} people={people} />)}
+        {state.events.map((event) => event.kind === dueDateChanged
+          ? <DueDateChangeRow key={event.id} event={event} people={people} />
+          : <ActivityRow key={event.id} event={event} people={people} />)}
       </List>
       {state.paging === "error" && <Banner status="error" role="alert" title="Could not load older activity." />}
       {state.nextBefore !== null && (

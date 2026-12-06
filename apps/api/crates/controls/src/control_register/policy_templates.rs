@@ -461,42 +461,56 @@ mod tests {
                     "{}: shippedPrimaryStarterControl mismatch",
                     item.policy
                 );
-            }
-        }
-        assert_eq!(required_slugs.len(), 12);
-
-        // Each pack's policy has its template name the pack and answer the same requirements.
-        for pack in catalogue::all() {
-            for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
-                let mapping = by_id[item.policy.as_str()]
+                // The template drawer matches active packs against the template's mappings, so
+                // the pack that lists the policy is mapped with its need and its requirements.
+                let mapping = template
                     .framework_mappings
                     .iter()
                     .find(|mapping| {
-                        mapping.framework == pack.file.framework
-                            && mapping.edition == pack.file.edition
+                        (mapping.framework.as_str(), mapping.edition.as_str())
+                            == (pack.file.framework.as_str(), pack.file.edition.as_str())
                     })
                     .unwrap_or_else(|| {
-                        panic!(
-                            "{}: no mapping for {}/{}",
-                            item.policy, pack.file.framework, pack.file.edition
-                        )
+                        panic!("{}: no mapping for {}", item.policy, pack.file.framework)
                     });
-                assert!(mapping.in_shipped_pack, "{}", item.policy);
+                assert!(
+                    mapping.in_shipped_pack,
+                    "{}: {} mapping not in the shipped pack",
+                    item.policy, pack.file.framework
+                );
                 assert_eq!(
                     serde_json::to_value(mapping.need).unwrap(),
                     serde_json::to_value(item.need).unwrap(),
-                    "{}: need differs for {}",
+                    "{}: {} need",
                     item.policy,
                     pack.file.framework
                 );
                 for code in &item.requirements {
                     assert!(
                         mapping.requirements.contains(code),
-                        "{}: {code} missing for {}",
+                        "{}: {} mapping lacks {code}",
                         item.policy,
                         pack.file.framework
                     );
                 }
+            }
+        }
+        assert_eq!(required_slugs.len(), 15);
+        // A mapping says it is in a shipped pack only where that pack lists the policy.
+        for template in &templates.templates {
+            for mapping in template
+                .framework_mappings
+                .iter()
+                .filter(|m| m.in_shipped_pack)
+            {
+                assert!(
+                    catalogue::required_policies(&mapping.framework, &mapping.edition)
+                        .iter()
+                        .any(|item| item.policy == template.id),
+                    "{}: {} is not listed by its pack",
+                    template.id,
+                    mapping.framework
+                );
             }
         }
 

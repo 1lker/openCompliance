@@ -251,7 +251,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, and no public EBS snapshots or AMIs. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, no public DocumentDB or Neptune snapshots, no SQS queue, SNS topic, KMS key, Lambda function or ECR repository policy open to everyone, Lambda function URLs that require IAM authentication, and no public Systems Manager document. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -273,7 +273,7 @@ The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `
 
 ### Permissions
 
-The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
+The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `rds:DescribeDBInstances`, `rds:DescribeDBClusters`, `rds:DescribeDBSnapshots`, `rds:DescribeDBSnapshotAttributes`, `rds:DescribeDBClusterSnapshots`, `rds:DescribeDBClusterSnapshotAttributes`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub`, `securityhub:GetEnabledStandards`, `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sns:ListTopics`, `sns:GetTopicAttributes`, `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyPolicy`, `lambda:ListFunctions`, `lambda:GetPolicy`, `lambda:ListFunctionUrlConfigs`, `ecr:DescribeRepositories`, `ecr:GetRepositoryPolicy`, `ssm:ListDocuments`, `ssm:DescribeDocumentPermission` and `ssm:GetServiceSetting`. The SQS, SNS, KMS, Lambda, ECR and Systems Manager actions were checked against SecurityAudit version v95, where `kms:Describe*`, `kms:Get*` and `kms:List*` grant the KMS ones, `lambda:List*` grants `lambda:ListFunctions` and `lambda:ListFunctionUrlConfigs`, and `ssm:Describe*` grants `ssm:DescribeDocumentPermission`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
 
 ### Create the role
 
@@ -334,6 +334,16 @@ The administrator MFA test and the custom policy test read `GetAccountAuthorizat
 
 The two port tests read every security group rule of each selected Region once. A rule fails when it is inbound, its source is `0.0.0.0/0` or `::/0`, and it allows a watched port over TCP, UDP or every protocol, a port range that contains the port included. The remote administration test watches ports 22 and 3389 (Security Hub CSPM EC2.53 and EC2.54) and names the network interfaces and instances that use each open group; the high-risk test watches the 24 ports of Security Hub CSPM EC2.19. Security Hub does not let anyone change either list, so neither is a setting. The volume test reads only volumes in use. The snapshot test fails on a snapshot of the account that every AWS account may restore, and on snapshot block public access that blocks only new sharing or is off; the AMI test fails on a public AMI of the account, disabled and deprecated ones included, and on AMI block public access that is off.
 
+The RDS tests read the RDS API of each selected Region, for every engine it lists, Aurora, DocumentDB and Neptune included, and read each listing to its last page, once per Region for all the RDS tests of a run. The public access test reads `PubliclyAccessible` of every DB instance (`rds:DescribeDBInstances`, Security Hub CSPM RDS.2). The encryption test reads every DB instance and DB cluster (`rds:DescribeDBClusters` as well, RDS.3 and RDS.27), and the snapshot encryption test reads the account's automated and manual DB snapshots and DB cluster snapshots (`rds:DescribeDBSnapshots` and `rds:DescribeDBClusterSnapshots`, RDS.4). Both read `StorageEncryptionType` first: `sse-kms` and `sse-rds` (an AWS owned key) are encrypted and `none` is not, because a resource encrypted with an AWS owned key reports `StorageEncrypted` false; without the type, the flag decides: `Encrypted` on a DB snapshot, `StorageEncrypted` on the others. A DB instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, because AWS says the cluster manages the encryption of its instances; one whose cluster is not among the DB clusters read is insufficient evidence. When the cluster listing fails, or leaves the encryption of a cluster unsaid, the evidence names `rds:DescribeDBClusters` and not `rds:DescribeDBInstances`, and the instances of those clusters are not judged a second time. The public snapshot test reads the account's manual DB snapshots and DB cluster snapshots and the restore attribute of each (`rds:DescribeDBSnapshotAttributes` and `rds:DescribeDBClusterSnapshotAttributes`, RDS.1): a snapshot every AWS account may restore (`all`) fails, one shared with named accounts does not. Automated snapshots cannot be shared, and snapshots other accounts share with this one are not read. An instance whose public access RDS does not report, an encryption state RDS does not report or document, or a restore attribute that could not be read is insufficient evidence that names the call and the resource. **Verify connection** probes each RDS action with a resource name that does not exist, so a probe reads nothing, and counts the permission as granted only when RDS answers that the resource was not found: a denial, `NotAuthorized` included, or any other error shows it as not granted.
+
+The DocumentDB tests read the same RDS actions, so they need no other permission. The encryption test asks `rds:DescribeDBClusters` for clusters of the engine `docdb` and reads their encryption the same way (Security Hub CSPM DocumentDB.1). The snapshot test keeps the engine `docdb` snapshots of the account's manual DB cluster snapshots and judges the restore attribute of each (DocumentDB.3); the DocumentDB references say `DescribeDBClusterSnapshots` does not support filters, so it sends none. A cluster or snapshot of another engine is dropped, and one whose engine RDS does not report is insufficient evidence that names it. Elastic clusters, which have their own API, are not read.
+
+The Neptune tests read the same way, with the engine `neptune` (Security Hub CSPM Neptune.1 and Neptune.3), and need no other permission either.
+
+The resource policy tests read, in each selected Region, the access policy of every SQS queue and SNS topic, the key policy of every customer managed KMS key (AWS managed keys are left out), the resource-based policy of every Lambda function, and the repository policy of every private ECR repository. A statement that allows everyone (`"Principal": "*"` or `"AWS": "*"`) fails unless one of its conditions limits it, with fixed values, to an organization, account, principal, source ARN, VPC, VPC endpoint, user ID or a source IP range no broader than /8 (IPv4) or /32 (IPv6), the cases [S3 counts as not public](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html#access-control-block-public-access-policy-status). Deny statements are not counted. A wildcard or a policy variable in the value of an otherwise limiting condition, such as `aws:SourceAccount` set to `*`, limits nothing. For KMS keys and Lambda functions the statement is open to everyone and fails, as Security Hub CSPM KMS.5 and Lambda.1 treat it; for SQS queues, SNS topics and ECR repositories the resource is insufficient evidence that names the condition key, as SQS.3 and SNS.4 do. A negated, `IfExists` or set operator, a condition with no values, `NotPrincipal` or a condition key the test does not know also never counts as limiting access: the resource is insufficient evidence that names the condition key. A policy read that fails, or a policy that cannot be parsed, is a gap that names the call and the resource. Evidence names each resource by its name, and a key by its key ID, never by a URL, an ARN or the account ID. When a result lists more resources than a recorded result can hold, it first keeps the first read of each call that could not be read in each Region, so that the result names every such call, then each Region's most important finding of each kind; then the failures, the resources the test could not judge and the reads that left gaps follow in that order, with the Regions taking turns. A finding too large to fit is left out, and the ones after it that fit are still kept. A Region that leaves findings out ends with the number it left out, and a Region that lists none of its findings says how many it has. The default SNS topic policy, which limits everyone to the owner's account with `aws:SourceOwner`, passes. In a key policy, [`kms:CallerAccount`](https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html#conditions-kms-caller-account) with a fixed account also limits a statement to that account. In a function policy, `lambda:FunctionUrlAuthType` and `lambda:InvokedViaFunctionUrl` never limit a statement, and a statement that lets Amazon S3 invoke the function fails unless `aws:SourceAccount` names the bucket owner with a fixed value (Security Hub CSPM Lambda.1); when its `aws:SourceAccount` condition uses a negated, `IfExists` or set operator, or has no values, the test cannot judge it and the function is insufficient evidence that names the key. The function URL test fails on every URL of a function or alias whose auth type is `NONE`.
+
+The Systems Manager document test reads, in each selected Region, who each document the account owns is shared with, and the block public sharing setting `/ssm/documents/console/public-sharing-permission`. It judges the union of the accounts the two lists of `DescribeDocumentPermission`, `AccountIds` and `AccountSharingInfoList`, name. It fails on a document shared with every AWS account (`all`), and on a setting other than `Disable`; turning the block on does not unshare a document that is already public. A document whose sharing cannot be read, such as one shared through AWS RAM or one whose lists hold an entry that names no account, and a Region with no such setting are insufficient evidence that names the call and the document. Evidence never names the accounts a document is shared with.
+
 ### The tests and their starter controls
 
 | Test | Starter controls |
@@ -356,6 +366,21 @@ The two port tests read every security group rule of each selected Region once. 
 | Attached EBS volumes encrypted | Encryption in transit and at rest |
 | No public EBS snapshots | Data masking and leakage prevention |
 | No public AMIs | Data masking and leakage prevention |
+| No publicly accessible RDS instance | Network security, Data masking and leakage prevention |
+| RDS instances and clusters encrypted at rest | Encryption in transit and at rest |
+| No public RDS or Aurora snapshots | Data masking and leakage prevention |
+| RDS and Aurora snapshots encrypted | Encryption in transit and at rest |
+| DocumentDB clusters encrypted at rest | Encryption in transit and at rest |
+| No public DocumentDB snapshots | Network security, Data masking and leakage prevention |
+| Neptune clusters encrypted at rest | Encryption in transit and at rest |
+| No public Neptune snapshots | Network security, Data masking and leakage prevention |
+| No public SQS queue policies | Access control rules, Network security, Data masking and leakage prevention |
+| No public SNS topic policies | Access control rules, Network security, Data masking and leakage prevention |
+| No public KMS key policies | Data masking and leakage prevention, Encryption in transit and at rest |
+| No public Lambda function policies | Network security, Access control rules |
+| Lambda function URLs require IAM authentication | Network security, Access control rules |
+| No public ECR repository policies | Data masking and leakage prevention, Access control rules |
+| No public Systems Manager documents | Data masking and leakage prevention, Access control rules |
 
 ### Check it works
 
@@ -549,6 +574,82 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 1. With a consenting Okta test org, set up the app as above, start the server and open **Okta** from **Connectors**. The screen lists the four scopes.
 2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
 3. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
+
+## Rippling setup
+
+The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and from the devices it runs one check: every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently. It reads with an API token that holds only read scopes and writes nothing to Rippling.
+
+### Create the API token
+
+1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission and go to **Developer** > **API credentials** > **New API token**. Creating a token notifies its owner, the API token admins and the company's super and full admins.
+2. Choose an owner who stays employed, ideally a dedicated service admin account. Rippling revokes a token when its owner is terminated, ownership does not move to anyone else, and a token unused for more than 30 days expires: keep a schedule on so the token is used at least weekly.
+3. The owner's own permission profile must be able to view every worker, department and device: a token returns only what both the profile and its scopes allow.
+4. Select exactly these scopes and no `.read-write` scope:
+
+   | Scope | What it lets the connector read |
+   | --- | --- |
+   | `workers.read` | Each person's status, start and end dates, work email, manager and title, and whose each device is (`GET /workers/`). |
+   | `departments.read` | The name of each person's department in the roster (`GET /departments/`). |
+   | `devices.read` | The devices Rippling IT manages, with their platform, encryption state and last sync (`GET /devices/`). |
+
+The device check needs Rippling IT. Rippling's token page says some APIs need a separate entitlement from the Rippling account manager.
+
+### Connect the server
+
+Configure shared OIDC sign-in first; the connector refuses to start without it and in public demo mode. Put only the token in a file readable by the app container's UID 10001 and mount it read-only. The token is read from the file when each run starts, so replacing the file needs no restart. It stays in memory: it is never stored, returned, logged or written to a receipt.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | The workspace that owns the connector. |
+| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. |
+| `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` | The device platforms in scope, comma separated: any of `MACOS`, `WINDOWS`, `IOS`, `IPADOS`. No default. |
+| `OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC` | The most whole days since a device last synced with device management before its encryption state is too old to decide on; at least 1. No default. |
+
+The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. A run made while one was not set never counts, also after the parameter is set: coverage counts again with the first run made with both set. The app refuses to start when a parameter is malformed, and the error names the setting.
+
+**Connectors** lists Rippling from the connector inventory, like Okta: its health, latest run and next run, and **Disconnect** and **Reconnect** in its actions menu. A disconnected Rippling runs nothing, on demand or on a schedule, until it is reconnected.
+
+The schedule is not a setting: an operator sets it on the Rippling screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (`POST /api/connectors/rippling/schedule`). Once it is on, **Edit schedule** and **Disable schedule** in the screen's menu change or stop it. **Run now** runs the check on demand. Every schedule change is an Activity entry.
+
+### People roster
+
+Each run lists every worker, then every department, following `next_link` until Rippling returns none. A link to another host or back to a page already read is refused as an invalid answer, and a later page that fails is a pagination gap. A request names no fields: it asks for a page of 100 and Rippling sends every field the token may see, so the connector keeps only the fields it reads and drops the rest as it reads a page. Before it reads any record of a page, it checks the page's `__meta.redacted_fields` against the fields it keeps. When the token owner's permission profile hides one of them, that listing stops there, whatever shape the hidden field has in the records: the scope counts as granted, and what needs the listing is insufficient evidence. A hidden field the connector does not read changes nothing. A record served on two pages counts once, as it was read last.
+
+A roster is complete only when both listings were read in full. A roster read in part lists nobody, matches nobody when another source looks a person up, and is never used to decide.
+
+When Rippling answers that the rate limit is reached, the connector waits as long as `Retry-After` asks, in seconds or as an HTTP date, and asks again. A `Retry-After` of zero, or a date already past, asks for no wait, so the connector waits the backoff the Google Workspace reads follow instead: one second, doubling each time up to sixteen. A request is asked again at most five times, then the listing stops as rate limited. A wait that would end after the run's time is up, an answer with no `Retry-After`, and one that cannot be read (not whole seconds and not a date, a negative number, or one too large) stop the listing as rate limited at once.
+
+A token Rippling refuses is revoked, and the connection's health says so, when every listing failed, one of them for the token, and none read anything. A listing that answered, even with no record, read the company, so a refusal on another listing leaves the run recorded as it read. A listing that stopped for another reason before it read anything leaves its scope not checked.
+
+Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINATED` is a leaver, `HIRED`, `ACCEPTED` and `INIT` have not started), start and end dates, work email, manager, department and title. No personal email, address, birth date, pay or other field is kept.
+
+**Joiners and leavers** on the Rippling screen lists the people whose start or end date falls in the period an operator chooses, both days included (`GET /api/connectors/rippling/joiners-and-leavers?from=YYYY-MM-DD&to=YYYY-MM-DD`). There is no default period. The list comes from the latest run's roster; when that roster was not read in full the API answers `409 roster_incomplete` and the screen lists nobody.
+
+### What the device check decides
+
+The check reads every device and decides each one in this order:
+
+- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` are out of scope and not listed.
+- While a parameter is not set, every other device is **Not decided**.
+- A device Rippling does not say is managed is **Management not reported**, one with no lifecycle state is **Lifecycle not reported**, and one with no platform, or one the connector does not know, is **Unknown platform**.
+- A device that last synced longer ago than the sync window, or never, is **Sync too old**, whatever encryption state it reports.
+- Otherwise a device that reports its disk encrypted is **Encrypted**, one that reports it not encrypted is **Not encrypted**, and one that reports no state is **No encryption state**.
+
+While a parameter is not set, the run is insufficient evidence. Otherwise it fails when any device in scope is not encrypted, even if another part was incomplete. It passes when every device in scope is encrypted, the worker and device listings were read in full, and at least one device is in scope. Anything else is insufficient evidence.
+
+The recorded check counts every device in scope. It lists each device that is not encrypted first, then each undecided one, then each encrypted one, as many as the exported check holds; one more line says how many devices are counted and not listed, and the run's receipt holds each of them.
+
+Each run is recorded as an Evidence check through the shared connector contract (rule `rippling.device-disk-encryption`), with health recorded on its own. The check is mapped to the starter controls for endpoint management and encryption.
+
+### Replay a run
+
+Each run keeps a receipt with everything the rule read: the parameters, the workers, departments and devices, the missing scopes and the errors that stopped a listing. The receipt names its rule version and replays offline to the same outcome. The check itself is exported and verified like any connector check (see [Replay a connector check](#replay-a-connector-check)).
+
+### Check it works
+
+1. With a consenting Rippling test company, create the token as above, add the settings, start the server and open **Rippling** from **Connectors**. The screen lists the three scopes and both parameters.
+2. Choose **Run now**. When the run ends, the screen shows the outcome, how many devices in scope are encrypted, one row for each device in scope, and the roster's counts by status. Choose a period under **Joiners and leavers** and choose **Show**.
+3. Find the check under **Evidence** and the test in **Tests**. Take `devices.read` away from the token and run again: the screen names the missing scope and the result is insufficient evidence.
 
 ## Google Cloud setup
 

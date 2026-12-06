@@ -19,6 +19,7 @@ export type Check = CheckDetailResponse["check"];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
+export type SelfReportedSource = components["schemas"]["SelfReportedSource"];
 export type ConnectorHealth = components["schemas"]["ConnectorHealth"];
 
 export class ApiError extends Error {
@@ -29,7 +30,12 @@ export class ApiError extends Error {
 }
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
-const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta"]);
+/** Every status the API reports for a check, as a decoder accepts it. */
+export function isCheckStatus(value: unknown): value is CheckStatus {
+  return typeof value === "string" && validCheckStatuses.has(value);
+}
+
+const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
@@ -126,6 +132,9 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
     ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
   };
 }
 
@@ -165,6 +174,11 @@ function decodeObservation(value: unknown): Observation {
   };
 }
 
+/** Whether `value` lists only coverage reasons the API names. */
+export function isCoverageReasons(value: unknown): value is CheckSource["coverageReasons"] {
+  return Array.isArray(value) && value.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason));
+}
+
 export function decodeCheckSource(value: unknown): CheckSource {
   if (
     !isRecord(value)
@@ -173,8 +187,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
     || typeof value.targetName !== "string"
     || typeof value.coverage !== "string"
     || !validCoverage.has(value.coverage)
-    || !Array.isArray(value.coverageReasons)
-    || !value.coverageReasons.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason))
+    || !isCoverageReasons(value.coverageReasons)
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
@@ -187,6 +200,41 @@ export function decodeCheckSource(value: unknown): CheckSource {
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
     health: value.health as CheckSource["health"],
   };
+}
+
+const selfReportedCoverage: ReadonlySet<string> = new Set<SelfReportedSource["coverage"]>(["complete", "incomplete", "not_stated"]);
+
+/** The custom rule and API token behind a self-reported check, which a script pushed. */
+export function decodeSelfReported(value: unknown): SelfReportedSource {
+  if (
+    !isRecord(value)
+    || typeof value.ruleId !== "string"
+    || typeof value.ruleTitle !== "string"
+    || typeof value.tokenName !== "string"
+    || typeof value.coverage !== "string"
+    || !selfReportedCoverage.has(value.coverage)
+    || (value.coverageReason !== null && typeof value.coverageReason !== "string")
+  ) {
+    throw new Error("Invalid self-reported source payload");
+  }
+  return {
+    ruleId: value.ruleId,
+    ruleTitle: value.ruleTitle,
+    tokenName: value.tokenName,
+    coverage: value.coverage as SelfReportedSource["coverage"],
+    coverageReason: value.coverageReason,
+  };
+}
+
+/** Whether a payload's self-reported source is absent, as on a connector check, or well formed. */
+export function isOptionalSelfReported(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  try {
+    decodeSelfReported(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function decodeCheck(value: unknown): Check {
@@ -219,6 +267,9 @@ function decodeCheck(value: unknown): Check {
     observations: value.observations.map(decodeObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
     ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
   };
 }
 

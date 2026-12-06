@@ -283,6 +283,19 @@ The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's 
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
+### Custom rules and pushed results
+
+A custom rule covers a check no connector makes, such as a backup restore test. A member who manages the program defines it on **Tests** with an identifier, what it checks, when it passes, when it fails and how many hours may pass between results. A token with the `push_results` scope names the custom rules it reports for, and sends each result to that rule:
+
+```sh
+curl -X POST -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" -H "Idempotency-Key: restore-2026-12-06-orders" \
+  -H "Content-Type: application/json" http://127.0.0.1:3000/api/v1/custom-rules/backups.restore-tested/results \
+  -d '{"subject":"orders-db","observedAt":"2026-12-06T04:00:00Z","outcome":"passed","coverage":{"state":"complete"},
+       "observations":[{"label":"Restore","detail":"Restored 48 tables and read every one back."}]}'
+```
+
+The result is stored as a check labelled self-reported with the token's name. Only `"coverage": {"state": "complete"}` keeps the reported outcome; `{"state": "incomplete", "reason": "…"}` keeps a failure and turns anything else into insufficient evidence, and a result with no coverage statement is insufficient evidence. The same `Idempotency-Key` from the same token stores one result: a repeat answers `200` with it, and a different body under that key `409 idempotency_key_reused`. A coverage statement with any other member, an observation time outside the years 1 to 9999 and a request with more than one `Idempotency-Key` are refused with `400`. A rule outside the token's scope, or a path that names no rule, is refused with `403 scope_not_granted`, and a push token reads no status, evidence or record. A rule with no result within its interval shows as not reported. **Tests** lists custom rules from `GET /api/test-catalog/custom-rules`, a page at a time, with how many subjects' latest results passed, failed, lacked evidence or did not apply.
+
 ## Connector credentials
 
 See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.

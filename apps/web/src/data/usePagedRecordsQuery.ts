@@ -65,6 +65,8 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   return {
     page,
     status,
+    /** Whether a read is in flight, the first page's refresh included, while `status` still says `ready`. */
+    busy,
     load: (before: string | null = null) => {
       if (busy || unavailable) return;
       void (before === null ? query.refetch() : query.fetchNextPage());

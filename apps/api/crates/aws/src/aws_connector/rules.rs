@@ -234,8 +234,195 @@ pub(crate) const PUBLIC_IMAGES: RuleIdentity = identity(
     "No AMI of the account is public, and AMI block public access is on in every selected Region.",
 );
 
+pub(crate) const RDS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-rds-not-public",
+    "aws-rds-not-public@1",
+    "aws-rds-not-public",
+    &["ec2:DescribeRegions", "rds:DescribeDBInstances"],
+    "No publicly accessible RDS instance",
+    "No DB instance the RDS API lists, of any engine, is publicly accessible in any selected Region.",
+);
+
+pub(crate) const RDS_ENCRYPTED: RuleIdentity = identity(
+    "aws-rds-encrypted",
+    "aws-rds-encrypted@1",
+    "aws-rds-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBClusters",
+    ],
+    "RDS instances and clusters encrypted at rest",
+    "Every DB instance and DB cluster the RDS API lists, of any engine, is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const RDS_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-rds-snapshots-not-public",
+    "aws-rds-snapshots-not-public@1",
+    "aws-rds-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBSnapshots",
+        "rds:DescribeDBSnapshotAttributes",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public RDS or Aurora snapshots",
+    "No manual DB snapshot or DB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
+pub(crate) const RDS_SNAPSHOTS_ENCRYPTED: RuleIdentity = identity(
+    "aws-rds-snapshots-encrypted",
+    "aws-rds-snapshots-encrypted@1",
+    "aws-rds-snapshots-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBSnapshots",
+        "rds:DescribeDBClusterSnapshots",
+    ],
+    "RDS and Aurora snapshots encrypted",
+    "Every DB snapshot and DB cluster snapshot of the account, automated or manual, is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const DOCUMENTDB_ENCRYPTED: RuleIdentity = identity(
+    "aws-documentdb-cluster-encrypted-at-rest",
+    "aws-documentdb-cluster-encrypted-at-rest@1",
+    "aws-documentdb-cluster-encrypted-at-rest",
+    &["ec2:DescribeRegions", "rds:DescribeDBClusters"],
+    "DocumentDB clusters encrypted at rest",
+    "Every Amazon DocumentDB cluster is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-documentdb-manual-snapshot-not-public",
+    "aws-documentdb-manual-snapshot-not-public@1",
+    "aws-documentdb-manual-snapshot-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public DocumentDB snapshots",
+    "No manual Amazon DocumentDB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
+pub(crate) const NEPTUNE_ENCRYPTED: RuleIdentity = identity(
+    "aws-neptune-encrypted-at-rest",
+    "aws-neptune-encrypted-at-rest@1",
+    "aws-neptune-encrypted-at-rest",
+    &["ec2:DescribeRegions", "rds:DescribeDBClusters"],
+    "Neptune clusters encrypted at rest",
+    "Every Amazon Neptune DB cluster is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const NEPTUNE_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-neptune-snapshots-not-public",
+    "aws-neptune-snapshots-not-public@1",
+    "aws-neptune-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public Neptune snapshots",
+    "No manual Amazon Neptune DB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
+pub(crate) const QUEUE_POLICY: RuleIdentity = identity(
+    "aws-sqs-queue-policy-not-public",
+    "aws-sqs-queue-policy-not-public@1",
+    "aws-sqs-queue-policy-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "sqs:ListQueues",
+        "sqs:GetQueueAttributes",
+    ],
+    "No public SQS queue policies",
+    "No SQS queue policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
+pub(crate) const TOPIC_POLICY: RuleIdentity = identity(
+    "aws-sns-topic-policy-not-public",
+    "aws-sns-topic-policy-not-public@1",
+    "aws-sns-topic-policy-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "sns:ListTopics",
+        "sns:GetTopicAttributes",
+    ],
+    "No public SNS topic policies",
+    "No SNS topic policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
+pub(crate) const KEY_POLICY: RuleIdentity = identity(
+    "aws-kms-keys-not-public",
+    "aws-kms-keys-not-public@1",
+    "aws-kms-keys-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "kms:ListKeys",
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+    ],
+    "No public KMS key policies",
+    "No customer managed KMS key policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
+pub(crate) const FUNCTION_POLICY: RuleIdentity = identity(
+    "aws-lambda-not-public",
+    "aws-lambda-not-public@1",
+    "aws-lambda-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "lambda:ListFunctions",
+        "lambda:GetPolicy",
+    ],
+    "No public Lambda function policies",
+    "No Lambda function policy in any selected Region allows everyone without a condition that limits access to named callers, or lets Amazon S3 invoke a function without aws:SourceAccount.",
+);
+
+pub(crate) const FUNCTION_URL_AUTH: RuleIdentity = identity(
+    "aws-lambda-function-url-auth",
+    "aws-lambda-function-url-auth@1",
+    "aws-lambda-function-url-auth",
+    &[
+        "ec2:DescribeRegions",
+        "lambda:ListFunctions",
+        "lambda:ListFunctionUrlConfigs",
+    ],
+    "Lambda function URLs require IAM authentication",
+    "Every Lambda function URL in every selected Region has the auth type AWS_IAM.",
+);
+
+pub(crate) const REPOSITORY_POLICY: RuleIdentity = identity(
+    "aws-ecr-no-public-repository-policy",
+    "aws-ecr-no-public-repository-policy@1",
+    "aws-ecr-no-public-repository-policy",
+    &[
+        "ec2:DescribeRegions",
+        "ecr:DescribeRepositories",
+        "ecr:GetRepositoryPolicy",
+    ],
+    "No public ECR repository policies",
+    "No ECR repository policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
+pub(crate) const PUBLIC_DOCUMENTS: RuleIdentity = identity(
+    "aws-ssm-documents-not-public",
+    "aws-ssm-documents-not-public@1",
+    "aws-ssm-documents-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "ssm:ListDocuments",
+        "ssm:DescribeDocumentPermission",
+        "ssm:GetServiceSetting",
+    ],
+    "No public Systems Manager documents",
+    "No Systems Manager document the account owns is shared with every AWS account, and block public sharing is on in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 18] = [
+pub const ALL: [RuleIdentity; 33] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -254,6 +441,21 @@ pub const ALL: [RuleIdentity; 18] = [
     VOLUMES_ENCRYPTED,
     PUBLIC_SNAPSHOTS,
     PUBLIC_IMAGES,
+    RDS_NOT_PUBLIC,
+    RDS_ENCRYPTED,
+    RDS_SNAPSHOTS_NOT_PUBLIC,
+    RDS_SNAPSHOTS_ENCRYPTED,
+    DOCUMENTDB_ENCRYPTED,
+    DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    NEPTUNE_ENCRYPTED,
+    NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+    QUEUE_POLICY,
+    TOPIC_POLICY,
+    KEY_POLICY,
+    FUNCTION_POLICY,
+    FUNCTION_URL_AUTH,
+    REPOSITORY_POLICY,
+    PUBLIC_DOCUMENTS,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -510,5 +712,262 @@ pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
         passes_when: "No AMI of the account is public, and AMI block public access is on, in every selected Region.",
         fails_when: "An AMI of the account is public, or AMI block public access is off.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
+    }],
+);
+
+/// When an RDS listing or answer cannot settle a test.
+const RDS_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report the field the test reads. The result names the call and every Region that could not be read.";
+
+pub const CATALOG_RDS_NOT_PUBLIC: CatalogRule = catalog(
+    RDS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Modify each listed DB instance so it is not publicly accessible, and keep its security group closed to the internet.",
+    &[RuleVersion {
+        version: "aws-rds-not-public@1",
+        checks: "The PubliclyAccessible setting of every DB instance RDS DescribeDBInstances lists in each selected Region, DocumentDB and Neptune instances included, as Security Hub CSPM RDS.2 does.",
+        passes_when: "No DB instance is publicly accessible, or there is none, in every selected Region.",
+        fails_when: "A DB instance is publicly accessible; the result names it and its engine.",
+        insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RDS_ENCRYPTED: CatalogRule = catalog(
+    RDS_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption cannot be turned on in place: restore the database from an encrypted copy of a snapshot and retire the plain one.",
+    &[RuleVersion {
+        version: "aws-rds-encrypted@1",
+        checks: "The encryption at rest of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included (Security Hub CSPM RDS.3 and RDS.27). StorageEncryptionType is read first, because a resource encrypted with an AWS owned key reports StorageEncrypted false; without it, StorageEncrypted decides. A DB instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, which AWS makes the owner of that encryption.",
+        passes_when: "Every DB instance and DB cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A DB instance or DB cluster is not encrypted at rest; the result names it and its engine.",
+        insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RDS_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    RDS_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-rds-snapshots-not-public@1",
+        checks: "The restore attribute of every manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.1). Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no restore attribute. The result names the call, the snapshots and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_RDS_SNAPSHOTS_ENCRYPTED: CatalogRule = catalog(
+    RDS_SNAPSHOTS_ENCRYPTED,
+    REGION_SCOPE,
+    "Copy each listed snapshot with encryption and delete the plain copy.",
+    &[RuleVersion {
+        version: "aws-rds-snapshots-encrypted@1",
+        checks: "The encryption at rest of every automated and manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.4). StorageEncryptionType is read first; without it, Encrypted or StorageEncrypted decides.",
+        passes_when: "Every snapshot is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A snapshot is not encrypted at rest; the result names it and its engine.",
+        insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+/// When the clusters of one engine cannot settle a test.
+const ENGINE_CLUSTER_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report a cluster's engine or encryption state. The result names the call and every Region that could not be read.";
+
+/// When the manual cluster snapshots of one engine cannot settle a test.
+const ENGINE_SNAPSHOT_READ_FAILURE: &str = "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no engine or no restore attribute. The result names the call, the snapshots and every Region that could not be read.";
+
+pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
+    DOCUMENTDB_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption cannot be changed after a cluster is created: restore a copy of a snapshot into a new encrypted cluster and retire the old one.",
+    &[RuleVersion {
+        version: "aws-documentdb-cluster-encrypted-at-rest@1",
+        checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter docdb in each selected Region; a cluster of another engine is dropped (Security Hub CSPM DocumentDB.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
+        passes_when: "Every DocumentDB cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A DocumentDB cluster is not encrypted at rest; the result names it.",
+        insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-documentdb-manual-snapshot-not-public@1",
+        checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is docdb, in each selected Region (Security Hub CSPM DocumentDB.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual DocumentDB cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual DocumentDB cluster snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_NEPTUNE_ENCRYPTED: CatalogRule = catalog(
+    NEPTUNE_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption can only be set when a cluster is created: create an encrypted cluster and restore the data into it.",
+    &[RuleVersion {
+        version: "aws-neptune-encrypted-at-rest@1",
+        checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter neptune in each selected Region; a cluster of another engine is dropped (Security Hub CSPM Neptune.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
+        passes_when: "Every Neptune cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A Neptune cluster is not encrypted at rest; the result names it.",
+        insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_NEPTUNE_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-neptune-snapshots-not-public@1",
+        checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is neptune, in each selected Region (Security Hub CSPM Neptune.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual Neptune cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual Neptune cluster snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
+    }],
+);
+
+/// What a resource policy test checks: the policies it reads, then what makes a statement of
+/// one open to everyone, as S3 defines a policy that is not public.
+/// https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html#access-control-block-public-access-policy-status
+macro_rules! policy_checks {
+    ($reads:literal, unjudged $(, $more:literal)?) => {
+        policy_checks!(
+            $reads,
+            " A wildcard or a policy variable in the value of such a condition, for example aws:SourceAccount set to *, leaves the statement unjudged: the result is insufficient evidence, not a failure."
+            $(, $more)?
+        )
+    };
+    ($reads:literal, open $(, $more:literal)?) => {
+        policy_checks!(
+            $reads,
+            " A wildcard or a policy variable in the value of such a condition, for example aws:SourceAccount set to *, limits nothing: the statement is open to everyone and the result fails."
+            $(, $more)?
+        )
+    };
+    ($reads:literal, $wildcards:literal $(, $more:literal)?) => {
+        concat!(
+            $reads,
+            " An Allow statement whose principal is * or AWS * is open to everyone unless one of its conditions limits it, with fixed values, to an organization, account, principal, source ARN, VPC, VPC endpoint, user ID or a source IP range no broader than /8 (IPv4) or /32 (IPv6). Deny statements are not counted.",
+            $wildcards
+            $(, " ", $more)?
+        )
+    };
+}
+
+/// When a resource policy test cannot settle a Region.
+const POLICY_INSUFFICIENT: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable in a value, a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
+
+/// The same for a test where a wildcard or policy variable in a limiting condition fails the
+/// statement instead (Lambda.1); a statement that lets Amazon S3 invoke the function is
+/// unjudged the same way when its aws:SourceAccount condition is one the test cannot judge.
+const POLICY_INSUFFICIENT_OPEN_WILDCARDS: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. A statement that lets Amazon S3 invoke the function is insufficient evidence too when its aws:SourceAccount condition uses a negated, IfExists or set operator, or has an empty value list. The result names the call or the condition key, the resource and every Region that could not be read.";
+
+pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
+    QUEUE_POLICY,
+    REGION_SCOPE,
+    "Remove the statement that allows everyone from the queue's access policy, or limit it with a condition such as aws:SourceArn or aws:SourceAccount.",
+    &[RuleVersion {
+        version: "aws-sqs-queue-policy-not-public@1",
+        checks: policy_checks!(
+            "The access policy of every SQS queue in each selected Region (Security Hub CSPM SQS.3).",
+            unjudged
+        ),
+        passes_when: "No queue policy has such a statement, or a queue has no policy.",
+        fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
+    }],
+);
+
+pub const CATALOG_TOPIC_POLICY: CatalogRule = catalog(
+    TOPIC_POLICY,
+    REGION_SCOPE,
+    "Remove the statement that allows everyone from the topic's access policy, or limit it with a condition such as aws:SourceOwner, aws:SourceAccount or aws:PrincipalOrgID.",
+    &[RuleVersion {
+        version: "aws-sns-topic-policy-not-public@1",
+        checks: policy_checks!(
+            "The access policy of every SNS topic in each selected Region (Security Hub CSPM SNS.4).",
+            unjudged
+        ),
+        passes_when: "No topic policy has such a statement. The default topic policy, which limits everyone to the topic owner's account with aws:SourceOwner, passes.",
+        fails_when: "A topic policy allows everyone without such a condition; the result names the topic and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
+    }],
+);
+
+pub const CATALOG_KEY_POLICY: CatalogRule = catalog(
+    KEY_POLICY,
+    REGION_SCOPE,
+    "Replace the statement that allows everyone in the key policy with the principals that use the key, or limit it with a condition such as kms:CallerAccount or aws:PrincipalOrgID.",
+    &[RuleVersion {
+        version: "aws-kms-keys-not-public@1",
+        checks: policy_checks!(
+            "The key policy of every customer managed KMS key in each selected Region (Security Hub CSPM KMS.5); AWS managed keys are left out.",
+            open,
+            "kms:CallerAccount with a fixed account also limits a statement to that account's identities, as KMS documents."
+        ),
+        passes_when: "No customer managed key policy has such a statement.",
+        fails_when: "A key policy allows everyone without such a condition; the result names the key ID and the statement.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; DescribeKey did not say who manages a key; a key policy could not be read or parsed, for example because the key's state does not allow it; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the key and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_FUNCTION_POLICY: CatalogRule = catalog(
+    FUNCTION_POLICY,
+    REGION_SCOPE,
+    "Remove the permission that allows everyone from the function policy, or limit it with a condition such as aws:SourceArn or aws:PrincipalOrgID; give each Amazon S3 permission an aws:SourceAccount condition that names the bucket owner.",
+    &[RuleVersion {
+        version: "aws-lambda-not-public@1",
+        checks: policy_checks!(
+            "The resource-based policy of every Lambda function in each selected Region (Security Hub CSPM Lambda.1); policies of published versions and aliases are not read.",
+            open,
+            "lambda:FunctionUrlAuthType and lambda:InvokedViaFunctionUrl say how a caller reaches the function, never who it is, so they never limit a statement. A statement that lets Amazon S3 (s3.amazonaws.com) invoke the function fails unless aws:SourceAccount names the bucket owner with a fixed value; when its aws:SourceAccount condition uses a negated, IfExists or set operator, or has an empty value list, the test cannot judge it and the result is insufficient evidence."
+        ),
+        passes_when: "No function policy has such a statement, or a function has no policy.",
+        fails_when: "A function policy allows everyone without such a condition, or lets Amazon S3 invoke the function without aws:SourceAccount or with a wildcard or policy variable as its value; the result names the function and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT_OPEN_WILDCARDS,
+    }],
+);
+
+pub const CATALOG_FUNCTION_URL_AUTH: CatalogRule = catalog(
+    FUNCTION_URL_AUTH,
+    REGION_SCOPE,
+    "Change the function URL's auth type to AWS_IAM and give its callers lambda:InvokeFunctionUrl, or delete the URL.",
+    &[RuleVersion {
+        version: "aws-lambda-function-url-auth@1",
+        checks: "The auth type of every URL of every Lambda function, an alias's URL included, in each selected Region.",
+        passes_when: "Every function URL has the auth type AWS_IAM, or no function has a URL.",
+        fails_when: "A function URL has the auth type NONE, so anyone with the URL may call it; the result names the function and the alias.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or a URL has an auth type Lambda did not document when the test was written. The result names the call, the function and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_REPOSITORY_POLICY: CatalogRule = catalog(
+    REPOSITORY_POLICY,
+    REGION_SCOPE,
+    "Remove the statement that allows everyone from the repository policy, or limit it with a condition such as aws:PrincipalOrgID or aws:SourceAccount. Use a public registry for images meant for everyone.",
+    &[RuleVersion {
+        version: "aws-ecr-no-public-repository-policy@1",
+        checks: policy_checks!(
+            "The repository policy of every private ECR repository in each selected Region.",
+            unjudged
+        ),
+        passes_when: "No repository policy has such a statement, or a repository has no policy.",
+        fails_when: "A repository policy allows everyone without such a condition, so anyone may pull or push images as the statement allows; the result names the repository and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
+    }],
+);
+
+pub const CATALOG_PUBLIC_DOCUMENTS: CatalogRule = catalog(
+    PUBLIC_DOCUMENTS,
+    REGION_SCOPE,
+    "Stop sharing each listed document with all accounts, and turn on block public sharing for Systems Manager documents in each Region.",
+    &[RuleVersion {
+        version: "aws-ssm-documents-not-public@1",
+        checks: "Who each Systems Manager document the account owns is shared with (Security Hub CSPM SSM.4), and the block public sharing setting /ssm/documents/console/public-sharing-permission (SSM.7), in each selected Region.",
+        passes_when: "No document the account owns is shared with every AWS account, and the setting is Disable, which blocks public sharing, in every selected Region.",
+        fails_when: "A document is shared with every AWS account, or the setting is not Disable. Turning the block on does not unshare a document that is already public. The result names each public document.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, for example DescribeDocumentPermission for a document shared through AWS RAM; or the Region has no public sharing setting. The result names the call, the document and every Region that could not be read.",
     }],
 );

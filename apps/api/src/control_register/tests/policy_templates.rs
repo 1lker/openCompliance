@@ -61,47 +61,42 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         .iter()
         .map(|template| template["id"].as_str().unwrap())
         .collect();
-    let required_slugs = [
-        "acceptable-use-policy",
-        "access-control-policy",
-        "backup-policy",
-        "business-continuity-policy",
-        "change-management-policy",
-        "cryptography-and-key-management-policy",
-        "data-protection-policy",
-        "incident-response-policy",
-        "information-security-policy",
-        "logging-and-monitoring-policy",
-        "risk-management-policy",
-        "supplier-security-policy",
-    ];
-    for slug in required_slugs {
-        assert!(
-            returned_ids.contains(slug),
-            "missing shipped required policy slug: {slug}"
-        );
-    }
-    let primary_controls: HashSet<&str> = templates
-        .iter()
-        .filter_map(|template| template["shippedPrimaryStarterControl"].as_str())
-        .collect();
-    let pack_required_controls: HashSet<&str> = [
+    let shipped_packs = [
         ("aicpa-soc2-security", "2017"),
         ("iso-iec-27001", "2022"),
         ("eu-gdpr", "2016-679"),
+        ("tr-kvkk", "6698-2024"),
+        ("tr-big-rehberi", "1.1-2026-03"),
+        ("au-essential-eight", "2023-11-ism-2026.09.4"),
         ("eu-nis2", "2022-2555-2024-2690"),
         ("eu-dora", "2022-2554-l2-2024-2025"),
         ("eu-ai-act", "2024-1689-2026-07-27"),
         ("eu-cra", "2024-2847"),
         ("uk-gdpr", "2016-679-uk-2026-09-30"),
         ("uk-cyber-essentials", "v3.3"),
-    ]
-    .into_iter()
-    .flat_map(|(framework, edition)| {
-        crate::framework_packs::catalogue::required_policies(framework, edition)
-    })
-    .map(|item| item.starter_control.as_str())
-    .collect();
+    ];
+    let listed = || {
+        shipped_packs.into_iter().flat_map(|(framework, edition)| {
+            crate::framework_packs::catalogue::required_policies(framework, edition)
+        })
+    };
+    // Every policy a shipped pack lists is served, flagged as a shipped required policy, and no
+    // other template carries the flag.
+    let required_slugs: HashSet<&str> = listed().map(|item| item.policy.as_str()).collect();
+    assert_eq!(required_slugs.len(), 15);
+    let flagged: HashSet<&str> = templates
+        .iter()
+        .filter(|template| template["inShippedRequiredPolicies"] == true)
+        .map(|template| template["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(flagged, required_slugs);
+    assert!(required_slugs.is_subset(&returned_ids));
+    let primary_controls: HashSet<&str> = templates
+        .iter()
+        .filter_map(|template| template["shippedPrimaryStarterControl"].as_str())
+        .collect();
+    let pack_required_controls: HashSet<&str> =
+        listed().map(|item| item.starter_control.as_str()).collect();
     assert_eq!(primary_controls, pack_required_controls);
 
     for template in templates {

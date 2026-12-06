@@ -262,6 +262,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/framework-packs(?:\?|$)/, { packs: [] }],
     [/\/api\/workspace\/activity(?:\?|$)/, { events: [activityEvent], nextBefore: null }],
     [/\/api\/test-catalog(?:\?|$)/, { entries: [], unknown: [] }],
+    [/\/api\/test-catalog\/custom-rules(?:\?|$)/, { rules: [], nextAfter: null, total: 0 }],
     [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],

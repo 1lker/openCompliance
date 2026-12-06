@@ -10,7 +10,7 @@ use axum::{
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use assurance::{
@@ -26,6 +26,7 @@ use crate::{
     access::{self, Member},
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
+    checks::SelfReportedSource,
     control_register::{applicability_statements::StatementHeader, positive_id},
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
@@ -60,6 +61,7 @@ macro_rules! team_open {
 }
 pub use crate::team_open;
 
+pub mod added_evidence;
 pub mod applicability_statement;
 pub mod assurance;
 pub mod continuity;
@@ -178,6 +180,10 @@ pub(crate) enum PinnedSelection {
         evidence_revision_digest: String,
         /// The check's title in the pinned revision.
         title: String,
+        /// Present when a script reported the check for a custom rule through an API token: the
+        /// result is self-reported.
+        #[serde(rename = "selfReported", skip_serializing_if = "Option::is_none")]
+        self_reported: Option<SelfReportedSource>,
     },
     Report {
         #[serde(rename = "findingId")]
@@ -414,13 +420,65 @@ pub struct AuditEngagementDetail {
     /// Policy revisions in force on the as-of date or during the period.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policies: Vec<policies::SelectedPolicy>,
+    review_summary: ReviewSummary,
+}
+
+/// The selected checks and external reports by the latest disposition the audit team recorded on
+/// each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
+/// yet). Other kinds carry no disposition, so they are not counted.
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSummary {
+    accepted: i64,
+    flagged: i64,
+    waiting_for_review: i64,
+}
+
+async fn review_summary(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<ReviewSummary, ApiFailure> {
+    sqlx::query_as(
+        "WITH latest AS (
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id
+                       AND f.kind = 'disposition' AND f.check_id = c.check_id
+                       AND f.evidence_revision_digest = c.evidence_revision_digest
+                     ORDER BY f.id DESC LIMIT 1) AS disposition
+             FROM audit_engagement_checks c WHERE c.workspace_id = $1 AND c.engagement_id = $2
+             UNION ALL
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = r.workspace_id AND f.engagement_id = r.engagement_id
+                       AND f.kind = 'disposition' AND f.finding_id = r.finding_id AND f.report_id = r.report_id
+                     ORDER BY f.id DESC LIMIT 1)
+             FROM audit_engagement_reports r WHERE r.workspace_id = $1 AND r.engagement_id = $2)
+         SELECT count(*) FILTER (WHERE disposition = 'accepted') AS accepted,
+                count(*) FILTER (WHERE disposition IN ('follow_up_requested', 'exception_noted')) AS flagged,
+                count(*) FILTER (WHERE disposition IS NULL) AS waiting_for_review
+         FROM latest",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditCheckEvidence {
     access: Member,
     #[serde(flatten)]
     receipt: Receipt,
+    /// The exception recorded on this exact check revision: its proposer, owner, reason and
+    /// expiry, and once decided its approver, the role they decided as and whether they approved
+    /// it without an independent approver. Read-only here: management decides it, never the
+    /// audit team. Null when the revision has none.
+    #[schema(required = true)]
+    exception: Option<check_review::exceptions::CheckException>,
+    /// The approved exception that covered this failed connector run when it arrived, if one did.
+    #[schema(required = true)]
+    covered_by: Option<check_review::exceptions::coverage::CoveringException>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -695,6 +753,7 @@ pub async fn read(
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
     let policies = policies::selected(&mut tx, &engagement, false).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
+    let review_summary = review_summary(&mut tx, &engagement).await?;
     if selections.len()
         + vendor_ids.len()
         + manual_evidence_selections.len()
@@ -731,6 +790,7 @@ pub async fn read(
         vendor_ids,
         document_versions,
         policies,
+        review_summary,
     }))
 }
 
@@ -742,22 +802,24 @@ async fn named_selections(
     engagement_id: &str,
     limit: i64,
 ) -> Result<Vec<PinnedSelection>, ApiFailure> {
-    let checks = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT pin.check_id, pin.evidence_revision_digest,
-                COALESCE(receipt.evidence->>'title', pin.check_id)
+    let checks =
+        sqlx::query_as::<_, (String, String, String, Option<SqlJson<SelfReportedSource>>)>(
+            "SELECT pin.check_id, pin.evidence_revision_digest,
+                COALESCE(receipt.evidence->>'title', pin.check_id),
+                receipt.evidence->'selfReported'
          FROM audit_engagement_checks pin
          JOIN review_evidence_receipts receipt
            ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
             = (pin.workspace_id, pin.check_id, pin.evidence_revision_digest)
          WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
          ORDER BY pin.check_id, pin.evidence_revision_digest LIMIT $3",
-    )
-    .bind(workspace_id)
-    .bind(engagement_id)
-    .bind(limit)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(access::unavailable)?;
+        )
+        .bind(workspace_id)
+        .bind(engagement_id)
+        .bind(limit)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(access::unavailable)?;
     let reports = sqlx::query_as::<_, (String, String, String, i32)>(
         "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number
          FROM audit_engagement_reports pin
@@ -778,10 +840,11 @@ async fn named_selections(
     Ok(checks
         .into_iter()
         .map(
-            |(check_id, evidence_revision_digest, title)| PinnedSelection::Check {
+            |(check_id, evidence_revision_digest, title, self_reported)| PinnedSelection::Check {
                 check_id,
                 evidence_revision_digest,
                 title,
+                self_reported: self_reported.map(|SqlJson(source)| source),
             },
         )
         .chain(
@@ -908,6 +971,19 @@ pub async fn read_check(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let receipt = selected_check(&mut tx, &member, &engagement, &check_id, &digest).await?;
+    let mut exception =
+        check_review::exceptions::on_revision(&mut tx, &member.workspace_id, &check_id, &digest)
+            .await
+            .map_err(access::unavailable)?;
+    let mut covered_by = check_review::exceptions::coverage::covering_selected(
+        &mut tx,
+        &member.workspace_id,
+        &check_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut exception);
+    people::as_seen_by(member.role, &mut covered_by);
     event(
         &mut tx,
         &member,
@@ -919,6 +995,8 @@ pub async fn read_check(
     Ok(Json(AuditCheckEvidence {
         access: member,
         receipt,
+        exception,
+        covered_by,
     }))
 }
 

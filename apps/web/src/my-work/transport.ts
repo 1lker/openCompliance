@@ -80,6 +80,7 @@ const connectionViews = {
   aws: "aws",
   entra: "entra",
   okta: "okta",
+  rippling: "rippling",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */
@@ -104,18 +105,22 @@ function isNullable<T>(value: unknown, test: (item: unknown) => item is T): valu
 
 function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
-  const { kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count } = value;
+  const {
+    kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count, selfReported,
+  } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
   const isRevision = (item: unknown): item is number => isCount(item) && item > 0;
   if (!workKinds.includes(kind as WorkKind) || !workActions.includes(primaryAction as WorkAction)
     || !isText(id) || !isNullable(parentId, isText) || !isNullable(revision, isRevision) || !isNullable(checkId, isText)
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
     || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isCount(count) || count === 0
-    || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")) {
+    || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")
+    || !(selfReported === undefined || selfReported === true)) {
     throw new MyWorkScopeError();
   }
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    ...(selfReported ? { selfReported } : {}),
   };
 }
 
@@ -241,6 +246,8 @@ export function workItemHref(item: WorkItem): string {
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.evidence.href;
     case "exception_decision":
+      // The live check offers the decision; the exception's own revision is read-only history.
+      return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
     case "expired_exception":
       return item.checkId && item.evidenceRevisionDigest
         ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)

@@ -184,7 +184,10 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
   expect(writes?.selections).toEqual([]);
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
-  await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toHaveCount(0);
+  // Nothing else is selected: the section holds only the operator's action to add evidence.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
+  await expect(selectedEvidence.getByRole("button", { name: "Add evidence", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button")).toHaveCount(1);
 });
 
 test("a Type 1 pins a window that starts before its as-of day and its detail reads the saved sample", async ({ page }) => {
@@ -228,7 +231,7 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
   let reviewReads = 0;
   await page.route("**/api/checks/check-41/review", (route) => { reviewReads += 1; return route.abort(); });
   await page.route("**/api/audit-engagements/window-audit/checks/check-41/revisions/*", (route) =>
-    route.fulfill({ json: { access: operator, evidenceRevisionDigest: digest, evidence: check } }));
+    route.fulfill({ json: { access: operator, evidenceRevisionDigest: digest, evidence: check, exception: null, coveredBy: null } }));
   await page.route(cataloguePath, (route) => route.fulfill({ json: { access: operator, windows: [window], nextBefore: null } }));
   await page.route(windowPath, (route) => route.fulfill({ json: { access: operator, window, candidates } }));
   const writes: unknown[] = [];
@@ -270,7 +273,9 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   let replyWithSelectedCheck = false;
   await page.route("**/api/audit-engagements/window-audit/checks/check-41/revisions/*", (route) => {
     exactReceipts.push(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1) ?? ""));
-    return route.fulfill({ json: { access: reviewer, evidenceRevisionDigest: digest, evidence: replyWithSelectedCheck ? check : second } });
+    return route.fulfill({ json: {
+      access: reviewer, evidenceRevisionDigest: digest, evidence: replyWithSelectedCheck ? check : second, exception: null, coveredBy: null,
+    } });
   });
   await page.goto("/?view=engagements&engagement=window-audit");
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });

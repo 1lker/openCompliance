@@ -22,7 +22,8 @@ use crate::{
     control_register::{not_found, starter_controls::library},
     github_inventory as github, google_cloud, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
-    test_catalog::SHIPPED,
+    rippling,
+    test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
 };
 
@@ -41,6 +42,7 @@ pub(crate) type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
+pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -56,6 +58,7 @@ pub(crate) async fn sources(
     aws: &AwsConfig,
     entra: EntraConfig,
     okta: &OktaConfig,
+    rippling: &RipplingConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -272,6 +275,39 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // Rippling is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let rippling = if rippling::routes::configured_for(rippling, workspace).is_some() {
+        match connector_inventory::collection_state(tx, workspace, Provider::Rippling, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Rippling)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let rippling_interval_hours = if rippling != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM rippling_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -283,6 +319,7 @@ pub(crate) async fn sources(
             (Provider::Aws, aws),
             (Provider::Entra, entra),
             (Provider::Okta, okta),
+            (Provider::Rippling, rippling),
         ],
         github_installation,
         github_interval_hours,
@@ -292,6 +329,7 @@ pub(crate) async fn sources(
         aws_interval_hours,
         entra_interval_hours,
         okta_interval_hours,
+        rippling_interval_hours,
     })
 }
 
@@ -301,13 +339,14 @@ pub(crate) async fn sources(
     operation_id = "listTestCatalog",
     tag = OPENAPI_TAG,
     responses(
-        (status = 200, description = "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules", body = Catalog),
+        (status = 200, description = "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules", body = Catalog),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "The catalog could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
@@ -315,10 +354,11 @@ pub async fn list(
     aws: AwsConfig,
     entra: EntraConfig,
     okta: OktaConfig,
+    rippling: RipplingConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let library = library::shipped()?;
+    let direct = direct::shipped()?;
     let sources = sources(
         &state,
         &google_cloud,
@@ -326,11 +366,12 @@ pub async fn list(
         &aws,
         entra,
         &okta,
+        &rippling,
         &mut tx,
         &member.workspace_id,
     )
     .await?;
-    let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
+    let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, direct)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -364,6 +405,7 @@ pub async fn read(
     aws: AwsConfig,
     entra: EntraConfig,
     okta: OktaConfig,
+    rippling: RipplingConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -372,6 +414,7 @@ pub async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
+    let direct = direct::shipped()?;
     let sources = sources(
         &state,
         &google_cloud,
@@ -379,6 +422,7 @@ pub async fn read(
         &aws,
         entra,
         &okta,
+        &rippling,
         &mut tx,
         &member.workspace_id,
     )
@@ -389,6 +433,7 @@ pub async fn read(
         &sources,
         SHIPPED,
         library,
+        direct,
         &rule_id,
         after.as_deref(),
     )

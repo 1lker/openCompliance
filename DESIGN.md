@@ -487,7 +487,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Evidence | Check results from your connected sources, newest first. |
 | Evidence, Documents section | Documents your team stored or referenced as evidence. |
 | Controls | The controls you operate, with their owners, evidence and review dates. |
-| Frameworks | `No framework is active. Activate one to see which requirements have no control.`, then `2 of 3 frameworks active. Open one to see which requirements have no control.` The page never tells someone to activate what they already did. Each active framework shows `<n> of <total> have a control`, requirements counted, never sections. |
+| Frameworks | `No framework is active. Activate one to see how ready you are and which requirements have no control.`, then `2 of 3 frameworks active. Open one to see what is left before it is ready.` The page never tells someone to activate what they already did. Each active framework shows its readiness (`77% · 24 of 31`) and `<n> of <total> have a control`, requirements counted, never sections. |
 | Risks | Risks to the program, with their owners, ratings and treatment. |
 | Policies | Policy versions with their approvals, effective dates and review dates. |
 | Assigned policies (participant) | Policies assigned to you to read and acknowledge. |
@@ -663,7 +663,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 - Every view opens with one header: heading, optional one-line description, and the view's actions right-aligned on the same row at `>= 1024 px`; below that, stack heading, description, then actions at full width. One primary action per view; everything else is secondary, ghost or in a `MoreMenu`. The navigation label equals the page title.
 - Never present a verdict of compliance or certification, and never the words certified, compliant or audit-ready about the workspace. The certification decision belongs to the independent auditor in every label and export.
-- Never show one readiness score or percentage. Show counts with their denominators and the records behind them.
+- A percentage appears only as an active framework's readiness, and never without its count: `77% ready · 24 of 31 requirements met` on the framework page, `77% · 24 of 31` where space is short (the frameworks list and Home). Its parts are counts with their denominators and no percent sign, each linked to the records behind it. Never a workspace-wide score. Everything else is counts with their denominators.
 - Connector health, source coverage, check result and reviewer disposition are separate facts with separate labels; never merge two into one word, color or column. Do not call a record-level reviewer disposition an attestation.
 - Show people by display name. Labels name the relationship: `Owner`, `Reviewer`, `Assignee`, `Recorded by`, never `Member ID`. The ID follows as plain secondary text only where people can share a name.
 - Name records by their human title, never by a digest. Middle-truncate identifiers longer than 16 characters in monospace and pair them with a copy `IconButton` whose accessible name says what it copies.
@@ -746,9 +746,9 @@ Use for overdue, failed, expiring or unowned work across scopes, and for the Ove
 - One row per item: what needs attention (link to the record), why (time state or result per patterns 7 and 8), owner, governing date, and the record's own primary action as a secondary button. Order by urgency computed on the server: overdue, then waiting on you, then due soon, then by date, then undated; show the order in the header (`Most urgent first`).
 - The operator Home shows the first page of the same query with `View all` to the full queue; counts carry their denominator (`4 of 31 controls overdue`).
 - `Mine` / `Everyone` is on My work.
-- Operator Home, in this order: the work queue, most urgent first; coverage as counts; recent activity. No percentages, no readiness score, no stage cards. The header is `Home` and one line with the workspace name and the next audit milestone; it has no primary button because each row carries its action.
+- Operator Home, in this order: the work queue, most urgent first; coverage as counts; recent activity. No percentage except each active framework's readiness beside its count, and no stage cards. The header is `Home` and one line with the workspace name and the next audit milestone; it has no primary button because each row carries its action.
   - Needs attention: columns Item (title link, kind as supporting text), Why (time state or result per patterns 7 and 8: `Overdue · due 28 Nov 2026`, `Failed · checked 3 Dec 2026`, `Waiting since 1 Dec 2026`), Owner (`Person`), on the `Everyone` view only, and Action (a secondary button that names its verb: `Review control`, `Upload evidence`, `Open check`, `Review policy`, `Respond`, `Assign owner`). The count and order (`7 open · most urgent first`), and `View all`.
-  - Coverage: one line of check results as counts, each a link to the filtered list, with a badge only on Failed and Insufficient evidence when their count is above zero (section 2.3; `11 controls with checks: Failed 2 · Insufficient evidence 2 · Passed 5 · Not run 2`), then one row per active framework (`Requirements with a control: 55 of 61`, `Without a control: 6 requirements` linking to the gap filter, `Controls with failed checks: 2`), with the time of the counts in the section header.
+  - Coverage: one line of check results as counts, each a link to the filtered list, with a badge only on Failed and Insufficient evidence when their count is above zero (section 2.3; `11 controls with checks: Failed 2 · Insufficient evidence 2 · Passed 5 · Not run 2`), then one row per active framework with its readiness (`Ready: 77% · 24 of 31`, linking to the framework), with the time of the counts in the section header.
   - Recent activity: five sentences that start with a name (`Priya Shah approved Access control policy, revision 4`) and `View all`.
 - 1440 px: table. 360 px: each row stacks title, reason, owner and date; the action sits on its own line at full width.
 - States: skeleton rows; denied for roles without the queue; failure keeps the last list and its load time; empty says `Nothing needs attention` and names what is watched; a missing owner is itself a row (`No owner`), never a blank cell. A new workspace's Home has one `EmptyState` per fact: an empty queue names what is watched, and empty coverage offers `Activate a framework` and, with no connector, `Connect GitHub` as the first-run setup (pattern 3), not warning cards.
@@ -873,14 +873,16 @@ Use for downloads of evidence, handoff packages and restricted exports.
 Use to show a framework's requirements, the controls mapped to them, and requirements with no control.
 
 - Components: `TreeList`, `SegmentedControl` (`All` / `No control` / `Mapped`), `TextInput`, `Text`, `Icon`, `Link`, `MetadataList`, `Table`, `Button`, `EmptyState`.
-- Each requirement node shows its reference (`CC6.1`), title and mapped-control count; requirements without a control show `No control` as warning text with icon. Never show a framework-wide percentage.
+- Each requirement node shows its reference (`CC6.1`), title and mapped-control count; requirements without a control show `No control` as warning text with icon; a mapped requirement shows its readiness (`Met`, `Met, due soon`, `Not met`, `Not applicable`) per pattern 7.
+- Under the facts strip, a `Readiness` region states the one rule it counts by and shows the framework's figure (`77% ready · 24 of 31 requirements met · 5 due soon`), how the other requirements stand (`7 not met · 2 not applicable, not counted`) and four parts as counts in a `MetadataList`, horizontal from 768 px and stacked below it: controls with current evidence, checks passing, policies in force, evidence documents collected. Each part links to the list of exactly what it is missing, which replaces the Requirements section until `Show requirements`; the open list's link is marked current. Below 768 px a list row keeps three layers: its title, one supporting line, then its status with the requirements it holds back. The `Requirements` section that follows holds its heading row, the search and filters, and the tree.
+- The mapped controls table adds each control's owner and its evidence today: freshness, then its pinned checks with a badge only on Failed and Insufficient evidence.
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
-| Header | Framework name, version, `Map control` primary | Same, action full width |
+| Header | Framework name, one supporting line under it (what the pack is adapted from, its edition and licence, and a `Licence note` link that opens the full licence and source notes in an `InfoDrawer`), version, `Map control` primary | Same, action full width |
 | Filter row | `SegmentedControl` + search, one row | Stacked |
 | Tree | Left column, about two fifths | Full width |
-| Requirement detail | Right column: text, mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
+| Requirement detail | Right column: text, the levels the pack's source gives the requirement (a horizontal `MetadataList`, only when it gives any), mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
 
 ```text
 1440: [Header .................................... Map control]

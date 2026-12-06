@@ -180,6 +180,45 @@ pub(crate) enum BlockPublicAccess {
     Unknown(String),
 }
 
+/// What RDS reports about one resource's encryption at rest, as it gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AtRest {
+    /// `StorageEncryptionType`: `none`, `sse-kms`, `sse-rds`, or a value RDS adds later.
+    pub(crate) encryption_type: Option<String>,
+    /// `StorageEncrypted`, or `Encrypted` for a DB snapshot.
+    pub(crate) encrypted: Option<bool>,
+}
+
+/// A DB instance as RDS DescribeDBInstances lists it, of any engine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DbInstance {
+    pub(crate) id: String,
+    pub(crate) engine: Option<String>,
+    /// The DB cluster the instance is a member of (`DBClusterIdentifier`), none for an instance
+    /// that belongs to no cluster or when RDS did not say.
+    pub(crate) cluster: Option<String>,
+    /// None when RDS did not say.
+    pub(crate) publicly_accessible: Option<bool>,
+    pub(crate) at_rest: AtRest,
+}
+
+/// A DB cluster, or a DB snapshot or DB cluster snapshot, as the RDS API lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DbResource {
+    pub(crate) id: String,
+    pub(crate) engine: Option<String>,
+    pub(crate) at_rest: AtRest,
+}
+
+/// Which snapshots an RDS snapshot listing asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Snapshots {
+    /// No SnapshotType: the account's automated and manual snapshots.
+    AutomatedAndManual,
+    /// SnapshotType manual: the snapshots the account took, the only ones it can share.
+    Manual,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -268,6 +307,73 @@ pub(crate) struct ConfigState {
 pub(crate) enum StandardStatus {
     Ready,
     NotReady,
+}
+
+/// A kind of resource whose resource policy a test reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum PolicyResource {
+    Queue,
+    Topic,
+    Key,
+    Function,
+    Repository,
+}
+
+impl PolicyResource {
+    /// The call that lists the resources of one Region.
+    pub(crate) fn list_call(self) -> &'static str {
+        match self {
+            Self::Queue => "SQS ListQueues",
+            Self::Topic => "SNS ListTopics",
+            Self::Key => "KMS ListKeys",
+            Self::Function => "Lambda ListFunctions",
+            Self::Repository => "ECR DescribeRepositories",
+        }
+    }
+
+    /// The call that returns one resource's policy.
+    pub(crate) fn policy_call(self) -> &'static str {
+        match self {
+            Self::Queue => "SQS GetQueueAttributes",
+            Self::Topic => "SNS GetTopicAttributes",
+            Self::Key => "KMS GetKeyPolicy",
+            Self::Function => "Lambda GetPolicy",
+            Self::Repository => "ECR GetRepositoryPolicy",
+        }
+    }
+}
+
+/// What reading one resource's policy gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PolicyRead {
+    /// The resource has no policy.
+    NoPolicy,
+    Policy(String),
+    /// The resource is not one the test judges, such as an AWS managed KMS key.
+    OutOfScope,
+    /// A call that returned no usable answer.
+    Failed(&'static str, CallError),
+    /// A call that answered with something the test cannot read: the call, and what it was.
+    Unreadable(&'static str, String),
+}
+
+/// How a Lambda function URL authenticates its callers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum UrlAuth {
+    /// AWS_IAM: callers sign their requests.
+    Iam,
+    /// NONE: anyone who has the URL may call it.
+    Open,
+    /// An auth type Lambda did not document when this test was written.
+    Unknown(String),
+}
+
+/// One URL of a Lambda function.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FunctionUrl {
+    /// The function name, and its alias when the URL belongs to one.
+    pub(crate) name: String,
+    pub(crate) auth: UrlAuth,
 }
 
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
@@ -369,6 +475,89 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
     ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
+    /// One page of RDS DescribeDBInstances, every engine included.
+    fn db_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbInstance>, CallError>> + Send;
+    /// One page of RDS DescribeDBClusters; `engine` narrows it with RDS's engine filter.
+    fn db_clusters(
+        &self,
+        region: &str,
+        engine: Option<&'static str>,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbResource>, CallError>> + Send;
+    /// One page of the account's own DB snapshots (RDS DescribeDBSnapshots).
+    fn db_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbResource>, CallError>> + Send;
+    /// One page of the account's own DB cluster snapshots (RDS DescribeDBClusterSnapshots),
+    /// of every engine.
+    fn db_cluster_snapshots(
+        &self,
+        region: &str,
+        kind: Snapshots,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DbResource>, CallError>> + Send;
+    /// The values of a manual DB snapshot's restore attribute (RDS
+    /// DescribeDBSnapshotAttributes); None when the answer has no restore attribute.
+    fn db_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> impl Future<Output = Result<Option<Vec<String>>, CallError>> + Send;
+    /// The values of a manual DB cluster snapshot's restore attribute (RDS
+    /// DescribeDBClusterSnapshotAttributes); None when the answer has no restore attribute.
+    fn db_cluster_snapshot_restore(
+        &self,
+        region: &str,
+        snapshot: &str,
+    ) -> impl Future<Output = Result<Option<Vec<String>>, CallError>> + Send;
+    /// One page of the resources of `kind` in a Region, each by the identifier that reads its
+    /// policy.
+    fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// The resource policy of one listed resource.
+    fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> impl Future<Output = PolicyRead> + Send;
+    /// One page of the URL configurations of one Lambda function.
+    fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FunctionUrl>, CallError>> + Send;
+    /// One page of the names of the Systems Manager documents the account owns.
+    fn documents(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the accounts a document is shared with; `all` means every AWS account.
+    fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// The Region's block public sharing setting for Systems Manager documents; None when
+    /// Systems Manager says the setting is not there.
+    fn document_public_sharing(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

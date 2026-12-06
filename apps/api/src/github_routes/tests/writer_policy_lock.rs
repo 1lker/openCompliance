@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 27] {
+fn writers() -> [Writer; 30] {
     [
         Writer {
             name: "capture one change",
@@ -220,6 +220,20 @@ fn writers() -> [Writer; 27] {
             event: Some("okta_roster_changed"),
         },
         Writer {
+            name: "run the Rippling check",
+            method: Method::POST,
+            path: "/api/connectors/rippling/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("rippling_collected"),
+        },
+        Writer {
+            name: "configure the Rippling schedule",
+            method: Method::POST,
+            path: "/api/connectors/rippling/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("rippling_schedule_configured"),
+        },
+        Writer {
             name: "record a control review",
             method: Method::POST,
             path: "/api/controls/1/reviews",
@@ -237,6 +251,21 @@ fn writers() -> [Writer; 27] {
             path: "/api/controls/1/review-interval",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalMonths": 12}),
             event: None,
+        },
+        Writer {
+            name: "define a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules",
+            body: |_, _| {
+                json!({
+                    "requestId": "rule-1", "id": "backups.restore-tested",
+                    "title": "Backup restore test",
+                    "description": "Restores the latest backup into a scratch environment.",
+                    "passesWhen": "The restore finished and the data matched.",
+                    "failsWhen": "The restore failed.", "cadenceHours": 24,
+                })
+            },
+            event: Some("custom_rule_created"),
         },
     ]
 }
