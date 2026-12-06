@@ -71,7 +71,7 @@ export default function ControlManualEvidence({
           status="error"
           role="alert"
           title="Could not load manual evidence."
-          endContent={<Button label="Retry loading manual evidence" variant="secondary" onClick={() => void vm.load()} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.load()} />}
         />
       )}
       {vm.page?.evidence.length ? (

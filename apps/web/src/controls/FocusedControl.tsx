@@ -190,7 +190,7 @@ export default function FocusedControl({
           status="error"
           role="alert"
           title="Could not load the control."
-          endContent={<Button label="Retry loading control" onClick={() => setAttempt((n) => n + 1)} />}
+          endContent={<Button label="Retry" onClick={() => setAttempt((n) => n + 1)} />}
         />
       ) : status === "loading" || !control ? (
         <Spinner label="Loading control detail" />

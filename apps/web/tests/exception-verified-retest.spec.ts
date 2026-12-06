@@ -299,7 +299,7 @@ test("rechecks the historical receipt once when its exception is unavailable", a
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
   expect(receiptReads).toBe(2);
   expect(exceptionReads).toBe(1);
-  await history.getByRole("button", { name: "Retry historical exception" }).click();
+  await history.getByRole("button", { name: "Retry" }).click();
   await expect(history.getByRole("button", { name: "Choose verified retest" })).toBeVisible();
   expect(exceptionReads).toBe(2);
 });

@@ -161,6 +161,25 @@ test("Run now while another run holds the account says so and reads the connecti
   await expect(page.getByText("aws_run_in_progress")).toHaveCount(0);
 });
 
+test("Run now answered 401 goes to the sign-in instead of a failed run", async ({ page }) => {
+  let signedIn = true;
+  await page.route("**/api/session", (route) => signedIn
+    ? route.fulfill({ json: operator })
+    : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.route(`${path}/runs`, (route) => {
+    signedIn = false;
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.goto("/aws");
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe("/aws");
+});
+
 test("verify names the permissions the role is missing", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));

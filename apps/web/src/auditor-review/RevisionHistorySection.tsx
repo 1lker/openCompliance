@@ -53,7 +53,7 @@ export function HistoricalSnapshotPanel({
             description={snapshot.message}
             endContent={
               <Button
-                label="Retry snapshot"
+                label="Retry"
                 variant="secondary"
                 size="sm"
                 onClick={() => onRetry(snapshot.digest)}

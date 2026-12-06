@@ -25,7 +25,7 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
       <Heading level={3} id="control-policies-heading">Policies</Heading>
       {links.status === "loading" && !links.data && <Text as="p" color="secondary">Loading linked policies</Text>}
       {links.status === "error" && (
-        <Button label="Retry loading policies" variant="secondary" onClick={links.refetch} />
+        <Button label="Retry" variant="secondary" onClick={links.refetch} />
       )}
       {links.data && current.length === 0 && (
         <Text as="p" color="secondary">

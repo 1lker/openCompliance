@@ -16,7 +16,7 @@ export function useStarterFlow({ isEnabled, search, isVerifying, request = 0, on
   isVerifying: boolean;
   /** Counts presses of a page-header button; each new value opens the flow. */
   request?: number;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
 }) {
   const [openOn, setOpenOn] = useState<StarterStep>();
   const seenRequest = useRef(request);
@@ -25,7 +25,7 @@ export function useStarterFlow({ isEnabled, search, isVerifying, request = 0, on
   useEffect(() => {
     if (!isEnabled || isVerifying || arrival === undefined) return;
     setOpenOn(arrival);
-    onNavigateSearch(starterSearch(search), { replace: true });
+    onNavigateSearch(starterSearch(search), { replace: true, settled: true });
   }, [isEnabled, isVerifying, arrival, search, onNavigateSearch]);
 
   useEffect(() => {

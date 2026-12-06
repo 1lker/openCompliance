@@ -619,7 +619,7 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
   await section.getByRole("button", { name: "Load older Prowler results" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "Could not load older Prowler scanner results." })).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await section.getByRole("button", { name: "Retry loading older Prowler results" }).click();
+  await section.getByRole("button", { name: "Retry" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("listitem").nth(1)).toContainText("Control revision 1 (earlier revision)");
   await expect(section.getByRole("button", { name: "Load older Prowler results" })).toHaveCount(0);

@@ -376,7 +376,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
             <VStack gap={2}>
               {busy && <Spinner label="Loading submitted evidence" />}
               {!busy && error && <Banner status="error" role="alert" title={error}
-                endContent={<Button label="Retry loading submission" onClick={() => loadReview(selected.source, reviewNeedsRefresh)} />} />}
+                endContent={<Button label="Retry" onClick={() => loadReview(selected.source, reviewNeedsRefresh)} />} />}
               <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
             </VStack>
           )
@@ -430,7 +430,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
           </HStack>
           {linked.kind === "loading" && <Spinner label="Loading linked evidence request" />}
           {linked.kind === "error" && <Banner status="error" role="alert" title="Could not load the linked request."
-            endContent={<Button label="Retry loading linked request" onClick={() => loadLinked(linked.target)} />} />}
+            endContent={<Button label="Retry" onClick={() => loadLinked(linked.target)} />} />}
           {linked.kind === "ready" && (
             <VStack gap={2}>
               <Text id={`evidence-request-${linked.request.id}`} as="p" weight="semibold" style={{ whiteSpace: "pre-wrap" }}>{linked.request.prompt}</Text>

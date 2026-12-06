@@ -9,6 +9,7 @@ import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from 
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
+import { useDocumentTitle } from "./ui/documentTitle";
 import type { ProtectedView } from "./workspace-session/types";
 import "./login.css";
 
@@ -25,6 +26,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   policies: "Sign in to view policies",
   "assigned-policies": "Sign in to view assigned policies",
   members: "Sign in to manage members",
+  "api-tokens": "Sign in to manage API tokens",
   "my-work": "Sign in to view your work",
   activity: "Sign in to view activity",
   frameworks: "Sign in to view frameworks",
@@ -41,6 +43,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   connectors: "Sign in to manage connectors",
   notifications: "Sign in to see notifications",
   "connector-coverage": "Sign in to see connector coverage",
+  github: "Sign in to view the GitHub connection",
 };
 
 export default function WorkspaceSignIn({
@@ -52,14 +55,16 @@ export default function WorkspaceSignIn({
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
+  useDocumentTitle(signInHeadings[view]);
   const accessEnded = useAccessEndedNotice();
   // A connector sign-in that came back after the session ended says so before the person signs in, and
   // not again once they have: the reason leaves the address with the sign-in. The page carries one warning
   // (DESIGN.md 4.5), and ended audit access is the one that matters: connecting again is no next step for it.
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const sessionEnded = returnedSessionEnded(view, search);
+  const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
   const signedIn = () => {
-    if (sessionEnded) onNavigateSearch(withoutReturnedReason(search, sessionEnded), { replace: true });
+    if (sessionEnded) onNavigateSearch(requested, { replace: true });
     onSuccess();
   };
   return (
@@ -74,7 +79,7 @@ export default function WorkspaceSignIn({
           {accessEnded
             ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
             : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
-          <ExampleRoleChooser />
+          <ExampleRoleChooser requested={requested} />
           <EvidenceSignIn onSuccess={signedIn} showHeading={false} />
         </VStack>
       </main>
