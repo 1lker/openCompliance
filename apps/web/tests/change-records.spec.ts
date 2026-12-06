@@ -216,6 +216,7 @@ async function mockChangeRoutes(
           evidenceDocuments?: ChangeEvidenceDocument[];
           history?: ChangeHistoryEvent[];
           nextHistoryBefore?: string | null;
+          status?: number;
         }
       >
       | ((
@@ -722,15 +723,21 @@ test("paginates record history via nextHistoryBefore cursor using Pagination", a
 });
 
 test("waits on navigation verification without duplicate headers", async ({ page }) => {
-  let releaseSecondSession: (() => void) | null = null;
+  const sessionGate: { release: (() => void) | null } = { release: null };
   let sessionCount = 0;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [], total: 0, nextAfter: null },
+  }));
+  await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, members: [], nextAfter: null },
+  }));
   await page.route("**/api/session", async (route) => {
     sessionCount += 1;
-    if (sessionCount === 2) {
+    if (sessionCount === 3) {
       await new Promise<void>((resolve) => {
-        releaseSecondSession = resolve;
+        sessionGate.release = resolve;
       });
     }
     await route.fulfill({ json: operator });
@@ -743,23 +750,24 @@ test("waits on navigation verification without duplicate headers", async ({ page
     },
   });
 
-  // Load register first, open peek, then navigate to full record while second session verification is held.
-  await page.goto("/changes");
-  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
-  await page.getByRole("link", { name: unapprovedNormalChange.title }).click();
-  const peek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
-  await expect(peek).toBeVisible();
-  await expect.poll(() => detailRequests.length).toBeGreaterThan(0);
+  // Load full record first, move to another protected view, then go Back while session verification is held.
+  await page.goto("/changes/101");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
   const detailCallsBeforeNav = detailRequests.length;
 
-  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("link", { name: "Controls", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Controls" })).toBeVisible();
+
+  await page.goBack();
   // While session verification is in flight, WorkspacePending renders with a single PageHeader and no premature detail fetch.
   await expect(page.getByRole("status").filter({ hasText: "Loading changes" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   expect(detailRequests.length).toBe(detailCallsBeforeNav);
 
   // Release session verification; full record renders cleanly with one PageHeader.
-  releaseSecondSession?.();
+  sessionGate.release?.();
   await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
