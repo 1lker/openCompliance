@@ -36,6 +36,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
 }) {
   const [controls, setControls] = useState<Control[]>();
   const [loading, setLoading] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [retryCursor, setRetryCursor] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -57,15 +58,17 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     const signal = AbortSignal.any([outer, read.signal]);
     setLoadError("");
     setLoading(startBefore === null);
+    setRetrying(startBefore !== null);
     let cursor = startBefore;
     const seenCursors = new Set<string>(cursor ? [cursor] : []);
     let loadedAny = startBefore !== null;
     try {
       while (true) {
-        const page = await listControls(access, cursor, bounded(signal));
+        const pageCursor = cursor;
+        const page = await listControls(access, pageCursor, bounded(signal));
         if (signal.aborted) return;
         setControls((current) => {
-          const base = cursor === null ? [] : current ?? [];
+          const base = pageCursor === null ? [] : current ?? [];
           const known = new Set(base.map((item) => item.id));
           return [...base, ...page.controls.filter((item) => !known.has(item.id))];
         });
@@ -73,6 +76,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
         if (!page.nextBefore || seenCursors.has(page.nextBefore)) {
           setRetryCursor(null);
           setLoading(false);
+          setRetrying(false);
           return;
         }
         seenCursors.add(page.nextBefore);
@@ -81,6 +85,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     } catch (failure) {
       if (signal.aborted) return;
       setLoading(false);
+      setRetrying(false);
       if (!onScopeFailure(failure)) {
         setRetryCursor(cursor);
         setLoadError(loadedAny ? "Could not load all controls." : "Could not load controls.");
@@ -95,6 +100,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     setControls(undefined);
     setSearch("");
     setLoadError("");
+    setRetrying(false);
     setRetryCursor(null);
     setRequirementId(start.requirement ?? undefined);
     setControlId(start.controlId ?? undefined);
@@ -132,6 +138,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
         : <Text color="secondary">No review date</Text>,
     };
   });
+  const incomplete = loading || retrying || Boolean(loadError);
   const selectedControl = controlId ? controls?.find((control) => control.id === controlId) : undefined;
   const selectedKeys = new Set(selectedControl ? [selectedControl.id] : []);
   const trayItems: TrayItem[] = selectedControl
@@ -147,25 +154,31 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   const missing = !requirementId
     ? "Choose a requirement."
     : !controlId
-      ? controls && controls.length > 0 && availableControls.length === 0
+      ? !incomplete && controls && controls.length > 0 && availableControls.length === 0
         ? "All controls are already mapped to this requirement."
         : "Choose a control."
-      : mapped.has(controlId)
-        ? "This control is already mapped to the requirement."
-        : "";
+      : !selectedControl
+        ? loading || retrying
+          ? ""
+          : loadError
+            ? "Could not load the selected control. Retry or choose another control."
+            : "The selected control is not available. Choose another control."
+        : mapped.has(selectedControl.id)
+          ? "This control is already mapped to the requirement."
+          : "";
 
   async function submit() {
     const signal = lifetime.current?.signal;
-    if (!signal || !requirementId || !controlId || busy) return;
-    const key = `${requirementId}:${controlId}`;
+    if (!signal || !requirementId || !selectedControl || busy) return;
+    const key = `${requirementId}:${selectedControl.id}`;
     const requestId = requests.current.get(key) ?? newRequestId();
     requests.current.set(key, requestId);
     setBusy(true);
     setError("");
     try {
-      await mapControl(access, pack, requirementId, controlId, requestId, bounded(signal));
+      await mapControl(access, pack, requirementId, selectedControl.id, requestId, bounded(signal));
       requests.current.delete(key);
-      onMapped(requirementId, selectedControl?.title ?? "Control");
+      onMapped(requirementId, selectedControl.title);
     } catch (failure) {
       if (!onScopeFailure(failure)) setError("Could not map the control. Try again.");
     } finally {
@@ -183,7 +196,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       onSubmit={() => void submit()}
       submitLabel="Map control"
       isSubmitting={busy}
-      isSubmitDisabled={loading && !selectedControl}
+      isSubmitDisabled={(loading || retrying) && !selectedControl}
       disabledReason={missing || undefined}
       isDirty={requirementId !== (start.requirement ?? undefined) || controlId !== (start.controlId ?? undefined)}
       error={error || undefined}
@@ -212,14 +225,14 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
           onSearch={setSearch}
           searchLabel="Search controls"
           searchDescription="Matches the control title, objective or scope. Press Enter to search."
-          loading={loading}
+          loading={loading || (retrying && controlRecords.length === 0)}
           error={loadError || undefined}
           onRetry={() => void loadFrom(retryCursor)}
           hasMore={false}
           loadingMore={false}
           onLoadMore={() => undefined}
           isDisabled={busy}
-          emptyText={controls && controls.length > 0
+          emptyText={!incomplete && controls && controls.length > 0
             ? "All controls are already mapped to this requirement."
             : "No controls yet. Create a control in Controls first."}
           noMatchText="No controls match this search."
