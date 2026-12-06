@@ -175,7 +175,7 @@ fn check_text(value: &str, maximum: usize, field: &str) -> Result<String, String
     text(value, maximum).map_err(|_| format!("{field} must be 1 to {maximum} characters"))
 }
 
-fn valid_slug(value: &str) -> bool {
+pub(crate) fn valid_slug(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= TITLE_MAX
         && value.split('-').all(|part| {

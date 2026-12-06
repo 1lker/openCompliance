@@ -662,23 +662,12 @@ fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, 
         .transpose()
 }
 
-fn valid_catalog_slug(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= TITLE_MAX
-        && value.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        })
-}
-
 fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<String>, ApiFailure> {
     let Some(trimmed) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
     let normalized = trimmed.to_ascii_lowercase();
-    if !valid_catalog_slug(&normalized) {
+    if !catalog::valid_slug(&normalized) {
         return Err(invalid());
     }
     Ok(Some(normalized))
