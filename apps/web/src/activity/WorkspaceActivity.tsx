@@ -11,7 +11,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { controlEventLabels } from "./controlEventLabels";
+import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
   auditStatementRead,
   checkExceptionEventLabels,
@@ -173,6 +173,7 @@ function namedTargets(event: ActivityEvent) {
   }
   if (event.checkTitle !== null) named.push({ label: "Check", value: event.checkTitle });
   if (event.externalFindingTitle !== null) named.push({ label: "External finding", value: event.externalFindingTitle });
+  if (event.evidenceRequestPrompt !== null) named.push({ label: "Evidence request", value: event.evidenceRequestPrompt });
   if (event.controlTitle !== null) {
     named.push({ label: "Control", value: withNumber(event.controlTitle, "revision", event.controlRevision) });
   }
@@ -212,7 +213,7 @@ function idTargets(event: ActivityEvent) {
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
     if (value === null || named.has(field)) return [];
-    if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && (changeRecordEvents.has(event.kind) || event.kind === dueDateChanged)) return [];
     if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
@@ -281,6 +282,10 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             </Text>
           )}
           {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
+          {event.previousDueOn !== null && event.dueOn !== null && (
+            <Text type="supporting">Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} /></Text>
+          )}
+          {event.dueChangeReason !== null && <ActivityText label="Reason" value={event.dueChangeReason} />}
         </VStack>
       )}
     />
