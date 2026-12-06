@@ -238,6 +238,13 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
         .await,
         (StatusCode::CONFLICT, json!({"error":"acceptance_pending"}))
     );
+    // My work asks an independent approver to decide it, never the proposer or the risk owner.
+    let asked = work_items(&app, &approver, "risk_acceptance_decision").await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    for (cookie, member) in [(&recorder, "recorder"), (&owner, "owner")] {
+        let asked = work_items(&app, cookie, "risk_acceptance_decision").await;
+        assert!(asked.is_empty(), "{member}: {asked:?}");
+    }
 
     let decide = format!("{path}/{acceptance_id}/decision");
     // The auditor and a member without approval are refused; another workspace reads as missing.
