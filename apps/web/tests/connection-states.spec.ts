@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { connector, disconnected, inventoryPath, routeInventory, type Connector } from "./support/connectorInventory";
 import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
@@ -8,6 +8,7 @@ import { expectNotSetUp } from "./support/notSetUp";
 const githubAccess = { workspaceId: "example", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const googleAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const lastCompleteRun = "2026-12-03T06:00:00Z";
+const statusPath = "**/api/connectors/google-workspace/status";
 
 type Facts = Pick<Connector, "health" | "healthReason" | "lastCompleteRunAt" | "lastRunCoverage">;
 
@@ -75,7 +76,7 @@ async function openGoogle(page: Page, item: () => Connector, status: () => objec
 }
 
 /** Google Workspace with stored access; disconnecting turns what the server reports to its disconnected form. */
-async function openGrantedGoogle(page: Page) {
+async function openGrantedGoogle(page: Page, status: Parameters<typeof googleStatusReply>[0] = {}) {
   const server = {
     item: connector("google_workspace"),
     status: googleStatusReply({
@@ -84,6 +85,7 @@ async function openGrantedGoogle(page: Page) {
         consentedBy: { id: "priya-shah", displayName: "Priya Shah" },
         grantedScopes: googleStatusReply().requestedScopes,
       },
+      ...status,
     }),
   };
   await page.route("**/api/connectors/google-workspace/disconnect", (route) => {
@@ -101,6 +103,36 @@ async function disconnectGoogle(page: Page) {
     .getByRole("button", { name: "Disconnect", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })
     .getByRole("button", { name: "Disconnect", exact: true }).click();
+}
+
+/**
+ * Starts a refresh of the screen whose status read then waits. The returned function lets that refresh end with
+ * what it read, and returns once the screen has taken it or left it.
+ */
+async function holdRefresh(page: Page, server: { status: object }) {
+  const read = server.status;
+  const held: Route[] = [];
+  await page.route(statusPath, (route) => {
+    if (held.length > 0) return route.fallback();
+    held.push(route);
+    return undefined;
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => held.length).toBe(1);
+  return async () => {
+    // The page may already have given that request up.
+    await held[0]!.fulfill({ json: read }).catch(() => undefined);
+    // The screen starts a new refresh only once the earlier one has ended; its inventory read never answers,
+    // so the screen shows what the earlier one left.
+    let reads = 0;
+    await page.route(inventoryPath, () => {
+      reads += 1;
+    });
+    await expect.poll(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return reads;
+    }).toBeGreaterThan(0);
+  };
 }
 
 /** Signs in as the GitHub operator and serves the inventory on Connectors. */
@@ -295,6 +327,42 @@ test("a refresh that cannot read the inventory keeps Google Workspace disconnect
   await expect(start).toBeDisabled();
   await expect(fact(page, "Connection")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+});
+
+test("a refresh that began before a disconnect does not bring the connection back when it ends after it", async ({ page }) => {
+  const server = await openGrantedGoogle(page);
+  const start = page.getByRole("button", { name: "Start collection", exact: true });
+  await expect(start).toBeEnabled();
+  const finishRefresh = await holdRefresh(page, server);
+
+  await disconnectGoogle(page);
+  await expect(page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })).toHaveCount(0);
+  await expect(start).toBeDisabled();
+  await expect(fact(page, "Connection")).toHaveCount(0);
+
+  await finishRefresh();
+  await expect(start).toBeDisabled();
+  await expect(fact(page, "Connection")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+});
+
+test("a refresh that began before a schedule change does not bring the old schedule back when it ends after it", async ({ page }) => {
+  const server = await openGrantedGoogle(page, { schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T06:00:00Z" } });
+  await page.route("**/api/connectors/google-workspace/schedule", (route) => {
+    server.status = { ...server.status, schedule: { enabled: false, intervalHours: 24, nextRunAt: null } };
+    return route.fulfill({ json: server.status });
+  });
+  const access = page.getByRole("region", { name: "Google access", exact: true });
+  const disable = access.getByRole("button", { name: "Disable schedule", exact: true });
+  await expect(disable).toBeVisible();
+  const finishRefresh = await holdRefresh(page, server);
+
+  await disable.click();
+  await expect(access.getByText("Disabled", { exact: true })).toBeVisible();
+
+  await finishRefresh();
+  await expect(access.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(disable).toHaveCount(0);
 });
 
 test("Google Workspace that the server has no settings for reads as not connected, whatever it recorded before", async ({ page }) => {

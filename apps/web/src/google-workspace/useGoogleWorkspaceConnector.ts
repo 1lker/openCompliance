@@ -100,6 +100,8 @@ export function useGoogleWorkspaceConnector(
   const exportControllerRef = useRef<AbortController | null>(null);
   /** The connector the screen shows, which a failed inventory read falls back to. */
   const shownConnectorRef = useRef<Connector | undefined>(undefined);
+  /** The refresh in flight, which a change ends: what it read may be older than the change. */
+  const refreshControllerRef = useRef<AbortController | null>(null);
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
@@ -144,10 +146,14 @@ export function useGoogleWorkspaceConnector(
         return;
       }
       checking = true;
+      const read = new AbortController();
+      refreshControllerRef.current = read;
       const boundedSignal = AbortSignal.any([
         controller.signal,
+        read.signal,
         AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ]);
+      const superseded = () => controller.signal.aborted || read.signal.aborted;
       try {
         const [oidc, latestResult, connector] = await Promise.all([
           loadAuthentication(boundedSignal),
@@ -156,7 +162,7 @@ export function useGoogleWorkspaceConnector(
         ]);
         // Read after the latest run, which refuses anyone who is not an operator here.
         const status = await loadStatus(access, boundedSignal);
-        if (controller.signal.aborted) return;
+        if (superseded()) return;
         shownConnectorRef.current = connector;
         const loadedAt = new Date().toISOString();
         setViewState({
@@ -177,7 +183,7 @@ export function useGoogleWorkspaceConnector(
           return current;
         });
       } catch (failure) {
-        if (controller.signal.aborted) return;
+        if (superseded()) return;
         if (isAuthError(failure)) {
           controller.abort();
           cancelMutations();
@@ -202,6 +208,7 @@ export function useGoogleWorkspaceConnector(
         );
       } finally {
         checking = false;
+        if (refreshControllerRef.current === read) refreshControllerRef.current = null;
       }
     }
 
@@ -348,6 +355,8 @@ export function useGoogleWorkspaceConnector(
       const controller = new AbortController();
       actionRef.current = controller;
       setAction(kind);
+      // A refresh already in flight read the server before this change, so it must not write after it.
+      refreshControllerRef.current?.abort();
       // Leaving the screen or cancelling ends the change; running out of time only ends the request in flight.
       const cancelled = AbortSignal.any([lifetime.signal, controller.signal]);
       const signal = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
