@@ -502,7 +502,7 @@ for (const mode of ["create", "reassess"] as const) {
     await expect(page.getByRole("alert").filter({ hasText: `Risk revision ${isCreate ? 1 : 2} was saved` })).toBeVisible();
     await expect(page.getByRole("list", { name: "Recorded risks" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Retry loading current revision" }).click();
+    await page.getByRole("button", { name: "Retry" }).click();
     const current = page.getByRole("list", { name: "Recorded risks" });
     await expect(current).toContainText("Latest remote risk revision");
     await expect(current).toContainText(`Revision ${isCreate ? 2 : 3}`);

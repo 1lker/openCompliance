@@ -50,7 +50,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage";
+    || view === "connector-coverage" || view === "github";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {

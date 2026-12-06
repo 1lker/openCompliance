@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { listAssignmentMembers } from "../assignment-members/transport";
-import { sessionScopeKey, shouldRetry } from "../data/queryClient";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../data/queryClient";
+import { bounded } from "../program-scope/useScopeRecords";
 import { readLibrary } from "./transport";
 
 /** Query keys of the starter controls, all scoped to the signed-in session. */
@@ -17,7 +17,6 @@ export function libraryQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: starterKeys.library(access),
     queryFn: ({ signal }) => readLibrary(access, bounded(signal)),
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
 }
 

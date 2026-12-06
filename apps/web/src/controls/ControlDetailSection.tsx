@@ -21,6 +21,7 @@ import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import type { Control } from "./transport";
+import { useRecordTitle } from "../ui/documentTitle";
 
 export type ControlDetailPanel = "history" | "linked" | "requests" | "manual" | "prowler" | "framework" | "scope";
 
@@ -86,6 +87,7 @@ export default function ControlDetailSection({
   /** Shows a newer state of the control: the schedule a review or interval change gave it, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
+  useRecordTitle(control.title);
   const showHistory = panels.has("history");
   const showEvidence = panels.has("linked");
   const showEvidenceRequests = panels.has("requests");

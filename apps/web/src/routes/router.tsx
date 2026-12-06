@@ -18,7 +18,7 @@ import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { homePath, hrefForViewSearch, isLegacyViewSearch, viewPaths, viewSearchForLocation } from "./paths";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
-import { ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
+import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
 /** The verified session access the routes check before they load; the workspace shell keeps it current. */
 export type WorkspaceRouterContext = { session: { access?: WorkspaceAccess } };
@@ -40,7 +40,7 @@ function guardView(view: WorkspaceView) {
  */
 function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return () => load().catch((cause: unknown) => {
-    throw new Error(`The ${view} view could not be loaded`, { cause });
+    throw new ScreenLoadError(view, cause);
   });
 }
 

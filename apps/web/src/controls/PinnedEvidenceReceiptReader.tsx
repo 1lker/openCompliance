@@ -173,7 +173,7 @@ export default function PinnedEvidenceReceiptReader({
               description={failure.description}
               endContent={
                 <Button
-                  label="Retry receipt"
+                  label="Retry"
                   variant="secondary"
                   style={touchTarget}
                   onClick={onRetry}

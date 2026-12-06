@@ -113,7 +113,7 @@ export default function EngagementContinuity({ access, engagementId, periodState
           status="error"
           role="alert"
           title="Collection continuity could not be loaded"
-          endContent={<Button label="Load continuity again" onClick={retry} />}
+          endContent={<Button label="Retry" onClick={retry} />}
         />
       )}
       {load.status === "ready" && (load.continuity.checks.length === 0

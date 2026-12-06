@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import type { NotificationsController } from "../notifications/useNotifications";
 import type { useSetupCheck } from "../setup-check/useSetupCheck";
 import { useWorkspaceSession } from "../workspace-session/useWorkspaceSession";
@@ -44,6 +44,8 @@ export type ShellActions = {
   onEmailDomainsHeaderAction: (action: ReactNode) => void;
   onAwsHeaderAction: (action: ReactNode) => void;
   onOktaHeaderAction: (action: ReactNode) => void;
+  /** Whether the screen on show renders its own page header; the shell's header stands in until it does. */
+  onOwnPageHeader: (owns: boolean) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);
@@ -52,4 +54,14 @@ export function useShellActions(): ShellActions {
   const actions = useContext(ShellActionsContext);
   if (!actions) throw new Error("Workspace screen rendered outside the workspace shell");
   return actions;
+}
+
+/** Hands the page header to the calling screen while `owns` holds, before the first paint, and back when it unmounts. */
+export function useOwnPageHeader(owns: boolean) {
+  const { onOwnPageHeader } = useShellActions();
+  useLayoutEffect(() => {
+    if (!owns) return;
+    onOwnPageHeader(true);
+    return () => onOwnPageHeader(false);
+  }, [onOwnPageHeader, owns]);
 }

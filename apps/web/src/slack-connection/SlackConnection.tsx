@@ -3,6 +3,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Heading } from "@astryxdesign/core/Heading";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, pixel, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -225,8 +226,8 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
 
   if (connection === null && !failed) return <WorkspacePending view="slack" />;
   if (connection === null) {
-    return <Banner status="error" title="The Slack connection could not be read"
-      description="Reload the page to try again." />;
+    return <Banner status="error" role="alert" title={<Heading level={2}>Could not load Slack</Heading>}
+      description="The connection could not be read. Try again." endContent={<Button label="Retry" onClick={() => void read.refetch()} />} />;
   }
   if (!connection.configured) {
     return (

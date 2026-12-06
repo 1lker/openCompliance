@@ -114,10 +114,12 @@ function NextReview({ row }: { row: RequiredPolicy | undefined }) {
  * with why each framework lists it, the policy linked to it and whether a revision of that policy is in force. A
  * listed policy whose starter control is not adopted is missing, and its action adds that starter control.
  */
-export default function RequiredPolicies({ state, actionLabel, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
+export default function RequiredPolicies({ state, actionLabel, hasPolicies, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
   state: RequiredPoliciesState;
   /** `Link policy` when the library has policies, `New policy` when it has none. */
   actionLabel: "Link policy" | "New policy";
+  /** False while the library is empty: then its one empty state stands for the page, and nothing required adds another. */
+  hasPolicies: boolean;
   canAct: boolean;
   /**
    * The control a row's flow just created. Its row keeps the identity of the row the flow was opened from, so the row
@@ -195,6 +197,8 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     ),
   }];
 
+  if (state.status === "ready" && listed.length === 0 && !hasPolicies) return null;
+
   return (
     <Region title="Required policies" headingId="required-policies-heading"
       meta={listed.length > 0 ? `${listed.length} listed · ${missing} missing` : undefined}
@@ -202,7 +206,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
       {state.status === "loading" && (
         <VStack gap={2} aria-busy="true">
           <VisuallyHidden role="status">Loading required policies</VisuallyHidden>
-          <Skeleton width="100%" height="var(--spacing-16)" radius={1} />
+          <Skeleton width="100%" height="var(--spacing-12)" radius={1} />
         </VStack>
       )}
       {state.status === "error" && (
