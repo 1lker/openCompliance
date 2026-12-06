@@ -13766,6 +13766,65 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "clearEmailDomainSchedule",
+        "responses": {
+          "200": {
+            "description": "The schedule is off, or was never on; the listed domains and their results stay and Run now still reads them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/email-domains/{name}": {
@@ -32020,7 +32079,7 @@
               },
               {
                 "$ref": "#/components/schemas/EmailDomainSchedule",
-                "description": "Null until the operator saves a schedule; nothing runs on its own before then."
+                "description": "Null until the operator saves a schedule and again once they turn it off; nothing runs on its own then."
               }
             ]
           }

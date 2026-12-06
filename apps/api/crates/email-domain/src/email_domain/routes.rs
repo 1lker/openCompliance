@@ -95,7 +95,7 @@ pub struct EmailDomains {
     /// The resolver the records are read through.
     resolver: String,
     domains: Vec<EmailDomain>,
-    /// Null until the operator saves a schedule; nothing runs on its own before then.
+    /// Null until the operator saves a schedule and again once they turn it off; nothing runs on its own then.
     schedule: Option<EmailDomainSchedule>,
     /// True while a run, scheduled or started with Run now, is reading the domains.
     running: bool,
@@ -390,6 +390,36 @@ pub async fn set_schedule(
         .await
         .map_err(access::unavailable)?;
     record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
+    let view = read(&mut tx, member, resolver.as_ref()).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/email-domains/schedule",
+    operation_id = "clearEmailDomainSchedule",
+    responses(
+        (status = 200, description = "The schedule is off, or was never on; the listed domains and their results stay and Run now still reads them", body = EmailDomains),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access is required, or the request origin was refused", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 500, description = "The schedule could not be turned off", body = ApiError)
+    )
+)]
+pub async fn clear_schedule(
+    State(state): State<AppState>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
+    headers: HeaderMap,
+) -> Result<Json<EmailDomains>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let resolver = installed(resolver)?;
+    if store::clear_schedule(&mut tx, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?
+    {
+        record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
+    }
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(view))

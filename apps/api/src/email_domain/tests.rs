@@ -1328,6 +1328,14 @@ async fn a_dns_failure_is_recorded_as_insufficient_evidence_and_degrades_health(
 async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domains() {
     let test = fixture(recorded_with(&[])).await;
     add(&test, "example.com", &["google"]).await;
+    call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/schedule",
+        Some(json!({"intervalHours": 12})),
+    )
+    .await;
     let routes = [
         (Method::GET, "/api/email-domains", None),
         (
@@ -1340,6 +1348,7 @@ async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domain
             "/api/email-domains/schedule",
             Some(json!({"intervalHours": 12})),
         ),
+        (Method::DELETE, "/api/email-domains/schedule", None),
         (Method::POST, "/api/email-domains/run", None),
         (Method::DELETE, "/api/email-domains/example.com", None),
     ];
@@ -1401,6 +1410,19 @@ async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domain
         .0,
         StatusCode::CONFLICT
     );
+    // Another workspace's operator turns off their own schedule only.
+    let (status, theirs) = call(
+        &test.router,
+        &foreign,
+        Method::DELETE,
+        "/api/email-domains/schedule",
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, theirs["schedule"].clone()),
+        (StatusCode::OK, Value::Null)
+    );
     let (_, mine) = call(
         &test.router,
         &test.operator,
@@ -1410,6 +1432,11 @@ async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domain
     )
     .await;
     assert_eq!(mine["domains"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        mine["schedule"]["intervalHours"],
+        json!(12),
+        "the refused roles and another workspace left this workspace's schedule on"
+    );
 }
 
 #[tokio::test]
@@ -1575,6 +1602,101 @@ async fn a_due_schedule_runs_once_and_is_set_ahead_by_its_interval() {
     let ahead: bool = sqlx::query_scalar("SELECT next_due_at > statement_timestamp() + interval '3 hours' FROM email_domain_schedules WHERE workspace_id = $1")
         .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
     assert!(ahead);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn turning_the_schedule_off_clears_its_due_time_and_keeps_the_domains() {
+    let test = fixture(recorded_with(&[])).await;
+    add(&test, "example.com", &["google"]).await;
+    call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/schedule",
+        Some(json!({"intervalHours": 4})),
+    )
+    .await;
+    let saved: bool = sqlx::query_scalar("SELECT interval_hours = 4 AND next_due_at IS NOT NULL FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(saved);
+
+    let (status, state) = call(
+        &test.router,
+        &test.operator,
+        Method::DELETE,
+        "/api/email-domains/schedule",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(state["schedule"], Value::Null);
+    assert_eq!(state["domains"].as_array().unwrap().len(), 1);
+    let off: bool = sqlx::query_scalar("SELECT interval_hours IS NULL AND next_due_at IS NULL FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(off, "the saved interval and due time are cleared");
+
+    // Run now still reads the listed domains, and a finished run leaves no due time behind.
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::ACCEPTED
+    );
+    let state = finished(&test).await;
+    assert_eq!(state["domains"][0]["results"].as_array().unwrap().len(), 11);
+    assert_eq!(state["schedule"], Value::Null);
+    let still_off: bool = sqlx::query_scalar("SELECT interval_hours IS NULL AND next_due_at IS NULL FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(still_off);
+
+    // Turning it off again changes nothing and is not recorded twice; turning it on works again.
+    let (status, state) = call(
+        &test.router,
+        &test.operator,
+        Method::DELETE,
+        "/api/email-domains/schedule",
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, state["schedule"].clone()),
+        (StatusCode::OK, Value::Null)
+    );
+    let (status, state) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/schedule",
+        Some(json!({"intervalHours": 12})),
+    )
+    .await;
+    assert_eq!(
+        (status, state["schedule"]["intervalHours"].clone()),
+        (StatusCode::OK, json!(12))
+    );
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events WHERE workspace_id = $1 AND kind LIKE 'email_domain_%' ORDER BY id",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            "email_domain_added",
+            "email_domain_schedule_changed",
+            "email_domain_schedule_changed",
+            "email_domain_schedule_changed",
+        ]
+    );
 }
 
 #[tokio::test]
