@@ -1259,11 +1259,13 @@ mod tests {
         let read = group_rule(&rule).unwrap();
         assert!(!read.egress);
         assert_eq!(read.from_port, Some(22));
+        // The rule names its peer, so only the missing direction can make it unreadable.
         assert_eq!(
             group_rule(
                 &SecurityGroupRule::builder()
                     .group_id("sg-1")
                     .ip_protocol("tcp")
+                    .cidr_ipv4("0.0.0.0/0")
                     .build()
             ),
             Err(CallError::Unavailable)
