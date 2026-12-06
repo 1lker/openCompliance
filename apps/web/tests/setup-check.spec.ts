@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { observeLayoutShift } from "./support/layoutShift";
+import { expectNotSetUp } from "./support/notSetUp";
 
 type SetupCheck = components["schemas"]["SetupCheck"];
 type Probe = components["schemas"]["Probe"];
@@ -69,13 +70,17 @@ function report(probes: Probe[], nextStep: SetupCheck["nextStep"], access: Works
   };
 }
 
-async function mockSession(page: Page, access: WorkspaceAccess | undefined) {
+async function mockSession(
+  page: Page,
+  access: WorkspaceAccess | undefined,
+  { signingConfigured = true }: { signingConfigured?: boolean } = {},
+) {
   await page.route("**/api/session", (route) => access
     ? route.fulfill({ json: access })
     : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/handoff-signing-keys", (route) => route.fulfill({
-    json: { access, configured: true, keys: [], nextAfter: null },
+    json: { access, configured: signingConfigured, keys: [], nextAfter: null },
   }));
 }
 
@@ -270,4 +275,46 @@ test("asks for sign-in before running the setup check", async ({ page }) => {
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("heading", { name: "Sign in to run the setup check" })).toBeVisible();
   expect(requests).toBe(0);
+});
+
+test("uses Run again in the header, links to Connectors, shows standard probe states, and names no server variable when handoff signing is not set up", async ({ page }) => {
+  await mockSession(page, operator, { signingConfigured: false });
+  const probesWithSkipped: Probe[] = working.map((probe) => probe.id === "tls_certificate"
+    ? {
+      id: "tls_certificate", status: "skipped", code: "origin_not_https",
+      hint: "The origin uses plain HTTP, so there is no certificate to check.",
+    } satisfies Probe
+    : probe);
+  let runs = 0;
+  await page.route(setupCheckPath, (route) => {
+    runs += 1;
+    return route.fulfill({ json: report(probesWithSkipped, "open_evidence") });
+  });
+  await page.goto("/setup-check");
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Setup check", level: 1 }) });
+  const runAgain = header.getByRole("button", { name: "Run again", exact: true });
+  await expect(runAgain).toBeVisible();
+  await expect(header.getByRole("button")).toHaveCount(1);
+  await runAgain.click();
+  await expect.poll(() => runs).toBe(2);
+
+  const connectorsSection = page.getByRole("region", { name: "Connectors" });
+  await expect(connectorsSection.getByRole("link", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("button", { name: "Manage connectors" })).toHaveCount(0);
+
+  const signIn = page.getByRole("list", { name: "Sign-in items" });
+  const identity = signIn.getByRole("listitem").filter({ hasText: "Identity provider" });
+  await expect(identity.locator('[data-status-form="on"]', { hasText: "Working" })).toBeVisible();
+
+  const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
+  const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
+  await expect(certificate.locator('[data-status-form="plain"]', { hasText: "Skipped" })).toBeVisible();
+  await expect(certificate.locator("svg")).toHaveCount(0);
+
+  const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
+  await expectNotSetUp(signingSection.getByRole("group", { name: "Audit handoff signing" }), { isOperator: true });
+  await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
+  await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
+  await expect(signingSection.locator("code")).toHaveCount(0);
 });
