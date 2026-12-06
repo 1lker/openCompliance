@@ -175,6 +175,14 @@ test("a record opens with its header strip and shows what changed since the revi
   await expect(comparison.locator("li.policy-comparison-removed")).toContainText("Access is reviewed yearly.");
   await expect(comparison.locator("li.policy-comparison-added")).toContainText("Added");
   await expect(comparison.locator("ins, del")).toHaveCount(0);
+  await expect(comparison.locator('li.policy-comparison-added [aria-hidden="true"]')).toHaveText("+");
+  await expect(comparison.locator('li.policy-comparison-removed [aria-hidden="true"]')).toHaveText("\u2212");
+  await expect(comparison.locator('li.policy-comparison-unchanged [aria-hidden="true"]')).toHaveText(["=", "="]);
+  const comparisonAria = await comparison.ariaSnapshot();
+  expect(comparisonAria).toContain("Added");
+  expect(comparisonAria).toContain("Removed");
+  expect(comparisonAria).toContain("Unchanged");
+  expect(comparisonAria).not.toMatch(/[+\u2212=]\s*(Added|Removed|Unchanged)/);
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -399,4 +407,240 @@ test("Save draft stays disabled with a reason until both policy title and text a
   await drawer.getByLabel("Policy text").fill("Security incidents are reported and reviewed.");
   await expect(save).toBeEnabled();
   await expect(status).toHaveCount(0);
+});
+
+test("switching Decision away from Approve and back clears rejected date entries so Record review can submit", async ({ page }) => {
+  const peerDraft: Revision = {
+    ...draft,
+    createdByMemberId: "priya-shah",
+    createdBy: person("priya-shah", "Priya Shah"),
+  };
+  const { reviews } = await fixture(page, { currentRevision: peerDraft });
+  await open(page);
+  await page.getByRole("button", { name: "Review revision", exact: true }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Review revision" });
+  const approve = drawer.getByRole("radio", { name: /^Approve/ });
+  const requestChanges = drawer.getByRole("radio", { name: /^Request changes/ });
+  const effectiveFrom = drawer.getByLabel("Effective from");
+  const nextReview = drawer.getByLabel("Next review");
+  const submit = drawer.getByRole("button", { name: "Record review", exact: true });
+  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
+
+  await approve.check();
+  await drawer.getByLabel("Review reason").fill("Reviewed independently.");
+  await effectiveFrom.fill("4 Jan 2027");
+  await effectiveFrom.press("Enter");
+  await expect(submit).toBeEnabled();
+  await expect(status).toHaveCount(0);
+
+  await nextReview.fill("not a date");
+  await nextReview.press("Enter");
+  await expect(submit).toBeDisabled();
+  await expect(status).toContainText(/\S/);
+
+  await requestChanges.check();
+  await approve.check();
+  await expect(nextReview).toHaveValue("");
+  await expect(effectiveFrom).toHaveValue("4 Jan 2027");
+  await expect(submit).toBeEnabled();
+  await expect(status).toHaveCount(0);
+
+  await effectiveFrom.fill("not a date");
+  await effectiveFrom.press("Enter");
+  await expect(submit).toBeDisabled();
+  await expect(status).toContainText(/\S/);
+
+  await requestChanges.check();
+  await approve.check();
+  await expect(effectiveFrom).toHaveValue("4 Jan 2027");
+  await expect(submit).toBeEnabled();
+  await expect(status).toHaveCount(0);
+
+  expect(reviews).toEqual([]);
+  await submit.click();
+  await expect.poll(() => reviews.length).toBe(1);
+  expect(reviews[0]).toMatchObject({ decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
+});
+
+test("modified and non-primary clicks on the Policies breadcrumb keep the record open without preventing default navigation", async ({ page }) => {
+  await fixture(page);
+  await open(page);
+  const crumbs = page.getByRole("navigation", { name: "Policy navigation" });
+  const link = crumbs.getByRole("link", { name: "Policies", exact: true });
+  const heading = page.getByRole("heading", { name: draft.title, level: 1 });
+  await expect(link).toHaveAttribute("href", "/policies");
+
+  await page.evaluate(() => {
+    const capture = window as Window & { __crumbPrevented?: boolean | null };
+    capture.__crumbPrevented = null;
+    window.addEventListener("click", (event) => {
+      capture.__crumbPrevented = event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+  });
+  await link.click({ modifiers: ["ControlOrMeta"] });
+  expect(await page.evaluate(() => (window as Window & { __crumbPrevented?: boolean | null }).__crumbPrevented)).toBe(false);
+  await expect(heading).toBeVisible();
+
+  for (const init of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ] as const) {
+    const prevented = await link.evaluate((anchor, options) => {
+      let preventedByApp = false;
+      window.addEventListener("click", (event) => {
+        preventedByApp = event.defaultPrevented;
+        event.preventDefault();
+      }, { once: true });
+      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...options }));
+      return preventedByApp;
+    }, init);
+    expect(prevented, JSON.stringify(init)).toBe(false);
+    await expect(heading).toBeVisible();
+  }
+
+  await link.click();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeVisible();
+});
+
+test("clicking the Policies breadcrumb while a write is in flight keeps the record open and preserves the template draft notice", async ({ page }) => {
+  const templateRecord: components["schemas"]["PolicyTemplate"] = {
+    id: "incident-response-policy",
+    title: "Incident Response Policy",
+    purpose: "How security incidents are reported, handled and reviewed.",
+    content: "Incident Response Policy\n\nOwner: [Policy Owner]\n\nReport every incident.",
+    placeholders: ["[Policy Owner]"],
+    starterControls: ["incident-review"],
+    shippedPrimaryStarterControl: "incident-review",
+    inShippedRequiredPolicies: true,
+    ownerRole: "Security lead",
+    scope: "The whole organization.",
+    sectionOutline: ["Purpose"],
+    sources: [],
+    frameworkMappings: [{
+      framework: "aicpa-soc2-security",
+      edition: "2017",
+      need: "expected_by_auditors",
+      inShippedPack: true,
+      basis: "Shipped requiredPolicies entry",
+      requirements: ["CC7.3"],
+    }],
+  };
+  const starterLibrary: components["schemas"]["StarterLibrary"] = {
+    access: actor,
+    version: 10,
+    name: "Open Compliance starter controls",
+    note: "Written by the Open Compliance project.",
+    packs: [{ framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2", active: true }],
+    entries: [{
+      id: "incident-review",
+      title: "Post-incident review",
+      objective: "The policy is written, approved and reviewed every year.",
+      scope: "The whole program.",
+      evidenceType: "policy",
+      reviewInterval: "yearly",
+      evidence: { evidenceCadence: "policy" },
+      status: "available",
+      controlId: null,
+      mappings: [{ framework: "aicpa-soc2-security", edition: "2017", requirements: ["CC7.3"] }],
+    }],
+    mappingUpdates: [],
+  };
+  const templatePolicy: Policy = {
+    id: "60",
+    title: templateRecord.title,
+    currentRevision: 1,
+    currentState: "draft",
+    latestPublishedRevision: null,
+    lastPublishedAt: null,
+    createdAt: "2026-12-06T09:00:00Z",
+    createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee"),
+    ownerMemberId: actor.memberId,
+    owner: person(actor.memberId, "Marcus Lee"),
+    reviewIntervalMonths: null,
+    inForceRevision: null,
+    effectiveFrom: null,
+    nextReviewOn: null,
+    reviewDue: false,
+    retiredAt: null,
+  };
+  const templateRevision: Revision = {
+    policyId: templatePolicy.id,
+    revision: 1,
+    title: templatePolicy.title,
+    state: "draft",
+    change: null,
+    content: templateRecord.content,
+    createdAt: templatePolicy.createdAt,
+    createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee"),
+    submission: null,
+    review: null,
+    publication: null,
+  };
+  let policies: Policy[] = [summary, overdue];
+  let releaseSubmit = () => {};
+  const submitHeld = new Promise<void>((resolve) => { releaseSubmit = resolve; });
+  let submitStarted = false;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
+    policies = [templatePolicy, ...policies];
+    return route.fulfill({ status: 201, json: { access: actor, revision: templateRevision } });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [templateRecord] } }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: starterLibrary }));
+  await page.route("**/api/program/policies/60", (route) => route.fulfill({
+    json: { access: actor, policy: templatePolicy, currentRevision: templateRevision, lastPublishedRevision: null, inForceRevision: null },
+  }));
+  await page.route(/\/api\/program\/policies\/60\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }));
+  await page.route(/\/api\/program\/policies\/60\/revisions\/\d+\/acknowledgements/, (route) =>
+    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
+  await page.route("**/api/program/policies/60/revisions/1/submit", async (route) => {
+    submitStarted = true;
+    await submitHeld;
+    return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+  });
+
+  await page.goto("/?view=policies");
+  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start from a template" });
+  await dialog.getByRole("button", { name: /^Template/ }).click();
+  await page.getByRole("option", { name: templateRecord.title }).click();
+  await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
+
+  const heading = page.getByRole("heading", { name: templatePolicy.title, level: 1 });
+  const unlinked = page.getByRole("list", { name: "Controls the draft is not linked to" });
+  const submit = page.getByRole("button", { name: "Submit for review", exact: true });
+  const policiesLink = page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(unlinked).toContainText("Post-incident review");
+
+  await submit.click();
+  await expect.poll(() => submitStarted).toBe(true);
+  await expect(submit).toBeDisabled();
+
+  await policiesLink.click();
+  await expect(heading).toBeVisible();
+  await expect(unlinked).toBeVisible();
+
+  releaseSubmit();
+  await expect(submit).toBeEnabled();
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "Review revision" }).click();
+  await page.getByRole("dialog", { name: "Review revision" }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(unlinked).toBeVisible();
+
+  await policiesLink.click();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: templatePolicy.title, exact: true })).toBeVisible();
 });
