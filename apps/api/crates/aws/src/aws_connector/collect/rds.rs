@@ -15,6 +15,10 @@ const CLUSTER_SNAPSHOTS_CALL: &str = "RDS DescribeDBClusterSnapshots";
 /// The restore attribute value that lets every AWS account copy or restore a manual snapshot.
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshotAttributes.html
 const EVERY_ACCOUNT: &str = "all";
+/// The engine of Amazon DocumentDB clusters and their snapshots, as the engine filter takes
+/// it and as the RDS API reports it.
+/// https://docs.aws.amazon.com/documentdb/latest/developerguide/API_DescribeDBClusters.html
+pub(crate) const DOCUMENTDB: &str = "docdb";
 
 /// What one Region's reads found for one test: its failures, the reads that left a gap, and
 /// whether any read answered.
@@ -107,6 +111,31 @@ fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, &AtRest)
             unknown.join("; ")
         )));
     }
+}
+
+/// Keeps the resources of `engine`: one of another engine is dropped, and one with no engine
+/// is a gap, never kept or dropped unseen.
+fn of_engine(
+    findings: &mut Findings,
+    call: &str,
+    engine: &str,
+    resources: Vec<DbResource>,
+) -> Vec<DbResource> {
+    let unnamed: Vec<String> = resources
+        .iter()
+        .filter(|resource| resource.engine.is_none())
+        .map(|resource| resource.id.clone())
+        .collect();
+    if !unnamed.is_empty() {
+        findings.gaps.push(Gap::unreadable(format!(
+            "{call} did not name the engine of: {}.",
+            unnamed.join(", ")
+        )));
+    }
+    resources
+        .into_iter()
+        .filter(|resource| resource.engine.as_deref() == Some(engine))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -375,6 +404,90 @@ pub(crate) async fn snapshots_encrypted<S: Source>(source: &S, regions: &[String
     regional(
         "Encryption at rest of RDS snapshots",
         "Amazon RDS DescribeDBSnapshots and DescribeDBClusterSnapshots",
+        verdicts,
+    )
+}
+
+/// `aws-documentdb-cluster-encrypted-at-rest`: every DB cluster of one engine the RDS API
+/// lists, asked for with the engine filter. `product` names the engine in evidence text.
+pub(crate) async fn clusters_encrypted<S: Source>(
+    source: &S,
+    regions: &[String],
+    engine: &'static str,
+    product: &str,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut findings = Findings::default();
+        let listed = findings.listed(
+            CLUSTERS_CALL,
+            all_pages(|token| source.db_clusters(region, Some(engine), token)).await,
+        );
+        let clusters = of_engine(&mut findings, CLUSTERS_CALL, engine, listed);
+        at_rest(
+            &mut findings,
+            CLUSTERS_CALL,
+            clusters
+                .iter()
+                .map(|cluster| {
+                    (
+                        named("DB cluster", &cluster.id, cluster.engine.as_deref()),
+                        &cluster.at_rest,
+                    )
+                })
+                .collect(),
+        );
+        let passes = format!(
+            "{} read; all are encrypted at rest.",
+            counted(clusters.len(), &format!("{product} cluster"))
+        );
+        verdicts.push((region.clone(), findings.verdict(passes)));
+    }
+    regional(
+        &format!("Encryption at rest of {product} clusters"),
+        &format!("Amazon RDS DescribeDBClusters, engine {engine}"),
+        verdicts,
+    )
+}
+
+/// `aws-documentdb-manual-snapshot-not-public`: the account's manual DB cluster snapshots of
+/// one engine, kept from the listing of every engine, and the restore attribute of each.
+pub(crate) async fn cluster_snapshots_not_public<S: Source>(
+    source: &S,
+    regions: &[String],
+    engine: &'static str,
+    product: &str,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut findings = Findings::default();
+        let listed = findings.listed(
+            CLUSTER_SNAPSHOTS_CALL,
+            all_pages(|token| source.db_cluster_snapshots(region, Snapshots::Manual, token)).await,
+        );
+        let snapshots = of_engine(&mut findings, CLUSTER_SNAPSHOTS_CALL, engine, listed);
+        exposure(
+            source,
+            region,
+            SnapshotKind::Cluster,
+            &snapshots,
+            &mut findings,
+        )
+        .await;
+        let passes = format!(
+            "{} read; none is restorable by every AWS account.",
+            counted(
+                snapshots.len(),
+                &format!("manual {product} cluster snapshot")
+            )
+        );
+        verdicts.push((region.clone(), findings.verdict(passes)));
+    }
+    regional(
+        &format!("Public {product} cluster snapshots"),
+        &format!(
+            "Amazon RDS DescribeDBClusterSnapshots and DescribeDBClusterSnapshotAttributes, engine {engine}"
+        ),
         verdicts,
     )
 }

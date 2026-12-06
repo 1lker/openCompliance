@@ -166,7 +166,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, and no public RDS snapshots. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB clusters, and no public DocumentDB snapshots. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -251,6 +251,8 @@ The two port tests read every security group rule of each selected Region once. 
 
 The RDS tests read the RDS API of each selected Region, for every engine it lists, Aurora, DocumentDB and Neptune included, and read each listing to its last page. The public access test reads `PubliclyAccessible` of every DB instance (`rds:DescribeDBInstances`, Security Hub CSPM RDS.2). The encryption test reads every DB instance and DB cluster (`rds:DescribeDBClusters` as well, RDS.3 and RDS.27), and the snapshot encryption test reads the account's automated and manual DB snapshots and DB cluster snapshots (`rds:DescribeDBSnapshots` and `rds:DescribeDBClusterSnapshots`, RDS.4). Both read `StorageEncryptionType` first: `sse-kms` and `sse-rds` (an AWS owned key) are encrypted and `none` is not, because a resource encrypted with an AWS owned key reports `StorageEncrypted` false; without the type, `StorageEncrypted` decides. The public snapshot test reads the account's manual DB snapshots and DB cluster snapshots and the restore attribute of each (`rds:DescribeDBSnapshotAttributes` and `rds:DescribeDBClusterSnapshotAttributes`, RDS.1): a snapshot every AWS account may restore (`all`) fails, one shared with named accounts does not. Automated snapshots cannot be shared, and snapshots other accounts share with this one are not read. An instance whose public access RDS does not report, an encryption state RDS does not report or document, or a restore attribute that could not be read is insufficient evidence that names the call and the resource. **Verify connection** probes each RDS action with a resource name that does not exist, so a probe reads nothing.
 
+The DocumentDB tests read the same RDS actions, so they need no other permission. The encryption test asks `rds:DescribeDBClusters` for clusters of the engine `docdb` and reads their encryption the same way (Security Hub CSPM DocumentDB.1). The snapshot test lists the account's manual DB cluster snapshots, keeps those of the engine `docdb`, and reads the restore attribute of each (DocumentDB.3); the DocumentDB references say `DescribeDBClusterSnapshots` does not support filters, so it sends none. A cluster or snapshot of another engine is dropped, and one whose engine RDS does not report is insufficient evidence that names it. Elastic clusters, which have their own API, are not read.
+
 ### The tests and their starter controls
 
 | Test | Starter controls |
@@ -277,6 +279,8 @@ The RDS tests read the RDS API of each selected Region, for every engine it list
 | RDS instances and clusters encrypted at rest | Encryption in transit and at rest |
 | No public RDS or Aurora snapshots | Data masking and leakage prevention |
 | RDS and Aurora snapshots encrypted | Encryption in transit and at rest |
+| DocumentDB clusters encrypted at rest | Encryption in transit and at rest |
+| No public DocumentDB snapshots | Network security, Data masking and leakage prevention |
 
 ### Check it works
 

@@ -1033,7 +1033,8 @@
         "aws-ec2-ebs-default-encryption@1",
         "aws-ec2-ebs-volumes-encrypted@1",
         "aws-rds-encrypted@1",
-        "aws-rds-snapshots-encrypted@1"
+        "aws-rds-snapshots-encrypted@1",
+        "aws-documentdb-cluster-encrypted-at-rest@1"
       ],
       "mappings": [
         {
@@ -1109,7 +1110,8 @@
         "aws-ec2-ebs-snapshots-not-public@1",
         "aws-ec2-no-public-amis@1",
         "aws-rds-not-public@1",
-        "aws-rds-snapshots-not-public@1"
+        "aws-rds-snapshots-not-public@1",
+        "aws-documentdb-manual-snapshot-not-public@1"
       ],
       "mappings": [
         {
@@ -1255,7 +1257,8 @@
         "azure-sql-public-network@1",
         "aws-ec2-no-admin-ports-open@1",
         "aws-ec2-no-high-risk-ports-open@1",
-        "aws-rds-not-public@1"
+        "aws-rds-not-public@1",
+        "aws-documentdb-manual-snapshot-not-public@1"
       ],
       "mappings": [
         {

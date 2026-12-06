@@ -874,6 +874,16 @@ pub(crate) async fn run_all<S: Source>(
     let rds_snapshots_public = test_by(deadline, rds::snapshots_not_public(source, regions)).await;
     let rds_snapshots_encrypted =
         test_by(deadline, rds::snapshots_encrypted(source, regions)).await;
+    let documentdb_encrypted = test_by(
+        deadline,
+        rds::clusters_encrypted(source, regions, rds::DOCUMENTDB, "DocumentDB"),
+    )
+    .await;
+    let documentdb_snapshots_public = test_by(
+        deadline,
+        rds::cluster_snapshots_not_public(source, regions, rds::DOCUMENTDB, "DocumentDB"),
+    )
+    .await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -916,6 +926,11 @@ pub(crate) async fn run_all<S: Source>(
         (rules::RDS_ENCRYPTED, rds_encrypted),
         (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
         (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
+        (rules::DOCUMENTDB_ENCRYPTED, documentdb_encrypted),
+        (
+            rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+            documentdb_snapshots_public,
+        ),
     ]
 }
 

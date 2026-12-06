@@ -284,8 +284,30 @@ pub(crate) const RDS_SNAPSHOTS_ENCRYPTED: RuleIdentity = identity(
     "Every DB snapshot and DB cluster snapshot of the account, automated or manual, is encrypted at rest in every selected Region.",
 );
 
+pub(crate) const DOCUMENTDB_ENCRYPTED: RuleIdentity = identity(
+    "aws-documentdb-cluster-encrypted-at-rest",
+    "aws-documentdb-cluster-encrypted-at-rest@1",
+    "aws-documentdb-cluster-encrypted-at-rest",
+    &["ec2:DescribeRegions", "rds:DescribeDBClusters"],
+    "DocumentDB clusters encrypted at rest",
+    "Every Amazon DocumentDB cluster is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-documentdb-manual-snapshot-not-public",
+    "aws-documentdb-manual-snapshot-not-public@1",
+    "aws-documentdb-manual-snapshot-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public DocumentDB snapshots",
+    "No manual Amazon DocumentDB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 22] = [
+pub const ALL: [RuleIdentity; 24] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -308,6 +330,8 @@ pub const ALL: [RuleIdentity; 22] = [
     RDS_ENCRYPTED,
     RDS_SNAPSHOTS_NOT_PUBLIC,
     RDS_SNAPSHOTS_ENCRYPTED,
+    DOCUMENTDB_ENCRYPTED,
+    DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -619,5 +643,31 @@ pub const CATALOG_RDS_SNAPSHOTS_ENCRYPTED: CatalogRule = catalog(
         passes_when: "Every snapshot is encrypted at rest, or there is none, in every selected Region.",
         fails_when: "A snapshot is not encrypted at rest; the result names it and its engine.",
         insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
+    DOCUMENTDB_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption cannot be changed after a cluster is created: restore a copy of a snapshot into a new encrypted cluster and retire the old one.",
+    &[RuleVersion {
+        version: "aws-documentdb-cluster-encrypted-at-rest@1",
+        checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter docdb in each selected Region; a cluster of another engine is dropped (Security Hub CSPM DocumentDB.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
+        passes_when: "Every DocumentDB cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A DocumentDB cluster is not encrypted at rest; the result names it.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report a cluster's engine or encryption state. The result names the call and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-documentdb-manual-snapshot-not-public@1",
+        checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is docdb, in each selected Region (Security Hub CSPM DocumentDB.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual DocumentDB cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual DocumentDB cluster snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no engine or no restore attribute. The result names the call, the snapshots and every Region that could not be read.",
     }],
 );

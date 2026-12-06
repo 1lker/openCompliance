@@ -221,18 +221,21 @@ const ORDERS_DB: &str = "orders-db";
 const MANUAL_SNAPSHOT: &str = "orders-before-migration";
 const MANUAL_CLUSTER_SNAPSHOT: &str = "billing-archive";
 const PARTNER_ACCOUNT: &str = "444455556666";
+const DOCUMENTDB_CLUSTER: &str = "catalog-docs";
+const DOCUMENTDB_SNAPSHOT: &str = "catalog-docs-archive";
 
 /// One Region's RDS resources in the healthy account: a private encrypted instance, an
 /// Aurora cluster encrypted with a customer key, a cluster encrypted with an AWS owned key
-/// (StorageEncrypted false, StorageEncryptionType sse-rds), an automated and a manual
-/// snapshot of each kind, and manual snapshots shared with no account or with one partner
-/// account.
+/// (StorageEncrypted false, StorageEncryptionType sse-rds), an encrypted DocumentDB cluster,
+/// an automated and a manual snapshot of each kind, and manual snapshots shared with no
+/// account or with one partner account.
 fn healthy_rds(fake: &mut Fake, region: &str) {
     let region = region.to_owned();
     fake.db_instances.insert(
         (region.clone(), None),
         page(vec![db_instance(ORDERS_DB, Some(false), kms())]),
     );
+    let documentdb = db_resource(DOCUMENTDB_CLUSTER, "docdb", kms());
     fake.db_clusters.insert(
         (region.clone(), None, None),
         page(vec![
@@ -242,7 +245,12 @@ fn healthy_rds(fake: &mut Fake, region: &str) {
                 "aurora-mysql",
                 stored(Some("sse-rds"), Some(false)),
             ),
+            documentdb.clone(),
         ]),
+    );
+    fake.db_clusters.insert(
+        (region.clone(), Some("docdb"), None),
+        page(vec![documentdb]),
     );
     let manual = db_resource(MANUAL_SNAPSHOT, "postgres", kms());
     fake.db_snapshots.insert(
@@ -261,16 +269,22 @@ fn healthy_rds(fake: &mut Fake, region: &str) {
         "aurora-postgresql",
         stored(None, Some(true)),
     );
+    let manual_documentdb = db_resource(DOCUMENTDB_SNAPSHOT, "docdb", kms());
     fake.db_cluster_snapshots.insert(
         (region.clone(), Snapshots::AutomatedAndManual, None),
         page(vec![
             db_resource("rds:billing-2026-12-05-03-10", "aurora-postgresql", kms()),
             manual_cluster.clone(),
+            manual_documentdb.clone(),
         ]),
     );
     fake.db_cluster_snapshots.insert(
         (region.clone(), Snapshots::Manual, None),
-        page(vec![manual_cluster]),
+        page(vec![manual_cluster, manual_documentdb]),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (region.clone(), DOCUMENTDB_SNAPSHOT.to_owned()),
+        Ok(Some(Vec::new())),
     );
     fake.db_snapshot_restore.insert(
         (region.clone(), MANUAL_SNAPSHOT.to_owned()),
@@ -2290,6 +2304,167 @@ async fn an_rds_listing_is_read_to_its_last_page() {
     );
 }
 
+/// The DocumentDB encryption test asks RDS for docdb clusters only and judges each by its
+/// encryption at rest. A cluster of another engine in the answer is dropped, and one RDS
+/// did not name the engine of is a gap, never a pass.
+#[tokio::test]
+async fn documentdb_clusters_must_be_encrypted_at_rest() {
+    let mut fake = healthy();
+    fake.db_clusters.insert(
+        (EU.to_owned(), Some("docdb"), None),
+        page(vec![db_resource(
+            DOCUMENTDB_CLUSTER,
+            "docdb",
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    let evaluation = evaluated(&fake, rules::DOCUMENTDB_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(
+        region_fact(&evaluation, EU)
+            .contains("Not encrypted at rest: DB cluster catalog-docs (docdb)")
+    );
+
+    // An unencrypted Aurora cluster in the answer is not a DocumentDB cluster.
+    let mut fake = healthy();
+    fake.db_clusters.insert(
+        (EU.to_owned(), Some("docdb"), None),
+        page(vec![
+            db_resource(DOCUMENTDB_CLUSTER, "docdb", kms()),
+            db_resource(
+                "audit",
+                "aurora-postgresql",
+                stored(Some("none"), Some(false)),
+            ),
+        ]),
+    );
+    assert_eq!(
+        outcome(&fake, rules::DOCUMENTDB_ENCRYPTED).await,
+        Outcome::Passed
+    );
+
+    fake.db_clusters.insert(
+        (EU.to_owned(), Some("docdb"), None),
+        page(vec![DbResource {
+            id: "unnamed".to_owned(),
+            engine: None,
+            at_rest: kms(),
+        }]),
+    );
+    assert_eq!(
+        settled(&fake, rules::DOCUMENTDB_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        region_fact(&evaluated(&fake, rules::DOCUMENTDB_ENCRYPTED).await, EU)
+            .contains("RDS DescribeDBClusters did not name the engine of: unnamed.")
+    );
+
+    fake.db_clusters
+        .insert((EU.to_owned(), Some("docdb"), None), Err(CallError::Denied));
+    assert_eq!(
+        settled(&fake, rules::DOCUMENTDB_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+}
+
+/// The DocumentDB snapshot test reads the restore attribute of manual docdb cluster
+/// snapshots only: a public one fails, a public Aurora snapshot is not its finding and its
+/// attributes are not read, and an unread attribute is a gap that names the snapshot.
+#[tokio::test]
+async fn a_public_documentdb_snapshot_fails_and_other_engines_are_not_read() {
+    let mut fake = healthy();
+    fake.db_cluster_snapshot_restore.insert(
+        (US.to_owned(), DOCUMENTDB_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
+    assert_eq!(
+        settled(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    assert!(
+        region_fact(
+            &evaluated(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+            US
+        )
+        .contains("DB cluster snapshot catalog-docs-archive (docdb)")
+    );
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshot_restore.insert(
+        (US.to_owned(), MANUAL_CLUSTER_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (EU.to_owned(), MANUAL_CLUSTER_SNAPSHOT.to_owned()),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    assert_eq!(
+        outcome(&fake, rules::RDS_SNAPSHOTS_NOT_PUBLIC).await,
+        Outcome::Failed
+    );
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshot_restore.insert(
+        (EU.to_owned(), DOCUMENTDB_SNAPSHOT.to_owned()),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+    assert!(
+        region_fact(
+            &evaluated(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+            EU
+        )
+        .contains(
+            "RDS DescribeDBClusterSnapshotAttributes was rate limited for catalog-docs-archive"
+        )
+    );
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshots.insert(
+        (EU.to_owned(), Snapshots::Manual, None),
+        page(vec![DbResource {
+            id: "unnamed-archive".to_owned(),
+            engine: None,
+            at_rest: kms(),
+        }]),
+    );
+    assert_eq!(
+        settled(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        region_fact(
+            &evaluated(&fake, rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC).await,
+            EU
+        )
+        .contains("RDS DescribeDBClusterSnapshots did not name the engine of: unnamed-archive.")
+    );
+}
+
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
 /// detector ID.
 #[tokio::test]
@@ -2405,6 +2580,18 @@ fn failing() -> Fake {
         (EU.to_owned(), MANUAL_SNAPSHOT.to_owned()),
         Ok(Some(vec!["all".to_owned()])),
     );
+    fake.db_clusters.insert(
+        (US.to_owned(), Some("docdb"), None),
+        page(vec![db_resource(
+            DOCUMENTDB_CLUSTER,
+            "docdb",
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (US.to_owned(), DOCUMENTDB_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
     fake
 }
 
@@ -2428,8 +2615,10 @@ fn denied() -> Fake {
             .insert(region.clone(), Err(CallError::Denied));
         fake.db_instances
             .insert((region.clone(), None), Err(CallError::Denied));
-        fake.db_clusters
-            .insert((region.clone(), None, None), Err(CallError::Denied));
+        for engine in [None, Some("docdb")] {
+            fake.db_clusters
+                .insert((region.clone(), engine, None), Err(CallError::Denied));
+        }
         for kind in [Snapshots::AutomatedAndManual, Snapshots::Manual] {
             fake.db_snapshots
                 .insert((region.clone(), kind, None), Err(CallError::Denied));
@@ -2480,6 +2669,8 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::RDS_ENCRYPTED,
         rules::RDS_SNAPSHOTS_NOT_PUBLIC,
         rules::RDS_SNAPSHOTS_ENCRYPTED,
+        rules::DOCUMENTDB_ENCRYPTED,
+        rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
     ] {
         assert_eq!(
             recorded[rule.id],
