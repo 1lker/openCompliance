@@ -372,3 +372,66 @@ test("reads in the dark appearance", { tag: "@matrix" }, async ({ page }) => {
   await expect(page.getByRole("list", { name: "Results for northwind.example" })).toBeVisible();
   await expectAccessible(page);
 });
+
+test("Add domain shows each field rule once and names what is missing in the disabled reason", async ({ page }) => {
+  await open(page, empty);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add domain" });
+  const domainField = drawer.getByRole("textbox", { name: "Domain" });
+  const selectorsField = drawer.getByLabel("DKIM selectors");
+  const submit = drawer.getByRole("button", { name: "Add domain" });
+  const reason = drawer.getByRole("status");
+
+  await expect(submit).toBeDisabled();
+  await expect(domainField).toHaveAccessibleDescription(/without a scheme or a path/i);
+  await expect(drawer.getByText(/without a scheme or a path/i)).toHaveCount(1);
+  await expect(reason).toBeVisible();
+  await expect(reason).toContainText(/domain/i);
+  await expect(reason).not.toContainText(/without a scheme or a path/i);
+
+  await domainField.fill("not a domain");
+  await expect(submit).toBeDisabled();
+  await expect(drawer.getByText(/without a scheme or a path/i)).toHaveCount(1);
+  await expect(reason).toContainText(/domain/i);
+  await expect(reason).not.toContainText(/without a scheme or a path/i);
+
+  await domainField.fill("northwind.example");
+  await expect(submit).toBeEnabled();
+  await expect(reason).toHaveCount(0);
+
+  await selectorsField.fill("bad selector!");
+  await expect(submit).toBeDisabled();
+  await expect(selectorsField).toHaveAccessibleDescription(/DNS cannot list them/i);
+  await expect(drawer.getByText(/DNS cannot list them/i)).toHaveCount(1);
+  await expect(reason).toContainText(/selector/i);
+  await expect(reason).not.toContainText(/DNS cannot list them/i);
+});
+
+test("initial load and refresh failure banners carry level-2 headings and recover on Retry", async ({ page }) => {
+  // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
+  const interval = 15_000;
+  await page.clock.install();
+  await mockSession(page);
+  let reads = 0;
+  await page.route(path, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    reads += 1;
+    if (reads === 1 || reads === 3) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: reads === 2 ? { ...listed, running: true } : listed });
+  });
+
+  await page.goto("/email-domains");
+  await expect(page.getByRole("heading", { name: "Email domains", level: 1 })).toBeVisible();
+  const initialAlert = page.getByRole("alert");
+  await expect(initialAlert.getByRole("heading", { level: 2, name: /email domains could not be loaded/i })).toBeVisible();
+  await initialAlert.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+
+  await page.clock.runFor(interval);
+  const refreshAlert = page.getByRole("alert");
+  await expect(refreshAlert.getByRole("heading", { level: 2, name: /latest results could not be loaded/i })).toBeVisible();
+  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await refreshAlert.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+});
