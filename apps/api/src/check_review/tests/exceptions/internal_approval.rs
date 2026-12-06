@@ -462,8 +462,9 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     assert_eq!(read["exception"]["decision"]["decidedAs"], "reviewer");
     assert_eq!(read["exception"]["decision"]["singleOperator"], false);
     pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+    // Best effort, as the other scratch databases: a server process still finishing on it (such
+    // as autovacuum) may belong to a role this test cannot end.
+    let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
         .execute(&base)
-        .await
-        .unwrap();
+        .await;
 }
