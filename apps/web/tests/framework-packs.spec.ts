@@ -1431,6 +1431,7 @@ test("a passed check whose custom rule is not reported reads Not reported in rea
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.9");
   const detail = page.getByRole("region", { name: /A\.5\.9 Inventory/ });
   const mapped = detail.getByRole("row").filter({ has: page.getByRole("link", { name: inventory.title }) });
-  await expect(mapped.getByText("Not reported", { exact: true })).toBeVisible();
-  await expect(mapped.getByText("Checks passed", { exact: true })).toHaveCount(0);
+  // The status carries its count beside the word: "Not reported" with how many of the pinned checks.
+  await expect(mapped.getByText(/^Not reported/)).toBeVisible();
+  await expect(mapped.getByText(/^Checks passed/)).toHaveCount(0);
 });
