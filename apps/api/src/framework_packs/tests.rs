@@ -892,3 +892,86 @@ async fn an_import_names_the_requirement_field_and_rule_it_refuses() {
         "{list}"
     );
 }
+
+/// The Turkish and Australian packs activate in a workspace with every requirement at `No
+/// control`, their source edition and the levels their source gives each requirement.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_turkish_and_australian_packs_activate_with_their_edition_and_levels() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    // Framework, edition, the edition as the source names it, mappable requirements, and one
+    // requirement with what its source says about it.
+    let packs = [
+        (
+            "tr-kvkk",
+            "6698-2024",
+            "Law No. 6698 of 24 March 2016, as amended by Law No. 7499 (applying from 1 June 2024), with the implementing regulations, communiqués and binding Personal Data Protection Board decisions in force in December 2026",
+            61,
+            "MADDE-12-5",
+            None,
+        ),
+        (
+            "tr-big-rehberi",
+            "1.1-2026-03",
+            "Version 1.1, 1 March 2026",
+            661,
+            "4.5.1.1",
+            Some(json!({"criticalityLevel":"1,2,3"})),
+        ),
+        (
+            "au-essential-eight",
+            "2023-11-ism-2026.09.4",
+            "November 2023 Maturity Model / September 2026 ISM OSCAL Baselines (v2026.09.4)",
+            126,
+            "ISM-1173",
+            Some(json!({"maturityLevels":["ML2","ML3"]})),
+        ),
+    ];
+    for (framework, edition, source_edition, requirements, identifier, details) in packs {
+        let path = format!("{PACKS}/shipped/{framework}/{edition}");
+        let (status, activated) = call(
+            &app,
+            &format!("{path}/activation"),
+            Some(&operator),
+            Some(activation(&workspace, &format!("activate-{framework}"), true)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{activated}");
+        let (status, view) =
+            call(&app, &format!("{path}/requirements"), Some(&operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(
+            view["counts"],
+            json!({"noControl":requirements,"mapped":0}),
+            "{framework}"
+        );
+        assert_eq!(view["pack"]["requirementCount"], requirements);
+        assert_eq!(view["pack"]["sourceEdition"], source_edition, "{framework}");
+        assert!(view["pack"]["licenceNote"].as_str().is_some_and(|note| !note.is_empty()));
+        assert_eq!(
+            requirement(&view, identifier).get("details"),
+            details.as_ref(),
+            "{framework} {identifier}"
+        );
+    }
+}

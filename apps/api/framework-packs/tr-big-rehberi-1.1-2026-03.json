@@ -1,7 +1,7 @@
 {
   "formatVersion": 2,
-  "framework": "tr-bgys",
-  "name": "Information and Communication Security Guide (Türkiye)",
+  "framework": "tr-big-rehberi",
+  "name": "Bilgi ve İletişim Güvenliği Rehberi",
   "edition": "1.1-2026-03",
   "sourceEdition": "Version 1.1, 1 March 2026",
   "sourceNote": "Identifiers and criticality levels follow the numbered security measures of the Information and Communication Security Guide (Bilgi ve İletişim Güvenliği Rehberi), version 1.1: three measure chapters (3 to 5), 15 domains and 62 sub-domains, with 661 measures. A measure carries the guide’s criticality level (1, 2 or 3); the one measure that applies at every level lists all three. Titles are English translations of the guide’s measure names, restated by this project. The measures’ own wording is not reproduced.",
@@ -4402,7 +4402,7 @@
     },
     {
       "policy": "backup-policy",
-      "title": "Backup plan and policy",
+      "title": "Backup policy",
       "need": "required",
       "requirements": [
         "3.1.13.1",
@@ -4412,7 +4412,7 @@
     },
     {
       "policy": "business-continuity-policy",
-      "title": "Business continuity and disaster recovery plans",
+      "title": "Business continuity policy",
       "need": "required_when_applicable",
       "requirements": [
         "3.1.13.7",
@@ -4422,7 +4422,7 @@
     },
     {
       "policy": "incident-response-policy",
-      "title": "Cyber incident response plan",
+      "title": "Incident response policy",
       "need": "required",
       "requirements": [
         "3.1.10.1"
@@ -4431,7 +4431,7 @@
     },
     {
       "policy": "acceptable-use-policy",
-      "title": "Acceptable use, clear desk and clear screen, and social media rules",
+      "title": "Acceptable use policy",
       "need": "required",
       "requirements": [
         "3.3.1.1",
@@ -4445,7 +4445,7 @@
     },
     {
       "policy": "supplier-security-policy",
-      "title": "Supplier relationship security policy",
+      "title": "Supplier security policy",
       "need": "required",
       "requirements": [
         "3.5.3.1",
@@ -4461,15 +4461,6 @@
         "3.6.2.1"
       ],
       "starterControl": "physical-access"
-    },
-    {
-      "policy": "data-retention-and-disposal-policy",
-      "title": "Personal data retention and destruction policy",
-      "need": "required_when_applicable",
-      "requirements": [
-        "4.1.1.2"
-      ],
-      "starterControl": "records-protection"
     }
   ]
 }

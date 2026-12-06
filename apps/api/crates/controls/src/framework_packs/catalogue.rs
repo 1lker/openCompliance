@@ -30,7 +30,7 @@ pub(crate) enum PolicyNeed {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RequiredPolicyItem {
-    pub(crate) policy: String,
+    pub policy: String,
     pub(crate) title: String,
     pub(crate) need: PolicyNeed,
     /// Pack requirements the policy answers.
@@ -283,7 +283,7 @@ const SHIPPED: [(&str, &str); 6] = [
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
     shipped_pack!("tr-kvkk-6698-2024.json"),
-    shipped_pack!("tr-bgys-1.1-2026-03.json"),
+    shipped_pack!("tr-big-rehberi-1.1-2026-03.json"),
     shipped_pack!("au-essential-eight-2023-11-ism-2026.09.4.json"),
 ];
 
@@ -311,6 +311,10 @@ mod tests {
 
     /// Packs none of whose requirements asks for a policy document: they list no required policies.
     const PACKS_ASKING_FOR_NO_POLICY: [&str; 1] = ["au-essential-eight"];
+
+    /// Packs whose policies no shipped template fits yet: a template written for another law would
+    /// contradict theirs, so they list no required policies until templates of their own ship.
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 1] = ["tr-kvkk"];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
@@ -344,7 +348,8 @@ mod tests {
             let file = &shipped.pack.file;
             assert_eq!(
                 shipped.required_policies.is_empty(),
-                PACKS_ASKING_FOR_NO_POLICY.contains(&file.framework.as_str()),
+                PACKS_ASKING_FOR_NO_POLICY.contains(&file.framework.as_str())
+                    || PACKS_AWAITING_THEIR_OWN_TEMPLATES.contains(&file.framework.as_str()),
                 "{}",
                 file.framework
             );
@@ -367,6 +372,32 @@ mod tests {
                     !entry.codes(&file.framework, &file.edition).is_empty(),
                     "{}",
                     item.policy
+                );
+            }
+        }
+    }
+
+    /// The Required policies list merges the packs' entries on their starter control, so packs
+    /// that list a policy on the same control name the same template and title: the row reads
+    /// the same whichever pack was activated first.
+    #[test]
+    fn packs_listing_a_policy_on_one_starter_control_give_it_one_template_and_title() {
+        let mut named: std::collections::HashMap<&str, (&str, &str, &str)> =
+            std::collections::HashMap::new();
+        for shipped in shipped() {
+            for item in &shipped.required_policies {
+                let first = *named.entry(item.starter_control.as_str()).or_insert((
+                    item.policy.as_str(),
+                    item.title.as_str(),
+                    shipped.pack.file.framework.as_str(),
+                ));
+                assert_eq!(
+                    (first.0, first.1),
+                    (item.policy.as_str(), item.title.as_str()),
+                    "{} lists {} differently from {}",
+                    shipped.pack.file.framework,
+                    item.starter_control,
+                    first.2
                 );
             }
         }
@@ -415,7 +446,7 @@ mod tests {
                     61
                 ),
                 (
-                    "tr-bgys",
+                    "tr-big-rehberi",
                     "1.1-2026-03",
                     "4483661104e5214d4c028cc395eb5cedeccff971d7a61aa6541cb93f69db06a5",
                     661
@@ -437,7 +468,8 @@ mod tests {
             .unwrap_or_else(|| panic!("no shipped {framework} pack"))
     }
 
-    /// What a requirement says about itself as the gap view returns it, under the field's name.
+    /// One field of what a requirement says about itself, read from the pack entry by the field's
+    /// name; the gap view returns the same fields under the requirement's `details`.
     fn detail(requirement: &format::RequirementEntry, field: &str) -> Option<serde_json::Value> {
         serde_json::to_value(requirement).ok()?.get(field).cloned()
     }
@@ -448,9 +480,14 @@ mod tests {
         // carry: the publisher's credit, the licence link and the notice of changes that
         // Creative Commons Attribution 4.0 asks for, or the statute that frees the text.
         let expected: [(&str, usize, i64, &[&str]); 3] = [
-            ("tr-kvkk", 69, 61, &["Law No. 5846"]),
             (
-                "tr-bgys",
+                "tr-kvkk",
+                69,
+                61,
+                &["Article 31 of Law No. 5846", "(Rehberler)"],
+            ),
+            (
+                "tr-big-rehberi",
                 741,
                 661,
                 &[
@@ -458,6 +495,7 @@ mod tests {
                     "https://www.siberguvenlik.gov.tr",
                     "https://creativecommons.org/licenses/by/4.0/",
                     "Changes:",
+                    "translated into English",
                 ],
             ),
             (
@@ -469,6 +507,7 @@ mod tests {
                     "https://www.cyber.gov.au/ism/oscal",
                     "https://creativecommons.org/licenses/by/4.0/",
                     "Changes:",
+                    "excluding the Commonwealth Coat of Arms and the ASD logo",
                 ],
             ),
         ];
@@ -497,7 +536,7 @@ mod tests {
 
     #[test]
     fn every_requirement_of_the_guide_and_the_maturity_model_states_its_level() {
-        let guide = pack_of("tr-bgys");
+        let guide = pack_of("tr-big-rehberi");
         let model = pack_of("au-essential-eight");
         for requirement in mappable_requirements(guide) {
             let level = detail(requirement, "criticalityLevel");
@@ -512,8 +551,10 @@ mod tests {
             let levels: Vec<String> = detail(requirement, "maturityLevels")
                 .and_then(|levels| serde_json::from_value(levels).ok())
                 .unwrap_or_default();
+            let distinct: HashSet<&str> = levels.iter().map(String::as_str).collect();
             assert!(
                 !levels.is_empty()
+                    && distinct.len() == levels.len()
                     && levels
                         .iter()
                         .all(|level| matches!(level.as_str(), "ML1" | "ML2" | "ML3")),

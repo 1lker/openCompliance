@@ -387,6 +387,17 @@
             "ART-29",
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.12.1, 4.1.3.4)",
+          "requirements": [
+            "3.1.12.1",
+            "4.1.3.4"
+          ]
         }
       ],
       "placeholders": [
@@ -760,6 +771,17 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.13.7, 3.1.13.12)",
+          "requirements": [
+            "3.1.13.7",
+            "3.1.13.12"
+          ]
         }
       ],
       "placeholders": [
@@ -888,6 +910,16 @@
             "ART-32",
             "ART-33",
             "ART-34"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.10.1)",
+          "requirements": [
+            "3.1.10.1"
           ]
         }
       ],
@@ -1021,6 +1053,17 @@
             "ART-28",
             "ART-29"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.5.3.1, 4.6.1.1)",
+          "requirements": [
+            "3.5.3.1",
+            "4.6.1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -1153,6 +1196,21 @@
             "ART-29",
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.3.1.1, 3.3.2.1, 3.3.3.1, 3.5.1.2, 3.5.1.3, 3.5.1.5)",
+          "requirements": [
+            "3.3.1.1",
+            "3.3.2.1",
+            "3.3.3.1",
+            "3.5.1.2",
+            "3.5.1.3",
+            "3.5.1.5"
+          ]
         }
       ],
       "placeholders": [
@@ -1268,6 +1326,17 @@
           "basis": "Supports timely restoration of availability and access to personal data (Art. 32(1)(c))",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.13.1, 3.1.13.2)",
+          "requirements": [
+            "3.1.13.1",
+            "3.1.13.2"
           ]
         }
       ],
@@ -2057,6 +2126,16 @@
             "ART-10",
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.7.1)",
+          "requirements": [
+            "3.1.7.1"
+          ]
         }
       ],
       "placeholders": [
@@ -2243,8 +2322,8 @@
       "purpose": "Governs operator-defined retention schedules aligned with storage limitation, protection of retained records, legal holds, verified electronic deletion and anonymization, and NIST SP 800-88 Rev. 2 physical media sanitization and destruction.",
       "scope": "All electronic and physical business, HR, financial, customer, personal, compliance, log, and backup records and storage media held by the organization or its processors.",
       "ownerRole": "Data Protection Officer (DPO) or Chief Information Security Officer (CISO)",
-      "inShippedRequiredPolicies": true,
-      "shippedPrimaryStarterControl": "records-protection",
+      "inShippedRequiredPolicies": false,
+      "shippedPrimaryStarterControl": null,
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
@@ -2709,6 +2788,16 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.14.1)",
+          "requirements": [
+            "3.1.14.1"
+          ]
         }
       ],
       "placeholders": [
@@ -2974,6 +3063,16 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.6.2.1)",
+          "requirements": [
+            "3.6.2.1"
+          ]
         }
       ],
       "placeholders": [
@@ -3165,8 +3264,8 @@
       "purpose": "Defines GDPR Articles 33–34 personal data breach detection, awareness determination, controller vs. processor escalation, statutory 72-hour supervisory authority notification, high-risk data subject communication, exemptions, and mandatory Article 33(5) internal breach register.",
       "scope": "All Personnel, contractors, and processors handling personal data where accidental or unlawful destruction, loss, alteration, unauthorized disclosure, or access may occur.",
       "ownerRole": "Data Protection Officer (DPO) or Privacy Lead",
-      "inShippedRequiredPolicies": true,
-      "shippedPrimaryStarterControl": "breach-notification",
+      "inShippedRequiredPolicies": false,
+      "shippedPrimaryStarterControl": null,
       "sectionOutline": [
         "1. Purpose",
         "2. Scope and Applicability",
