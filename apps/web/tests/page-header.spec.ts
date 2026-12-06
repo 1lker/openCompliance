@@ -45,7 +45,7 @@ async function signedInAsTester(page: Page) {
  * and draws its loaded body: a register with no records, a connection that is set up or not.
  */
 const operatorViews: ViewCase[] = [
-  { name: "Home", path: viewPaths.overview, title: "Home" },
+  { name: "Home", path: viewPaths.overview, title: "Home", described: true },
   { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"], described: true },
   { name: "Controls", path: viewPaths.controls, primary: "New control", described: true },
   { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk", described: true },
@@ -131,7 +131,7 @@ const operatorViews: ViewCase[] = [
       await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: googleWorkspace.connected.latest }));
     },
   },
-  { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
+  { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
 ];
@@ -298,6 +298,37 @@ test("each navigation label is the title of the page it opens", { tag: "@matrix"
     await page.goto(link.href);
     await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(link.label);
   }
+});
+
+test("the Vendors list places shell banners in the same order relative to the page header as Controls", { tag: "@matrix" }, async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.route("**/api/session", (route) => (
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+      : route.fulfill({ json: operator })
+  ));
+  const bannerOrder = async (path: string) => {
+    await page.goto(path);
+    await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+    const nav = await openNavigation(page);
+    await nav.getByRole("button", { name: "Sign out", exact: true }).click();
+    if ((page.viewportSize()?.width ?? 0) < HEADER_ROW_MIN_WIDTH) {
+      await page.keyboard.press("Escape");
+      await expect(nav).toBeHidden();
+    }
+    const alert = page.getByRole("alert").filter({ hasText: /\S/ }).first();
+    await expect(alert).toBeVisible();
+    const alertHandle = await alert.elementHandle();
+    expect(alertHandle).not.toBeNull();
+    return pageHeader(page).evaluate(
+      (header, banner) => (header.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      alertHandle!,
+    );
+  };
+  const controlsFollowsHeader = await bannerOrder(viewPaths.controls);
+  const vendorsFollowsHeader = await bannerOrder(viewPaths.vendors);
+  expect(controlsFollowsHeader).toBe(true);
+  expect(vendorsFollowsHeader).toBe(controlsFollowsHeader);
 });
 
 test("the header stacks its actions and keeps their touch height from the same width", () => {

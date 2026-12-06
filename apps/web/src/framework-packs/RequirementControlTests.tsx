@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -13,6 +14,7 @@ import { controlHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { Mark } from "../ui/marks/Mark";
+import { Region } from "../ui/Region";
 import { packKeys } from "./queries";
 import { readControlTests, type PackKey } from "./transport";
 
@@ -74,19 +76,14 @@ export default function RequirementControlTests({
   if (!tests && !failure) return null;
   const retry = <Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />;
   return (
-    <VStack as="section" gap={2} aria-labelledby="framework-control-tests-heading">
-      <VStack gap={0.5}>
-        <Text id="framework-control-tests-heading" type="label" weight="semibold">Tests of mapped controls</Text>
-        <Text type="supporting" color="secondary">
-          They check controls mapped here. They do not count as automated tests of this requirement.
-        </Text>
-      </VStack>
+    <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading"
+      description="They check controls mapped here. They do not count as automated tests of this requirement.">
       {failure && (tests ? (
-        <Banner status="warning" role="status" title="Could not refresh the tests of mapped controls."
+        <Banner status="warning" role="status" title={<Heading level={4}>Could not refresh the tests of mapped controls.</Heading>}
           description={<>Showing results loaded <CheckTimestamp value={new Date(query.dataUpdatedAt).toISOString()} />.</>}
           endContent={retry} />
       ) : (
-        <Banner status="error" role="alert" title="Could not load the tests of mapped controls." endContent={retry} />
+        <Banner status="error" role="alert" title={<Heading level={4}>Could not load the tests of mapped controls.</Heading>} endContent={retry} />
       ))}
       {tests && (
         <VStack gap={3} as="ul">
@@ -113,6 +110,6 @@ export default function RequirementControlTests({
           ))}
         </VStack>
       )}
-    </VStack>
+    </Region>
   );
 }

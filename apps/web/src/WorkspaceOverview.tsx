@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Overview } from "./api";
-import { checkSubjectText } from "./evidence/CheckSourceFacts";
+import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import { Panel } from "./ui/Panel";
@@ -14,6 +14,8 @@ import "./workspace-overview.css";
 import { workspaceHref } from "./routes/paths";
 
 export { evidenceHref };
+
+export const OVERVIEW_DESCRIPTION = "Recorded check results and recent checks for this workspace.";
 
 export function CalendarDate({ value }: { value: string }) {
   return <DateText value={value} />;
@@ -154,7 +156,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
             <div className="overview-ledger-primary">
               <Link
                 href={evidenceHref(check.id)}
-                label={`${check.title} ${check.repository}`}
+                label={check.selfReported ? `${check.title} ${check.repository} ${SELF_REPORTED}` : `${check.title} ${check.repository}`}
                 hasUnderline
                 className="overview-ledger-link"
               >
@@ -163,7 +165,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
               <Text
                 type="supporting"
                 color="secondary"
-                className={check.provider === "github" ? "overview-identifier" : undefined}
+                className={!check.selfReported && check.provider === "github" ? "overview-identifier" : undefined}
               >
                 <bdi>{checkSubjectText(check)}</bdi>
               </Text>

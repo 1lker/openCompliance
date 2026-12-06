@@ -7,6 +7,7 @@ import { useCallback } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { Mark } from "../ui/marks/Mark";
+import { Region } from "../ui/Region";
 import { CONNECTOR_HEALTH_FORMS, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { formOf } from "../ui/status/StatusMark";
 import { NO_AUTOMATED_TEST } from "./counting";
@@ -62,8 +63,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
       && requirement.edition === edition && requirement.identifier === identifier))
     .map((test) => ({ connector, test })));
   return (
-    <VStack as="section" gap={2} aria-labelledby="framework-tested-by-heading">
-      <Text id="framework-tested-by-heading" type="label" weight="semibold">Automated tests</Text>
+    <Region title="Automated tests" level={3} headingId="framework-tested-by-heading">
       {testers.length === 0 ? (
         <Text type="supporting" color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
       ) : (
@@ -84,6 +84,6 @@ export default function RequirementConnectors({ access, framework, edition, iden
           })}
         </VStack>
       )}
-    </VStack>
+    </Region>
   );
 }

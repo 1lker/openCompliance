@@ -66,7 +66,7 @@ export type View = ViewKey | "github";
 
 /**
  * DESIGN.md 4.7: the one line a view's header shows under its title. A view that is not listed draws its own line
- * (My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage, Google Workspace) or has none yet.
+ * (Home, My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage, Google Workspace) or has none yet.
  */
 const viewDescriptions: Partial<Record<View, string>> = {
   evidence: "Check results from your connected sources, newest first.",

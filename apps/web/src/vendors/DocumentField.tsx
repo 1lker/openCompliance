@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import type { DocumentVersionChoice } from "../controls/DocumentPinDrawer";
+import type { DocumentVersionChoice } from "./VendorDocumentPicker";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 
 /** A form field that holds one exact document version and opens the document picker to change it. */
