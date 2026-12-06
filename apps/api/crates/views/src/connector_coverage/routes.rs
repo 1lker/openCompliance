@@ -2,19 +2,21 @@ use axum::{Json, extract::State, http::HeaderMap};
 use sqlx::{Postgres, Transaction};
 
 use super::{
-    Coverage,
+    ConnectorState, Coverage,
     scopes::{Configured, GoogleWorkspaceConfig},
     store,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    connector_contract::Provider,
     control_register::starter_controls::library,
     github_routes,
     test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig, sources,
     },
+    test_catalog_view::Sources,
 };
 
 #[utoipa::path(
@@ -72,12 +74,12 @@ pub(crate) struct Configs {
     pub(crate) rippling: RipplingConfig,
 }
 
-/// The workspace's connector coverage, read in the guard's transaction: the route's answer, and
-/// each connector's state for the setup checklist.
-pub(crate) async fn coverage(
+/// What every connector read takes from the deployment and the workspace: the test catalog's
+/// sources and the scopes each connector is configured to read.
+async fn inputs(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
-    member: Member,
+    member: &Member,
     Configs {
         google_cloud,
         azure,
@@ -87,9 +89,7 @@ pub(crate) async fn coverage(
         entra,
         rippling,
     }: Configs,
-) -> Result<Coverage, ApiFailure> {
-    let library = library::shipped()?;
-    let direct = direct::shipped()?;
+) -> Result<(Sources, Configured), ApiFailure> {
     let sources = sources(
         state,
         &google_cloud,
@@ -119,7 +119,34 @@ pub(crate) async fn coverage(
     )
     .await
     .map_err(access::unavailable)?;
+    Ok((sources, configured))
+}
+
+/// The workspace's connector coverage, read in the guard's transaction.
+async fn coverage(
+    state: &AppState,
+    tx: &mut Transaction<'static, Postgres>,
+    member: Member,
+    configs: Configs,
+) -> Result<Coverage, ApiFailure> {
+    let library = library::shipped()?;
+    let direct = direct::shipped()?;
+    let (sources, configured) = inputs(state, tx, &member, configs).await?;
     store::read(tx, member, &sources, &configured, SHIPPED, library, direct)
+        .await
+        .map_err(access::unavailable)
+}
+
+/// Where each connector stands for the member's workspace, read in the caller's transaction: the
+/// state the coverage view gives it, without the framework counts and controls it adds.
+pub(crate) async fn connector_states(
+    state: &AppState,
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    configs: Configs,
+) -> Result<Vec<(Provider, ConnectorState)>, ApiFailure> {
+    let (sources, configured) = inputs(state, tx, member, configs).await?;
+    store::states(tx, &member.workspace_id, &sources, &configured, SHIPPED)
         .await
         .map_err(access::unavailable)
 }
