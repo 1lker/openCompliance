@@ -4,6 +4,7 @@ import type { AssignmentMember } from "../src/assignment-members/transport";
 import type { components } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
 import { chosenPerson } from "./support/personPicker";
+import { catalogResponse } from "./support/vendorCatalog";
 
 // The one member picker (DESIGN.md pattern 9), driven through two of the forms that use it: the external
 // finding's tester and the vendor's owner. Each behaviour is checked in both, so one form's change cannot
@@ -73,6 +74,8 @@ async function routeWorkspace(page: Page) {
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, tiering, vendors: [], total: 0, nextBefore: null },
   }));
+  // The vendor form also reads the starter catalog; these checks are about its owner field, so the catalog is empty.
+  await page.route("**/api/vendors/catalog", (route) => route.fulfill({ json: catalogResponse(operator, []) }));
 }
 
 /** A form with one member picker, its label and the assignment role it offers. */
