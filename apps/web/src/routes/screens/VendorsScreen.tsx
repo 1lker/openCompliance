@@ -1,6 +1,5 @@
 import { parseVendorRoute } from "../../vendors/route";
 import VendorRegister from "../../vendors/VendorRegister";
-import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useOwnPageHeader, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
@@ -12,10 +11,14 @@ export default function VendorsScreen() {
   if (!admitted) {
     return <OverviewFallback overview={overview} />;
   }
-  return verifyingNavigation ? (
-    <WorkspacePending view="vendors" />
-  ) : (
-    <VendorRegister key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
-      onAccessChange={onAccessChange} />
+  return (
+    <VendorRegister
+      key={sessionKey}
+      access={access}
+      search={search}
+      verifyingNavigation={verifyingNavigation}
+      onNavigateSearch={onNavigateSearch}
+      onAccessChange={onAccessChange}
+    />
   );
 }

@@ -130,6 +130,7 @@ test("filters vendors by search, status, tier and owner, keeps filters in the UR
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Proposed", exact: true }).click();
+  await expect(page).toHaveURL(/status=proposed(&|$)/);
   await page.getByRole("option", { name: "Ended", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=proposed(%2C|,)ended/);
@@ -212,7 +213,7 @@ test("vendor title links open a side peek with Open full record, survive reload,
   await expect(peek.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12&tab=details");
   await expect(peek.getByRole("link", { name: /History/ })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12&tab=history");
 
-  const dialogScan = await scanAccessibility(page, (axe) => axe.include('[role="dialog"]').withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
+  const dialogScan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
   expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
 
   // Reloading reopens the same peek over the filtered list.
@@ -303,9 +304,9 @@ test("Retry keeps previously loaded vendor rows visible when a refresh fails and
 
   fail = true;
   await page.getByRole("searchbox", { name: "Search vendors" }).fill("Courier");
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("alert").filter({ hasText: /\S/ });
   await expect(alert).toBeVisible();
-  const retry = alert.getByRole("button", { name: "Retry", exact: true });
+  const retry = page.getByRole("main").getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   // Loaded rows stay visible under the failure banner.
   await expect(table.getByRole("link", { name: "Courier Mail" })).toBeVisible();

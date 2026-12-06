@@ -60,7 +60,7 @@ export function VendorPeek({
   useEffect(() => {
     if (!vendor?.id) return;
     const frame = window.requestAnimationFrame(() => {
-      const dialog = bodyRef.current?.closest('[role="dialog"]');
+      const dialog = bodyRef.current?.closest('dialog, [role="dialog"]');
       const title = dialog?.querySelector<HTMLElement>("h1, h2, h3, [role='heading']");
       if (!title) return;
       title.tabIndex = -1;

@@ -24,20 +24,24 @@ function settle<T>(failure: unknown, previous: T | null, onAccessChange: (error?
  * The register page and the open record (full page or side peek), both read from the URL route.
  * The last good result survives a failed refresh so Retry keeps loaded rows on screen.
  */
-export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError) => void) {
+export function useVendors(route: VendorRoute | null, onAccessChange: (error?: ApiError) => void) {
   const [page, setPage] = useState<Loaded<VendorPage>>({ status: "loading", data: null });
   const [detail, setDetail] = useState<Loaded<VendorDetail>>({ status: "loading", data: null });
   const [generation, setGeneration] = useState(0);
   const pageRef = useRef<VendorPage | null>(null);
   const detailRef = useRef<VendorDetail | null>(null);
-  const { view, search, status, tier, owner, before, peekId, vendorId } = route;
-  const statusKey = status.join(",");
-  const tierKey = tier.join(",");
-  const ownerKey = owner.join(",");
-  const activeDetailId = vendorId ?? peekId;
+  const view = route?.view ?? "all";
+  const search = route?.search ?? "";
+  const statusKey = route ? route.status.join(",") : "";
+  const tierKey = route ? route.tier.join(",") : "";
+  const ownerKey = route ? route.owner.join(",") : "";
+  const before = route?.before ?? null;
+  const vendorId = route ? route.vendorId : null;
+  const activeDetailId = route ? (route.vendorId ?? route.peekId) : null;
+  const enabled = route !== null;
 
   useEffect(() => {
-    if (vendorId !== null) return;
+    if (!enabled || vendorId !== null) return;
     const controller = new AbortController();
     const statuses = statusKey ? statusKey.split(",") as VendorRoute["status"] : [];
     const tiers = tierKey ? tierKey.split(",") as VendorRoute["tier"] : [];
@@ -51,10 +55,10 @@ export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError
       setPage(settle(failure, pageRef.current, onAccessChange));
     });
     return () => controller.abort();
-  }, [view, search, statusKey, tierKey, ownerKey, before, vendorId, generation, onAccessChange]);
+  }, [enabled, view, search, statusKey, tierKey, ownerKey, before, vendorId, generation, onAccessChange]);
 
   useEffect(() => {
-    if (activeDetailId === null) return;
+    if (!enabled || activeDetailId === null) return;
     // A link whose vendor ID cannot name a vendor reads as not found, and is never sent.
     if (!isProgramRecordId(activeDetailId)) {
       setDetail({ status: "missing", data: null });

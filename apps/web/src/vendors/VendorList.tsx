@@ -106,7 +106,7 @@ export function VendorList({
     {
       key: "vendor",
       header: "Vendor",
-      width: proportional(3),
+      width: proportional(2),
       renderCell: (vendor) => (
         <VStack gap={0.5}>
           <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
@@ -116,11 +116,11 @@ export function VendorList({
         </VStack>
       ),
     },
-    { key: "owner", header: "Owner", width: proportional(2), renderCell: (vendor) => <VendorOwner vendor={vendor} /> },
-    { key: "status", header: "Status", width: proportional(2), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
-    { key: "tier", header: "Tier", width: proportional(1), renderCell: (vendor) => <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
-    { key: "review", header: "Next review", width: proportional(2), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
-    { key: "certificate", header: "Certificate", width: proportional(2), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
+    { key: "owner", header: "Owner", width: proportional(1.2), renderCell: (vendor) => <VendorOwner vendor={vendor} /> },
+    { key: "status", header: "Status", width: proportional(1), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
+    { key: "tier", header: "Tier", width: proportional(0.7), renderCell: (vendor) => <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
+    { key: "review", header: "Next review", width: proportional(1.25), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
+    { key: "certificate", header: "Certificate", width: proportional(1.25), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
   ];
 
   const countText = page ? `${vendors.length} of ${page.total} ${noun} · newest first` : undefined;

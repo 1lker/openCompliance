@@ -1,10 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
+import { WorkspacePending } from "../WorkspaceFeedback";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
 import { useVendors } from "./useVendors";
 import {
@@ -27,20 +28,33 @@ function todayUtc() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export default function VendorRegister({ access, search, onNavigateSearch, onAccessChange }: {
+export default function VendorRegister({
+  access,
+  search,
+  verifyingNavigation = false,
+  onNavigateSearch,
+  onAccessChange,
+}: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  verifyingNavigation?: boolean;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  // Wait for the initial session check before reading vendors, then keep the register mounted across in-view URL changes.
+  const verifiedRef = useRef(!verifyingNavigation);
+  if (!verifyingNavigation) verifiedRef.current = true;
+  const verified = verifiedRef.current;
   const route = useMemo(() => parseVendorRoute(search), [search]);
-  const vm = useVendors(route, onAccessChange);
+  const vm = useVendors(verified ? route : null, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
   const toast = useActionToast();
   const touch = useMediaQuery(TOUCH_CONTROLS_QUERY);
   const operator = access.role === "operator";
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
-    onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace });
+    onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
+
+  if (!verified) return <WorkspacePending view="vendors" />;
 
   const openId = route.vendorId ?? route.peekId;
   const detail = openId !== null && vm.detail.data?.vendor.id === openId ? vm.detail.data : null;
