@@ -33,15 +33,17 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, FunctionUrl, InlinePolicy,
-        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
-        PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DbInstance, DbResource, FileSystem, FunctionUrl,
+        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
+        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
+        SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials,
+        Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
 mod resources;
+mod storage;
 
 const DENIED: &[&str] = &[
     "AccessDenied",
@@ -383,6 +385,7 @@ impl Session {
                 probe,
             ),
             Probe::Resource(probe) => resources::probe(self, probe, region).await,
+            Probe::Storage(probe) => storage::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -429,6 +432,8 @@ enum Probe {
     DbClusterSnapshotAttributes,
     /// A read of the resource policy and sharing tests.
     Resource(resources::ResourceProbe),
+    /// A read of the data at rest tests.
+    Storage(storage::StorageProbe),
 }
 
 impl Probe {
@@ -468,7 +473,11 @@ impl Probe {
             "rds:DescribeDBSnapshotAttributes" => Self::DbSnapshotAttributes,
             "rds:DescribeDBClusterSnapshots" => Self::DbClusterSnapshots,
             "rds:DescribeDBClusterSnapshotAttributes" => Self::DbClusterSnapshotAttributes,
-            _ => return resources::ResourceProbe::of(action).map(Self::Resource),
+            _ => {
+                return resources::ResourceProbe::of(action)
+                    .map(Self::Resource)
+                    .or_else(|| storage::StorageProbe::of(action).map(Self::Storage));
+            }
         })
     }
 
@@ -1761,6 +1770,14 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
         resources::document_shares(&self.regional(region), document, token).await
+    }
+
+    async fn file_systems(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<FileSystem>, CallError> {
+        storage::file_systems(&self.regional(region), token).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

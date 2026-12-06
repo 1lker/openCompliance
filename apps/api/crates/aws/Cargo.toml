@@ -32,6 +32,7 @@ aws-sdk-rds.workspace = true
 aws-sdk-sns.workspace = true
 aws-sdk-sqs.workspace = true
 aws-sdk-ssm.workspace = true
+aws-sdk-efs.workspace = true
 aws-smithy-http-client.workspace = true
 csv.workspace = true
 open-compliance-core.workspace = true

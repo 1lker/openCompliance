@@ -30,6 +30,7 @@ mod iam;
 mod policy;
 mod public;
 mod rds;
+mod storage;
 
 use iam::Authorizations;
 
@@ -1011,6 +1012,7 @@ pub(crate) async fn run_all<S: Source>(
     let function_urls = test_by(deadline, public::function_urls(source, &lambdas)).await;
     let repositories = test_by(deadline, public::repositories(source, regions)).await;
     let documents = test_by(deadline, public::documents(source, regions)).await;
+    let file_systems = storage::file_systems_encrypted(source, regions, deadline).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -1070,6 +1072,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::FUNCTION_URL_AUTH, function_urls),
         (rules::REPOSITORY_POLICY, repositories),
         (rules::PUBLIC_DOCUMENTS, documents),
+        (rules::EFS_ENCRYPTED, file_systems),
     ]
 }
 

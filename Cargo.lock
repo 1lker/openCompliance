@@ -270,6 +270,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-efs"
+version = "1.129.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93b9e00e9d4351794dffc96cf0cdbdebba4add71507a3b0a38371dcc94464cbe"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "bytes",
+ "fastrand",
+ "http",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-guardduty"
 version = "1.159.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2823,6 +2848,7 @@ dependencies = [
  "aws-sdk-config",
  "aws-sdk-ec2",
  "aws-sdk-ecr",
+ "aws-sdk-efs",
  "aws-sdk-guardduty",
  "aws-sdk-iam",
  "aws-sdk-kms",

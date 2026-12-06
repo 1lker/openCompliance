@@ -219,6 +219,16 @@ pub(crate) enum Snapshots {
     Manual,
 }
 
+/// An EFS file system as DescribeFileSystems lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FileSystem {
+    pub(crate) id: String,
+    /// The value of its Name tag; none when it has none.
+    pub(crate) name: Option<String>,
+    /// `Encrypted`; None when EFS did not say.
+    pub(crate) encrypted: Option<bool>,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -558,6 +568,12 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
     ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
+    /// One page of the account's EFS file systems (EFS DescribeFileSystems).
+    fn file_systems(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FileSystem>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

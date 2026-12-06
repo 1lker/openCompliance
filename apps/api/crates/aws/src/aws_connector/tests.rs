@@ -16,14 +16,16 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, FunctionUrl, InlinePolicy,
-        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
-        PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DbInstance, DbResource, FileSystem, FunctionUrl,
+        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
+        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
+        SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials,
+        Volume,
     },
 };
 
 mod resources;
+mod storage;
 use crate::connector_contract::{
     CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
 };
@@ -96,6 +98,8 @@ struct Fake {
     document_shares: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
     /// The block public sharing setting of each Region.
     document_sharing: HashMap<String, Answer<Option<String>>>,
+    /// EFS file systems by Region and page token.
+    file_systems: HashMap<(String, Option<String>), Answer<Page<FileSystem>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -418,6 +422,7 @@ fn healthy() -> Fake {
         documents: HashMap::new(),
         document_shares: HashMap::new(),
         document_sharing: HashMap::new(),
+        file_systems: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -464,6 +469,7 @@ fn healthy() -> Fake {
         fake.image_state
             .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
         resources::healthy_region(&mut fake, &region);
+        storage::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -689,6 +695,9 @@ impl Source for Fake {
     }
     async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
         get(&self.document_sharing, &region.to_owned())
+    }
+    async fn file_systems(&self, region: &str, token: Option<String>) -> Answer<Page<FileSystem>> {
+        get(&self.file_systems, &(region.to_owned(), token))
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -3667,6 +3676,7 @@ fn failing() -> Fake {
         Ok(Some(vec![PARTNER_ACCOUNT.to_owned(), "all".to_owned()])),
     );
     resources::failing_account(&mut fake);
+    storage::failing_account(&mut fake);
     fake
 }
 
@@ -3701,6 +3711,7 @@ fn denied() -> Fake {
                 .insert((region.clone(), kind, None), Err(CallError::Denied));
         }
         resources::denied_region(&mut fake, &region);
+        storage::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -3756,6 +3767,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::FUNCTION_URL_AUTH,
         rules::REPOSITORY_POLICY,
         rules::PUBLIC_DOCUMENTS,
+        rules::EFS_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -3957,6 +3969,9 @@ impl Source for Hanging {
     }
     async fn document_public_sharing(&self, region: &str) -> Answer<Option<String>> {
         self.0.document_public_sharing(region).await
+    }
+    async fn file_systems(&self, region: &str, token: Option<String>) -> Answer<Page<FileSystem>> {
+        self.0.file_systems(region, token).await
     }
 }
 

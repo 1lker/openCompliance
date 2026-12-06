@@ -421,8 +421,20 @@ pub(crate) const PUBLIC_DOCUMENTS: RuleIdentity = identity(
     "No Systems Manager document the account owns is shared with every AWS account, and block public sharing is on in every selected Region.",
 );
 
+pub(crate) const EFS_ENCRYPTED: RuleIdentity = identity(
+    "aws-efs-encrypted",
+    "aws-efs-encrypted@1",
+    "aws-efs-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "elasticfilesystem:DescribeFileSystems",
+    ],
+    "EFS file systems encrypted at rest",
+    "Every EFS file system of the account is encrypted at rest in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 33] = [
+pub const ALL: [RuleIdentity; 34] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -456,6 +468,7 @@ pub const ALL: [RuleIdentity; 33] = [
     FUNCTION_URL_AUTH,
     REPOSITORY_POLICY,
     PUBLIC_DOCUMENTS,
+    EFS_ENCRYPTED,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -969,5 +982,21 @@ pub const CATALOG_PUBLIC_DOCUMENTS: CatalogRule = catalog(
         passes_when: "No document the account owns is shared with every AWS account, and the setting is Disable, which blocks public sharing, in every selected Region.",
         fails_when: "A document is shared with every AWS account, or the setting is not Disable. Turning the block on does not unshare a document that is already public. The result names each public document.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, for example DescribeDocumentPermission for a document shared through AWS RAM; or the Region has no public sharing setting. The result names the call, the document and every Region that could not be read.",
+    }],
+);
+
+/// When a data at rest test cannot settle a Region.
+const AT_REST_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or the service did not report a resource's encryption state or reported a value its API reference does not document. The result names the call, the resource and every Region that could not be read.";
+
+pub const CATALOG_EFS_ENCRYPTED: CatalogRule = catalog(
+    EFS_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption at rest can only be turned on when a file system is created: create an encrypted file system, copy the data into it, and retire the plain one.",
+    &[RuleVersion {
+        version: "aws-efs-encrypted@1",
+        checks: "The Encrypted flag of every file system EFS DescribeFileSystems lists in each selected Region (Security Hub CSPM EFS.1 and EFS.8).",
+        passes_when: "Every file system is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A file system is not encrypted at rest; the result names it.",
+        insufficient_when: AT_REST_READ_FAILURE,
     }],
 );
