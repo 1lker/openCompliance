@@ -1428,3 +1428,1045 @@ async fn search_never_matches_restricted_pii_and_filters_work() {
     assert_eq!(st, StatusCode::OK, "{owned}");
     assert_eq!(owned["request"]["ownerMemberId"], "admin");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn period_export_includes_final_day_and_supports_same_day_range() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let mut body = create_body(&workspace, "priya", "dsr-dec31", "2026-12-31");
+    body["requesterRef"] = json!("DSR-2026-DEC31");
+    let (st, created) = send_json(&app, Method::POST, BASE, Some(&cookie), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    // Inclusive Q4 export includes a request received on periodUntil (2026-12-31).
+    let (q4_st, q4_export) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/export"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "periodFrom": "2026-10-01",
+            "periodUntil": "2026-12-31"
+        })),
+    )
+    .await;
+    assert_eq!(q4_st, StatusCode::OK, "{q4_export}");
+    assert_eq!(q4_export["timelinessSummary"]["totalRequests"], 1);
+    let q4_rows = q4_export["rows"].as_array().unwrap();
+    assert_eq!(q4_rows.len(), 1);
+    assert_eq!(q4_rows[0]["id"], dsr_id);
+
+    // Same-day export (periodFrom == periodUntil) succeeds and includes matching rows.
+    let (day_st, day_export) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/export"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "periodFrom": "2026-12-31",
+            "periodUntil": "2026-12-31"
+        })),
+    )
+    .await;
+    assert_eq!(day_st, StatusCode::OK, "{day_export}");
+    assert_eq!(day_export["timelinessSummary"]["totalRequests"], 1);
+    assert_eq!(day_export["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(day_export["rows"][0]["id"], dsr_id);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn overlapping_backdated_and_post_verification_pauses_are_rejected() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let (st, created) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(&workspace, "priya", "dsr-pause-overlap", "2026-01-31")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    // First pause: 2026-02-01..2026-02-10 (+9 days -> effectiveDueOn = 2026-03-09).
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "2026-02-01"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, resumed) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/resume"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "resumedOn": "2026-02-10"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{resumed}");
+    assert_eq!(resumed["request"]["totalPausedDays"], 9);
+    assert_eq!(resumed["request"]["effectiveDueOn"], "2026-03-09");
+
+    // Overlapping second pause starting on 2026-02-01 must be rejected without inflating totalPausedDays.
+    let (ov_st, ov_body) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "2026-02-01"
+        })),
+    )
+    .await;
+    assert!(
+        ov_st == StatusCode::BAD_REQUEST || ov_st == StatusCode::CONFLICT,
+        "expected overlapping pause rejection, got {ov_st}: {ov_body}"
+    );
+
+    // Backdated pause inside the finished interval (2026-02-05 < 2026-02-10) must also be rejected.
+    let (back_st, back_body) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "2026-02-05"
+        })),
+    )
+    .await;
+    assert!(
+        back_st == StatusCode::BAD_REQUEST || back_st == StatusCode::CONFLICT,
+        "expected backdated pause rejection, got {back_st}: {back_body}"
+    );
+
+    // Once identity is verified, pausing for identity verification wait must be rejected.
+    let (ver_st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/identity"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "status": "verified",
+            "verifiedOn": "2026-02-11"
+        })),
+    )
+    .await;
+    assert_eq!(ver_st, StatusCode::OK);
+
+    let (post_ver_st, post_ver_body) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "2026-02-12"
+        })),
+    )
+    .await;
+    assert!(
+        post_ver_st == StatusCode::BAD_REQUEST || post_ver_st == StatusCode::CONFLICT,
+        "expected post-verification pause rejection, got {post_ver_st}: {post_ver_body}"
+    );
+
+    let (_, detail) = send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(&cookie), None).await;
+    assert_eq!(detail["request"]["totalPausedDays"], 9);
+    assert_eq!(detail["request"]["effectiveDueOn"], "2026-03-09");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn clearing_requester_details_via_put_deletes_restricted_pii_while_omission_preserves_it() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let (st, created) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(&workspace, "priya", "dsr-clear-pii", "2026-02-01")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    // Omitting requesterDetails leaves stored PII untouched.
+    let (omit_st, omit_resp) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeChannel": "web_form",
+            "processingRole": "controller",
+            "requesterType": "customer_user",
+            "requestTypes": ["access"],
+            "summary": "Updated summary without touching requesterDetails",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(omit_st, StatusCode::OK, "{omit_resp}");
+    assert_eq!(
+        omit_resp["request"]["requesterDetails"]["fullName"],
+        "Jane Confidential"
+    );
+
+    // Explicit null requesterDetails deletes the data_subject_request_requesters row.
+    let (clear_st, clear_resp) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeChannel": "web_form",
+            "processingRole": "controller",
+            "requesterType": "customer_user",
+            "requestTypes": ["access"],
+            "summary": "Minimised request with requesterDetails cleared",
+            "ownerMemberId": "priya",
+            "requesterDetails": null
+        })),
+    )
+    .await;
+    assert_eq!(clear_st, StatusCode::OK, "{clear_resp}");
+    assert!(
+        clear_resp["request"].get("requesterDetails").is_none()
+            || clear_resp["request"]["requesterDetails"].is_null(),
+        "expected requesterDetails to be cleared, got: {clear_resp}"
+    );
+
+    let pii_rows: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM data_subject_request_requesters WHERE workspace_id = $1 AND dsr_id = $2",
+    )
+    .bind(&workspace)
+    .bind(dsr_id.parse::<i64>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pii_rows, 0, "expected restricted requester row to be deleted");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn due_soon_window_comes_solely_from_server_config_without_default_or_cap() {
+    let pool = setup_pool().await;
+    let app_unset = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app_unset,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // Received 26 days ago -> initial due in ~2-5 days (inside old 7-day default).
+    let recent_received = today.checked_sub_days(Days::new(26)).unwrap();
+    let (st, created) = send_json(
+        &app_unset,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-due-window-1",
+            &recent_received.to_string(),
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    // When OPEN_COMPLIANCE_DUE_SOON_DAYS is unset: no 7-day default, queueState is on_track.
+    let (list_st, list_unset) = send_json(&app_unset, Method::GET, BASE, Some(&cookie), None).await;
+    assert_eq!(list_st, StatusCode::OK, "{list_unset}");
+    assert!(
+        list_unset["settings"]["dueSoonDays"].is_null(),
+        "expected null dueSoonDays when env window is unset, got: {}",
+        list_unset["settings"]
+    );
+    assert_eq!(list_unset["counts"]["dueSoon"], 0);
+    assert_eq!(list_unset["requests"][0]["queueState"], "on_track");
+
+    // Extend by 1 month so effectiveDueOn is ~33-36 days ahead, then read with DueSoonWindow(45) (> 30!).
+    let (ext_st, ext) = send_json(
+        &app_unset,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/extension"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "additionalMonths": 1,
+            "reason": "Complex cross-system retrieval requiring Art. 12(3) extension",
+            "notifiedOn": today.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(ext_st, StatusCode::OK, "{ext}");
+
+    let app_45 = router(&pool).layer(axum::Extension(crate::config::DueSoonWindow::of(45)));
+    let (list45_st, list_45) = send_json(&app_45, Method::GET, BASE, Some(&cookie), None).await;
+    assert_eq!(list45_st, StatusCode::OK, "{list_45}");
+    assert_eq!(list_45["settings"]["dueSoonDays"], 45);
+    assert_eq!(list_45["counts"]["dueSoon"], 1);
+    assert_eq!(list_45["requests"][0]["queueState"], "due_soon");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn retention_has_no_default_returns_noop_when_unset_and_accepts_days_above_3650() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let old_received = today.checked_sub_days(Days::new(500)).unwrap();
+    let old_responded = today.checked_sub_days(Days::new(490)).unwrap();
+
+    let (st, created) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-ret-unset",
+            &old_received.to_string(),
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    let (close_st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/response"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "outcome": "fulfilled",
+            "respondedOn": old_responded.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(close_st, StatusCode::OK);
+
+    // Fresh workspace has retentionDays: null and 0 eligible records.
+    let (list_st, list) = send_json(&app, Method::GET, BASE, Some(&cookie), None).await;
+    assert_eq!(list_st, StatusCode::OK, "{list}");
+    assert!(
+        list["settings"]["retentionDays"].is_null(),
+        "expected null retentionDays by default, got: {}",
+        list["settings"]
+    );
+    assert_eq!(list["counts"]["eligibleForRetention"], 0);
+
+    // Running retention while unset is a 200 no-op that anonymises nothing.
+    let (run_st, run_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/retention/run"),
+        Some(&cookie),
+        Some(json!({ "workspaceId": workspace, "memberId": "priya" })),
+    )
+    .await;
+    assert_eq!(run_st, StatusCode::OK, "{run_resp}");
+    assert!(run_resp["retentionDays"].is_null(), "{run_resp}");
+    assert!(run_resp["cutoffDate"].is_null(), "{run_resp}");
+    assert_eq!(run_resp["anonymisedCount"], 0);
+    assert_eq!(run_resp["anonymisedIds"], json!([]));
+
+    let (_, detail) = send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(&cookie), None).await;
+    assert_eq!(
+        detail["request"]["requesterDetails"]["fullName"],
+        "Jane Confidential"
+    );
+
+    // Setting retentionDays > 3650 up to u16::MAX (65535) succeeds; > u16::MAX fails with 400.
+    let (set_st, set_resp) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/settings"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "retentionDays": 5475
+        })),
+    )
+    .await;
+    assert_eq!(set_st, StatusCode::OK, "{set_resp}");
+    assert_eq!(set_resp["settings"]["retentionDays"], 5475);
+
+    let (max_st, max_resp) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/settings"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "retentionDays": 65535
+        })),
+    )
+    .await;
+    assert_eq!(max_st, StatusCode::OK, "{max_resp}");
+    assert_eq!(max_resp["settings"]["retentionDays"], 65535);
+
+    let (over_st, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/settings"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "retentionDays": 65536
+        })),
+    )
+    .await;
+    assert_eq!(over_st, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reused_limits_accept_main_note_length_and_events_page_without_truncation() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let _other = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "omar",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let (st, created) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(&workspace, "priya", "dsr-limits-paging", "2026-02-01")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    // Notes reuse main's TEXT_MAX (2000), so a 1200-char pause note and verification method succeed.
+    let long_note = "n".repeat(1200);
+    let (pause_st, pause_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "2026-02-02",
+            "note": long_note
+        })),
+    )
+    .await;
+    assert_eq!(pause_st, StatusCode::OK, "{pause_resp}");
+
+    let (id_st, id_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/identity"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "status": "verified",
+            "verifiedOn": "2026-02-04",
+            "method": long_note
+        })),
+    )
+    .await;
+    assert_eq!(id_st, StatusCode::OK, "{id_resp}");
+
+    // Generate > 50 audit events and verify cursor paging returns every single event back to 'created'.
+    for idx in 0..55 {
+        let next_owner = if idx % 2 == 0 { "omar" } else { "priya" };
+        let (own_st, own_resp) = send_json(
+            &app,
+            Method::POST,
+            &format!("{BASE}/{dsr_id}/owner"),
+            Some(&cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "ownerMemberId": next_owner
+            })),
+        )
+        .await;
+        assert_eq!(own_st, StatusCode::OK, "{own_resp}");
+    }
+
+    let (det_st, det) = send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(&cookie), None).await;
+    assert_eq!(det_st, StatusCode::OK, "{det}");
+    let first_events = det["request"]["events"].as_array().unwrap();
+    assert_eq!(first_events.len(), 30, "expected PAGE_SIZE (30) events on first page");
+    let mut cursor = det["request"]["eventsNextBefore"]
+        .as_str()
+        .map(str::to_owned);
+    assert!(cursor.is_some(), "expected eventsNextBefore cursor when > 30 events exist");
+
+    let mut all_kinds: Vec<String> = first_events
+        .iter()
+        .map(|ev| ev["kind"].as_str().unwrap().to_owned())
+        .collect();
+    while let Some(before) = cursor {
+        let (page_st, page) = send_json(
+            &app,
+            Method::GET,
+            &format!("{BASE}/{dsr_id}/events?before={before}"),
+            Some(&cookie),
+            None,
+        )
+        .await;
+        assert_eq!(page_st, StatusCode::OK, "{page}");
+        for ev in page["events"].as_array().unwrap() {
+            all_kinds.push(ev["kind"].as_str().unwrap().to_owned());
+        }
+        cursor = page["nextBefore"].as_str().map(str::to_owned);
+    }
+    // 1 created + 1 clock_paused + 1 clock_resumed + 1 identity_updated + 55 owner_changed = 59 events
+    assert_eq!(all_kinds.len(), 59);
+    assert_eq!(all_kinds.last().map(String::as_str), Some("created"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let _reviewer = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "rev-1",
+        Role::Reviewer,
+        &[],
+    )
+    .await;
+
+    // Seed a Program scope system and an erasure request (art19Applicable = true).
+    let (scope_st, scope_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/program/scope",
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "scope-305-12",
+            "kind": "system",
+            "name": "Billing DB",
+            "description": "Primary billing database"
+        })),
+    )
+    .await;
+    assert_eq!(scope_st, StatusCode::CREATED, "{scope_resp}");
+    let scope_id = scope_resp["entry"]["id"].as_str().unwrap().to_owned();
+
+    let mut body = create_body(&workspace, "priya", "dsr-305-12", "2026-03-10");
+    body["requestTypes"] = json!(["erasure"]);
+    body["affectedSystemIds"] = json!([scope_id]);
+    let (st, created) = send_json(&app, Method::POST, BASE, Some(&cookie), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Set and then clear identityVerificationMethod (no COALESCE trap).
+    let (st, id_set) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/identity"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "status": "requested",
+            "method": "Signed portal message"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{id_set}");
+    assert_eq!(id_set["request"]["identityVerificationMethod"], "Signed portal message");
+
+    let (st, id_cleared) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/identity"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "status": "requested",
+            "method": null
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{id_cleared}");
+    assert!(
+        id_cleared["request"]["identityVerificationMethod"].is_null(),
+        "expected identityVerificationMethod cleared, got: {}",
+        id_cleared["request"]["identityVerificationMethod"]
+    );
+
+    // 2. Reject art19NotifiedOn and system completedOn before receivedOn (2026-03-10).
+    let (bad_art19, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}/workflow"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeDone": true,
+            "verificationDone": false,
+            "assessmentDone": false,
+            "executionDone": false,
+            "deliveryDone": false,
+            "art19NoticeStatus": "sent",
+            "art19NotifiedOn": "2026-03-01",
+            "thirdPartyRightsRedacted": false,
+            "affectedSystems": []
+        })),
+    )
+    .await;
+    assert_eq!(bad_art19, StatusCode::BAD_REQUEST);
+
+    let (bad_sys, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}/workflow"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeDone": true,
+            "verificationDone": false,
+            "assessmentDone": false,
+            "executionDone": false,
+            "deliveryDone": false,
+            "art19NoticeStatus": "pending",
+            "thirdPartyRightsRedacted": false,
+            "affectedSystems": [{
+                "scopeEntryId": scope_id,
+                "executionStatus": "completed",
+                "completedOn": "2026-03-01"
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(bad_sys, StatusCode::BAD_REQUEST);
+
+    // 3. Set and then clear art19RecipientsNote & art19NotifiedOn via PUT /workflow.
+    let (st, wf_set) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}/workflow"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeDone": true,
+            "verificationDone": false,
+            "assessmentDone": false,
+            "executionDone": false,
+            "deliveryDone": false,
+            "art19NoticeStatus": "sent",
+            "art19RecipientsNote": "Notified Stripe and Mailgun",
+            "art19NotifiedOn": "2026-03-15",
+            "thirdPartyRightsRedacted": false,
+            "affectedSystems": []
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{wf_set}");
+    assert_eq!(wf_set["request"]["art19RecipientsNote"], "Notified Stripe and Mailgun");
+    assert_eq!(wf_set["request"]["art19NotifiedOn"], "2026-03-15");
+
+    let (st, wf_cleared) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}/workflow"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeDone": true,
+            "verificationDone": false,
+            "assessmentDone": false,
+            "executionDone": false,
+            "deliveryDone": false,
+            "art19NoticeStatus": "pending",
+            "art19RecipientsNote": null,
+            "art19NotifiedOn": null,
+            "thirdPartyRightsRedacted": false,
+            "affectedSystems": []
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{wf_cleared}");
+    assert!(wf_cleared["request"]["art19RecipientsNote"].is_null());
+    assert!(wf_cleared["request"]["art19NotifiedOn"].is_null());
+
+    // 4. Re-set Art. 19 fields, then flip requestTypes to ["access"] -> stale Art. 19 fields cleared.
+    let (st, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}/workflow"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeDone": true,
+            "verificationDone": false,
+            "assessmentDone": false,
+            "executionDone": false,
+            "deliveryDone": false,
+            "art19NoticeStatus": "sent",
+            "art19RecipientsNote": "Stale note",
+            "art19NotifiedOn": "2026-03-15",
+            "thirdPartyRightsRedacted": false,
+            "affectedSystems": []
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, flipped) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeChannel": "web_form",
+            "processingRole": "controller",
+            "requesterType": "customer_user",
+            "requestTypes": ["access"],
+            "summary": "Changed to access-only request",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{flipped}");
+    assert_eq!(flipped["request"]["art19Applicable"], false);
+    assert!(flipped["request"]["art19RecipientsNote"].is_null());
+    assert!(flipped["request"]["art19NotifiedOn"].is_null());
+
+    // 5. Idempotent engagement selection records only one event; revoked engagement is rejected.
+    let (v_st, vendor) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-305-12",
+            "name": "Example Vendor",
+            "service": "Hosting",
+            "ownerMemberId": "priya",
+            "dataShared": "internal",
+            "processingRole": "processor",
+            "country": "Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(v_st, StatusCode::CREATED, "{vendor}");
+    let vendor_id = vendor["vendor"]["id"].as_str().unwrap().to_owned();
+
+    let (eng_st, eng) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "eng-305-12",
+            "title": "DSR selection test",
+            "reviewerMemberId": "rev-1",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-04-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "vendorIds": [vendor_id]
+        })),
+    )
+    .await;
+    assert_eq!(eng_st, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+
+    for _ in 0..2 {
+        let (sel_st, sel) = send_json(
+            &app,
+            Method::POST,
+            &format!("{BASE}/{dsr_id}/engagements"),
+            Some(&cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "engagementId": eng_id
+            })),
+        )
+        .await;
+        assert_eq!(sel_st, StatusCode::OK, "{sel}");
+    }
+    let sel_events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM dsr_events WHERE workspace_id = $1 AND dsr_id = $2 AND kind = 'engagement_selected'",
+    )
+    .bind(&workspace)
+    .bind(dsr_id.parse::<i64>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sel_events, 1, "expected idempotent selection to record exactly 1 event");
+
+    let (rev_st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/revoke"),
+        Some(&cookie),
+        Some(json!({ "workspaceId": workspace, "memberId": "priya" })),
+    )
+    .await;
+    assert_eq!(rev_st, StatusCode::OK);
+
+    let (st2, dsr2) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(&workspace, "priya", "dsr-305-12-b", "2026-03-11")),
+    )
+    .await;
+    assert_eq!(st2, StatusCode::CREATED);
+    let dsr2_id = dsr2["request"]["id"].as_str().unwrap().to_owned();
+
+    let (rev_sel_st, rev_sel_body) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr2_id}/engagements"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "engagementId": eng_id
+        })),
+    )
+    .await;
+    assert!(
+        rev_sel_st == StatusCode::NOT_FOUND || rev_sel_st == StatusCode::CONFLICT,
+        "expected revoked engagement selection to fail, got {rev_sel_st}: {rev_sel_body}"
+    );
+
+    // 6. Pause pushing effectiveDueOn past 9999-12-31 must fail on write, never corrupt GET.
+    let (near_st, near_dsr) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&cookie),
+        Some(create_body(&workspace, "priya", "dsr-305-12-maxdate", "9999-11-15")),
+    )
+    .await;
+    assert_eq!(near_st, StatusCode::CREATED, "{near_dsr}");
+    let near_id = near_dsr["request"]["id"].as_str().unwrap().to_owned();
+
+    let (p_st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{near_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "9999-11-16"
+        })),
+    )
+    .await;
+    assert_eq!(p_st, StatusCode::OK);
+
+    let (res_st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{near_id}/resume"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "resumedOn": "9999-12-30"
+        })),
+    )
+    .await;
+    assert_eq!(res_st, StatusCode::BAD_REQUEST);
+
+    let (get_st, _) = send_json(&app, Method::GET, &format!("{BASE}/{near_id}"), Some(&cookie), None).await;
+    assert_eq!(get_st, StatusCode::OK);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn concurrent_identical_create_replay_returns_200_not_409() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    for round in 0..8 {
+        let mut body = create_body(
+            &workspace,
+            "priya",
+            &format!("dsr-race-{round}"),
+            "2026-04-01",
+        );
+        body["requesterRef"] = json!(format!("DSR-RACE-{round}"));
+        let send_once = || send_json(&app, Method::POST, BASE, Some(&cookie), Some(body.clone()));
+        let (r1, r2, r3, r4) = tokio::join!(send_once(), send_once(), send_once(), send_once());
+        let results = [r1, r2, r3, r4];
+        let created_count = results.iter().filter(|(s, _)| *s == StatusCode::CREATED).count();
+        let ok_count = results.iter().filter(|(s, _)| *s == StatusCode::OK).count();
+        assert_eq!(
+            created_count, 1,
+            "round {round}: expected exactly one 201 Created, got: {results:?}"
+        );
+        assert_eq!(
+            ok_count, 3,
+            "round {round}: expected three 200 OK replays (never 409), got: {results:?}"
+        );
+        let first_id = results[0].1["request"]["id"].as_str().unwrap();
+        for (_, resp) in &results {
+            assert_eq!(resp["request"]["id"].as_str().unwrap(), first_id);
+        }
+    }
+}

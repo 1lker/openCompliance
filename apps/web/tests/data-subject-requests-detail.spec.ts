@@ -808,3 +808,136 @@ test(
     await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-006/ })).toBeVisible();
   },
 );
+
+test("decodes real API audit event kinds and structured JSON detail payloads", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const record = makeDetail(makeSummary({ id: "207", requesterRef: "DSR-2026-007" }));
+  const realEvents = [
+    {
+      id: "ev-5",
+      kind: "anonymised",
+      actor: priya,
+      occurredAt: "2026-03-05T12:00:00Z",
+      detail: { reason: "retention_policy", retentionDays: 30, cutoffDate: "2026-03-05" },
+    },
+    {
+      id: "ev-4",
+      kind: "closed",
+      actor: priya,
+      occurredAt: "2026-02-20T11:00:00Z",
+      detail: { outcome: "fulfilled", respondedOn: "2026-02-20", effectiveDueOn: "2026-02-28", answeredLate: false },
+    },
+    {
+      id: "ev-3",
+      kind: "clock_resumed",
+      actor: priya,
+      occurredAt: "2026-02-06T10:00:00Z",
+      detail: { resumedOn: "2026-02-06", pausedDays: 5 },
+    },
+    {
+      id: "ev-2",
+      kind: "edited",
+      actor: priya,
+      occurredAt: "2026-02-01T10:00:00Z",
+      detail: { requestTypes: ["access", "erasure"] },
+    },
+    {
+      id: "ev-1",
+      kind: "created",
+      actor: priya,
+      occurredAt: "2026-01-31T09:00:00Z",
+      detail: { requesterRef: "DSR-2026-007", receivedOn: "2026-01-31", initialDueOn: "2026-02-28", requestTypes: ["access"] },
+    },
+  ];
+  await page.route("**/api/data-subject-requests/207", (route) =>
+    route.fulfill({
+      json: {
+        ...detailEnvelope(privacyOperator, record, true, true),
+        request: {
+          ...record,
+          events: realEvents,
+        },
+      },
+    }),
+  );
+
+  await page.goto("/data-subject-requests?request=207");
+  const retentionSection = page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: /Retention and audit trail/i }),
+  });
+  await expect(retentionSection).toContainText("Request logged");
+  await expect(retentionSection).toContainText("Request details edited");
+  await expect(retentionSection).toContainText("Identity wait ended");
+  await expect(retentionSection).toContainText("Response recorded");
+  await expect(retentionSection).toContainText("Identifying details anonymised");
+  await expect(retentionSection).toContainText("31 Jan 2026");
+  await expect(retentionSection).toContainText("5 days");
+  await expect(retentionSection).toContainText("Fulfilled");
+  await expect(retentionSection).toContainText("30-day policy");
+});
+
+test("allows Art. 12(3) extension notification within pause-adjusted initial month", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const completedPause = {
+    id: "p-10",
+    reason: "identity_verification_wait" as const,
+    note: "Awaiting ID check",
+    pausedOn: "2026-02-01",
+    resumedOn: "2026-02-06",
+    pausedDays: 5,
+    pausedBy: priya,
+    resumedBy: priya,
+    createdAt: "2026-02-01T09:00:00Z",
+  };
+  let current = makeDetail(
+    makeSummary({
+      id: "208",
+      requesterRef: "DSR-2026-008",
+      receivedOn: "2026-01-31",
+      initialDueOn: "2026-02-28",
+      effectiveDueOn: "2026-03-05",
+      totalPausedDays: 5,
+    }),
+    { pauses: [completedPause] },
+  );
+  const posted: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/data-subject-requests/208", (route) =>
+    route.fulfill({
+      json: {
+        ...detailEnvelope(privacyOperator, current, true, true),
+        request: { ...current, extensionNoticeDueOn: "2026-03-05" },
+      },
+    }),
+  );
+  await page.route("**/api/data-subject-requests/208/extension", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    posted.push(body);
+    current = {
+      ...current,
+      extensionApplied: true,
+      extensionMonths: Number(body.additionalMonths),
+      extensionReason: String(body.reason),
+      extensionNotifiedOn: String(body.notifiedOn),
+      extendedDueOn: "2026-04-30",
+      effectiveDueOn: "2026-05-05",
+    };
+    return route.fulfill({
+      json: {
+        ...detailEnvelope(privacyOperator, current, true, true),
+        request: { ...current, extensionNoticeDueOn: "2026-03-05" },
+      },
+    });
+  });
+
+  await page.goto("/data-subject-requests?request=208");
+  await page.getByRole("button", { name: "Extend deadline", exact: true }).click();
+  const overlay = page.getByRole("dialog", { name: /Extend statutory deadline/i });
+  await expect(overlay).toBeVisible();
+  await overlay.getByRole("textbox", { name: /Date requester was notified/i }).fill("2026-03-03");
+  await overlay.getByRole("textbox", { name: /Reason for extension/i }).fill("Multi-system legal archive review.");
+  await overlay.getByRole("button", { name: "Apply extension", exact: true }).click();
+
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]?.notifiedOn).toBe("2026-03-03");
+});
