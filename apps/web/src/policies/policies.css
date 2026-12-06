@@ -23,6 +23,16 @@
   padding-inline-start: 0;
 }
 
+.policy-row-actions {
+  row-gap: var(--spacing-1);
+}
+
+.policy-row-action {
+  justify-content: start;
+  text-align: start;
+  padding-inline: 0;
+}
+
 .policy-strip {
   box-sizing: border-box;
   border: 1px solid var(--color-border);
