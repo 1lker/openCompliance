@@ -1,44 +1,76 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { bounded } from "../program-scope/useScopeRecords";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PageHeaderActions } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import RiskAcceptanceSection from "./RiskAcceptanceSection";
-import RiskExceptions from "./RiskExceptions";
+import { riskRegisterKeys } from "./queries";
 import RiskForm from "./RiskForm";
-import RiskHistory from "./RiskHistory";
-import RiskSnapshot from "./RiskSnapshot";
-import TreatmentControls from "./TreatmentControls";
-import type { Risk } from "./transport";
+import RiskPeek from "./RiskPeek";
+import RiskRecordPage from "./RiskRecordPage";
+import RiskRegisterTable from "./RiskRegisterTable";
+import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
+import { readRisk, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
-import { PageHeaderActions } from "../ui/PageHeader";
 
-export default function RiskRegister({ access, onAccessChange }: {
-  access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void;
+export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useRiskRegister(access, onAccessChange);
   const { records } = vm;
+  const route = useMemo(() => parseRiskRoute(search), [search]);
   const openerId = useRef<string | undefined>(undefined);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLDivElement>(null);
   const wasReceipt = useRef(false);
   const formOpen = vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
-  const [treatmentId, setTreatmentId] = useState<string>();
   const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
   const acceptanceHost: AcceptanceHost = {
     mutationSignal: records.mutationSignal, rejectScope: records.rejectScope, remember: vm.remember, reloadRisk: vm.reloadRisk,
   };
+
+  const activeId = route.riskId ?? route.peekId;
+  const listed = activeId ? records.page?.items.find((item) => item.id === activeId) : undefined;
+  const needsDetailRead = Boolean(activeId && records.page && !listed && records.status !== "unavailable");
+  const detailQuery = useQuery({
+    queryKey: riskRegisterKeys.detail(access, activeId ?? ""),
+    queryFn: ({ signal }) => readRisk(access, activeId!, bounded(signal)),
+    enabled: needsDetailRead,
+  });
+
+  const detailError = detailQuery.error;
+  const { rejectScope } = records;
+  useEffect(() => {
+    if (!detailError) return;
+    if (detailError instanceof ControlScopeError
+      || (detailError instanceof ApiError && (detailError.status === 401 || detailError.status === 403))) {
+      rejectScope(detailError);
+    }
+  }, [detailError, rejectScope]);
+
+  const activeRisk = listed ?? (detailQuery.data?.id === activeId ? detailQuery.data : undefined);
+  const detailStatus: "loading" | "ready" | "missing" | "error" = activeRisk
+    ? "ready"
+    : detailError instanceof ApiError && detailError.status === 404
+      ? "missing"
+      : detailQuery.isError || (!records.page && records.status === "error")
+        ? "error"
+        : "loading";
 
   useLayoutEffect(() => {
     if ((previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving)) {
@@ -51,15 +83,25 @@ export default function RiskRegister({ access, onAccessChange }: {
 
   function edit(risk: "new" | Risk, id: string) {
     openerId.current = id;
-    setTreatmentId(undefined);
     vm.openForm(risk);
   }
 
-  if (records.status === "unavailable") {
-    return <EmptyState title="Risk register unavailable" headingLevel={2}
-      actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
+  function closePeek() {
+    onNavigateSearch(buildRiskSearch({}));
   }
-  if (!records.page && loading) return <WorkspacePending view="risk-register" />;
+
+  function selectTab(tab: RiskTab) {
+    if (!route.riskId) return;
+    onNavigateSearch(buildRiskSearch({ riskId: route.riskId, tab }), { replace: true });
+  }
+
+  if (records.status === "unavailable") {
+    return (
+      <EmptyState title="Risk register unavailable" headingLevel={2}
+        actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+    );
+  }
+
   if (vm.receipt) {
     const failed = vm.receipt.state === "error";
     return (
@@ -72,66 +114,95 @@ export default function RiskRegister({ access, onAccessChange }: {
     );
   }
 
+  const formDrawer = formOpen && (
+    <RiskForm
+      key={vm.initial ? `${vm.initial.id}:${vm.initial.revision}` : "new"}
+      access={access}
+      initial={vm.initial}
+      busy={vm.busy}
+      conflict={vm.conflict}
+      error={vm.error}
+      onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
+      onScopeAccessError={records.rejectScope}
+      save={(input) => void vm.save(input)}
+      reload={() => void vm.reload()}
+      cancel={vm.closeForm}
+    />
+  );
+
+  if (route.riskId !== null) {
+    return (
+      <>
+        <RiskRecordPage
+          access={access}
+          risk={activeRisk}
+          status={detailStatus}
+          tab={route.tab}
+          formOpen={formOpen}
+          loading={loading}
+          staleTreatmentPins={staleTreatmentPins}
+          acceptanceHost={acceptanceHost}
+          onTab={selectTab}
+          onRetry={() => {
+            if (!records.page) records.load(null);
+            else void detailQuery.refetch();
+          }}
+          onReassess={(risk, id) => edit(risk, id)}
+          onAccessError={records.rejectScope}
+          onStaleTreatmentPin={(pin) => setStaleTreatmentPins((previous) => new Set([...previous, pin]))}
+          onReloadRisk={vm.reloadRisk}
+        />
+        {formDrawer}
+      </>
+    );
+  }
+
+  if (!records.page && loading) return <WorkspacePending view="risk-register" />;
+
   return (
-    <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
-      {records.page && !formOpen && (
+    <VStack gap={4}>
+      {records.page && (
         <PageHeaderActions>
-          <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading} onClick={() => edit("new", "add-risk")} />
+          <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
+            onClick={() => edit("new", "add-risk")} />
         </PageHeaderActions>
       )}
-      {formOpen && (
-        <RiskForm key={vm.initial ? `${vm.initial.id}:${vm.initial.revision}` : "new"} access={access}
-          initial={vm.initial} busy={vm.busy} conflict={vm.conflict} error={vm.error}
-          onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
-          onScopeAccessError={records.rejectScope} save={(input) => void vm.save(input)}
-          reload={() => void vm.reload()} cancel={vm.closeForm} />
-      )}
       {records.page?.items.length ? (
-        <List aria-label="Recorded risks" hasDividers>
-          {records.page.items.map((risk) => {
-            const historyOpen = vm.history?.id === risk.id;
-            const treatmentOpen = treatmentId === risk.id;
-            const treatmentPin = `${risk.id}:${risk.revision}`;
-            const editId = `reassess-risk-${risk.id}`;
-            return (
-              <ListItem key={risk.id} label={<Text weight="semibold">{risk.title}</Text>} description={(
-                <VStack gap={2}>
-                  <Text type="supporting">Revision {risk.revision}</Text>
-                  <RiskSnapshot risk={risk} />
-                  <RiskAcceptanceSection access={access} risk={risk} host={acceptanceHost} disabled={formOpen || loading} />
-                  <RiskExceptions exceptions={risk.exceptions} />
-                  <HStack wrap="wrap" gap={2}>
-                    <Button id={editId} label="Reassess risk" variant="secondary" isDisabled={formOpen || loading}
-                      onClick={() => edit(risk, editId)} />
-                    <Button label={historyOpen ? "Hide risk history" : "View risk history"} variant="ghost"
-                      aria-expanded={historyOpen} aria-controls={historyOpen ? "risk-history" : undefined}
-                      isDisabled={formOpen || loading} onClick={() => { setTreatmentId(undefined); vm.toggleHistory(risk.id); }} />
-                    <Button label={treatmentOpen ? "Hide treatment controls" : "View treatment controls"} variant="ghost"
-                      aria-expanded={treatmentOpen} aria-controls={treatmentOpen ? "risk-treatment-controls" : undefined}
-                      isDisabled={formOpen || loading} onClick={() => {
-                        if (vm.history) vm.toggleHistory(vm.history.id);
-                        setTreatmentId(treatmentOpen ? undefined : risk.id);
-                      }} />
-                  </HStack>
-                  {treatmentOpen && (
-                    <TreatmentControls key={treatmentPin} access={access} risk={risk} needsReload={staleTreatmentPins.has(treatmentPin)}
-                      onAccessError={records.rejectScope} onStaleRisk={() => setStaleTreatmentPins((previous) => new Set([...previous, treatmentPin]))}
-                      onReloadRisk={(signal) => vm.reloadRisk(risk, signal)} />
-                  )}
-                </VStack>
-              )} />
-            );
-          })}
-        </List>
-      ) : records.page && !formOpen && (
+        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} />
+      ) : records.page && (
         <EmptyState title="No risks yet" headingLevel={2}
           description="Add a risk with its owner, likelihood, impact and how it is treated." />
       )}
       <ScopePageActions label="risks" status={records.status} hasOlder={cursor !== null}
         disabled={formOpen} load={() => void records.load(cursor)} />
-      {vm.history && (
-        <RiskHistory key={vm.history.id} current={vm.history} access={access} onAccessError={records.rejectScope} />
+      {route.peekId !== null && !formOpen && (
+        activeRisk ? (
+          <RiskPeek
+            risk={activeRisk}
+            isOpen
+            disabled={loading}
+            onClose={closePeek}
+            onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
+          />
+        ) : (
+          <InfoDrawer title="Risk" isOpen onClose={closePeek}>
+            {detailStatus === "missing" ? (
+              <EmptyState isCompact headingLevel={2} title="Risk not found"
+                description="It may not exist in this workspace." />
+            ) : detailStatus === "error" ? (
+              <Banner status="error" role="alert" title="Could not load this risk."
+                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />} />
+            ) : (
+              <VStack gap={3} aria-busy="true" aria-label="Loading risk">
+                <Skeleton height="var(--spacing-6)" width="60%" />
+                <Skeleton height="var(--spacing-10)" width="100%" />
+                <Skeleton height="var(--spacing-10)" width="100%" />
+              </VStack>
+            )}
+          </InfoDrawer>
+        )
       )}
+      {formDrawer}
     </VStack>
   );
 }

@@ -7,13 +7,16 @@ import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 import {
-  decodeRiskAcceptance, riskApproverRefusals, RiskAcceptanceShapeError, type RiskAcceptance, type RiskAcceptanceReason,
+  decodeRiskAcceptance, decodeRiskOwnerAcceptance, riskApproverRefusals, RiskAcceptanceShapeError,
+  type RiskAcceptance, type RiskAcceptanceReason, type RiskOwnerAcceptance,
 } from "./acceptance";
 
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
+type OwnerAcceptanceEndpoint = paths["/api/program/risks/{id}/owner-acceptance"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
+type OwnerAcceptanceRequest = OwnerAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ListedRisk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
 export const riskExceptionStates = ["pending", "approved", "rejected", "expired", "lapsed", "undecidable"] as const;
 export type RiskExceptionState = (typeof riskExceptionStates)[number];
@@ -23,10 +26,12 @@ export type RiskException = {
   /** Approved without an independent approver; false while it is undecided. */
   singleOperator: boolean;
 };
-export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions" | "acceptance">, "owner" | "createdBy" | "revisedBy"> & {
+export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions" | "acceptance" | "ownerAcceptance">, "owner" | "createdBy" | "revisedBy"> & {
   exceptions: RiskException[];
   /** The newest acceptance at or before this revision; null when none was proposed. */
   acceptance: RiskAcceptance | null;
+  /** The risk owner's acceptance of the residual risk for this revision; null until accepted. */
+  ownerAcceptance?: RiskOwnerAcceptance | null;
 };
 /** A proposal to accept the risk's current revision, as the proposal form collects it. */
 export type AcceptanceProposal = { reasonCode: RiskAcceptanceReason; reason: string; reviewOn: string };
@@ -134,6 +139,16 @@ function decodeAcceptance(value: unknown, revision: number): RiskAcceptance | nu
   }
 }
 
+/** A payload from before owner acceptance existed has no field; that reads as none. */
+function decodeOwnerAcceptance(value: unknown, revision: number): RiskOwnerAcceptance | null {
+  try {
+    return decodeRiskOwnerAcceptance(value, revision);
+  } catch (failure) {
+    if (failure instanceof RiskAcceptanceShapeError) throw new ControlScopeError();
+    throw failure;
+  }
+}
+
 function decodeRisk(value: unknown): Risk {
   const raw = record(value);
   const {
@@ -164,11 +179,25 @@ function decodeRisk(value: unknown): Risk {
     likelihood, impact, treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
     acceptance: decodeAcceptance(raw.acceptance, revision),
+    ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),
   };
 }
 
 export function listRisks(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
   return listProgramRecords(risksPath, "risks", decodeRisk, access, before, signal);
+}
+
+/** Reads a single risk's latest revision directly by ID (used when deep-linking to a risk off page 1). */
+export async function readRisk(access: WorkspaceAccess, riskId: string, signal: AbortSignal): Promise<Risk> {
+  if (!isProgramRecordId(riskId)) throw new ControlScopeError();
+  const { payload, status } = await requestControlResponse(revisionsPath(riskId), access, { signal });
+  const { revisions } = payload;
+  if (status !== 200 || !Array.isArray(revisions) || revisions.length === 0 || revisions.length > 30) {
+    throw new ControlScopeError();
+  }
+  const latest = decodeRisk(revisions[0]);
+  if (latest.id !== riskId) throw new ControlScopeError();
+  return latest;
 }
 
 function revisionsPath(id: string) {
@@ -284,6 +313,39 @@ export async function decideRiskAcceptance(
   const { decision } = acceptance;
   if (acceptance.id !== acceptanceId || !decision || decision.decision !== input.decision || decision.reason !== input.reason
     || decision.decidedByMemberId !== access.memberId || decision.singleOperator !== (input.singleOperator === true)) {
+    throw new ControlScopeError();
+  }
+  return risk;
+}
+
+/** The server refused this member because they are not the risk's current owner. */
+export class NotRiskOwnerError extends Error {
+  constructor() {
+    super("not_risk_owner");
+  }
+}
+
+/** Records the risk owner's acceptance of the residual risk on the current revision. */
+export async function acceptResidualRiskAsOwner(
+  access: WorkspaceAccess, current: Risk, requestId: string, signal: AbortSignal,
+): Promise<Risk> {
+  const path = `${risksPath}/${encodeURIComponent(current.id)}/owner-acceptance`;
+  const body: OwnerAcceptanceRequest = {
+    workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: current.revision,
+  };
+  const { payload, status } = await requestControlResponse(path, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  }).catch((failure: unknown) => {
+    if (failure instanceof ControlApiError && failure.status === 403 && failure.code === "not_risk_owner") {
+      throw new NotRiskOwnerError();
+    }
+    throw failure;
+  });
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  const risk = decodeRisk(payload.risk);
+  if (!sameRiskOrigin(current, risk) || risk.revision !== current.revision
+    || !risk.ownerAcceptance || risk.ownerAcceptance.riskRevision !== current.revision
+    || risk.ownerAcceptance.acceptedByMemberId !== access.memberId) {
     throw new ControlScopeError();
   }
   return risk;

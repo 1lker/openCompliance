@@ -203,7 +203,7 @@ test("returns to sign-in when the session expires during a risk register query",
     return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: restoreRisk.id } });
   });
   await page.goto("/risk-register");
-  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
 
   await page.getByRole("button", { name: "Load older risks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view the risk register", exact: true })).toBeVisible();
@@ -224,7 +224,7 @@ test("keeps the loaded risks under the failure banner and retries the older page
       : route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
   await page.goto("/risk-register");
-  const risks = page.getByRole("list", { name: "Recorded risks" });
+  const risks = page.getByRole("table", { name: "Recorded risks" });
   await expect(risks).toContainText(restoreRisk.title);
 
   await page.getByRole("button", { name: "Load older risks", exact: true }).click();
@@ -251,7 +251,7 @@ test("lists the risks on a direct link when the session answers after the screen
   });
   const reads = await countRiskReads(page);
   await page.goto("/risk-register");
-  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
   expect(reads.count).toBe(1);
 });
 
@@ -263,6 +263,6 @@ test("lists the risks when the risk register is opened from the navigation", { t
   await expect(pageHeading(page, "Home")).toBeVisible();
   await (await openNavigation(page)).getByRole("link", { name: "Risk register", exact: true }).click();
   await expect(page).toHaveURL("/risk-register");
-  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
   expect(reads.count).toBe(1);
 });
