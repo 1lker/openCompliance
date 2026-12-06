@@ -1,6 +1,7 @@
 //! The Rippling disk encryption rule and the people roster, as pure functions of what one run
-//! read. A stored receipt carries every input and the operator parameters the run used, so
-//! [`assess`] replays it offline to the outcome the run recorded.
+//! read. A stored receipt carries every input and the operator parameters the run used, and each
+//! recorded check carries its operator settings and judged inputs, so both [`Receipt::replay`] and
+//! connector-check replay reproduce the verdict offline.
 //!
 //! Rule text, scopes and parameters come from the audited connector research of 4 Dec 2026.
 //! Neither parameter has a stated value there, so an unset one leaves the check undecided.
@@ -16,9 +17,10 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable,
+        portable::{self, Judge, Judged},
     },
     hr_roster::{Person, Roster, Status},
+    test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
 /// Lists workers: the roster, and the person each device belongs to.
@@ -32,7 +34,13 @@ pub const SCOPES: [&str; 3] = [WORKERS_SCOPE, DEPARTMENTS_SCOPE, DEVICES_SCOPE];
 /// The scopes the disk encryption check itself needs.
 const RULE_SCOPES: [&str; 2] = [DEVICES_SCOPE, WORKERS_SCOPE];
 
-pub const RULE_VERSION: &str = "rippling.device-disk-encryption@1";
+/// The current version of the disk encryption rule: the platforms in scope and device management
+/// sync window are test settings the record carries with what the rule judged, so replay judges
+/// the record again with the recorded settings, never the live ones.
+pub const RULE_VERSION: &str = "rippling.device-disk-encryption@2";
+/// The first version of the disk encryption rule, whose records carry neither test settings nor
+/// judged inputs. Its records still replay and export as they were recorded.
+pub const RULE_V1_VERSION: &str = "rippling.device-disk-encryption@1";
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: "rippling.device-disk-encryption",
@@ -45,17 +53,33 @@ pub const RULE: RuleIdentity = RuleIdentity {
     statement: "Every device Rippling IT manages that is active and on a platform the operator put in scope must report its disk as encrypted (FileVault on macOS, BitLocker on Windows), with a device management sync no older than the operator's window.",
 };
 
+/// The first version of the disk encryption rule, kept for exporting and replaying earlier
+/// records.
+pub const RULE_V1: RuleIdentity = RuleIdentity {
+    version: RULE_V1_VERSION,
+    ..RULE
+};
+
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The devices of one Rippling company that Rippling IT manages.",
-    how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). When evidence is insufficient, give the API token the devices.read and workers.read scopes, set the platforms in scope and the device management sync window, and run the check again.",
-    versions: &[RuleVersion {
-        version: RULE_VERSION,
-        checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management.",
-        passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
-        fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
-        insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
-    }],
+    how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). When evidence is insufficient, give the API token the devices.read and workers.read scopes, set Platforms in scope and Device management sync window in this test's Settings section, and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: RULE_VERSION,
+            checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management. The record carries the platforms in scope and sync window the run judged with.",
+            passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
+            fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
+            insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+        },
+        RuleVersion {
+            version: RULE_V1_VERSION,
+            checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management.",
+            passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
+            fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
+            insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+        },
+    ],
 };
 
 pub(crate) const SOURCE: &str = "Rippling REST API";
@@ -68,6 +92,49 @@ const ACTIVE_DEVICE: &str = "ACTIVE";
 /// The research's parameter names, as a run without them reports.
 pub const PLATFORMS_PARAMETER: &str = "inScopePlatforms";
 pub const SYNC_WINDOW_PARAMETER: &str = "maxDaysSinceMdmSync";
+
+fn valid_platform(name: &str) -> bool {
+    Platform::parse(name).is_some()
+}
+
+/// The device platforms the check judges. Specific to the organisation, so it has no default.
+pub const PLATFORMS_IN_SCOPE: Parameter = Parameter {
+    key: "in_scope_platforms",
+    label: "Platforms in scope",
+    description: "Device platforms Rippling IT manages that this test judges: any of MACOS, WINDOWS, IOS or IPADOS.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_platform,
+    name_hint: "MACOS, WINDOWS, IOS or IPADOS",
+    ignore_case: true,
+};
+
+/// The most whole days since a device last synced with device management before its encryption
+/// state is too old to decide on. No published source states a default, so it starts unset.
+pub const MAX_DAYS_SINCE_MDM_SYNC: Parameter = Parameter {
+    key: "max_days_since_mdm_sync",
+    label: "Device management sync window",
+    description: "The most whole days since a device last synced with device management before its encryption state is too old to decide on.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+/// The settings of the device disk encryption rule.
+pub const PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: RULE.id,
+    parameters: &[PLATFORMS_IN_SCOPE, MAX_DAYS_SINCE_MDM_SYNC],
+};
+
+/// The rule version whose records replay judges again with their recorded settings. The first
+/// version has no judge: its records carry no settings and no judged inputs.
+pub const JUDGE: Judge = Judge {
+    rule_id: RULE.id,
+    rule_version: RULE.version,
+    judge: judge_devices,
+};
 
 /// Why a listing did not finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -131,7 +198,7 @@ impl Platform {
     }
 }
 
-/// The operator parameters of the check, as the deployment settings give them. `None` is a
+/// The operator parameters of the check, as the test's settings give them. `None` is a
 /// parameter the operator has not set: the research states no value for either.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -147,6 +214,26 @@ pub struct Parameters {
 }
 
 impl Parameters {
+    /// Reads the parameters from the test settings resolved for [`PARAMETERS`].
+    pub fn from_settings(settings: &Settings) -> Self {
+        let platforms = settings.names(PLATFORMS_IN_SCOPE.key).map(|names| {
+            let mut list: Vec<Platform> = names
+                .iter()
+                .filter_map(|name| Platform::parse(name))
+                .collect();
+            list.sort_unstable();
+            list.dedup();
+            list
+        });
+        let max_days_since_mdm_sync = settings
+            .days(MAX_DAYS_SINCE_MDM_SYNC.key)
+            .map(u32::from);
+        Self {
+            platforms,
+            max_days_since_mdm_sync,
+        }
+    }
+
     /// The research names of the parameters that are not set.
     pub fn missing(&self) -> Vec<String> {
         let mut missing = Vec::new();
@@ -157,6 +244,15 @@ impl Parameters {
             missing.push(SYNC_WINDOW_PARAMETER.to_owned());
         }
         missing
+    }
+
+    /// Whether both parameters are set and at least one platform is in scope, so a run can decide
+    /// devices and count toward connector coverage.
+    pub fn decided(&self) -> bool {
+        self.platforms
+            .as_deref()
+            .is_some_and(|platforms| !platforms.is_empty())
+            && self.max_days_since_mdm_sync.is_some()
     }
 }
 
@@ -457,7 +553,9 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     let encrypted = count(|standing| standing == Standing::Encrypted);
     let not_encrypted = count(|standing| standing == Standing::NotEncrypted);
     let undecided = count(Standing::undecided);
-    let in_scope = encrypted + not_encrypted + undecided;
+    let in_scope = encrypted
+        .saturating_add(not_encrypted)
+        .saturating_add(undecided);
     let missing_parameters = inputs.parameters.missing();
     let outcome = if !missing_parameters.is_empty() {
         Outcome::InsufficientEvidence
@@ -620,7 +718,164 @@ fn device_observation(device: &DeviceResult, observed_at: DateTime<Utc>) -> Obse
     }
 }
 
-/// The check the connector contract records for one assessed run in `workspace`. Each device in
+/// Devices on one known platform that neither management nor lifecycle excludes, summarized so
+/// every exported check stays within its size limit while replaying to the exact verdict for any
+/// recorded sync window and platforms list.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PlatformInputs {
+    /// Managed, active devices reporting encrypted with a sync time, and the oldest sync among
+    /// them (all are recent iff the oldest is within the window).
+    encrypted: u32,
+    oldest_encrypted_sync_at: Option<DateTime<Utc>>,
+    /// Managed, active devices reporting not encrypted with a sync time, and the newest sync
+    /// among them (at least one fails iff the newest is within the window; otherwise all are
+    /// stale and undecided).
+    not_encrypted: u32,
+    newest_not_encrypted_sync_at: Option<DateTime<Utc>>,
+    /// Devices on this platform that are always undecided when the platform is in scope:
+    /// unreported management, unreported lifecycle, unreported encryption state, or never synced.
+    undecided: u32,
+}
+
+/// What the disk encryption rule judged, in the shape replay judges again with the recorded
+/// settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeviceInputs {
+    /// Non-excluded devices with no known platform; always undecided once parameters are set.
+    unknown_platform: u32,
+    platforms: BTreeMap<Platform, PlatformInputs>,
+}
+
+impl DeviceInputs {
+    fn of(inputs: &Inputs) -> Self {
+        let mut judged = Self::default();
+        for device in latest_by_id(&inputs.devices, |device| &device.id) {
+            if device.is_managed == Some(false) {
+                continue;
+            }
+            let lifecycle = given(&device.lifecycle_state);
+            if lifecycle.is_some_and(|state| state != ACTIVE_DEVICE) {
+                continue;
+            }
+            let Some(platform) = given(&device.platform).and_then(Platform::parse) else {
+                judged.unknown_platform = judged.unknown_platform.saturating_add(1);
+                continue;
+            };
+            let entry = judged.platforms.entry(platform).or_default();
+            if device.is_managed.is_none() || lifecycle.is_none() {
+                entry.undecided = entry.undecided.saturating_add(1);
+                continue;
+            }
+            let Some(synced) = device.last_mdm_sync_at else {
+                entry.undecided = entry.undecided.saturating_add(1);
+                continue;
+            };
+            match device.is_encrypted {
+                Some(true) => {
+                    entry.encrypted = entry.encrypted.saturating_add(1);
+                    entry.oldest_encrypted_sync_at = Some(
+                        entry
+                            .oldest_encrypted_sync_at
+                            .map_or(synced, |oldest| oldest.min(synced)),
+                    );
+                }
+                Some(false) => {
+                    entry.not_encrypted = entry.not_encrypted.saturating_add(1);
+                    entry.newest_not_encrypted_sync_at = Some(
+                        entry
+                            .newest_not_encrypted_sync_at
+                            .map_or(synced, |newest| newest.max(synced)),
+                    );
+                }
+                None => {
+                    entry.undecided = entry.undecided.saturating_add(1);
+                }
+            }
+        }
+        judged
+    }
+
+    /// Whether one device listing could give these inputs: timestamps match counts, every listed
+    /// platform has at least one device, and every device can be counted together without overflow.
+    fn consistent(&self) -> bool {
+        let mut total = Some(self.unknown_platform);
+        for entry in self.platforms.values() {
+            if (entry.encrypted > 0) != entry.oldest_encrypted_sync_at.is_some()
+                || (entry.not_encrypted > 0) != entry.newest_not_encrypted_sync_at.is_some()
+                || (entry.encrypted == 0 && entry.not_encrypted == 0 && entry.undecided == 0)
+            {
+                return false;
+            }
+            total = total
+                .and_then(|count| count.checked_add(entry.encrypted))
+                .and_then(|count| count.checked_add(entry.not_encrypted))
+                .and_then(|count| count.checked_add(entry.undecided));
+        }
+        total.is_some()
+    }
+
+    fn outcome(
+        &self,
+        parameters: &Parameters,
+        observed_at: DateTime<Utc>,
+    ) -> Option<ContractOutcome> {
+        let (Some(platforms), Some(days)) =
+            (&parameters.platforms, parameters.max_days_since_mdm_sync)
+        else {
+            return Some(ContractOutcome::InsufficientEvidence);
+        };
+        let window = Duration::try_days(i64::from(days))?;
+        let mut has_in_scope = self.unknown_platform > 0;
+        let mut has_undecided = self.unknown_platform > 0;
+        let mut has_not_encrypted = false;
+        for (platform, entry) in &self.platforms {
+            if !platforms.contains(platform) {
+                continue;
+            }
+            has_in_scope = true;
+            if entry.undecided > 0 {
+                has_undecided = true;
+            }
+            if let Some(newest) = entry.newest_not_encrypted_sync_at {
+                if observed_at - newest <= window {
+                    has_not_encrypted = true;
+                } else {
+                    has_undecided = true;
+                }
+            }
+            if let Some(oldest) = entry.oldest_encrypted_sync_at
+                && observed_at - oldest > window
+            {
+                has_undecided = true;
+            }
+        }
+        Some(if has_not_encrypted {
+            ContractOutcome::Failed
+        } else if has_undecided || !has_in_scope {
+            ContractOutcome::InsufficientEvidence
+        } else {
+            ContractOutcome::Passed
+        })
+    }
+}
+
+fn judge_devices(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(PARAMETERS.parameters) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<DeviceInputs>(judged.judged.clone())
+        .ok()
+        .filter(DeviceInputs::consistent)?;
+    inputs.outcome(
+        &Parameters::from_settings(&judged.settings),
+        judged.finished_at,
+    )
+}
+
+/// The check the connector contract records for one assessed run in `workspace`, recording
+/// `settings` and what the rule judged so replay reproduces the verdict from them. Each device in
 /// scope is one observation: devices not encrypted first, then undecided ones, then encrypted
 /// ones. When the export of every device would not fit, the most that fit are listed and one
 /// more observation counts the rest; the counts and the receipt still hold every device.
@@ -628,6 +883,7 @@ pub fn result(
     workspace: &str,
     inputs: &Inputs,
     assessment: &Assessment,
+    settings: &Settings,
     started_at: DateTime<Utc>,
 ) -> CheckResult {
     let finished_at = inputs.observed_at;
@@ -652,9 +908,9 @@ pub fn result(
                 key: format!("parameter-{name}"),
                 label: "Parameter not set".to_owned(),
                 detail: format!(
-                    "The operator parameter {name} is not set, so the check cannot decide."
+                    "The operator parameter {name} is not set on this test's Settings page, so the check cannot decide."
                 ),
-                source: "Deployment settings".to_owned(),
+                source: "Open Compliance test settings".to_owned(),
                 observed_at: finished_at,
             }),
     );
@@ -665,6 +921,7 @@ pub fn result(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }));
+    let judged = serde_json::to_value(DeviceInputs::of(inputs)).unwrap_or_default();
     let mut listed: Vec<&DeviceResult> = assessment
         .devices
         .iter()
@@ -718,6 +975,8 @@ pub fn result(
                 assessment.in_scope
             ),
         )
+        .with_judged(judged.clone())
+        .with_settings(settings.clone())
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {
@@ -758,6 +1017,7 @@ impl Receipt {
     /// Replays the receipt offline: the outcome its inputs give under the rule version it names.
     /// `None` for a version this release does not know.
     pub fn replay(&self) -> Option<Outcome> {
-        (self.rule_version == RULE_VERSION).then(|| assess(&self.inputs).outcome)
+        (self.rule_version == RULE_VERSION || self.rule_version == RULE_V1_VERSION)
+            .then(|| assess(&self.inputs).outcome)
     }
 }

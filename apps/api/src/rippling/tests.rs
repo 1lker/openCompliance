@@ -4,30 +4,37 @@
 use std::sync::Arc;
 
 use axum::{
-    Extension, Json,
+    Extension, Json, Router,
+    body::{Body, to_bytes},
     extract::{Query, State},
-    http::{HeaderMap, Method, StatusCode, header},
+    http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use super::{
     Config, claim_due, claim_now,
     routes::{configure_schedule, joiners_and_leavers, read, run_now},
-    rules::Receipt,
+    rules::{MAX_DAYS_SINCE_MDM_SYNC, PLATFORMS_IN_SCOPE, Parameters, Platform, RULE, Receipt},
     test_support::{ANA, CLEO, FakeRippling, Page, TOKEN, device, listing, parameters, token_file},
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    capabilities::Preset,
     connector_contract::Provider,
     route_guard_app::serving,
-    test_catalog::tests::{app, get, post, sign_in},
+    test_catalog::tests::{app, get, post, select_for_reviewer, sign_in},
 };
-use open_compliance_connectors::hr_roster::{self, Recorded, Status};
+use open_compliance_connectors::{
+    hr_roster::{self, Recorded, Status},
+    test_settings::{self, Change as SettingChange, Value as SettingValue},
+};
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
+const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
@@ -284,6 +291,106 @@ async fn recorded_run(pool: &PgPool, workspace: &str, runs: i64) {
     panic!("the run did not record");
 }
 
+/// Applies `parameters` to the workspace's Rippling test settings directly in PostgreSQL, for
+/// tests that drive route handlers without the full test-catalog router.
+async fn seed_settings(pool: &PgPool, workspace: &str, member: &str, parameters: &Parameters) {
+    let mut tx = pool.begin().await.unwrap();
+    let platforms = match &parameters.platforms {
+        Some(platforms) if platforms.is_empty() => SettingChange::None,
+        Some(platforms) => SettingChange::Operator {
+            value: SettingValue::Names {
+                names: platforms
+                    .iter()
+                    .map(|platform| platform.as_str().to_owned())
+                    .collect(),
+            },
+        },
+        None => SettingChange::Cleared,
+    };
+    test_settings::change(
+        &mut tx,
+        workspace,
+        RULE.id,
+        &PLATFORMS_IN_SCOPE,
+        platforms,
+        member,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let days = match parameters.max_days_since_mdm_sync {
+        Some(days) => SettingChange::Operator {
+            value: SettingValue::Days {
+                days: u16::try_from(days).unwrap(),
+            },
+        },
+        None => SettingChange::Cleared,
+    };
+    test_settings::change(
+        &mut tx,
+        workspace,
+        RULE.id,
+        &MAX_DAYS_SINCE_MDM_SYNC,
+        days,
+        member,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn export_check(
+    deployment: &Router,
+    cookie: &str,
+    workspace: &str,
+    check_id: &str,
+) -> (Vec<u8>, String) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (bytes, digest)
+}
+
 /// An operator runs the check: it records one check that fails on the unencrypted computer, the
 /// stored receipt replays offline to the same outcome, the roster lists the period's joiners and
 /// leavers, the run and the schedule are Activity events, and nothing shown or stored holds the
@@ -297,12 +404,8 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    seed_settings(&pool, &workspace, "priya", &parameters()).await;
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
     let (_, before) = shown(&state, &rippling, &operator).await.unwrap();
     assert_eq!(before["configured"], true);
     assert_eq!(before["latestRun"], Value::Null);
@@ -435,12 +538,8 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     let (_directory, file) = token_file();
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file.clone(),
-        parameters(),
-    ));
+    seed_settings(&pool, &workspace, "priya", &parameters()).await;
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file.clone()));
     // The same company, whose second page of workers fails.
     let broken = FakeRippling::start().await;
     broken.only_encrypted();
@@ -448,12 +547,7 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
         "/workers/?limit=100&cursor=page-2",
         vec![Page::status(StatusCode::BAD_GATEWAY)],
     );
-    let stopping = Some(Config::fixture(
-        &workspace,
-        broken.origin.clone(),
-        file,
-        parameters(),
-    ));
+    let stopping = Some(Config::fixture(&workspace, broken.origin.clone(), file));
 
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
@@ -587,12 +681,8 @@ async fn the_end_date_check_fails_or_is_not_applicable_and_each_record_replays()
     let (_directory, file) = token_file();
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    seed_settings(&pool, &workspace, "priya", &parameters()).await;
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
     let last_page = |workers| vec![Page::ok(listing(workers, None))];
     // Cleo left with no end date recorded.
     fake.set(
@@ -649,12 +739,8 @@ async fn an_empty_company_whose_token_is_refused_on_one_listing_records_its_run(
         vec![Page::status(StatusCode::UNAUTHORIZED)],
     );
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    seed_settings(&pool, &workspace, "priya", &parameters()).await;
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
         .unwrap();
@@ -675,12 +761,7 @@ async fn reviewers_testers_and_participants_are_refused_every_rippling_route() {
     let workspace = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
     for (member, role) in [
         ("rahul", Role::Reviewer),
         ("tomas", Role::Tester),
@@ -720,12 +801,7 @@ async fn another_workspaces_rippling_connection_reads_exactly_like_none() {
     let other = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(
-        &owner,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    let rippling = Some(Config::fixture(&owner, fake.origin.clone(), file));
     let operator = session(&pool, &other, "omar", Role::Operator).await;
 
     let (_, seen) = shown(&state, &rippling, &operator).await.unwrap();
@@ -782,12 +858,8 @@ async fn a_company_with_many_devices_records_a_check_that_exports() {
         vec![Page::ok(listing(devices, None))],
     );
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    seed_settings(&pool, &workspace, "priya", &parameters()).await;
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
         .unwrap();
@@ -826,12 +898,15 @@ async fn a_company_with_many_devices_records_a_check_that_exports() {
     assert!(record.contains("device-dev-0399"));
     assert!(record.contains("devices-not-listed"));
     assert!(!record.contains(TOKEN));
-    crate::connector_contract::portable::verify(
+    let verified = crate::connector_contract::portable::verify_judged(
         &bytes[..],
         &digest,
         crate::test_catalog::replayable_rules(),
+        &crate::test_catalog::replay_judges(),
     )
     .unwrap();
+    assert_eq!(verified.outcome.as_str(), "failed");
+    assert_eq!(verified.settings.len(), 2);
 }
 
 /// The Connectors screen lists Rippling with its token file, and disconnecting it there stops
@@ -844,7 +919,7 @@ async fn rippling_disconnects_and_reconnects_on_the_connectors_screen() {
     let workspace = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let config = Config::fixture(&workspace, fake.origin.clone(), file.clone(), parameters());
+    let config = Config::fixture(&workspace, fake.origin.clone(), file.clone());
     let deployment = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     let member = |workspace: &str| json!({ "workspaceId": workspace, "memberId": "priya" });
@@ -928,7 +1003,7 @@ async fn the_routes_refuse_a_bad_period_another_member_another_origin_and_a_seco
     let workspace = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let config = Config::fixture(&workspace, fake.origin.clone(), file, parameters());
+    let config = Config::fixture(&workspace, fake.origin.clone(), file);
     let deployment = app(&pool, None).layer(Extension(config.clone()));
     let cookie = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     for query in [
@@ -998,12 +1073,7 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(
-        &workspace,
-        fake.origin.clone(),
-        file,
-        parameters(),
-    ));
+    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
     assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
     for hours in [0, 169] {
         let (status, error) = scheduled_every(
@@ -1057,4 +1127,367 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     let (_, connection) = shown(&state, &rippling, &operator).await.unwrap();
     assert_eq!(connection["disconnected"], true);
     assert_eq!(connection["nextRunAt"], Value::Null);
+}
+
+/// Both parameters live on the test's own Settings page with no default: unset stays undecided,
+/// setting them controls evaluation on the next run, each recorded result keeps the values it was
+/// judged with, and offline replay reproduces each run's own verdict after settings change.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn test_settings_control_rippling_evaluation_record_values_and_replay_independently() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let fake = FakeRippling::start().await;
+    // One encrypted macOS laptop and one unencrypted Windows laptop, both recently synced.
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(listing(
+            vec![
+                device("dev-mac", "MACOS", Some(true), Some(1), ANA),
+                device("dev-win", "WINDOWS", Some(false), Some(1), ANA),
+            ],
+            None,
+        ))],
+    );
+    let (_directory, file) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), file);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let other_operator =
+        sign_in(&pool, &deployment, &other_workspace, "omar", Role::Operator).await;
+    let rule = RULE.id;
+
+    // Both settings start unset with no default on the test's page and on the connection view.
+    let (status, detail) = get(&deployment, &format!("/api/test-catalog/{rule}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let settings = detail["settings"].as_array().unwrap();
+    assert_eq!(settings.len(), 2);
+    assert_eq!(settings[0]["key"], PLATFORMS_IN_SCOPE.key);
+    assert_eq!(settings[0]["current"]["state"], "unset");
+    assert_eq!(settings[0]["default"], Value::Null);
+    assert_eq!(settings[1]["key"], MAX_DAYS_SINCE_MDM_SYNC.key);
+    assert_eq!(settings[1]["current"]["state"], "unset");
+    assert_eq!(settings[1]["default"], Value::Null);
+
+    let (_, connection) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    assert_eq!(connection["parameters"]["platforms"], Value::Null);
+    assert_eq!(connection["parameters"]["maxDaysSinceMdmSync"], Value::Null);
+
+    // Run 1: both unset -> undecided (insufficient_evidence), recording both as unset.
+    let run_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 1).await;
+    let (_, after_unset) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    let unset_check = after_unset["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(after_unset["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        after_unset["latestRun"]["assessment"]["missingParameters"],
+        json!(["inScopePlatforms", "maxDaysSinceMdmSync"])
+    );
+
+    // Set only platforms (case-insensitive, deduplicated): sync window still unset -> undecided.
+    let (status, saved) = put(
+        &deployment,
+        &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "names", "names": ["WINDOWS", "macos", "MACOS"]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        saved["settings"][0]["current"]["value"]["names"],
+        json!(["macos", "windows"])
+    );
+    let (_, after_platforms) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    assert_eq!(
+        after_platforms["parameters"]["platforms"],
+        json!(["MACOS", "WINDOWS"])
+    );
+    assert_eq!(
+        after_platforms["parameters"]["maxDaysSinceMdmSync"],
+        Value::Null
+    );
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 2).await;
+    let (_, partial_set) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    assert_eq!(partial_set["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        partial_set["latestRun"]["assessment"]["missingParameters"],
+        json!(["maxDaysSinceMdmSync"])
+    );
+
+    // Set sync window to 7 days -> Run 3 fails because Windows laptop is unencrypted.
+    let (status, saved) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{rule}/settings/{}",
+            MAX_DAYS_SINCE_MDM_SYNC.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 3).await;
+    let (_, after_fail) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    let failed_check = after_fail["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(after_fail["latestRun"]["outcome"], "failed");
+    assert_eq!(after_fail["parameters"]["maxDaysSinceMdmSync"], 7);
+
+    // Narrow platforms in scope to MACOS only -> Run 4 passes on the exact same company.
+    let (status, _) = put(
+        &deployment,
+        &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "names", "names": ["MACOS"]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        run_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 4).await;
+    let (_, after_pass) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    let passed_check = after_pass["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(after_pass["latestRun"]["outcome"], "passed");
+
+    // Every earlier result replays offline from its OWN recorded settings, never the live ones.
+    for (check_id, expected_outcome, expected_platforms) in [
+        (&unset_check, "insufficient_evidence", None),
+        (
+            &failed_check,
+            "failed",
+            Some(vec!["macos".to_owned(), "windows".to_owned()]),
+        ),
+        (&passed_check, "passed", Some(vec!["macos".to_owned()])),
+    ] {
+        let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+        let verified = crate::connector_contract::portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(verified.outcome.as_str(), expected_outcome, "{check_id}");
+        let recorded = open_compliance_connectors::test_settings::Settings::new(verified.settings);
+        assert_eq!(
+            recorded.names(PLATFORMS_IN_SCOPE.key),
+            expected_platforms,
+            "{check_id}"
+        );
+    }
+
+    // Setting changes are recorded in Activity and isolated to the workspace.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND kind = 'test_setting_changed'
+               AND test_rule_id = 'rippling.device-disk-encryption'",
+            &workspace
+        )
+        .await,
+        3
+    );
+    let (status, other_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{rule}"),
+        &other_operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_detail}");
+    assert_eq!(other_detail["settings"][0]["current"]["state"], "unset");
+    assert_eq!(other_detail["settings"][1]["current"]["state"], "unset");
+}
+
+/// Invalid Rippling test settings are refused with 400, only presets holding `test_settings` may
+/// change them, and reviewers read no live workspace settings.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rippling_test_settings_refuse_invalid_values_and_unauthorized_roles() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let (_directory, file) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), file);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let rule = RULE.id;
+
+    let member_with = |id: &'static str, role: Role, presets: &'static [Preset]| {
+        let pool = pool.clone();
+        let deployment = deployment.clone();
+        let workspace = workspace.clone();
+        async move {
+            let cookie = sign_in(&pool, &deployment, &workspace, id, role).await;
+            if !presets.is_empty() {
+                sqlx::query(
+                    "UPDATE workspace_members SET presets = $3
+                     WHERE workspace_id = $1 AND member_id = $2",
+                )
+                .bind(&workspace)
+                .bind(id)
+                .bind(presets)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            cookie
+        }
+    };
+
+    let admin = member_with("operator", Role::Operator, &[Preset::Administrator]).await;
+    let manager = member_with("manager", Role::Operator, &[Preset::ComplianceManager]).await;
+    let owner = member_with("owner", Role::Operator, &[Preset::ControlOwner]).await;
+    let auditor = member_with("auditor", Role::Operator, &[Preset::Auditor]).await;
+    let reviewer = member_with("reviewer", Role::Reviewer, &[]).await;
+    let tester = member_with("tester", Role::Tester, &[]).await;
+    let participant = member_with("participant", Role::Participant, &[]).await;
+
+    // Administrator and compliance manager may save both settings.
+    let (status, _) = put(
+        &deployment,
+        &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+        &admin,
+        json!({"state": "operator", "value": {"kind": "names", "names": ["MACOS"]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{rule}/settings/{}",
+            MAX_DAYS_SINCE_MDM_SYNC.key
+        ),
+        &manager,
+        json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Roles and presets without test_settings are refused with 403.
+    for (label, cookie) in [
+        ("control_owner", &owner),
+        ("auditor", &auditor),
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("participant", &participant),
+    ] {
+        let (status, _) = put(
+            &deployment,
+            &format!("/api/test-catalog/{rule}/settings/{}", PLATFORMS_IN_SCOPE.key),
+            cookie,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["WINDOWS"]}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{label}");
+    }
+
+    // Invalid platform names, wrong kinds, and none on a days setting are refused with 400.
+    for (key, body) in [
+        (
+            PLATFORMS_IN_SCOPE.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["LINUX"]}}),
+        ),
+        (
+            PLATFORMS_IN_SCOPE.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": [" "]}}),
+        ),
+        (
+            PLATFORMS_IN_SCOPE.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+        ),
+        (
+            MAX_DAYS_SINCE_MDM_SYNC.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["7"]}}),
+        ),
+        (MAX_DAYS_SINCE_MDM_SYNC.key, json!({"state": "none"})),
+    ] {
+        let (status, error) = put(
+            &deployment,
+            &format!("/api/test-catalog/{rule}/settings/{key}"),
+            &admin,
+            body.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{key} {body}");
+        assert_eq!(error["error"], "invalid_test_setting", "{key} {body}");
+    }
+
+    // Unknown parameter returns 404.
+    let (status, _) = put(
+        &deployment,
+        &format!("/api/test-catalog/{rule}/settings/unknown_param"),
+        &admin,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A reviewer reading a shared check sees empty live settings on the test's page.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &admin,
+        json!({ "workspaceId": workspace, "memberId": "operator" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 1).await;
+    let check_id: String =
+        sqlx::query_scalar("SELECT check_id FROM rippling_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    select_for_reviewer(&pool, &workspace, "reviewer", &check_id).await;
+    let (status, detail) = get(&deployment, &format!("/api/test-catalog/{rule}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["settings"], json!([]));
+
+    // Stored valid values remain untouched after refused attempts.
+    let (_, connection) = get(&deployment, "/api/connectors/rippling", &admin).await;
+    assert_eq!(
+        connection["parameters"],
+        json!({ "platforms": [Platform::Macos], "maxDaysSinceMdmSync": 14 })
+    );
 }

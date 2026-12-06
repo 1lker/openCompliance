@@ -327,7 +327,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(aws::ALL)
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
-    .chain([crate::rippling::rules::RULE])
+    .chain([crate::rippling::rules::RULE, crate::rippling::rules::RULE_V1])
     .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
@@ -338,7 +338,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
 pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
     google_directory::PARAMETERS
         .into_iter()
-        .chain([google_directory::LEAVERS_PARAMETERS])
+        .chain([
+            google_directory::LEAVERS_PARAMETERS,
+            crate::rippling::rules::PARAMETERS,
+        ])
         .chain(github_tests::rules::PARAMETERS)
 }
 
@@ -351,7 +354,10 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn replay_judges() -> Vec<Judge> {
     google_directory::JUDGES
         .into_iter()
-        .chain([google_directory::LEAVERS_JUDGE])
+        .chain([
+            google_directory::LEAVERS_JUDGE,
+            crate::rippling::rules::JUDGE,
+        ])
         .chain(github_tests::rules::JUDGES)
         .collect()
 }
