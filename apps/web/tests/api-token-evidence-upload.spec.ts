@@ -689,3 +689,188 @@ test("upload scope and target lists follow the member's served capabilities", as
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ scopes: ["upload_evidence"], evidenceRequests: [accessRequest.id], controls: [] });
 });
+
+test("a 422 unknown_evidence_target refusal keeps the register and drawer input, reloads target lists, and lets creation recover", async ({ page }) => {
+  const adminControlOwner: WorkspaceAccess = {
+    workspaceId: operator.workspaceId, memberId: "owner", role: "operator",
+    presets: ["administrator", "control_owner"],
+    capabilities: [
+      { capability: "workspace_administration", reach: "workspace" },
+      { capability: "contribution", reach: "own_controls" },
+    ],
+  };
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: adminControlOwner });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+
+  const existing = token("7", "Nightly export", { scopes: ["read_status"] });
+  let tokens: Row[] = [existing];
+  let registerReads = 0;
+  const writes: Create[] = [];
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Create = route.request().postDataJSON();
+      writes.push(body);
+      if (writes.length === 1) {
+        return route.fulfill({ status: 422, json: { error: "unknown_evidence_target" } });
+      }
+      const created = token("8", body.name, {
+        scopes: body.scopes,
+        controls: (body.controls ?? []).map((id) => [access, keys].find((control) => control.id === id)!),
+        evidenceRequests: (body.evidenceRequests ?? []).map((id) => [accessRequest, keysRequest].find((request) => request.id === id)!),
+        expiresAt: `${body.expiresOn}T00:00:00Z`,
+      });
+      tokens = [created, ...tokens];
+      return route.fulfill({ json: { access: adminControlOwner, token: created, value } });
+    }
+    registerReads += 1;
+    return route.fulfill({ json: { access: adminControlOwner, tokens, nextAfter: null, expiry, requestsPerMinute: 60 } });
+  });
+  const requestReads = await mockRequests(page, (_after, read) => read === 1
+    ? { items: [accessRequest, keysRequest], nextAfter: null }
+    : { items: [accessRequest], nextAfter: null });
+  const controlReads = await mockControls(page, (_after, read) => read === 1
+    ? { items: [access, keys], nextAfter: null }
+    : { items: [access], nextAfter: null });
+
+  await page.goto("/tokens");
+  await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Evidence uploader");
+  await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).check();
+  await requestBox(drawer, accessRequest).check();
+  await requestBox(drawer, keysRequest).check();
+  await controlBox(drawer, access).check();
+  await controlBox(drawer, keys).check();
+  await drawer.getByLabel("Expires on (UTC)").fill("1 Feb 2027");
+  await drawer.getByRole("textbox", { name: /Name/ }).click();
+
+  const sessionReadsBeforeSubmit = sessionReads;
+  await createButton(drawer).click();
+
+  // Both target lists reload and drop the reassigned request and moved control while keeping the refusal and form input.
+  await expect.poll(() => requestReads.length).toBe(2);
+  await expect.poll(() => controlReads.length).toBe(2);
+  const refusal = banner(drawer);
+  await expect(refusal).toBeVisible();
+  await expect(refusal).not.toContainText(/422|403|unknown_evidence_target|role_not_allowed|HTTP/i);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Evidence uploader");
+  await expect(drawer.getByRole("checkbox", { name: /Read status/ })).not.toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: /Upload evidence/ })).toBeChecked();
+  await expect(requestBox(drawer, accessRequest)).toBeChecked();
+  await expect(requestBox(drawer, keysRequest)).toHaveCount(0);
+  await expect(controlBox(drawer, access)).toBeChecked();
+  await expect(controlBox(drawer, keys)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "API tokens unavailable", exact: true })).toHaveCount(0);
+  expect(sessionReads).toBe(sessionReadsBeforeSubmit);
+  expect(registerReads).toBe(1);
+  expect(writes).toHaveLength(1);
+
+  // Submitting again sends only the remaining eligible targets with the preserved name and expiry, and the existing register stays intact.
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({
+    name: "Evidence uploader",
+    scopes: ["upload_evidence"],
+    evidenceRequests: [accessRequest.id],
+    controls: [access.id],
+    expiresOn: "2027-02-01",
+  });
+  const table = page.getByRole("table", { name: "API tokens" });
+  await expect(table.getByText("Nightly export")).toBeVisible();
+  await expect(table.getByText("Evidence uploader")).toBeVisible();
+  expect(registerReads).toBe(1);
+});
+
+test("a 422 unknown_evidence_target refusal reloads only the target lists the member's capabilities expose", async ({ page }) => {
+  const adminContributor: WorkspaceAccess = {
+    workspaceId: operator.workspaceId, memberId: "admin-contrib", role: "operator",
+    presets: ["administrator", "contributor"],
+    capabilities: [
+      { capability: "workspace_administration", reach: "workspace" },
+      { capability: "contribution", reach: "assigned_work" },
+    ],
+  };
+  await page.route("**/api/session", (route) => route.fulfill({ json: adminContributor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  const existing = token("7", "Nightly export", { scopes: ["read_status"] });
+  const writes: Create[] = [];
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() === "POST") {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ status: 422, json: { error: "unknown_evidence_target" } });
+    }
+    return route.fulfill({ json: { access: adminContributor, tokens: [existing], nextAfter: null, expiry, requestsPerMinute: 60 } });
+  });
+  let controlCalls = 0;
+  await page.route(controlTargetsPath, (route) => {
+    controlCalls += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  let requestCalls = 0;
+  await page.route(requestTargetsPath, (route) => {
+    requestCalls += 1;
+    const items = requestCalls === 1 ? [accessRequest, keysRequest] : [accessRequest];
+    return route.fulfill({ json: { access: adminContributor, evidenceRequests: items, nextAfter: null } });
+  });
+
+  await page.goto("/tokens");
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Contributor uploader");
+  await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).check();
+  await requestBox(drawer, keysRequest).check();
+  await createButton(drawer).click();
+
+  await expect.poll(() => requestCalls).toBe(2);
+  await expect(banner(drawer)).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Contributor uploader");
+  await expect(requestBox(drawer, keysRequest)).toHaveCount(0);
+  await expect(requestBox(drawer, accessRequest)).toBeVisible();
+  expect(controlCalls).toBe(0);
+  expect(writes).toHaveLength(1);
+});
+
+test("a 403 refusal on token creation still triggers the access-refusal path and withdraws the register and drawer", async ({ page }) => {
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  const existing = token("7", "Nightly export", { scopes: ["read_status"] });
+  const writes = await mockTokens(page, { controls: [access], requests: [accessRequest] }, [existing], [
+    { status: 403, error: "role_not_allowed" },
+  ]);
+  const requestReads = await mockRequests(page, () => ({ items: [accessRequest], nextAfter: null }));
+  const controlReads = await mockControls(page, () => ({ items: [access], nextAfter: null }));
+
+  await page.goto("/tokens");
+  await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Evidence uploader");
+  await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).check();
+  await requestBox(drawer, accessRequest).check();
+
+  const before = sessionReads;
+  await createButton(drawer).click();
+
+  await expect.poll(() => sessionReads).toBeGreaterThan(before);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Create API token", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
+  expect(requestReads).toHaveLength(1);
+  expect(controlReads).toHaveLength(1);
+  expect(writes).toHaveLength(1);
+});

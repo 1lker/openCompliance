@@ -11,8 +11,8 @@ import type { ComponentProps } from "react";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
 import type { UploadTargetPage } from "./transport";
 
 const LOADING_ROWS = ["first", "second", "third"] as const;
@@ -40,7 +40,7 @@ export type UploadTargets<T> = {
  * list is not this member's to read), the targets read before are withdrawn and none is read again.
  */
 export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, onAccessChange }: {
-  name: "evidence-requests" | "controls";
+  name: UploadTargetKind;
   access: WorkspaceAccess;
   enabled: boolean;
   read: (access: WorkspaceAccess, after: string | null, signal: AbortSignal) => Promise<UploadTargetPage<T>>;
@@ -48,7 +48,7 @@ export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, 
   onAccessChange: (error?: ApiError) => void;
 }): UploadTargets<T> {
   const queryClient = useQueryClient();
-  const key = ["api-token-upload-targets", name, ...sessionScopeKey(access)];
+  const key = apiTokenUploadTargetKeys.list(name, access);
   const [unavailable, setUnavailable] = useState(false);
   const query = useInfiniteQuery({
     queryKey: key,

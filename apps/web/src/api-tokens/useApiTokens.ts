@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { apiTokenUploadTargetKeys } from "./queries";
 import {
   createApiToken, listApiTokens, revokeApiToken,
   type ApiTokenRegister, type ApiTokenRow, type CreatedApiToken, type NewApiToken,
@@ -37,6 +39,7 @@ function merge(existing: ApiTokenRow[], incoming: ApiTokenRow[]) {
 }
 
 export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const queryClient = useQueryClient();
   const [register, setRegister] = useState<ApiTokenRegister>();
   const [status, setStatus] = useState<ApiTokensStatus>("loading");
   const [pageState, setPageState] = useState<"idle" | "loading" | "error">("idle");
@@ -130,13 +133,23 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
         return { message: TOKEN_CHANGED, changed: true };
       }
       if (rejectScope(failure)) return { message: "" };
+      if (code === "unknown_evidence_target") {
+        void queryClient.invalidateQueries({
+          queryKey: apiTokenUploadTargetKeys.list("evidence-requests", access),
+          exact: true,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: apiTokenUploadTargetKeys.list("controls", access),
+          exact: true,
+        });
+      }
       const refusal = (code && refusals[code]) || (failure instanceof ApiError ? statusRefusals[failure.status] : undefined);
       return { ...(refusal || { message: "Could not save the change. Try again." }) };
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
     }
-  }, [load, rejectScope]);
+  }, [access, load, queryClient, rejectScope]);
 
   return {
     register,
