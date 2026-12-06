@@ -1323,3 +1323,167 @@ async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_c
     assert_eq!(selected["coveredBy"]["decidedAs"], "operator");
     assert!(!names_status(&selected["coveredBy"]), "{selected}");
 }
+
+/// Records a failed run of GitHub's branch protection rule on the repository with GitHub ID
+/// `repository`, finished `hours` ago, and returns its check ID.
+async fn branch_protection_run(
+    pool: &PgPool,
+    workspace: &str,
+    repository: &str,
+    hours: i64,
+) -> String {
+    use crate::connector_contract::{CheckResult, Collection, CollectionRun, Coverage, Target};
+    let finished = Utc::now() - Duration::hours(hours);
+    let rule = crate::github_tests::rules::BRANCH_PROTECTED;
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: repository.to_owned(),
+                name: "acme/payments".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec![repository.to_owned()],
+                window_from: None,
+                as_of: finished,
+                collector_version: "exception-test@1",
+                started_at: finished,
+                finished_at: finished,
+            },
+            coverage: Coverage::complete(),
+        },
+        crate::connector_contract::Outcome::Failed,
+        Vec::new(),
+        format!("{} on {repository}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    let id = crate::connector_contract::store::record(&mut tx, workspace, &result)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
+/// A pinned check stands for every run of its connector rule and target, GitHub's settings rules
+/// included, and a pinned GitHub change check for the change checks of its repository by GitHub's
+/// repository ID: a renamed repository is the same one, a repository that took over the name is
+/// another, and a capture recorded without the ID is matched by the name. The decision refuses
+/// exactly the control owners My work leaves out.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_owners_follow_a_github_repository_by_its_id_and_a_settings_rule_across_runs() {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let pinner = login(&app, &pool, &workspace, "pinner", Role::Operator, None).await;
+    let guardian = login(&app, &pool, &workspace, "guardian", Role::Operator, None).await;
+    let change = |number: u64, name: &'static str, id: Option<u64>| {
+        failed_change_check(
+            &pool,
+            &workspace,
+            number,
+            Some((("acme", name), id.and_then(std::num::NonZeroU64::new))),
+        )
+    };
+
+    // The pinner's control pins pull request 41 of acme/payments, GitHub repository 42; the
+    // guardian's control pins an earlier run of branch protection on that repository.
+    let pinned = change(41, "payments", Some(42)).await;
+    let pinned_digest = digest(&app, &operator, &pinned).await;
+    let pinner_control = control(&app, &operator, &workspace, "pinner", json!({})).await;
+    link(
+        &app,
+        &operator,
+        &workspace,
+        &pinner_control,
+        &pinned,
+        &pinned_digest,
+    )
+    .await;
+    let earlier = branch_protection_run(&pool, &workspace, "42", 10).await;
+    let earlier_digest = digest(&app, &operator, &earlier).await;
+    let guardian_control = control(&app, &operator, &workspace, "guardian", json!({})).await;
+    link(
+        &app,
+        &operator,
+        &workspace,
+        &guardian_control,
+        &earlier,
+        &earlier_digest,
+    )
+    .await;
+
+    let mut proposed = Vec::new();
+    for check in [
+        // Repository 42 after it was renamed.
+        change(43, "billing", Some(42)).await,
+        // Another repository that took over the name acme/payments.
+        change(44, "payments", Some(77)).await,
+        // A capture of acme/payments recorded without the repository ID.
+        change(45, "payments", None).await,
+        // A later run of branch protection on repository 42.
+        branch_protection_run(&pool, &workspace, "42", 8).await,
+    ] {
+        let check_digest = digest(&app, &operator, &check).await;
+        let id = propose(
+            &app,
+            &operator,
+            &workspace,
+            &check,
+            &check_digest,
+            "operator",
+            json!({}),
+        )
+        .await;
+        proposed.push((check, check_digest, id));
+    }
+    let [renamed, taken_over, unnumbered, later] = &proposed[..] else {
+        unreachable!()
+    };
+    // Each is asked for the exceptions they are independent of, and only for those.
+    let pinner_asked = asked_decisions(&app, &pinner).await;
+    let guardian_asked = asked_decisions(&app, &guardian).await;
+    assert_eq!((pinner_asked.len(), guardian_asked.len()), (2, 3));
+    for ((check, check_digest, id), member, session, independent) in [
+        (renamed, "pinner", &pinner, false),
+        (unnumbered, "pinner", &pinner, false),
+        (later, "guardian", &guardian, false),
+        (taken_over, "pinner", &pinner, true),
+        (later, "pinner", &pinner, true),
+        (renamed, "guardian", &guardian, true),
+    ] {
+        let asked = if member == "pinner" {
+            &pinner_asked
+        } else {
+            &guardian_asked
+        };
+        assert_eq!(asked.contains(id), independent, "{member} asked on {check}");
+        let (status, body) = call(
+            &app,
+            &format!("/api/checks/{check}/exceptions/{id}/decision"),
+            session,
+            Some(decision_body(
+                &workspace,
+                member,
+                &format!("{member}-{id}"),
+                check_digest,
+                "approved",
+                false,
+            )),
+        )
+        .await;
+        if independent {
+            assert_eq!(status, StatusCode::OK, "{member} on {check}: {body}");
+        } else {
+            assert_eq!(
+                (status, body),
+                (
+                    StatusCode::FORBIDDEN,
+                    json!({"error":"approver_owns_control"})
+                ),
+                "{member} on {check}"
+            );
+        }
+    }
+}

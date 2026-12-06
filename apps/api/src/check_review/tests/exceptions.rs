@@ -27,32 +27,52 @@ async fn login(
 }
 
 async fn failed_check(pool: &PgPool, workspace: &str, number: u64, example: bool) -> String {
+    if example {
+        failed_change_check(pool, workspace, number, None)
+    } else {
+        failed_change_check(
+            pool,
+            workspace,
+            number,
+            Some((("fixture", "approval"), NonZeroU64::new(61))),
+        )
+    }
+    .await
+}
+
+/// Records a failed GitHub change check of pull request `number` and returns its ID: in
+/// `repository`, a slug with GitHub's repository ID (none for a capture made before the ID was
+/// recorded), or in the labeled example's repository when `None`.
+async fn failed_change_check(
+    pool: &PgPool,
+    workspace: &str,
+    number: u64,
+    repository: Option<((&str, &str), Option<NonZeroU64>)>,
+) -> String {
     let snapshot = serde_json::from_value(json!({"authorId":1,"mergedAt":"2026-01-08T12:00:00Z",
         "headSha":"abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd","reviewsComplete":true,
         "dismissalHistoryComplete":true,"reviews":[],"dismissals":[]}))
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
     let number = NonZeroU64::new(number).unwrap();
-    let captured = if example {
-        github_store::store_example(&mut tx, None, workspace, number, snapshot).await
-    } else {
-        github_store::store_capture(
-            &mut tx,
-            None,
-            workspace,
-            &Repository {
-                owner: "fixture",
-                name: "approval",
-            },
-            number,
-            Capture {
-                repository_id: NonZeroU64::new(61),
-                snapshot,
-                review_failure: None,
-                dismissal_failure: None,
-            },
-        )
-        .await
+    let captured = match repository {
+        None => github_store::store_example(&mut tx, None, workspace, number, snapshot).await,
+        Some(((owner, name), id)) => {
+            github_store::store_capture(
+                &mut tx,
+                None,
+                workspace,
+                &Repository { owner, name },
+                number,
+                Capture {
+                    repository_id: id,
+                    snapshot,
+                    review_failure: None,
+                    dismissal_failure: None,
+                },
+            )
+            .await
+        }
     }
     .unwrap();
     assert_eq!(captured.outcome, Outcome::Failed);
