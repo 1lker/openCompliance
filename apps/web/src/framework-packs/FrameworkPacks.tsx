@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Table } from "@astryxdesign/core/Table";
+import { proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -170,7 +170,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       { key: "action", header: "Action", renderCell: actionCell },
     ]
     : [
-      { key: "name", header: "Framework", renderCell: nameCell },
+      { key: "name", header: "Framework", width: proportional(2), renderCell: nameCell },
       { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
       { key: "requirementCount", header: "Requirements", renderCell: (pack: PackSummary) => <Text className="framework-count">{pack.requirementCount}</Text> },
       {

@@ -213,15 +213,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
         return (
           <Table data={readiness.checks.missing.map((row) => ({ ...row, key: `${row.controlId}:${row.checkId}` }))} idKey="key" emptyState={empty}
             columns={stacked<CheckRow>([
-              {
-                key: "title", header: "Check",
-                renderCell: (row) => (
-                  <VStack gap={0.5}>
-                    <Text type="body" dir="auto">{row.title}</Text>
-                    <Text type="supporting" color="secondary">Pinned to <ControlLink id={row.controlId} title={row.controlTitle} /></Text>
-                  </VStack>
-                ),
-              },
+              { key: "title", header: "Check", renderCell: (row) => <Text type="body" dir="auto">{row.title}</Text> },
+              { key: "control", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
               { key: "result", header: "Result", renderCell: (row) => <CheckResultBadge result={row.result} /> },
               { key: "checkedAt", header: "Checked", renderCell: (row) => <Text type="body"><DateText value={row.checkedAt} withTime /></Text> },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
@@ -250,15 +243,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
         return (
           <Table data={readiness.evidenceDocuments.missing.map((row) => ({ ...row, key: row.itemId }))} idKey="key" emptyState={empty}
             columns={stacked<DocumentRow>([
-              {
-                key: "name", header: "Evidence item",
-                renderCell: (row) => (
-                  <VStack gap={0.5}>
-                    <Text type="body" dir="auto">{row.name}</Text>
-                    <Text type="supporting" color="secondary">For <ControlLink id={row.controlId} title={row.controlTitle} /></Text>
-                  </VStack>
-                ),
-              },
+              { key: "name", header: "Evidence item", renderCell: (row) => <Text type="body" dir="auto">{row.name}</Text> },
+              { key: "control", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
               { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={null} dueOn={null} /> },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />

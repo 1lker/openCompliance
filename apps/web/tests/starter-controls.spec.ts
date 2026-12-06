@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { mockReadiness } from "./support/readiness";
 
 type Pack = components["schemas"]["PackSummary"];
 type Library = components["schemas"]["StarterLibrary"];
@@ -163,6 +164,33 @@ test("adopts the previewed starter set for the active frameworks with one owner"
     packs: [{ framework: "aicpa-soc2-security", edition: "2017" }, { framework: "iso-iec-27001", edition: "2022" }],
     entryIds: ["change-approval", "access-review", "backups", "physical-access"],
   });
+});
+
+test("controls added from a framework's page read its readiness again", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { entryIds: string[] };
+    return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
+  });
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
+    json: {
+      access: operator, pack: soc2, counts: { noControl: 1, mapped: 0 }, unmappedCitations: [],
+      requirements: [{ identifier: "CC6.1", title: "Logical access", parent: null, description: null, state: "no_control", controls: [], notAdopted: [], policies: [] }],
+    },
+  }));
+  const reads = await mockReadiness(page, operator);
+  await page.goto("/?view=frameworks&pack=shipped%2Faicpa-soc2-security%2F2017");
+  await expect(page.getByRole("region", { name: "Readiness", exact: true })).toBeVisible();
+  await expect.poll(() => reads.length).toBe(1);
+
+  await page.getByRole("main").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: /^Create \d+ controls?$/ }).click();
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(drawer).toBeHidden();
+  await expect.poll(() => reads.length).toBe(2);
 });
 
 test("names the owner as an unknown member, never by ID, when no member list names them", async ({ page }) => {

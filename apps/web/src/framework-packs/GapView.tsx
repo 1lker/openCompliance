@@ -65,7 +65,8 @@ function visibleIdentifiers(requirements: Requirement[], filter: Filter, query: 
   return { keep, matches };
 }
 
-function buildTree(requirements: Requirement[], keep: Set<string>, selected: string | null, open: (id: string) => void) {
+/** Below 768 px a judged requirement shows only its readiness; its mapped controls are one tap away. */
+function buildTree(requirements: Requirement[], keep: Set<string>, selected: string | null, open: (id: string) => void, narrow: boolean) {
   const children = new Map<string | null, Requirement[]>();
   for (const requirement of requirements) {
     if (!keep.has(requirement.identifier)) continue;
@@ -80,7 +81,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       label: <Text><Code>{requirement.identifier}</Code> {requirement.title}</Text>,
       endContent: requirement.state === "no_control" ? <CoverageText coverage="no_control" />
         : requirement.state === "mapped" && requirement.readiness
-          ? <ReadinessText state={requirement.readiness} detail={<span className="framework-count">{requirement.controls.length} mapped</span>} />
+          ? <ReadinessText state={requirement.readiness} detail={narrow ? undefined : <span className="framework-count">{requirement.controls.length} mapped</span>} />
           : requirement.state === "mapped" ? <Text type="supporting" className="framework-count">{requirement.controls.length} mapped</Text>
             : undefined,
       isSelected: requirement.identifier === selected,
@@ -200,7 +201,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const queryClient = useQueryClient();
   const readiness = useQuery(readinessQuery(access, pack));
   const readinessKey = packKeys.readiness(access, pack);
-  // Controls the starter flow added change the figure, as a mapping does.
+  // Controls the starter flow added change the figure. A mapping opens its requirement, and that navigation reads the figure again.
   const seenAdditions = useRef(additions);
   useEffect(() => {
     if (additions === seenAdditions.current) return;
@@ -237,7 +238,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
 
   const requirements = view?.requirements ?? [];
   const { keep, matches: shown } = useMemo(() => visibleIdentifiers(requirements, filter, query), [requirements, filter, query]);
-  const tree = useMemo(() => buildTree(requirements, keep, requirement, open), [requirements, keep, requirement, open]);
+  const tree = useMemo(() => buildTree(requirements, keep, requirement, open, narrow), [requirements, keep, requirement, open, narrow]);
   const openRequirement = requirements.find((item) => item.identifier === requirement);
   useRecordTitle(view && [openRequirement && `${openRequirement.identifier} ${openRequirement.title}`, view.pack.name]
     .filter(Boolean).join(" · "));
@@ -389,7 +390,6 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
           toast.done(`${title} mapped to ${identifier}.`);
           open(identifier);
           void gaps.load();
-          void queryClient.invalidateQueries({ queryKey: readinessKey, exact: true });
         }}
         onScopeFailure={gaps.rejectScope} />
     </VStack>
