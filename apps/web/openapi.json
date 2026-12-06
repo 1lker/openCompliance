@@ -26839,6 +26839,1630 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vulnerabilities": {
+      "get": {
+        "tags": [
+          "vulnerabilities"
+        ],
+        "operationId": "listVulnerabilities",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across title, description, external key, scanner and references.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Effective lifecycle status of a vulnerability.",
+              "enum": [
+                "open",
+                "in_progress",
+                "fixed",
+                "accepted",
+                "false_positive"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Severity rating of a vulnerability.",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Where a vulnerability finding originated.",
+              "enum": [
+                "scanner_import",
+                "penetration_test",
+                "manual"
+              ]
+            }
+          },
+          {
+            "name": "timeliness",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Server-computed timeliness state; `on_time`, `late`, and `open_past_due` stay strictly separate.",
+              "enum": [
+                "within_deadline",
+                "due_soon",
+                "open_past_due",
+                "on_time",
+                "late",
+                "accepted",
+                "false_positive"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerMemberId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "foundFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "foundTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 vulnerabilities visible to this member, newest first, with summary counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor, filter or date range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerabilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "vulnerabilities"
+        ],
+        "operationId": "createVulnerability",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVulnerability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original vulnerability returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vulnerability recorded with immutable policy due date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vulnerability fields, CVSS score, or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owner or Program scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "scope_entry_not_in_scope, duplicate_external_key, or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/import/apply": {
+      "post": {
+        "tags": [
+          "vulnerabilities::import"
+        ],
+        "operationId": "applyVulnerabilityImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyVulnerabilityImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original import result returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityImportResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "CSV vulnerability import applied idempotently",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV format, invalid_csv_rows, or limits exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Import could not be applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/import/preview": {
+      "post": {
+        "tags": [
+          "vulnerabilities::import"
+        ],
+        "operationId": "previewVulnerabilityImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewVulnerabilityImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dry-run preview of CSV vulnerability import with row validation and missing-finding impact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV format, missing required columns, or size/row limits exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/policy": {
+      "get": {
+        "tags": [
+          "vulnerabilities::policy"
+        ],
+        "operationId": "getVulnerabilityPolicy",
+        "responses": {
+          "200": {
+            "description": "Workspace vulnerability remediation deadline policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityPolicyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "vulnerabilities::policy"
+        ],
+        "operationId": "updateVulnerabilityPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVulnerabilityPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace vulnerability policy saved; existing vulnerability due dates remain unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid deadline days or request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for a different policy update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}": {
+      "get": {
+        "tags": [
+          "vulnerabilities"
+        ],
+        "operationId": "getVulnerability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vulnerability record, acceptances, false-positive proposals, history, and reviewer selections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vulnerability ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "vulnerabilities"
+        ],
+        "operationId": "updateVulnerability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVulnerability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vulnerability metadata or active status updated; due date, found date, and severity remain immutable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or CVSS score",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability, owner, or Program scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vulnerability_not_open, scope_entry_not_in_scope, or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/acceptances": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "proposeVulnerabilityAcceptance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeVulnerabilityAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original proposal returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Acceptance proposed; another member holding approval must decide it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, reason_required, or invalid_expiry_date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vulnerability_not_open, acceptance_pending, or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Acceptance proposal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "decideVulnerabilityAcceptance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "acceptance_id",
+            "in": "path",
+            "description": "Acceptance proposal ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideVulnerabilityAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Acceptance decision recorded by an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or reason_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, missing approval capability, or approver_is_proposer; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability or acceptance proposal unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "acceptance_already_decided, acceptance_lapsed, vulnerability_not_open, or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/false-positive": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "proposeVulnerabilityFalsePositive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeFalsePositive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original proposal returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "False positive proposed; a second operator must confirm it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or reason_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vulnerability_not_open, false_positive_pending, or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "False positive proposal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/false-positive/{proposal_id}/decision": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "decideVulnerabilityFalsePositive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "description": "False-positive proposal ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideFalsePositive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Second person decision recorded on false-positive proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or reason_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, role refused, or second_person_required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability or proposal unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "false_positive_already_decided, vulnerability_not_open, or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/fix": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "fixVulnerability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixVulnerability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vulnerability marked fixed with closure evidence and permanent timeliness",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or missing closure evidence (closure_evidence_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability or evidence document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vulnerability_not_open or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability could not be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/reopen": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "reopenVulnerability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenVulnerability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vulnerability reopened; due date and prior late closure record stay immutable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or missing reason (reason_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vulnerability_already_open or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability could not be reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/reviewer-selections": {
+      "post": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "selectVulnerabilityForReviewer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectVulnerabilityForEngagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vulnerability already selected for this engagement or identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vulnerability selected for the audit engagement's reviewers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vulnerability or engagement ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability or engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selection could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/{id}/reviewer-selections/{engagement_id}": {
+      "delete": {
+        "tags": [
+          "vulnerabilities::closure"
+        ],
+        "operationId": "unselectVulnerabilityForReviewer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vulnerability removed from the audit engagement's reviewer selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vulnerability or engagement ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability or selection unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selection could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/workspace/activity": {
       "get": {
         "tags": [
@@ -27872,6 +29496,52 @@
   },
   "components": {
     "schemas": {
+      "AcceptanceDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedAt",
+          "decidedByMemberId",
+          "decidedBy"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decidedByMemberId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AcceptanceDecisionKind"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AcceptanceDecisionKind": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected"
+        ]
+      },
+      "AcceptanceState": {
+        "type": "string",
+        "description": "Lifecycle state of an acceptance proposal.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired",
+          "lapsed"
+        ]
+      },
       "AccessEndReason": {
         "type": "string",
         "enum": [
@@ -29275,6 +30945,50 @@
             }
           }
         ]
+      },
+      "ApplyVulnerabilityImport": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "source",
+          "scannerName",
+          "csv"
+        ],
+        "properties": {
+          "csv": {
+            "type": "string"
+          },
+          "defaultOwnerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "scanComplete": {
+            "type": "boolean"
+          },
+          "scannerName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ImportSource"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ApproveVendor": {
         "allOf": [
@@ -32714,6 +34428,14 @@
           "decision"
         ]
       },
+      "ClosedTimeliness": {
+        "type": "string",
+        "description": "Permanent closure timeliness recorded when a finding is marked fixed.",
+        "enum": [
+          "on_time",
+          "late"
+        ]
+      },
       "CollectionCadence": {
         "type": "object",
         "required": [
@@ -35133,6 +36855,104 @@
           }
         ]
       },
+      "CreateVulnerability": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "source",
+          "title",
+          "severity",
+          "foundAt",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "affectedScopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cvssScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cvssVector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "Up to 4,000 characters after trimming."
+          },
+          "externalKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "foundAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "scannerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/VulnerabilitySeverity"
+          },
+          "severityScale": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeverityScale"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/VulnerabilitySource"
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 160 characters after trimming."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreatedApiToken": {
         "type": "object",
         "required": [
@@ -35642,6 +37462,38 @@
         },
         "additionalProperties": false
       },
+      "DecideFalsePositive": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/false-positive/{proposalId}/decision`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/FalsePositiveDecisionKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideRiskAcceptance": {
         "type": "object",
         "required": [
@@ -35671,6 +37523,38 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approve as the acceptance's proposer or the risk's owner, without an independent approver.\nThe decision keeps this mark."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideVulnerabilityAcceptance": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/acceptances/{acceptanceId}/decision`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AcceptanceDecisionKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -36488,6 +38372,14 @@
               }
             }
           }
+        ]
+      },
+      "EditableVulnerabilityStatus": {
+        "type": "string",
+        "description": "Status values editable through `POST /api/vulnerabilities/{id}`.",
+        "enum": [
+          "open",
+          "in_progress"
         ]
       },
       "EmailDomain": {
@@ -39108,6 +41000,93 @@
         },
         "additionalProperties": false
       },
+      "FalsePositiveDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedAt",
+          "decidedByMemberId",
+          "decidedBy"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decidedByMemberId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/FalsePositiveDecisionKind"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "FalsePositiveDecisionKind": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "rejected"
+        ]
+      },
+      "FalsePositiveProposal": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "proposedAt",
+          "proposedByMemberId",
+          "proposedBy",
+          "state",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FalsePositiveDecision"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "proposedByMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FalsePositiveState"
+          }
+        }
+      },
+      "FalsePositiveState": {
+        "type": "string",
+        "description": "Lifecycle state of a false-positive confirmation proposal.",
+        "enum": [
+          "pending",
+          "confirmed",
+          "rejected"
+        ]
+      },
       "FeedbackSelection": {
         "oneOf": [
           {
@@ -39395,6 +41374,48 @@
             "format": "int32"
           }
         }
+      },
+      "FixVulnerability": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/fix`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "evidenceDocumentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "FollowUpRequest": {
         "type": "object",
@@ -42352,66 +44373,22 @@
           }
         }
       },
+      "ImportRowAction": {
+        "type": "string",
+        "description": "Preview action for one CSV row.",
+        "enum": [
+          "new",
+          "updated",
+          "unchanged",
+          "error"
+        ]
+      },
       "ImportSource": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "A pack file in the documented JSON format.",
-            "required": [
-              "content",
-              "format"
-            ],
-            "properties": {
-              "content": {
-                "type": "string"
-              },
-              "format": {
-                "type": "string",
-                "enum": [
-                  "json"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Rows of identifier, title, parent; an optional header row is skipped.",
-            "required": [
-              "content",
-              "framework",
-              "name",
-              "edition",
-              "sourceNote",
-              "licenceNote",
-              "format"
-            ],
-            "properties": {
-              "content": {
-                "type": "string"
-              },
-              "edition": {
-                "type": "string"
-              },
-              "format": {
-                "type": "string",
-                "enum": [
-                  "csv"
-                ]
-              },
-              "framework": {
-                "type": "string"
-              },
-              "licenceNote": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "sourceNote": {
-                "type": "string"
-              }
-            }
-          }
+        "type": "string",
+        "description": "Source values allowed on CSV import batches.",
+        "enum": [
+          "scanner_import",
+          "penetration_test"
         ]
       },
       "InScopeDates": {
@@ -47550,6 +49527,43 @@
           }
         }
       },
+      "PreviewVulnerabilityImport": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "source",
+          "scannerName",
+          "csv"
+        ],
+        "properties": {
+          "csv": {
+            "type": "string"
+          },
+          "defaultOwnerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "scanComplete": {
+            "type": "boolean"
+          },
+          "scannerName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ImportSource"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Probe": {
         "type": "object",
         "required": [
@@ -47916,6 +49930,34 @@
         },
         "additionalProperties": false
       },
+      "ProposeFalsePositive": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/false-positive`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ProposeRiskAcceptance": {
         "type": "object",
         "required": [
@@ -47953,6 +49995,40 @@
             "type": "string",
             "format": "date",
             "description": "UTC date after today on which the acceptance is reviewed."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProposeVulnerabilityAcceptance": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/acceptances`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC calendar date after today through which acceptance stays in force."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -49616,6 +51692,34 @@
           },
           "reason": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReopenVulnerability": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/reopen`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -52732,6 +54836,34 @@
           "retired"
         ]
       },
+      "SelectVulnerabilityForEngagement": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/reviewer-selections`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "engagementId"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SelectedCheck": {
         "allOf": [
           {
@@ -53363,6 +55495,15 @@
             "$ref": "#/components/schemas/Severity"
           }
         }
+      },
+      "SeverityScale": {
+        "type": "string",
+        "description": "Severity scale used when rating a vulnerability.",
+        "enum": [
+          "cvss_v3",
+          "cvss_v4",
+          "qualitative"
+        ]
       },
       "SignIn": {
         "type": "object",
@@ -55744,6 +57885,135 @@
         },
         "additionalProperties": false
       },
+      "UpdateVulnerability": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "ownerMemberId",
+          "severityScale",
+          "status"
+        ],
+        "properties": {
+          "affectedScopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cvssScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cvssVector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "severityScale": {
+            "$ref": "#/components/schemas/SeverityScale"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EditableVulnerabilityStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateVulnerabilityPolicy": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/policy`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "criticalDays",
+          "highDays",
+          "mediumDays",
+          "lowDays",
+          "defaultSeverityScale",
+          "closeMissingOnCompleteScan"
+        ],
+        "properties": {
+          "closeMissingOnCompleteScan": {
+            "type": "boolean"
+          },
+          "criticalDays": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 3650,
+            "minimum": 1
+          },
+          "defaultSeverityScale": {
+            "$ref": "#/components/schemas/SeverityScale"
+          },
+          "highDays": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 3650,
+            "minimum": 1
+          },
+          "lowDays": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 3650,
+            "minimum": 1
+          },
+          "mediumDays": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 3650,
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UploadedEvidence": {
         "type": "object",
         "description": "A file a token uploaded, and where it went.",
@@ -56919,6 +59189,934 @@
             "description": "Controls that pin the version and engagements that selected it, up to 30."
           }
         }
+      },
+      "Vulnerability": {
+        "type": "object",
+        "description": "Vulnerability record returned by list, detail, and write routes.",
+        "required": [
+          "id",
+          "source",
+          "title",
+          "description",
+          "affectedScopeId",
+          "affectedScope",
+          "severity",
+          "severityScale",
+          "cvssScore",
+          "cvssVector",
+          "foundAt",
+          "dueDate",
+          "policyDaysAtRecording",
+          "ownerMemberId",
+          "owner",
+          "ownerActive",
+          "status",
+          "timeliness",
+          "closedTimeliness",
+          "everClosedLate",
+          "closedAt",
+          "closedByMemberId",
+          "closedBy",
+          "closureEvidenceNote",
+          "closureEvidenceReference",
+          "closureEvidenceDocumentId",
+          "closureEvidenceDocumentTitle",
+          "closureScanBatchId",
+          "references",
+          "scannerName",
+          "externalKey",
+          "importBatchId",
+          "acceptance",
+          "acceptanceExpired",
+          "falsePositiveProposal",
+          "createdAt",
+          "createdByMemberId",
+          "createdBy",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy"
+        ],
+        "properties": {
+          "acceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VulnerabilityAcceptance"
+              }
+            ]
+          },
+          "acceptanceExpired": {
+            "type": "boolean"
+          },
+          "affectedScope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VulnerabilityScopeRef"
+              }
+            ]
+          },
+          "affectedScopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "closedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closedTimeliness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClosedTimeliness"
+              }
+            ]
+          },
+          "closureEvidenceDocumentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closureEvidenceDocumentTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closureEvidenceNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closureEvidenceReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closureScanBatchId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "cvssScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cvssVector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "everClosedLate": {
+            "type": "boolean"
+          },
+          "externalKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "falsePositiveProposal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FalsePositiveProposal"
+              }
+            ]
+          },
+          "foundAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importBatchId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "policyDaysAtRecording": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scannerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/VulnerabilitySeverity"
+          },
+          "severityScale": {
+            "$ref": "#/components/schemas/SeverityScale"
+          },
+          "source": {
+            "$ref": "#/components/schemas/VulnerabilitySource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VulnerabilityStatus"
+          },
+          "timeliness": {
+            "$ref": "#/components/schemas/VulnerabilityTimeliness"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "updatedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "VulnerabilityAcceptance": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "expiresOn",
+          "proposedAt",
+          "proposedByMemberId",
+          "proposedBy",
+          "state",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AcceptanceDecision"
+              }
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "proposedByMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AcceptanceState"
+          }
+        }
+      },
+      "VulnerabilityDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "vulnerability",
+          "acceptances",
+          "falsePositiveProposals",
+          "history",
+          "reviewerSelections"
+        ],
+        "properties": {
+          "acceptances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityAcceptance"
+            }
+          },
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "falsePositiveProposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FalsePositiveProposal"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityHistoryEntry"
+            }
+          },
+          "reviewerSelections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityReviewerSelection"
+            }
+          },
+          "vulnerability": {
+            "$ref": "#/components/schemas/Vulnerability"
+          }
+        }
+      },
+      "VulnerabilityHistoryEntry": {
+        "type": "object",
+        "description": "One entry in a vulnerability's append-only audit trail.",
+        "required": [
+          "id",
+          "kind",
+          "summary",
+          "actorMemberId",
+          "actor",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "actorMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "VulnerabilityImportApplySummary": {
+        "type": "object",
+        "required": [
+          "createdCount",
+          "updatedCount",
+          "unchangedCount",
+          "closedAsFixedCount"
+        ],
+        "properties": {
+          "closedAsFixedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unchangedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VulnerabilityImportMissingItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "externalKey",
+          "title",
+          "severity",
+          "status",
+          "dueDate",
+          "willCloseAsFixed"
+        ],
+        "properties": {
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "externalKey": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/VulnerabilitySeverity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EditableVulnerabilityStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "willCloseAsFixed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VulnerabilityImportPreview": {
+        "type": "object",
+        "required": [
+          "access",
+          "source",
+          "scannerName",
+          "scanComplete",
+          "closeMissingPolicyEnabled",
+          "canApply",
+          "summary",
+          "rows",
+          "missingFromScan"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "closeMissingPolicyEnabled": {
+            "type": "boolean"
+          },
+          "missingFromScan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityImportMissingItem"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityImportPreviewRow"
+            }
+          },
+          "scanComplete": {
+            "type": "boolean"
+          },
+          "scannerName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ImportSource"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/VulnerabilityImportPreviewSummary"
+          }
+        }
+      },
+      "VulnerabilityImportPreviewRow": {
+        "type": "object",
+        "required": [
+          "rowNumber",
+          "externalKey",
+          "title",
+          "severity",
+          "foundAt",
+          "computedDueDate",
+          "action",
+          "existingId",
+          "errors"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ImportRowAction"
+          },
+          "computedDueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "existingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "foundAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "rowNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VulnerabilitySeverity"
+              }
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "VulnerabilityImportPreviewSummary": {
+        "type": "object",
+        "required": [
+          "totalRows",
+          "validRows",
+          "newCount",
+          "updatedCount",
+          "unchangedCount",
+          "errorCount",
+          "missingFromScanCount",
+          "willCloseCount"
+        ],
+        "properties": {
+          "errorCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missingFromScanCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unchangedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "validRows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "willCloseCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VulnerabilityImportResult": {
+        "type": "object",
+        "required": [
+          "access",
+          "batchId",
+          "source",
+          "scannerName",
+          "scanComplete",
+          "closeMissingApplied",
+          "summary",
+          "importedAt"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "batchId": {
+            "type": "string"
+          },
+          "closeMissingApplied": {
+            "type": "boolean"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scanComplete": {
+            "type": "boolean"
+          },
+          "scannerName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ImportSource"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/VulnerabilityImportApplySummary"
+          }
+        }
+      },
+      "VulnerabilityPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "vulnerabilities",
+          "nextBefore",
+          "summary"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "$ref": "#/components/schemas/VulnerabilitySummary"
+          },
+          "vulnerabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vulnerability"
+            }
+          }
+        }
+      },
+      "VulnerabilityPolicy": {
+        "type": "object",
+        "description": "Workspace vulnerability remediation policy settings.",
+        "required": [
+          "criticalDays",
+          "highDays",
+          "mediumDays",
+          "lowDays",
+          "defaultSeverityScale",
+          "closeMissingOnCompleteScan",
+          "isDefault",
+          "defaultSourceCitation",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy"
+        ],
+        "properties": {
+          "closeMissingOnCompleteScan": {
+            "type": "boolean"
+          },
+          "criticalDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "defaultSeverityScale": {
+            "$ref": "#/components/schemas/SeverityScale"
+          },
+          "defaultSourceCitation": {
+            "type": "string"
+          },
+          "highDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "lowDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mediumDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "updatedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "VulnerabilityPolicyResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policy"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/VulnerabilityPolicy"
+          }
+        }
+      },
+      "VulnerabilityResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vulnerability"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "vulnerability": {
+            "$ref": "#/components/schemas/Vulnerability"
+          }
+        }
+      },
+      "VulnerabilityReviewerSelection": {
+        "type": "object",
+        "description": "An audit engagement for which this vulnerability has been selected.",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "selectedAt",
+          "selectedByMemberId",
+          "selectedBy"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selectedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "selectedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "VulnerabilityScopeKind": {
+        "type": "string",
+        "description": "Scope entry kind, matching `program_scope_kind`.",
+        "enum": [
+          "system",
+          "entity",
+          "environment"
+        ]
+      },
+      "VulnerabilityScopeRef": {
+        "type": "object",
+        "description": "Resolved Program scope entry linked to a vulnerability.",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VulnerabilityScopeKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VulnerabilitySeverity": {
+        "type": "string",
+        "description": "Severity rating of a vulnerability.",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "VulnerabilitySource": {
+        "type": "string",
+        "description": "Where a vulnerability finding originated.",
+        "enum": [
+          "scanner_import",
+          "penetration_test",
+          "manual"
+        ]
+      },
+      "VulnerabilityStatus": {
+        "type": "string",
+        "description": "Effective lifecycle status of a vulnerability.",
+        "enum": [
+          "open",
+          "in_progress",
+          "fixed",
+          "accepted",
+          "false_positive"
+        ]
+      },
+      "VulnerabilitySummary": {
+        "type": "object",
+        "description": "Summary counts for the visible vulnerability register (within any active period filter).",
+        "required": [
+          "total",
+          "open",
+          "inProgress",
+          "openPastDue",
+          "fixedOnTime",
+          "fixedLate",
+          "accepted",
+          "falsePositive"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "falsePositive": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fixedLate": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fixedOnTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openPastDue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VulnerabilityTimeliness": {
+        "type": "string",
+        "description": "Server-computed timeliness state; `on_time`, `late`, and `open_past_due` stay strictly separate.",
+        "enum": [
+          "within_deadline",
+          "due_soon",
+          "open_past_due",
+          "on_time",
+          "late",
+          "accepted",
+          "false_positive"
+        ]
       },
       "WindowReplyBody": {
         "oneOf": [
