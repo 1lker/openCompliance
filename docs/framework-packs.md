@@ -11,12 +11,19 @@ The packs in [`apps/api/framework-packs/`](../apps/api/framework-packs) are data
 | `aicpa-soc2-security-2017.json` | SOC 2 Security (Common Criteria) | 2017 | Sections CC1 to CC9 and criteria CC1.1 to CC9.2 |
 | `iso-iec-27001-2022.json` | ISO/IEC 27001 | 2022 | Clauses 4 to 10 and the 93 Annex A controls A.5.1 to A.8.34 |
 | `eu-gdpr-2016-679.json` | GDPR | 2016-679 | Articles on principles, data subject rights, controller and processor duties, and transfers, grouped into project sections |
+| `tr-kvkk-6698-2024.json` | KVKK (Law No. 6698) | 6698-2024 | The operative articles of the law and of its binding regulations, communiqués and Board decisions, in eight sections: erasure and destruction, domestic and cross-border transfers, the notice duty, data subject rights, security and breach notification, VERBİS registration, and the Authority's powers |
+| `tr-bgys-1.1-2026-03.json` | Information and Communication Security Guide (Türkiye) | 1.1-2026-03 | The guide's 661 numbered measures in 80 chapters, domains and sub-domains, each with its criticality level (`criticalityLevel`: 1, 2 or 3) |
+| `au-essential-eight-2023-11-ism-2026.09.4.json` | Essential Eight (ASD) | 2023-11-ism-2026.09.4 | The 126 Information Security Manual controls the Essential Eight baselines list, under the eight mitigation strategies and one cross-cutting section, each with the maturity levels it is listed for (`maturityLevels`) |
 
 Packs carry identifiers and short titles written for this project only. They do not reproduce requirement text, criteria wording or control descriptions, which belong to their publishers. Every pack says so in its source note; consult the official source for the wording.
 
+Two packs are adaptations of material under Creative Commons Attribution 4.0 International: the Turkish guide (Siber Güvenlik Başkanlığı) and Essential Eight (ASD, © Commonwealth of Australia). Each licence note carries the credit, the licence link, the source link and the notice of changes the licence asks for (titles are translated or paraphrased and shortened). KVKK is Turkish legislation, free to reuse under Article 31 of Law No. 5846; its pack holds nothing from the Authority's explanatory guides.
+
+The framework identifier of a shipped pack is the one its mark is filed under (`tr-kvkk`, `tr-bgys`, `au-essential-eight`), so its rows show the same tile as everywhere else.
+
 ## File format
 
-A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 holds identifiers, titles and parents; version 2 adds the source's own edition, what the source says about each requirement, and the mark that tells a parent requirement from a section. A file may use only the fields of the version it states, and the shipped packs are version 1 files.
+A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 holds identifiers, titles and parents; version 2 adds the source's own edition, what the source says about each requirement, and the mark that tells a parent requirement from a section. A file may use only the fields of the version it states. The SOC 2, ISO/IEC 27001 and GDPR packs are version 1 files; the Turkish and Australian packs are version 2 files, for the edition the source names and for the levels.
 
 ```json
 {
@@ -96,6 +103,12 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
   | ISO/IEC 27001:2022 | Acceptable use; access control; backup; incident response | `required_when_applicable`: required while the Annex A control is applicable |
   | SOC 2 | Information security; risk management; access control; change management; logging and monitoring; business continuity; incident response; supplier security | `expected_by_auditors`: the criteria name no policy; at least two audit firms' public guidance lists it |
   | GDPR | Data protection | `required_when_proportionate`: Art. 24(2) |
+  | KVKK | Personal data breach response plan | `required`: Board decision 2019/10 |
+  | KVKK | Personal data retention and destruction; special-category data security | `required_when_applicable`: the Erasure Regulation and Board decision 2018/10 |
+  | KVKK | Data protection | `required_when_proportionate`, as under GDPR |
+  | Turkish guide | Access control; data classification; remote working; backup; acceptable use, clear desk and social media; supplier relationships; system rooms and data centres; incident response | `required`: the guide's measures name them |
+  | Turkish guide | Business continuity and disaster recovery; personal data retention and destruction | `required_when_applicable` |
+  | Essential Eight | none | No requirement asks for a policy document, so the pack lists none |
 
 - The Required policies list has one row for each listed policy of an active shipped pack. A policy two packs list (for example information security, in SOC 2 and ISO/IEC 27001) is one row with each pack's need. A row shows, for each pack that still has a need on it, the requirements that pack's list gives the policy.
 - A listed policy whose starter control the workspace has not adopted, or declined when it was offered, is missing; its action opens the starter controls on that entry alone, and adding it records nothing about any other starter control: the request names the entry shown (`shownEntryIds`), and only shown entries that were not selected are recorded as not adopted. A request without that list decides every entry offered for the packs, as the full flow does. Once adopted, it is linked like any other row.
