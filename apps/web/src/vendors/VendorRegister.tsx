@@ -427,7 +427,7 @@ function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
   ].filter((link): link is [string, string] => typeof link[1] === "string" && isHttpsLink(link[1]));
   const items = links.map(([label, href]) => <Link key={label} href={href} isExternalLink hasUnderline>{label}</Link>);
   return (
-    <VStack as="section" gap={0} aria-labelledby={id}>
+    <VStack as="section" gap={1} aria-labelledby={id}>
       <Heading level={3} accessibilityLevel={2} id={id}>Links</Heading>
       {items.length === 0
         ? <Text color="secondary">None recorded</Text>
@@ -444,7 +444,7 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
     return { question: question.text, answer: answer?.label ?? "Not answered" };
   });
   return (
-    <VStack gap={6}>
+    <VStack gap={8}>
       <MetadataList label={narrow ? { position: "top" } : undefined}>
         <MetadataListItem label="Data shared">{dataSharedLabels[vendor.dataShared]}</MetadataListItem>
         <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
