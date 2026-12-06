@@ -2,8 +2,10 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Text } from "@astryxdesign/core/Text";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -19,6 +21,9 @@ import { API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, type ApiTokenScope, type Expi
 type Field = "name" | "scopes" | "customRules" | "expiresOn";
 
 const scopeKeys = Object.keys(apiTokenScopes) as ApiTokenScope[];
+/** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
+const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
+const LOADING_RULE_ROWS = ["first", "second", "third"] as const;
 
 function nameProblem(name: string): FieldProblem<Field> | null {
   const trimmed = name.trim();
@@ -52,7 +57,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   onSubmit: (input: NewApiToken) => void;
 }) {
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiTokenScope[]>(["read_status"]);
+  const [scopes, setScopes] = useState<ApiTokenScope[]>(DEFAULT_SCOPES);
   const [customRules, setCustomRules] = useState<string[]>([]);
   const pushes = scopes.includes("push_results");
   const rules = useInfiniteQuery({
@@ -63,6 +68,11 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
     enabled: pushes,
   });
   const ruleChoices = rules.data?.pages.flatMap((page) => page.rules) ?? [];
+  // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
+  const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
+    : rules.isPending ? "Wait for the custom rules to load."
+      : !rules.data ? "Retry loading the custom rules to choose one."
+        : "A token that pushes results needs at least one custom rule.";
   const [expiresOn, setExpiresOn] = useState<ISODateString | undefined>(expiry.defaultExpiresOn as ISODateString);
   // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
@@ -97,7 +107,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.length !== 1 || customRules.length > 0 || expiresOn !== expiry.defaultExpiresOn
         || dateRejected}
-      error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      disabledReason={noRuleToChoose} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
@@ -112,7 +122,17 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
             description={<>{apiTokenScopes[scope].description}</>} />
         ))}
       </CheckboxList>
-      {pushes && (ruleChoices.length ? (
+      {pushes && (rules.isPending ? (
+        <VStack gap={2} role="status" aria-label="Loading custom rules">
+          {LOADING_RULE_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+        </VStack>
+      ) : !rules.data ? (
+        <Banner status="error" role="alert" title="Could not load the custom rules."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void rules.refetch()} />} />
+      ) : !ruleChoices.length ? (
+        <EmptyState isCompact headingLevel={3} title="No custom rules yet"
+          description="Define a custom rule on Tests, then create a token that reports for it." />
+      ) : (
         <>
           <CheckboxList label="Custom rules" description="The token reports results for these rules only."
             value={customRules} isDisabled={busy} status={fieldStatus(shown, "customRules")}
@@ -121,20 +141,16 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
               <CheckboxListItem key={rule.id} value={rule.id} label={rule.title} description={<>{rule.id}</>} />
             ))}
           </CheckboxList>
-          {rules.isFetchNextPageError && <Banner status="error" role="alert" title="Could not load more custom rules." />}
-          {rules.hasNextPage && (
+          {rules.isFetchNextPageError && (
+            <Banner status="error" role="alert" title="Could not load more custom rules."
+              endContent={<Button label="Retry" variant="secondary" isLoading={rules.isFetchingNextPage}
+                onClick={() => void rules.fetchNextPage()} />} />
+          )}
+          {rules.hasNextPage && !rules.isFetchNextPageError && (
             <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}
               onClick={() => void rules.fetchNextPage()} />
           )}
         </>
-      ) : (
-        <Text type="supporting" color="secondary" role="status">
-          {rules.isPending
-            ? "Loading custom rules…"
-            : rules.isError
-              ? "Could not load the custom rules. Close the form and try again."
-              : "No custom rule is defined yet. Define one on Tests first."}
-        </Text>
       ))}
       <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
