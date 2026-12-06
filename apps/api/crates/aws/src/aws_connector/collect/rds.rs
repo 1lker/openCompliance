@@ -71,9 +71,10 @@ impl RegionReads {
 /// Every selected Region's RDS reads, in the order of the Regions.
 pub(crate) struct Reads(Vec<RegionReads>);
 
-/// Reads, once per Region, every listing the RDS tests share and the restore attribute of each
-/// manual snapshot. A read that fails or ends after the deadline is kept as the gap it is, and
-/// each test names it.
+/// Reads, once per Region, every listing the RDS tests share, and then the restore attribute of
+/// each manual snapshot. The listings of every Region come first, so the tests that need only
+/// them are not held back by the restore attribute reads, one per snapshot. A read that fails or
+/// ends after the deadline is kept as the gap it is, and each test names it.
 pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: Instant) -> Reads {
     let mut read = Vec::new();
     for region in regions {
@@ -118,19 +119,6 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
             all_pages(|token| source.db_cluster_snapshots(region, Snapshots::Manual, token)),
         )
         .await;
-        let mut restores = HashMap::new();
-        for snapshot in manual_snapshots.iter().flatten() {
-            let answer = by(deadline, source.db_snapshot_restore(region, &snapshot.id)).await;
-            restores.insert((SnapshotKind::Db, snapshot.id.clone()), answer);
-        }
-        for snapshot in manual_cluster_snapshots.iter().flatten() {
-            let answer = by(
-                deadline,
-                source.db_cluster_snapshot_restore(region, &snapshot.id),
-            )
-            .await;
-            restores.insert((SnapshotKind::Cluster, snapshot.id.clone()), answer);
-        }
         read.push(RegionReads {
             region: region.clone(),
             instances,
@@ -140,8 +128,36 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
             manual_snapshots,
             cluster_snapshots,
             manual_cluster_snapshots,
-            restores,
+            restores: HashMap::new(),
         });
+    }
+    for reads in &mut read {
+        let mut restores = HashMap::new();
+        for snapshot in reads.manual_snapshots.iter().flatten() {
+            let key = (SnapshotKind::Db, snapshot.id.clone());
+            if restores.contains_key(&key) {
+                continue;
+            }
+            let answer = by(
+                deadline,
+                source.db_snapshot_restore(&reads.region, &snapshot.id),
+            )
+            .await;
+            restores.insert(key, answer);
+        }
+        for snapshot in reads.manual_cluster_snapshots.iter().flatten() {
+            let key = (SnapshotKind::Cluster, snapshot.id.clone());
+            if restores.contains_key(&key) {
+                continue;
+            }
+            let answer = by(
+                deadline,
+                source.db_cluster_snapshot_restore(&reads.region, &snapshot.id),
+            )
+            .await;
+            restores.insert(key, answer);
+        }
+        reads.restores = restores;
     }
     Reads(read)
 }

@@ -619,23 +619,30 @@ fn lease() -> Instant {
     Instant::now() + Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap())
 }
 
-/// Runs every test and returns the settled outcome and coverage of one rule.
-async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
+/// The settled outcome and coverage of one rule among the evaluations of a run.
+fn settle(
+    evaluations: Vec<(RuleIdentity, collect::Evaluation)>,
+    rule: RuleIdentity,
+) -> (Outcome, CoverageState, Vec<CoverageReason>) {
     let now = Utc::now();
-    let regions = regions();
-    let (rule, evaluation) =
-        collect::run_all(fake, &regions, &PasswordStandard::default(), lease())
-            .await
-            .into_iter()
-            .find(|(identity, _)| identity.id == rule.id)
-            .unwrap();
-    let result = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+    let (rule, evaluation) = evaluations
+        .into_iter()
+        .find(|(identity, _)| identity.id == rule.id)
+        .unwrap();
+    let result = collect::result(ACCOUNT, &regions(), rule, evaluation, now, now);
     let coverage = &result.collection().coverage;
     (
         result.outcome(),
         coverage.state(),
         coverage.reasons().to_vec(),
     )
+}
+
+/// Runs every test and returns the settled outcome and coverage of one rule.
+async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
+    let evaluations =
+        collect::run_all(fake, &regions(), &PasswordStandard::default(), lease()).await;
+    settle(evaluations, rule)
 }
 
 async fn outcome(fake: &Fake, rule: RuleIdentity) -> Outcome {
@@ -3118,6 +3125,105 @@ async fn a_run_reads_each_rds_listing_of_a_region_once() {
     }
     expected.sort();
     assert_eq!(read, expected);
+}
+
+/// A run reads the listings of every selected Region before the restore attribute of any
+/// snapshot, so the tests that need only the listings are not held back by one read per
+/// snapshot, and a run that ends in the middle of those reads keeps every Region's listings.
+#[tokio::test]
+async fn a_run_reads_every_regions_rds_listings_before_any_restore_attribute() {
+    let fake = healthy();
+    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    let reads = fake.rds_reads.lock().unwrap().clone();
+    let attribute = |call: &String| call.contains("Attributes");
+    let first_attribute = reads
+        .iter()
+        .position(attribute)
+        .expect("a run reads restore attributes");
+    let last_listing = reads
+        .iter()
+        .rposition(|call| !attribute(call))
+        .expect("a run reads listings");
+    assert!(last_listing < first_attribute, "{reads:?}");
+}
+
+/// A snapshot a listing returns twice, as a repeated item on a later page, has its restore
+/// attribute read once.
+#[tokio::test]
+async fn a_snapshot_a_listing_repeats_has_its_restore_attribute_read_once() {
+    let mut fake = healthy();
+    let db = db_resource(MANUAL_SNAPSHOT, "postgres", kms());
+    let cluster = db_resource(MANUAL_CLUSTER_SNAPSHOT, "aurora-postgresql", kms());
+    let first = |snapshot: &DbResource| -> DbPage {
+        Ok(Page {
+            items: vec![snapshot.clone()],
+            next: Some("page-2".to_owned()),
+        })
+    };
+    let second = || Some("page-2".to_owned());
+    fake.db_snapshots
+        .insert((EU.to_owned(), Snapshots::Manual, None), first(&db));
+    fake.db_snapshots
+        .insert((EU.to_owned(), Snapshots::Manual, second()), page(vec![db]));
+    fake.db_cluster_snapshots
+        .insert((EU.to_owned(), Snapshots::Manual, None), first(&cluster));
+    fake.db_cluster_snapshots.insert(
+        (EU.to_owned(), Snapshots::Manual, second()),
+        page(vec![cluster]),
+    );
+    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    let reads = fake.rds_reads.lock().unwrap().clone();
+    for call in [
+        format!("DescribeDBSnapshotAttributes {EU} {MANUAL_SNAPSHOT}"),
+        format!("DescribeDBClusterSnapshotAttributes {EU} {MANUAL_CLUSTER_SNAPSHOT}"),
+    ] {
+        assert_eq!(
+            reads.iter().filter(|read| **read == call).count(),
+            1,
+            "{call}"
+        );
+    }
+}
+
+/// The eight RDS family tests.
+fn rds_rules() -> [RuleIdentity; 8] {
+    [
+        rules::RDS_NOT_PUBLIC,
+        rules::RDS_ENCRYPTED,
+        rules::RDS_SNAPSHOTS_NOT_PUBLIC,
+        rules::RDS_SNAPSHOTS_ENCRYPTED,
+        rules::DOCUMENTDB_ENCRYPTED,
+        rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+        rules::NEPTUNE_ENCRYPTED,
+        rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+    ]
+}
+
+/// A run whose deadline has passed starts no RDS read: each RDS test is insufficient evidence
+/// that nothing was read for.
+#[tokio::test]
+async fn a_run_past_its_deadline_starts_no_rds_read() {
+    let fake = healthy();
+    let evaluations = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        Instant::now(),
+    )
+    .await;
+    for rule in rds_rules() {
+        assert_eq!(
+            settle(evaluations.clone(), rule),
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Unknown,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{}",
+            rule.id
+        );
+    }
+    assert_eq!(*fake.rds_reads.lock().unwrap(), Vec::<String>::new());
 }
 
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty

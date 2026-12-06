@@ -825,11 +825,14 @@ pub(crate) async fn security_hub<S: Source>(source: &S, regions: &[String]) -> E
 const BUDGET: &str = "The run's time budget";
 
 /// One read that must finish by the deadline; past it, the read is a gap, and what was read
-/// before it is kept.
+/// before it is kept. A read that would start after the deadline is not started.
 async fn by<T>(
     deadline: Instant,
     read: impl Future<Output = Result<T, CallError>>,
 ) -> Result<T, CallError> {
+    if Instant::now() >= deadline {
+        return Err(CallError::Unavailable);
+    }
     tokio::time::timeout_at(deadline, read)
         .await
         .unwrap_or(Err(CallError::Unavailable))
