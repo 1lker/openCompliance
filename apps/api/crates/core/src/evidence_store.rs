@@ -779,7 +779,10 @@ mod tests {
         fs::set_permissions(&objects, fs::Permissions::from_mode(0o500)).unwrap();
         let unwritable = store.check_ready().await;
         fs::set_permissions(&objects, fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(unwritable.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            unwritable.unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
 
         // Non-private objects/ (0755) must also fail readiness.
         fs::set_permissions(&objects, fs::Permissions::from_mode(0o755)).unwrap();

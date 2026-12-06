@@ -328,7 +328,11 @@ async fn request_id_header_and_json_logs_correlate_across_success_and_error_resp
         // assertions so parallel tests without a subscriber cannot leave them at Interest::never().
         let _ = app
             .clone()
-            .oneshot(Request::get("/api/health/live").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::get("/api/health/live")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         tracing::callsite::rebuild_interest_cache();
@@ -695,7 +699,11 @@ async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_b
         // assertions so parallel tests without a subscriber cannot leave them at Interest::never().
         let _ = app
             .clone()
-            .oneshot(Request::get("/api/health/live").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::get("/api/health/live")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         tracing::callsite::rebuild_interest_cache();

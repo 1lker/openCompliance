@@ -648,7 +648,13 @@ mod tests {
             .unwrap();
         let browser = [0x21; 32];
         start(
-            &pool, &live_state, &browser, &ws_attempt, &live_pending, gen1, None,
+            &pool,
+            &live_state,
+            &browser,
+            &ws_attempt,
+            &live_pending,
+            gen1,
+            None,
         )
         .await
         .unwrap();
@@ -792,9 +798,18 @@ mod tests {
 
         // Workspaces holding only already-expired preview credentials emit no event, while a
         // workspace with live preview credentials emits one event; all preview rows are removed.
-        assert_eq!(workspace_invalidation_events(&pool, &ws_expired_session).await, 0);
-        assert_eq!(workspace_invalidation_events(&pool, &ws_expired_code).await, 0);
-        assert_eq!(workspace_invalidation_events(&pool, &ws_live_preview).await, 1);
+        assert_eq!(
+            workspace_invalidation_events(&pool, &ws_expired_session).await,
+            0
+        );
+        assert_eq!(
+            workspace_invalidation_events(&pool, &ws_expired_code).await,
+            0
+        );
+        assert_eq!(
+            workspace_invalidation_events(&pool, &ws_live_preview).await,
+            1
+        );
 
         let remaining_preview: i64 = sqlx::query_scalar(
             "SELECT (SELECT count(*) FROM sessions WHERE digest IN ($1, $2))

@@ -529,7 +529,9 @@ impl SignInThrottle {
         };
 
         let (member_failures, member_tripped) = if let Some(member_target) = target {
-            let bucket = state.members.bump(member_target.clone(), member_window, now);
+            let bucket = state
+                .members
+                .bump(member_target.clone(), member_window, now);
             let tripped =
                 bucket.failures >= self.settings.member_max_attempts && !bucket.activity_recorded;
             (bucket.failures, tripped)
@@ -1158,7 +1160,11 @@ mod tests {
                 workspace_id: "acme".to_owned(),
                 member_id: format!("flood-{index}"),
             };
-            assert!(throttle.record_failure(flood_ip, Some(&flood_member)).is_none());
+            assert!(
+                throttle
+                    .record_failure(flood_ip, Some(&flood_member))
+                    .is_none()
+            );
         }
 
         // Neither Alice's live failure count nor attacker_ip's live failure count was evicted.
