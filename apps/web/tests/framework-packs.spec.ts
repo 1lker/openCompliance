@@ -324,12 +324,16 @@ test("mapping a control reads the readiness again", async ({ page }) => {
       : { ...answer.figure, met: 0, notMet: 2, percent: 0 };
     return answer;
   });
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  // Mapping from the requirement being read leaves the address as it is, so only the mapping can ask for the figure again.
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
   await expect(readiness).toContainText("0 of 2");
-  await page.getByRole("button", { name: `Map ${control.title} to A.5.15` }).click();
-  await page.getByRole("dialog", { name: "Map control" }).getByRole("button", { name: "Map control" }).click();
-  await expect(page).toHaveURL(/requirement=A\.5\.15/);
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control" });
+  await drawer.getByRole("button", { name: /^Control/ }).click();
+  await page.getByRole("option", { name: new RegExp(control.title) }).click();
+  await drawer.getByRole("button", { name: "Map control" }).click();
+  await expect(drawer).toBeHidden();
   await expect(readiness).toContainText("1 of 2");
 });
 
