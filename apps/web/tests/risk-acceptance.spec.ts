@@ -115,10 +115,16 @@ test("the risk owner accepts a residual risk as a separate step, and both the re
     expectedRevision: risk.revision,
   }]);
 
-  // Acceptance tab shows who accepted and when, and hides the action once recorded.
+  // Acceptance tab shows who accepted and when without repeating a duplicate Accepted status mark,
+  // and hides the action once recorded.
   await expect(residual).toContainText("Lena Fischer");
   await expect(residual.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
+  await expect(residual.getByText("Accepted", { exact: true })).toHaveCount(0);
   await expect(residual.getByRole("button", { name: "Accept residual risk" })).toHaveCount(0);
+
+  // Governance approval section distinguishes independent approval from owner sign-off.
+  const governance = page.getByRole("region", { name: "Acceptance", exact: true });
+  await expect(governance).toContainText(/independent/i);
 
   // Risk history shows the owner acceptance (who and when).
   await page.getByRole("button", { name: /^History/ }).click();
@@ -126,13 +132,148 @@ test("the risk owner accepts a residual risk as a separate step, and both the re
   await expect(history).toContainText("Lena Fischer");
   await expect(history.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
 
-  // Risk register table shows the owner acceptance (who and when).
+  // Risk register table shows the owner acceptance (who and when) distinguished as owner sign-off.
   await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
   const table = page.getByRole("table", { name: "Recorded risks" });
   const row = table.getByRole("row").filter({ hasText: risk.title });
   await expect(row).toContainText("Accepted");
+  await expect(row).toContainText(/owner sign-off/i);
   await expect(row).toContainText("Lena Fischer");
   await expect(row.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
+});
+
+test("distinguishes owner residual-risk sign-off from governance acceptance in pending, rejected, approved, lapsed, review_due, and superseded mixed states", async ({ page }) => {
+  const ownerAcceptedAt = "2026-12-04T14:20:00Z";
+  const decidedAt = "2026-12-03T10:00:00Z";
+  const ownerAcceptance = {
+    riskRevision: risk.revision,
+    acceptedAt: ownerAcceptedAt,
+    acceptedByMemberId: ownerApprover.memberId,
+    acceptedBy: person(ownerApprover.memberId, "Lena Fischer"),
+  };
+  const rejectedDecision = {
+    decision: "rejected" as const,
+    reason: "Signing can be added within a sprint.",
+    decidedAt,
+    decidedByMemberId: approver.memberId,
+    decidedBy: person(approver.memberId, "Daniel Okafor"),
+    singleOperator: false,
+  };
+  const approvedDecision = {
+    decision: "approved" as const,
+    reason: "Proportionate until retirement.",
+    decidedAt,
+    decidedByMemberId: approver.memberId,
+    decidedBy: person(approver.memberId, "Daniel Okafor"),
+    singleOperator: false,
+  };
+
+  const scenarios: readonly {
+    name: string;
+    record: Risk;
+    statusLabel: string;
+    statusGovernanceActor: string | null;
+    historyGovernanceActor: string | null;
+    forbidDecisionActor?: string;
+  }[] = [
+    {
+      name: "pending",
+      record: { ...risk, ownerAcceptance, acceptance: pending },
+      statusLabel: "Awaiting approval",
+      statusGovernanceActor: null,
+      historyGovernanceActor: null,
+    },
+    {
+      name: "rejected",
+      record: { ...risk, ownerAcceptance, acceptance: { ...pending, state: "rejected", decision: rejectedDecision } },
+      statusLabel: "Not accepted",
+      statusGovernanceActor: "Rejected by Daniel Okafor",
+      historyGovernanceActor: "Rejected by Daniel Okafor",
+    },
+    {
+      name: "approved",
+      record: { ...risk, ownerAcceptance, acceptance: { ...pending, state: "approved", decision: approvedDecision } },
+      statusLabel: "Accepted",
+      statusGovernanceActor: "Approved by Daniel Okafor",
+      historyGovernanceActor: "Approved by Daniel Okafor",
+    },
+    {
+      name: "lapsed",
+      record: { ...risk, ownerAcceptance, acceptance: { ...pending, reviewOn: "2026-11-30", state: "lapsed", decision: null } },
+      statusLabel: "Not decided in time",
+      statusGovernanceActor: null,
+      historyGovernanceActor: null,
+    },
+    {
+      name: "review_due",
+      record: { ...risk, ownerAcceptance, acceptance: { ...pending, reviewOn: "2026-11-30", state: "review_due", decision: approvedDecision } },
+      statusLabel: "Review due",
+      statusGovernanceActor: null,
+      historyGovernanceActor: "Approved by Daniel Okafor",
+    },
+    {
+      name: "superseded",
+      record: { ...risk, ownerAcceptance, acceptance: { ...pending, riskRevision: 1, state: "superseded", decision: approvedDecision } },
+      statusLabel: "Earlier revision",
+      statusGovernanceActor: null,
+      historyGovernanceActor: null,
+      forbidDecisionActor: "Approved by Daniel Okafor",
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    await page.unrouteAll();
+    await page.route("**/api/session", (route) => route.fulfill({ json: approver }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(riskListPath, (route) => route.fulfill({
+      json: { access: approver, risks: [scenario.record], nextBefore: null },
+    }));
+    await page.route(revisionsPath, (route) => route.fulfill({
+      json: { access: approver, revisions: [scenario.record], nextBefore: null },
+    }));
+
+    // Register table status cell keeps governance state and owner sign-off explicitly distinguished.
+    await page.goto("/risk-register");
+    const row = page.getByRole("table", { name: "Recorded risks" }).getByRole("row").filter({ hasText: risk.title });
+    await expect(row, scenario.name).toContainText(scenario.statusLabel);
+    await expect(row, scenario.name).toContainText("Owner sign-off: Lena Fischer");
+    await expect(row.locator(`time[datetime="${ownerAcceptedAt}"]`), scenario.name).toBeVisible();
+    if (scenario.statusGovernanceActor) {
+      await expect(row, scenario.name).toContainText(scenario.statusGovernanceActor);
+      await expect(row.locator(`time[datetime="${decidedAt}"]`), scenario.name).toBeVisible();
+    }
+    if (scenario.forbidDecisionActor) {
+      await expect(row, scenario.name).not.toContainText(scenario.forbidDecisionActor);
+    }
+
+    // Record page header strip (Details tab isolates status to the header strip) distinguishes both states.
+    await page.goto("/risk-register?risk=29&tab=details");
+    await expect(page.getByRole("heading", { name: risk.title, level: 1 }), scenario.name).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main, scenario.name).toContainText(scenario.statusLabel);
+    await expect(main, scenario.name).toContainText("Owner sign-off: Lena Fischer");
+    if (scenario.statusGovernanceActor) {
+      await expect(main, scenario.name).toContainText(scenario.statusGovernanceActor);
+    }
+    if (scenario.forbidDecisionActor) {
+      await expect(main, scenario.name).not.toContainText(scenario.forbidDecisionActor);
+    }
+
+    // History tab shows both owner sign-off and governance decision accurately without hiding Approved by.
+    await page.getByRole("button", { name: /^History/ }).click();
+    const historyItem = page.getByRole("list", { name: "Risk revisions" }).getByRole("listitem").first();
+    await expect(historyItem, scenario.name).toContainText(scenario.statusLabel);
+    await expect(historyItem, scenario.name).toContainText("Owner sign-off: Lena Fischer");
+    await expect(historyItem.locator(`time[datetime="${ownerAcceptedAt}"]`), scenario.name).toBeVisible();
+    await expect(historyItem, scenario.name).not.toContainText("Accepted by Lena Fischer");
+    if (scenario.historyGovernanceActor) {
+      await expect(historyItem, scenario.name).toContainText(scenario.historyGovernanceActor);
+      await expect(historyItem.locator(`time[datetime="${decidedAt}"]`), scenario.name).toBeVisible();
+    }
+    if (scenario.forbidDecisionActor) {
+      await expect(historyItem, scenario.name).not.toContainText(scenario.forbidDecisionActor);
+    }
+  }
 });
 
 test("a member who does not own the risk is not offered Accept residual risk, and a server not_risk_owner refusal reloads cleanly", async ({ page }) => {

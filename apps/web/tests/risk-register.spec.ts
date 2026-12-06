@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -123,8 +124,9 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(table).toBeVisible();
   const titleLink = table.getByRole("link", { name: assessed.title, exact: true });
   await expect(titleLink).toBeVisible();
-  // No raw scope or record ID chips in the register row.
-  await expect(table.locator("code")).toHaveCount(0);
+  // No raw scope or record IDs in the register row.
+  await expect(table).not.toContainText(assessed.id);
+  await expect(table).not.toContainText(publicEntry.id);
   await expect(table).toContainText("Lena Fischer");
   await expect(table).toContainText("High");
   await expect(table).toContainText("Medium");
@@ -145,7 +147,8 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
     await expect(peek).toBeVisible();
     await expect(peek).toContainText("Lena Fischer");
     await expect(peek).toContainText(publicEntry.name);
-    await expect(peek.locator("code")).toHaveCount(0);
+    await expect(peek).not.toContainText(publicEntry.id);
+    await expect(peek).not.toContainText(assessed.ownerMemberId);
     await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/risk-register?risk=29");
 
     // Closing the peek returns to the register URL without the peek parameter.
@@ -170,8 +173,9 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   // Switch tabs and verify URL keeps the active tab.
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=details");
-  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toContainText(publicEntry.name);
-  await expect(page.locator("code")).toHaveCount(0);
+  const scopeRegion = page.getByRole("region", { name: "Scope entries", exact: true });
+  await expect(scopeRegion).toContainText(publicEntry.name);
+  await expect(scopeRegion).not.toContainText(publicEntry.id);
 
   await page.getByRole("button", { name: /^History/ }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
@@ -624,4 +628,166 @@ test("clears risk content if a history success response returns a different risk
   await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
   await expect(page.getByText("Wrong historical risk", { exact: true })).toHaveCount(0);
+});
+
+test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [],
+  } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [original], nextBefore: null } }));
+
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.goto("/overview");
+  await expect(page).toHaveURL(/\/$/);
+  if (width < 1024) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risk register", exact: true }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risk register", exact: true }).click();
+  }
+  await expect(page).toHaveURL("/risk-register");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  await expect(table).toBeVisible();
+
+  if (width >= 640) {
+    const titleLink = table.getByRole("link", { name: original.title, exact: true });
+    const peek = page.getByRole("dialog", { name: original.title, exact: true });
+
+    // Browser Back closes an open peek and lands on the register list.
+    await titleLink.click();
+    await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
+    await expect(peek).toBeVisible();
+    await page.goBack();
+    await expect(peek).toHaveCount(0);
+    await expect(page).toHaveURL("/risk-register");
+
+    // Closing the peek via Escape leaves no dismissed peek entry in Back history.
+    await titleLink.click();
+    await expect(peek).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+    await expect(page).toHaveURL("/risk-register");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+
+    // Closing the peek via its Close button also leaves clean Back history.
+    await page.goForward();
+    await expect(page).toHaveURL("/risk-register");
+    await titleLink.click();
+    await expect(peek).toBeVisible();
+    await peek.getByRole("button", { name: "Close", exact: true }).first().click();
+    await expect(peek).toHaveCount(0);
+    await expect(page).toHaveURL("/risk-register");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+  }
+
+  // A direct deep-link to a peek closes cleanly onto /risk-register without leaving the app.
+  await page.goto("/risk-register?peek=risk:29");
+  const deepPeek = page.getByRole("dialog", { name: original.title, exact: true });
+  await expect(deepPeek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(deepPeek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
+});
+
+test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not found, and recovers from 503 on Retry", async ({ page }) => {
+  await mockSession(page);
+  const offPageRisk: Risk = {
+    ...original,
+    id: "99",
+    title: "Off-page regional failover risk",
+    riskStatement: "Failover runbooks can drift between regions.",
+    ownerMemberId: owner,
+    ownerActive: true,
+    owner: person(owner, "Lena Fischer"),
+  };
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [original], nextBefore: original.id } }));
+  await page.route("**/api/program/risks/99/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+
+  // 1. Deep-linking a risk not in page 1 loads via readRisk in both RiskPeek and RiskRecordPage.
+  let detailReads = 0;
+  await page.route(/\/api\/program\/risks\/99\/revisions(?:\?|$)/, (route) => {
+    detailReads += 1;
+    return route.fulfill({ json: { access: operator, revisions: [offPageRisk], nextBefore: null } });
+  });
+  await page.goto("/risk-register?peek=risk:99");
+  const peek = page.getByRole("dialog", { name: offPageRisk.title, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Lena Fischer");
+  expect(detailReads).toBeGreaterThanOrEqual(1);
+
+  await page.goto("/risk-register?risk=99");
+  await expect(page.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
+
+  // 2. 404 renders Risk not found in both RiskPeek and RiskRecordPage.
+  await page.route(/\/api\/program\/risks\/999\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/risk-register?peek=risk:999");
+  const missingPeek = page.getByRole("dialog", { name: "Risk", exact: true });
+  await expect(missingPeek.getByRole("heading", { name: "Risk not found", exact: true })).toBeVisible();
+
+  await page.goto("/risk-register?risk=999");
+  await expect(page.getByRole("heading", { name: "Risk not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to risk register", exact: true })).toHaveAttribute("href", "/risk-register");
+
+  // 3. 503 surfaces the error banner and recovers on Retry in both RiskPeek and RiskRecordPage.
+  for (const [mode, url] of [["peek", "/risk-register?peek=risk:98"], ["record", "/risk-register?risk=98"]] as const) {
+    const retryRisk: Risk = { ...offPageRisk, id: "98", title: `Recovered ${mode} risk` };
+    let fail = true;
+    let attempts = 0;
+    await page.unroute(/\/api\/program\/risks\/98\/revisions(?:\?|$)/);
+    await page.route(/\/api\/program\/risks\/98\/revisions(?:\?|$)/, (route) => {
+      attempts += 1;
+      return fail
+        ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+        : route.fulfill({ json: { access: operator, revisions: [retryRisk], nextBefore: null } });
+    });
+    await page.route("**/api/program/risks/98/treatment-controls*", (route) =>
+      route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+
+    await page.goto(url);
+    const alert = page.getByRole("alert").filter({ hasText: "Could not load this risk." });
+    await expect(alert, mode).toBeVisible();
+    const retry = alert.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry, mode).toBeVisible();
+    expect(attempts, mode).toBeGreaterThanOrEqual(2);
+
+    fail = false;
+    await retry.click();
+    if (mode === "peek") {
+      await expect(page.getByRole("dialog", { name: retryRisk.title, exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("heading", { name: retryRisk.title, level: 1 })).toBeVisible();
+    }
+    expect(attempts, mode).toBeGreaterThanOrEqual(3);
+  }
+});
+
+test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  const activeRisk: Risk = {
+    ...original,
+    ownerMemberId: owner,
+    ownerActive: true,
+    owner: person(owner, "Lena Fischer"),
+  };
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [activeRisk], nextBefore: null } }));
+
+  await page.goto("/risk-register?peek=risk:29");
+  const peek = page.getByRole("dialog", { name: activeRisk.title, exact: true });
+  await expect(peek).toBeVisible();
+  const reassess = peek.getByRole("button", { name: "Reassess risk", exact: true });
+  await reassess.click();
+
+  const drawer = page.getByRole("dialog", { name: "Reassess risk", exact: true });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  await expect(peek).toBeVisible();
+  await expect(reassess).toBeFocused();
 });
