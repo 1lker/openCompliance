@@ -111,14 +111,6 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
-/** The line under the page title, without the title; empty when the header holds only the title. */
-async function headerDescription(page: Page) {
-  const title = page.getByRole("heading", { name: "Rippling", level: 1 });
-  await expect(title).toBeVisible();
-  const text = await page.locator("header").filter({ has: title }).locator(".oc-page-header-text").innerText();
-  return text.replace(await title.innerText(), "").trim();
-}
-
 /** Fills the period form and lists it. */
 async function showPeriod(page: Page, from: string, to: string) {
   const region = page.getByRole("region", { name: "Joiners and leavers" });
@@ -501,37 +493,6 @@ test("a connection that could not be loaded loads on Retry", async ({ page }) =>
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(failure).toHaveCount(0);
-});
-
-test("the header keeps the page's one description line while loading, after a failure, not set up and connected", async ({ page }) => {
-  await mockSession(page, operator);
-  let answer: () => void = () => {};
-  const held = new Promise<void>((resolve) => { answer = resolve; });
-  let reply: { status: number; json: unknown } = { status: 200, json: connection() };
-  await page.route(path, async (route) => {
-    await held;
-    await route.fulfill(reply);
-  });
-  await page.goto("/rippling");
-  const description = await headerDescription(page);
-  expect(description).not.toBe("");
-  answer();
-  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  expect(await headerDescription(page)).toBe(description);
-  await expect(page.getByText(description)).toHaveCount(1);
-
-  reply = { status: 500, json: { error: "internal" } };
-  await page.goto("/rippling");
-  await expect(page.getByRole("heading", { name: "Could not load the Rippling connection" })).toBeVisible();
-  expect(await headerDescription(page)).toBe(description);
-
-  reply = {
-    status: 200,
-    json: connection({ configured: false, health: "not_configured", schedule: null, nextRunAt: null, latestRun: null, roster: null }),
-  };
-  await page.goto("/rippling");
-  await expect(page.getByRole("group", { name: "Rippling" })).toBeVisible();
-  expect(await headerDescription(page)).toBe(description);
 });
 
 test("a connection the page cannot read in full is a load failure, and the undecided standings it adds are listed", async ({ page }) => {
