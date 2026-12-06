@@ -514,14 +514,18 @@ async fn run_with(source: &Recorded, proj: Project, params: &Parameters) -> Vec<
     rules::results(&snapshot, params, now(), now())
 }
 
+fn result_of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
+    results
+        .iter()
+        .find(|result| result.collection().rule.id == rule.id)
+        .unwrap_or_else(|| panic!("missing result for {}", rule.id))
+}
+
 fn outcome_of(
     results: &[CheckResult],
     rule: RuleIdentity,
 ) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    let result = results
-        .iter()
-        .find(|result| result.collection().rule.id == rule.id)
-        .unwrap_or_else(|| panic!("missing result for {}", rule.id));
+    let result = result_of(results, rule);
     (
         result.outcome(),
         result.collection().coverage.state(),
@@ -2975,4 +2979,417 @@ async fn p2_281_16_app_engine_404_not_found_treated_as_zero_services_not_gap() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         CoverageReason::SourceUnavailable
     ));
+}
+
+// =========================================================================
+// 5. Review r3 P1 regression tests (281-19, 281-20)
+// =========================================================================
+
+#[tokio::test]
+async fn p1_281_19_sink_filter_or_binds_tighter_than_explicit_and_implicit_and() {
+    let params = full_parameters();
+
+    // In Google Cloud Logging query language, OR binds tighter than explicit and implicit AND:
+    // `a AND b OR c` means `a AND (b OR c)`, and `a OR b AND c` means `(a OR b) AND c`.
+    let false_pass_sinks: [(&str, &str); 5] = [
+        (
+            "explicit AND + OR with audit log guard",
+            "logName:\"cloudaudit.googleapis.com\" AND severity=ERROR OR severity=INFO",
+        ),
+        (
+            "explicit AND + OR with unrelated resource.type",
+            "resource.type=\"k8s_cluster\" AND logName:\"other\" OR logName:\"fapolicyd\"",
+        ),
+        (
+            "implicit juxtaposition AND + OR with unrelated resource.type",
+            "resource.type=\"k8s_cluster\" logName:\"other\" OR logName:\"fapolicyd\"",
+        ),
+        (
+            "OR before explicit AND with unrelated resource.type",
+            "logName:\"fapolicyd\" OR logName:\"auditd\" AND resource.type=\"k8s_cluster\"",
+        ),
+        (
+            "OR before implicit juxtaposition AND with unrelated resource.type",
+            "logName:\"fapolicyd\" OR logName:\"auditd\" resource.type=\"k8s_cluster\"",
+        ),
+    ];
+
+    for (label, filter) in false_pass_sinks {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "mixed-precedence-siem", "disabled": false, "filter": filter }
+            ] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "false-pass mixed AND/OR sink '{label}' must fail under Cloud Logging precedence"
+        );
+    }
+
+    let routing_sinks: [(&str, &str); 5] = [
+        (
+            "explicit AND + OR routing fapolicyd on gce_instance",
+            "resource.type=\"gce_instance\" AND logName:\"other\" OR logName:\"fapolicyd\"",
+        ),
+        (
+            "implicit juxtaposition AND + OR routing fapolicyd on gce_instance",
+            "resource.type=\"gce_instance\" logName:\"other\" OR logName:\"fapolicyd\"",
+        ),
+        (
+            "OR before explicit AND routing fapolicyd on gce_instance",
+            "logName:\"other\" OR logName:\"fapolicyd\" AND resource.type=\"gce_instance\"",
+        ),
+        (
+            "OR before implicit juxtaposition AND routing fapolicyd on gce_instance",
+            "logName:\"other\" OR logName:\"fapolicyd\" resource.type=\"gce_instance\"",
+        ),
+        (
+            "NOT over mixed AND/OR preserves GCE fapolicyd logs",
+            "logName:\"fapolicyd\" AND NOT (resource.type=\"k8s_cluster\" AND severity=ERROR OR severity=INFO)",
+        ),
+    ];
+
+    for (label, filter) in routing_sinks {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "routing-precedence-siem",
+                "disabled": false,
+                "filter": filter
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "true-routing mixed AND/OR sink '{label}' must pass under Cloud Logging precedence"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_281_19_sink_filter_value_group_or_binds_tighter_than_explicit_and_implicit_and() {
+    let params = full_parameters();
+
+    let false_pass_value_groups: [(&str, &str); 4] = [
+        (
+            "logName value group with explicit AND + OR",
+            "logName:(\"cloudaudit.googleapis.com\" AND \"other\" OR \"fapolicyd\")",
+        ),
+        (
+            "logName value group with implicit juxtaposition AND + OR",
+            "logName:(\"cloudaudit.googleapis.com\" \"other\" OR \"fapolicyd\")",
+        ),
+        (
+            "Channel value group with explicit AND + OR",
+            "jsonPayload.Channel:(\"Application\" AND \"System\" OR \"Microsoft-Windows-AppLocker\")",
+        ),
+        (
+            "Channel value group with OR before implicit juxtaposition AND",
+            "jsonPayload.Channel:(\"Microsoft-Windows-AppLocker\" OR \"Microsoft-Windows-CodeIntegrity\" \"Application\")",
+        ),
+    ];
+
+    for (label, filter) in false_pass_value_groups {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "value-group-false-pass",
+                "disabled": false,
+                "filter": filter
+            }] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "false-pass value-group sink '{label}' must fail under Cloud Logging precedence"
+        );
+    }
+
+    let routing_value_groups: [(&str, &str); 3] = [
+        (
+            "Channel value group with explicit AND + OR routing Windows app control",
+            "jsonPayload.Channel:(\"Microsoft-Windows\" AND \"CodeIntegrity\" OR \"AppLocker\")",
+        ),
+        (
+            "Channel value group with implicit juxtaposition AND + OR routing Windows app control",
+            "jsonPayload.Channel:(\"Microsoft-Windows\" \"CodeIntegrity\" OR \"AppLocker\")",
+        ),
+        (
+            "logName value group with NOT over mixed implicit AND + OR",
+            "logName:(\"fapolicyd\" AND NOT (\"cloudaudit.googleapis.com\" \"other\" OR \"fapolicyd\"))",
+        ),
+    ];
+
+    for (label, filter) in routing_value_groups {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "value-group-routing",
+                "disabled": false,
+                "filter": filter
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "true-routing value-group sink '{label}' must pass under Cloud Logging precedence"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_281_20_sink_exclusions_are_evaluated_per_probe_with_inclusion() {
+    let params = full_parameters();
+
+    // Inclusion admits only Ops Agent windows_event_log probes, and active exclusion drops every
+    // admitted probe even though Linux probes do not match the exclusion.
+    let dropped_sinks: [(&str, &str, &str); 2] = [
+        (
+            "windows_event_log inclusion dropped by logName:\"windows\" exclusion",
+            "logName:\"logs/windows_event_log\"",
+            "logName:\"windows\"",
+        ),
+        (
+            "windows_event_log inclusion dropped by jsonPayload.Channel:\"Microsoft-Windows\" exclusion",
+            "logName:\"logs/windows_event_log\"",
+            "jsonPayload.Channel:\"Microsoft-Windows\"",
+        ),
+    ];
+
+    for (label, inclusion, exclusion) in dropped_sinks {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "win-only-dropped",
+                "disabled": false,
+                "filter": inclusion,
+                "exclusions": [{
+                    "name": "drop-admitted",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "sink '{label}' must fail when every probe admitted by its inclusion is excluded"
+        );
+    }
+
+    // When another probe admitted by the same sink's inclusion is definitely not excluded, pass.
+    let mut partial_exclusion = e8_compliant();
+    partial_exclusion.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "win-and-linux-siem",
+            "disabled": false,
+            "filter": "logName:\"logs/windows_event_log\" OR logName:\"fapolicyd\"",
+            "exclusions": [{
+                "name": "drop-windows-only",
+                "disabled": false,
+                "filter": "logName:\"windows\""
+            }]
+        }] })),
+    );
+    assert!(
+        passed(
+            &run_with(&partial_exclusion, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "sink must pass when at least one included probe (fapolicyd) is definitely not excluded"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_20_undecidable_or_unparseable_sink_exclusion_reports_insufficient_evidence() {
+    let params = full_parameters();
+
+    let undecidable_cases: [(&str, &str, &str, &str); 3] = [
+        (
+            "catch-all regex exclusion logName =~ \".*\" on _Default",
+            "_Default",
+            "",
+            "logName =~ \".*\"",
+        ),
+        (
+            "unparseable exclusion syntax on custom sink",
+            "custom-unparseable-siem",
+            "resource.type=\"gce_instance\"",
+            "logName ~ \".*\"",
+        ),
+        (
+            "unsupported sample() exclusion function on custom sink",
+            "sampled-siem",
+            "",
+            "sample(insertId, 0.5)",
+        ),
+    ];
+
+    for (label, sink_name, inclusion, exclusion) in undecidable_cases {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": sink_name,
+                "disabled": false,
+                "filter": inclusion,
+                "exclusions": [{
+                    "name": "undecidable-exclusion",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        let results = run_with(&source, project(), &params).await;
+        assert!(
+            insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "sink case '{label}' must report InsufficientEvidence instead of passing or failing"
+        );
+        let result = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(sink_name)),
+            "InsufficientEvidence observation for '{label}' must name sink '{sink_name}', got: {:?}",
+            result.observations()
+        );
+    }
+
+    // If another enabled sink definitely routes app-control logs, an undecidable exclusion on
+    // _Default must not block passing.
+    let mut fallback_sink = e8_compliant();
+    fallback_sink.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            {
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "drop-all-regex",
+                    "disabled": false,
+                    "filter": "logName =~ \".*\""
+                }]
+            },
+            {
+                "name": "dedicated-app-control-siem",
+                "disabled": false,
+                "filter": "logName:\"fapolicyd\""
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&fallback_sink, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "another definitely routing sink must satisfy ISM-1660 alongside an undecidable sink"
+    );
+
+    // Disabled undecidable exclusions must be ignored.
+    let mut disabled_regex = e8_compliant();
+    disabled_regex.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "_Default",
+            "disabled": false,
+            "filter": "",
+            "exclusions": [{
+                "name": "disabled-regex",
+                "disabled": true,
+                "filter": "logName =~ \".*\""
+            }]
+        }] })),
+    );
+    assert!(
+        passed(
+            &run_with(&disabled_regex, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "disabled regex exclusion must not block sink routing"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_20_negated_sink_exclusion_preserving_app_control_logs_passes() {
+    let params = full_parameters();
+
+    let preserving_negated_exclusions: [(&str, &str); 2] = [
+        (
+            "gce_instance exclusion preserving Linux fapolicyd and auditd logs",
+            "resource.type=\"gce_instance\" AND NOT (logName:\"fapolicyd\" OR logName:\"auditd\")",
+        ),
+        (
+            "gce_instance exclusion preserving Windows CodeIntegrity logs",
+            "resource.type=\"gce_instance\" AND NOT (logName:\"logs/windows_event_log\" AND jsonPayload.Channel:\"Microsoft-Windows-CodeIntegrity\")",
+        ),
+    ];
+
+    for (label, exclusion) in preserving_negated_exclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "preserve-app-control",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "negated exclusion '{label}' preserves app-control logs and must pass"
+        );
+    }
+
+    // Negated exclusion preserving only Linux logs on a Windows-only sink still excludes every
+    // admitted probe and must fail.
+    let mut mismatched_negated = e8_compliant();
+    mismatched_negated.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "win-only-siem",
+            "disabled": false,
+            "filter": "logName:\"logs/windows_event_log\"",
+            "exclusions": [{
+                "name": "preserve-linux-only",
+                "disabled": false,
+                "filter": "resource.type=\"gce_instance\" AND NOT (logName:\"fapolicyd\" OR logName:\"auditd\")"
+            }]
+        }] })),
+    );
+    assert!(
+        failed(
+            &run_with(&mismatched_negated, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "Windows-only sink whose negated exclusion preserves only Linux logs must fail"
+    );
 }
