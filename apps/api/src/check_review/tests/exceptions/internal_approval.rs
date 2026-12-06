@@ -388,7 +388,10 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
         workspace_id: "legacy".to_owned(),
         member_id: "operator".to_owned(),
         role: Role::Operator,
-        presets: vec![crate::capabilities::Preset::Administrator],
+        presets: vec![
+            crate::capabilities::Preset::Administrator,
+            crate::capabilities::Preset::ComplianceManager,
+        ],
     };
     let mut tx = pool.begin().await.unwrap();
     let Ok(revision) =
