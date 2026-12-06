@@ -5744,8 +5744,11 @@ export interface components {
             workspaceId: string;
         };
         CheckSource: {
-            checkId: string;
-            title: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            health: null | components["schemas"]["ConnectorHealth"];
+            provider: components["schemas"]["ConnectorProvider"];
+            targetName: string;
         };
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
@@ -6621,7 +6624,7 @@ export interface components {
         };
         CreateManagementReview: {
             attendees?: components["schemas"]["ReviewAttendee"][];
-            decisions?: components["schemas"]["ReviewDecision"][];
+            decisions?: components["schemas"]["ManagementReviewDecision"][];
             inputs?: components["schemas"]["ReviewInputItem"][];
             internalAuditIds?: string[];
             memberId: string;
@@ -9308,6 +9311,10 @@ export interface components {
             status: components["schemas"]["ReviewActionStatus"];
             title: string;
         };
+        ManagementReviewDecision: {
+            category: components["schemas"]["ReviewDecisionCategory"];
+            summary: string;
+        };
         ManagementReviewDetail: {
             actions: components["schemas"]["ManagementReviewAction"][];
             /** Format: int32 */
@@ -9319,7 +9326,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
-            decisions: components["schemas"]["ReviewDecision"][];
+            decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
             linkedAudits: components["schemas"]["LinkedAuditRef"][];
@@ -9383,7 +9390,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
-            decisions: components["schemas"]["ReviewDecision"][];
+            decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
             /** Format: int32 */
@@ -9782,8 +9789,12 @@ export interface components {
          * @enum {string}
          */
         NextStep: "fix_failed_probes" | "open_github_connection" | "enable_connector" | "open_evidence";
+        NonconformityCheckSource: {
+            checkId: string;
+            title: string;
+        };
         NonconformityDetail: {
-            checkSource: null | components["schemas"]["CheckSource"];
+            checkSource: null | components["schemas"]["NonconformityCheckSource"];
             controlId: string | null;
             controlTitle: string | null;
             correction: string | null;
@@ -11739,10 +11750,8 @@ export interface components {
             name: string;
             roleTitle: string;
         };
-        ReviewDecision: {
-            category: components["schemas"]["ReviewDecisionCategory"];
-            summary: string;
-        };
+        /** @enum {string} */
+        ReviewDecision: "accepted" | "follow_up_requested" | "returned" | "rejected";
         /** @enum {string} */
         ReviewDecisionCategory: "continual_improvement" | "isms_changes" | "resource_allocation" | "general";
         /** @enum {string} */
@@ -11905,7 +11914,7 @@ export interface components {
         };
         ReviseManagementReview: {
             attendees?: components["schemas"]["ReviewAttendee"][];
-            decisions?: components["schemas"]["ReviewDecision"][];
+            decisions?: components["schemas"]["ManagementReviewDecision"][];
             /** Format: int32 */
             expectedRevision: number;
             inputs?: components["schemas"]["ReviewInputItem"][];
@@ -12602,7 +12611,7 @@ export interface components {
             /** Format: date-time */
             completedAt: string | null;
             completedBy: null | components["schemas"]["PersonRef"];
-            decisions: components["schemas"]["ReviewDecision"][];
+            decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
             linkedAudits: components["schemas"]["LinkedAuditRef"][];
@@ -12624,7 +12633,7 @@ export interface components {
         };
         /** @description Pinned nonconformity snapshot returned inside an audit engagement or handoff package. */
         SelectedNonconformity: {
-            checkSource: null | components["schemas"]["CheckSource"];
+            checkSource: null | components["schemas"]["NonconformityCheckSource"];
             controlId: string | null;
             controlTitle: string | null;
             correction: string | null;

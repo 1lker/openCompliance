@@ -34839,14 +34839,37 @@
       "CheckSource": {
         "type": "object",
         "required": [
-          "checkId",
-          "title"
+          "provider",
+          "targetName",
+          "coverage",
+          "coverageReasons",
+          "health"
         ],
         "properties": {
-          "checkId": {
-            "type": "string"
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
           },
-          "title": {
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "health": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorHealth",
+                "description": "Latest recorded connection health of the provider; null when none is recorded."
+              }
+            ]
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetName": {
             "type": "string"
           }
         }
@@ -37603,7 +37626,7 @@
           "decisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ReviewDecision"
+              "$ref": "#/components/schemas/ManagementReviewDecision"
             }
           },
           "inputs": {
@@ -46835,6 +46858,22 @@
           }
         }
       },
+      "ManagementReviewDecision": {
+        "type": "object",
+        "required": [
+          "category",
+          "summary"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ReviewDecisionCategory"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ManagementReviewDetail": {
         "type": "object",
         "required": [
@@ -46907,7 +46946,7 @@
           "decisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ReviewDecision"
+              "$ref": "#/components/schemas/ManagementReviewDecision"
             }
           },
           "id": {
@@ -47160,7 +47199,7 @@
           "decisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ReviewDecision"
+              "$ref": "#/components/schemas/ManagementReviewDecision"
             }
           },
           "id": {
@@ -48575,6 +48614,21 @@
           "open_evidence"
         ]
       },
+      "NonconformityCheckSource": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "title"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NonconformityDetail": {
         "type": "object",
         "required": [
@@ -48617,7 +48671,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/CheckSource"
+                "$ref": "#/components/schemas/NonconformityCheckSource"
               }
             ]
           },
@@ -55305,20 +55359,13 @@
         "additionalProperties": false
       },
       "ReviewDecision": {
-        "type": "object",
-        "required": [
-          "category",
-          "summary"
-        ],
-        "properties": {
-          "category": {
-            "$ref": "#/components/schemas/ReviewDecisionCategory"
-          },
-          "summary": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
+        "type": "string",
+        "enum": [
+          "accepted",
+          "follow_up_requested",
+          "returned",
+          "rejected"
+        ]
       },
       "ReviewDecisionCategory": {
         "type": "string",
@@ -55984,7 +56031,7 @@
           "decisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ReviewDecision"
+              "$ref": "#/components/schemas/ManagementReviewDecision"
             }
           },
           "expectedRevision": {
@@ -58312,7 +58359,7 @@
           "decisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ReviewDecision"
+              "$ref": "#/components/schemas/ManagementReviewDecision"
             }
           },
           "id": {
@@ -58416,7 +58463,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/CheckSource"
+                "$ref": "#/components/schemas/NonconformityCheckSource"
               }
             ]
           },
