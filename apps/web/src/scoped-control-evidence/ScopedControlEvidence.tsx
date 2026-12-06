@@ -34,9 +34,11 @@ export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, e
 }
 
 /** Each count of pinned check outcomes as one fact, so a narrow line never splits a count from its outcome. */
-function checkOutcomeFacts({ passed, failed, insufficientEvidence, notApplicable }: ScopeCheckOutcomes) {
+function checkOutcomeFacts({ passed, failed, insufficientEvidence, notApplicable, notReported }: ScopeCheckOutcomes) {
   const facts = [`${passed} passed`, `${failed} failed`, `${insufficientEvidence} insufficient evidence`];
-  return notApplicable ? [...facts, `${notApplicable} not applicable`] : facts;
+  if (notReported) facts.push(`${notReported} not reported`);
+  if (notApplicable) facts.push(`${notApplicable} not applicable`);
+  return facts;
 }
 
 function evidenceDetail(control: ScopeEvidenceControl): string {
@@ -284,7 +286,7 @@ export default function ScopedControlEvidence({
                               {control.evidenced === false
                                 && (control.freshness?.state === "current" || control.freshness?.state === "due_soon") && (
                                 <Text type="supporting" color="secondary">
-                                  Not counted as evidenced while a pinned check failed or lacks evidence
+                                  Not counted as evidenced while a pinned check failed, lacks evidence or is not reported
                                 </Text>
                               )}
                               <Text type="supporting" color="secondary">

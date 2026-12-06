@@ -6,18 +6,19 @@ import { hrefForViewSearch } from "../routes/paths";
 
 /**
  * The Frameworks view search for a pack and requirement, or for the list one readiness part is missing, as
- * `onNavigateSearch` takes it.
+ * `onNavigateSearch` takes it; with `period`, the readiness is read as of that closed audit period's last day.
  */
-export function packSearch(pack?: PackKey, requirement?: string, missing?: string) {
+export function packSearch(pack?: PackKey, requirement?: string, missing?: string, period?: string | null) {
   const params = new URLSearchParams({ view: "frameworks" });
   if (pack) params.set("pack", packKey(pack));
   if (requirement) params.set("requirement", requirement);
   if (missing) params.set("missing", missing);
+  if (pack && period) params.set("period", period);
   return `?${params}`;
 }
 
-export function packHref(pack?: PackKey, requirement?: string, missing?: string) {
-  return hrefForViewSearch(packSearch(pack, requirement, missing));
+export function packHref(pack?: PackKey, requirement?: string, missing?: string, period?: string | null) {
+  return hrefForViewSearch(packSearch(pack, requirement, missing, period));
 }
 
 /** Whose identifiers the pack uses: the source's own, ones this project assigned, or a custom pack's. */
