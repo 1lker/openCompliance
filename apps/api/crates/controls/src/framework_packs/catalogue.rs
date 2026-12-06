@@ -254,6 +254,15 @@ fn startup_check(catalogue: &Catalogue) -> io::Result<()> {
     }
 }
 
+/// Shipped frameworks whose source does not number its individual requirements, so the pack's
+/// identifiers are ones this project assigned.
+const ASSIGNED_IDENTIFIERS: [&str; 1] = ["uk-cyber-essentials"];
+
+/// Whether a shipped framework's identifiers were assigned by this project rather than its source.
+pub(crate) fn assigns_identifiers(framework: &str) -> bool {
+    ASSIGNED_IDENTIFIERS.contains(&framework)
+}
+
 /// Policies the shipped pack lists; empty for an imported or unknown pack.
 pub fn required_policies(framework: &str, edition: &str) -> &'static [RequiredPolicyItem] {
     shipped()

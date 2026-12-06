@@ -8276,6 +8276,11 @@ export interface components {
         PackSummary: {
             activation: null | components["schemas"]["Activation"];
             active: boolean;
+            /**
+             * @description `true` for a shipped pack whose identifiers this project assigned, because its source does
+             *     not number its requirements; left out when the identifiers are the source's own.
+             */
+            assignedIdentifiers?: boolean;
             edition: string;
             framework: string;
             licenceNote: string;

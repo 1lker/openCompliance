@@ -16,8 +16,11 @@ export function packHref(pack?: PackKey, requirement?: string) {
   return hrefForViewSearch(packSearch(pack, requirement));
 }
 
-export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin"> }) {
-  return <Text type="supporting">{pack.origin === "custom" ? "Custom pack" : "Official identifiers"}</Text>;
+/** Whose identifiers the pack uses: the source's own, ones this project assigned, or a custom pack's. */
+export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin" | "assignedIdentifiers"> }) {
+  const label = pack.origin === "custom" ? "Custom pack"
+    : pack.assignedIdentifiers ? "Open Compliance identifiers" : "Official identifiers";
+  return <Text type="supporting">{label}</Text>;
 }
 
 /** Record lifecycle: on while the framework is active, a plain word otherwise. */
