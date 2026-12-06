@@ -170,7 +170,8 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
   }
 
   const closed = task.status === "verified" || (task.status === "open" && task.fixDocument !== null);
-  const fixFacts = task.status !== "open" && closesByFixDocument(task);
+  // A task verified before fixes waited for verification names neither step.
+  const fixFacts = task.status !== "open" && closesByFixDocument(task) && task.fixedAt !== null;
   return (
     <FormDrawer title={task.title} subtitle="Remediation task" onClose={onClose} isSubmitting={busy}
       isDirty={takesFix && (file !== null || title !== "" || classification !== "internal")}
@@ -187,7 +188,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
             <MetadataListItem label="Fixed by"><Actor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
           )}
           {task.fixDocument && <MetadataListItem label="Fix document"><Text>{task.fixDocument.title}</Text></MetadataListItem>}
-          {fixFacts && task.status === "verified" && (
+          {fixFacts && task.status === "verified" && task.verifiedAt !== null && (
             <MetadataListItem label="Verified by"><Actor person={task.verifiedBy} at={task.verifiedAt} /></MetadataListItem>
           )}
         </MetadataList>
