@@ -58,8 +58,9 @@ fn decisions() -> String {
                 NULL::text AS detail,NULL::date AS due_on,
                 (current.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since
          FROM ({CURRENT_ACCEPTANCES}) current
-         WHERE current.decision IS NULL
-           AND current.proposed_by_member_id<>$2 AND current.owner_member_id<>$2"
+         WHERE current.decision IS NULL AND NOT {overdue}
+           AND current.proposed_by_member_id<>$2 AND current.owner_member_id<>$2",
+        overdue = date_overdue("current.review_on"),
     )
 }
 

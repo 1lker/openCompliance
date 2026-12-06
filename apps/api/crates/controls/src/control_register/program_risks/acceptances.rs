@@ -10,7 +10,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -43,10 +43,12 @@ macro_rules! acceptance_sql {
             $crate::people::person_sql!("risk.workspace_id", "acceptance.proposed_by_member_id"),
             ",
                 'state', CASE WHEN acceptance.risk_revision < snapshot.revision THEN 'superseded'
-                              WHEN decision.decision IS NULL THEN 'pending'
                               WHEN decision.decision = 'rejected' THEN 'rejected'
                               WHEN acceptance.review_on < (statement_timestamp() AT TIME ZONE 'UTC')::date
-                                  THEN 'review_due'
+                                   AND decision.decision IS NULL THEN 'lapsed'
+                              WHEN decision.decision IS NULL THEN 'pending'
+                              WHEN acceptance.review_on < (statement_timestamp() AT TIME ZONE 'UTC')::date
+                                   THEN 'review_due'
                               ELSE 'approved' END,
                 'decision', CASE WHEN decision.decision IS NULL THEN NULL ELSE jsonb_build_object(
                     'decision', decision.decision, 'reason', decision.reason,
@@ -109,6 +111,8 @@ pub enum RiskAcceptanceState {
     /// Approved, and its review date has passed: the risk is back in the queue.
     ReviewDue,
     Rejected,
+    /// Proposed, never decided, and past its review date: it was never in force.
+    Lapsed,
     /// For an earlier revision of the risk than the record's.
     Superseded,
 }
@@ -208,6 +212,7 @@ pub struct DecideRiskAcceptance {
 #[derive(FromRow)]
 struct Proposal {
     id: i64,
+    risk_id: i64,
     risk_revision: i32,
     reason_code: String,
     reason: String,
@@ -277,7 +282,7 @@ async fn proposal(
     acceptance: i64,
 ) -> Result<Option<Proposal>, ApiFailure> {
     sqlx::query_as::<_, Proposal>(
-        "SELECT acceptance.id, acceptance.risk_revision, acceptance.reason_code, acceptance.reason,
+        "SELECT acceptance.id, acceptance.risk_id, acceptance.risk_revision, acceptance.reason_code, acceptance.reason,
                 acceptance.review_on, acceptance.proposed_by_member_id, decision.decision
          FROM program_risk_acceptances acceptance
          LEFT JOIN program_risk_acceptance_decisions decision
@@ -321,7 +326,7 @@ async fn record_event(
     responses(
         (status = 200, description = "The original proposal for an identical request by this member", body = ProgramRiskResponse),
         (status = 201, description = "Acceptance of the risk's current revision proposed; an approver decides it", body = ProgramRiskResponse),
-        (status = 400, description = "Invalid fields, reason (invalid_request) or review date (invalid_review_date: not after today in UTC)", body = ApiError),
+        (status = 400, description = "Invalid fields, reason (invalid_reason) or review date (invalid_review_date: not an ISO 4-digit year after today in UTC)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused, or a member who does not manage the program", body = ApiError),
         (status = 404, description = "Risk unavailable in this scope", body = ApiError),
@@ -344,13 +349,14 @@ pub async fn propose(
         &input.member_id,
         &input.request_id,
     )?;
-    let reason = text(&input.reason, 2000)?;
+    let reason = text(&input.reason, 2000)
+        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_reason"))?;
     if input.expected_revision < 1 {
         return Err(invalid());
     }
     require_risk(&mut tx, &member, id, true).await?;
     let replay = sqlx::query_as::<_, Proposal>(
-        "SELECT acceptance.id, acceptance.risk_revision, acceptance.reason_code, acceptance.reason,
+        "SELECT acceptance.id, acceptance.risk_id, acceptance.risk_revision, acceptance.reason_code, acceptance.reason,
                 acceptance.review_on, acceptance.proposed_by_member_id, decision.decision
          FROM program_risk_acceptances acceptance
          LEFT JOIN program_risk_acceptance_decisions decision
@@ -366,16 +372,7 @@ pub async fn propose(
     .await
     .map_err(access::unavailable)?;
     let status = if let Some(saved) = replay {
-        let same = sqlx::query_scalar::<_, bool>(
-            "SELECT risk_id=$2 FROM program_risk_acceptances WHERE workspace_id=$1 AND id=$3",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(saved.id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if !same
+        if saved.risk_id != id
             || saved.risk_revision != input.expected_revision
             || saved.reason_code != input.reason_code.as_str()
             || saved.reason != reason
@@ -393,7 +390,7 @@ pub async fn propose(
             .fetch_one(&mut *tx)
             .await
             .map_err(access::unavailable)?;
-        if input.review_on <= today {
+        if !(1..=9999).contains(&input.review_on.year()) || input.review_on <= today {
             return Err(api_error(StatusCode::BAD_REQUEST, "invalid_review_date"));
         }
         let accepts = sqlx::query_scalar::<_, bool>(
@@ -410,7 +407,7 @@ pub async fn propose(
             return Err(conflict("treatment_not_accept"));
         }
         let open = sqlx::query_scalar::<_, Option<String>>(&format!(
-            "SELECT CASE WHEN decision.decision IS NULL THEN 'acceptance_pending'
+            "SELECT CASE WHEN decision.decision IS NULL AND NOT {overdue} THEN 'acceptance_pending'
                          WHEN decision.decision='approved' AND NOT {overdue} THEN 'acceptance_in_force'
                     END
              FROM program_risk_acceptances acceptance
@@ -437,7 +434,8 @@ pub async fn propose(
         let acceptance = sqlx::query_scalar::<_, i64>(
             "INSERT INTO program_risk_acceptances
                  (workspace_id,risk_id,risk_revision,reason_code,reason,review_on,proposed_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+             ON CONFLICT (workspace_id, proposed_by_member_id, request_id) DO NOTHING RETURNING id",
         )
         .bind(&member.workspace_id)
         .bind(id)
@@ -447,9 +445,10 @@ pub async fn propose(
         .bind(input.review_on)
         .bind(&member.member_id)
         .bind(&input.request_id)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(access::unavailable)?
+        .ok_or_else(|| conflict("request_id_reused"))?;
         record_event(&mut tx, &member, "risk_acceptance_proposed", id, acceptance).await?;
         StatusCode::CREATED
     };
@@ -470,11 +469,11 @@ pub async fn propose(
     request_body = DecideRiskAcceptance,
     responses(
         (status = 200, description = "Recorded decision on the acceptance, by an internal approver", body = ProgramRiskResponse),
-        (status = 400, description = "Invalid decision or reason, or a single-operator mark on a rejection or from an independent approver", body = ApiError),
+        (status = 400, description = "Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused, a member without approval (the external auditor included), or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer or approver_is_risk_owner", body = ApiError),
         (status = 404, description = "Risk or acceptance unavailable in this scope", body = ApiError),
-        (status = 409, description = "acceptance_already_decided, revision_changed (the risk was reassessed after the proposal) or request_id_reused", body = ApiError),
+        (status = 409, description = "acceptance_already_decided, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused", body = ApiError),
         (status = 500, description = "The decision could not be recorded", body = ApiError)
     )
 )]
@@ -497,7 +496,8 @@ pub async fn decide(
     if input.single_operator && input.decision != RiskAcceptanceDecisionKind::Approved {
         return Err(invalid());
     }
-    let reason = text(&input.reason, 2000)?;
+    let reason = text(&input.reason, 2000)
+        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_reason"))?;
     require_risk(&mut tx, &member, id, true).await?;
     let target = proposal(&mut tx, &member, id, acceptance_id)
         .await?
@@ -535,8 +535,15 @@ pub async fn decide(
     if current_revision(&mut tx, &member, id).await? != target.risk_revision {
         return Err(conflict("revision_changed"));
     }
+    let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    if target.review_on < today {
+        return Err(conflict("acceptance_lapsed"));
+    }
     // Who may decide is asked only of a decision that can still be made: an exact retry, a decided
-    // acceptance and a reassessed risk answer first.
+    // acceptance, a reassessed risk and a lapsed proposal answer first.
     match (
         not_independent(&mut tx, &member, id, &target).await?,
         input.single_operator,
@@ -545,10 +552,11 @@ pub async fn decide(
         (None, true) => return Err(invalid()),
         _ => {}
     }
-    sqlx::query(
+    let inserted = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_risk_acceptance_decisions
              (workspace_id,risk_id,acceptance_id,decision,reason,decided_by_member_id,single_operator,request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (workspace_id, decided_by_member_id, request_id) DO NOTHING RETURNING acceptance_id",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -558,9 +566,12 @@ pub async fn decide(
     .bind(&member.member_id)
     .bind(input.single_operator)
     .bind(&input.request_id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    if inserted.is_none() {
+        return Err(conflict("request_id_reused"));
+    }
     let kind = match input.decision {
         RiskAcceptanceDecisionKind::Approved => "risk_acceptance_approved",
         RiskAcceptanceDecisionKind::Rejected => "risk_acceptance_rejected",

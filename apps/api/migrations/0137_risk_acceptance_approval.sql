@@ -13,7 +13,7 @@ CREATE TABLE program_risk_acceptances (
         'RESIDUAL_RISK_WITHIN_APPETITE', 'PROPORTIONALITY_COST_VS_IMPACT',
         'SHARED_CLOUD_PLATFORM_LIMITATION', 'INSURED_OR_CONTRACTUALLY_CAPPED')),
     reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
-    review_on date NOT NULL,
+    review_on date NOT NULL CHECK (review_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     proposed_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     proposed_by_member_id text NOT NULL,
     request_id text NOT NULL,
@@ -62,7 +62,9 @@ CREATE TABLE audit_engagement_risks (
 -- and the rule that allowed a decision.
 ALTER TABLE access_events
     ADD COLUMN risk_id bigint,
-    ADD COLUMN risk_acceptance_id bigint;
+    ADD COLUMN risk_acceptance_id bigint,
+    ADD FOREIGN KEY (workspace_id, risk_id, risk_acceptance_id)
+        REFERENCES program_risk_acceptances (workspace_id, risk_id, id);
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
