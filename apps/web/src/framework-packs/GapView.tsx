@@ -28,6 +28,7 @@ import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedTex
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
@@ -96,8 +97,9 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
 }
 
 /**
- * A mapped control's evidence today: its freshness, then its pinned checks, the worst outcome first. An excluded
- * control is not judged, so it shows none. On a narrow row the two share one line, wrapping when they must.
+ * A mapped control's evidence today: its freshness, the required documents not collected, then its pinned checks,
+ * the worst outcome first. An excluded control is not judged, so it shows none. On a narrow row they are the facts of
+ * one line, wrapping when they must.
  */
 function ControlEvidenceText({ control, inline = false }: { control: MappedControl; inline?: boolean }) {
   const { evidence } = control;
@@ -105,9 +107,15 @@ function ControlEvidenceText({ control, inline = false }: { control: MappedContr
   const freshness = <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
   const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
   const checks = <PinnedChecksText {...evidence.checks} />;
-  return inline
-    ? <HStack gap={3} wrap="wrap" vAlign="center">{freshness}{documents}{checks}</HStack>
-    : <VStack gap={1}>{freshness}{documents}{checks}</VStack>;
+  if (!inline) return <VStack gap={1}>{freshness}{documents}{checks}</VStack>;
+  const pinned = evidence.checks.passed + evidence.checks.failed + evidence.checks.insufficientEvidence > 0;
+  return (
+    <Text className="oc-facts-line">
+      <Fact>{freshness}</Fact>
+      {evidence.documentsNotCollected > 0 && <Fact>{documents}</Fact>}
+      {pinned && <Fact>{checks}</Fact>}
+    </Text>
+  );
 }
 
 function MappedControls({ requirement, narrow, onMap }: { requirement: Requirement; narrow: boolean; onMap: () => void }) {
@@ -132,9 +140,10 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             renderCell: (control) => (
               <VStack gap={1}>
                 <Text type="body"><Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link></Text>
-                <Text type="supporting">
-                  {applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} />
-                  {" · "}{control.owner ? `Owned by ${personName(control.owner)}` : NO_OWNER_LABEL}
+                <Text type="supporting" className="oc-facts-line">
+                  <Fact>{applicability(control.applicability)}</Fact>
+                  <Fact>mapped <CheckTimestamp value={control.mappedAt} /></Fact>
+                  <Fact>{control.owner ? `Owned by ${personName(control.owner)}` : NO_OWNER_LABEL}</Fact>
                 </Text>
                 <ControlEvidenceText control={control} inline />
               </VStack>
