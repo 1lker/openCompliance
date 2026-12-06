@@ -2605,7 +2605,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connector-coverage",
-            route_guard::get(Members(ADMINISTER), connector_coverage::routes::read),
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                connector_coverage::routes::read,
+            ),
         )
         .route(
             "/framework-packs",

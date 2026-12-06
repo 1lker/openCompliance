@@ -798,6 +798,7 @@ const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
 const ENTRA: &str = "/api/connectors/entra";
 const OKTA: &str = "/api/connectors/okta";
+const CONNECTOR_COVERAGE: &str = "/api/connector-coverage";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -806,7 +807,7 @@ const VENDOR_CATALOG: &str = "/api/vendors/catalog";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 40] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -865,6 +866,32 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
         Pinned::Refused,
     ),
     (Preset::Contributor, "GET", GITHUB_COVERAGE, Pinned::Refused),
+    // Connector coverage is read wherever a requirement's detail shows its automated tests:
+    // by workspace administration and by program management, which opens that detail.
+    (
+        Preset::Administrator,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        CONNECTOR_COVERAGE,
+        Pinned::Refused,
+    ),
     // Microsoft Entra ID is a connector: workspace administration alone reads it.
     (Preset::Administrator, "GET", ENTRA, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", ENTRA, Pinned::Refused),
