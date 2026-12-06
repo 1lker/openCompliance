@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 
 use super::{
-    cadence::{CadenceState, add_months, compute_state},
+    cadence::{CadenceState, add_days, add_months, compute_state},
     constants::MANAGEMENT_REVIEW_AGENDA_ITEMS,
     management_reviews::{
         ReviewInputItem, ReviewInputStatus, incomplete_input_keys, normalize_inputs,
@@ -55,9 +55,24 @@ fn add_months_uses_checked_calendar_arithmetic() {
     let jan_31 = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
     assert_eq!(add_months(jan_31, 1), NaiveDate::from_ymd_opt(2026, 2, 28));
     assert_eq!(add_months(jan_31, 12), NaiveDate::from_ymd_opt(2027, 1, 31));
+    assert_eq!(
+        add_months(jan_31, 240),
+        NaiveDate::from_ymd_opt(2046, 1, 31)
+    );
     assert_eq!(add_months(jan_31, -1), None);
     let max_year = NaiveDate::from_ymd_opt(9999, 12, 1).unwrap();
     assert_eq!(add_months(max_year, 12), None);
+}
+
+#[test]
+fn add_days_uses_checked_calendar_arithmetic() {
+    let day = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+    assert_eq!(add_days(day, 30), NaiveDate::from_ymd_opt(2026, 7, 15));
+    assert_eq!(add_days(day, 5000), NaiveDate::from_ymd_opt(2040, 2, 22));
+    assert_eq!(add_days(day, -1), None);
+    assert_eq!(add_days(day, 5_000_000), None);
+    let max_day = NaiveDate::from_ymd_opt(9999, 12, 31).unwrap();
+    assert_eq!(add_days(max_day, 1), None);
 }
 
 #[test]

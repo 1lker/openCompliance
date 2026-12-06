@@ -16,22 +16,27 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, ReadScope, Reader, WriteBinding, conflict, governance_member, optional_text,
-    record_event, record_reviewer_read, request_digest, reviewed_by, today_utc, valid_date,
-    valid_opt_date,
+    PinTarget, ReadRecordQuery, ReadScope, Reader, WriteBinding, conflict, optional_text,
+    pinned_revision_for_reviewer, record_event, request_digest, resolve_detail_read, reviewed_by,
+    today_utc, valid_date, valid_opt_date,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
     audit_engagement::team_open,
+    capabilities::Capability,
     control_register::{
-        LATEST_CONTROL_REVISION, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found,
+        LATEST_CONTROL_REVISION, PAGE_SIZE, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found,
         positive_id, text,
     },
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::{
         REMEDIATION_OWNERS, Severity,
+        constants::{
+            REMEDIATION_DUE_DAYS_CRITICAL, REMEDIATION_DUE_DAYS_HIGH, REMEDIATION_DUE_DAYS_LOW,
+            REMEDIATION_DUE_DAYS_MEDIUM,
+        },
         store::{
             NonconformityTaskInput, close_nonconformity_task, open_nonconformity,
             update_nonconformity_task,
@@ -41,6 +46,32 @@ use crate::{
 };
 
 const ONE_NC_PER_ENGAGEMENT_FEEDBACK: &str = "nonconformities_one_per_engagement_feedback";
+
+const PIN_TARGET: PinTarget = PinTarget {
+    table: "audit_engagement_nonconformities",
+    id_column: "nonconformity_id",
+    rev_column: "nonconformity_revision",
+    read_event_kind: "audit_nonconformity_read",
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum NonconformityActor {
+    ProgramManager,
+    AssignedOwner,
+    Reviewer,
+}
+
+fn nonconformity_actor(member: &Member) -> Result<NonconformityActor, ApiFailure> {
+    if member.reach(Capability::ProgramManagement).is_some() {
+        Ok(NonconformityActor::ProgramManager)
+    } else if member.reach(Capability::Contribution).is_some() {
+        Ok(NonconformityActor::AssignedOwner)
+    } else if member.is_reviewer() {
+        Ok(NonconformityActor::Reviewer)
+    } else {
+        Err(crate::route_guard::wrong_role())
+    }
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1058,7 +1089,10 @@ fn summary_select(reviews_filter: &str) -> String {
          r.owner_member_id,
          {owner} AS owner,
          COALESCE(rt.default_due_on, (nc.discovered_on + CASE r.severity
-             WHEN 'critical' THEN 30 WHEN 'high' THEN 30 WHEN 'medium' THEN 90 ELSE 180 END)) AS default_due_on,
+             WHEN 'critical' THEN {REMEDIATION_DUE_DAYS_CRITICAL}
+             WHEN 'high' THEN {REMEDIATION_DUE_DAYS_HIGH}
+             WHEN 'medium' THEN {REMEDIATION_DUE_DAYS_MEDIUM}
+             ELSE {REMEDIATION_DUE_DAYS_LOW} END)) AS default_due_on,
          r.due_on,
          r.due_reason,
          (r.status <> 'closed' AND {overdue}) AS overdue,
@@ -1088,26 +1122,6 @@ fn summary_select(reviews_filter: &str) -> String {
         overdue = date_overdue("r.due_on"),
         revised_by = person_json("r.workspace_id", "r.revised_by_member_id"),
     )
-}
-
-async fn pinned_revision_for_reviewer(
-    connection: &mut PgConnection,
-    member: &Member,
-    nonconformity_id: i64,
-) -> Result<Option<i32>, ApiFailure> {
-    sqlx::query_scalar::<_, Option<i32>>(&format!(
-        "SELECT max(selected.nonconformity_revision)
-         FROM audit_engagement_nonconformities selected
-         WHERE selected.workspace_id = $1 AND selected.nonconformity_id = $2
-           AND {reviewed}",
-        reviewed = reviewed_by("selected", "$3"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(nonconformity_id)
-    .bind(&member.member_id)
-    .fetch_one(connection)
-    .await
-    .map_err(access::unavailable)
 }
 
 async fn load_effectiveness_reviews(
@@ -1548,12 +1562,11 @@ async fn load_detail(
            AND ($3::integer IS NULL OR r.revision = $3)
          ORDER BY r.revision DESC
          LIMIT 1",
-        fields = summary_select("AND ($4::integer IS NULL OR er.nonconformity_revision <= $4)"),
+        fields = summary_select("AND er.nonconformity_revision <= r.revision"),
     ))
     .bind(workspace_id)
     .bind(nonconformity_id)
     .bind(target_revision)
-    .bind(max_revision)
     .fetch_optional(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -1578,7 +1591,7 @@ async fn load_detail(
         connection,
         workspace_id,
         nonconformity_id,
-        max_revision,
+        Some(summary.revision),
         scope,
     )
     .await?;
@@ -1694,10 +1707,10 @@ pub async fn selected_for_engagement(
         ("auditEngagementId" = Option<String>, Query, description = "Optional source engagement ID filter for exception-derived nonconformities")
     ),
     responses(
-        (status = 200, description = "Up to 30 nonconformities, newest first; reviewers see only engagement-pinned records", body = NonconformityPage),
+        (status = 200, description = "Up to 30 nonconformities, newest first; assigned owners see their own records and reviewers see only engagement-pinned records", body = NonconformityPage),
         (status = 400, description = "Invalid cursor or filter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management or reviewer role required", body = ApiError),
+        (status = 403, description = "Assigned work capability or reviewer role required", body = ApiError),
         (status = 500, description = "Nonconformities unavailable", body = ApiError)
     )
 )]
@@ -1706,7 +1719,8 @@ pub async fn list(
     headers: HeaderMap,
     query: Result<Query<ListNonconformitiesQuery>, QueryRejection>,
 ) -> Result<Json<NonconformityPage>, ApiFailure> {
-    let (mut tx, member, reader) = governance_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let actor = nonconformity_actor(&member)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let engagement_id = match query.engagement_id.as_deref() {
@@ -1722,7 +1736,7 @@ pub async fn list(
     let status_filter = query.status.map(NonconformityStatus::as_str);
     let source_filter = query.source_kind.map(NonconformitySourceKind::as_str);
 
-    let (total, mut nonconformities) = if reader == Reader::Reviewer {
+    let (total, mut nonconformities) = if actor == NonconformityActor::Reviewer {
         let reviewed = reviewed_by("selected", "$2");
         let cte = format!(
             "WITH visible AS (
@@ -1805,6 +1819,8 @@ pub async fn list(
         redact_unselected_summary_sources(&mut tx, &member, &mut rows).await?;
         (total, rows)
     } else {
+        let owner_filter = (actor == NonconformityActor::AssignedOwner)
+            .then_some(member.member_id.as_str());
         let cte = "WITH current_nc AS (
                  SELECT nc.workspace_id, nc.id AS nonconformity_id,
                         (SELECT max(rev.revision) FROM nonconformity_revisions rev
@@ -1829,13 +1845,15 @@ pub async fn list(
                 = (c.workspace_id, c.nonconformity_id, c.revision)
              WHERE ($3::text IS NULL OR r.status = $3)
                AND ($4::text IS NULL OR nc.source_kind = $4)
-               AND ($5::text IS NULL OR nc.audit_engagement_id = $5)"
+               AND ($5::text IS NULL OR nc.audit_engagement_id = $5)
+               AND ($6::text IS NULL OR r.owner_member_id = $6)"
         ))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(status_filter)
         .bind(source_filter)
         .bind(audit_engagement_id)
+        .bind(owner_filter)
         .fetch_one(&mut *tx)
         .await
         .map_err(access::unavailable)?;
@@ -1854,9 +1872,10 @@ pub async fn list(
              WHERE ($3::text IS NULL OR r.status = $3)
                AND ($4::text IS NULL OR nc.source_kind = $4)
                AND ($5::text IS NULL OR nc.audit_engagement_id = $5)
-               AND ($6::bigint IS NULL OR nc.id < $6)
+               AND ($6::text IS NULL OR r.owner_member_id = $6)
+               AND ($7::bigint IS NULL OR nc.id < $7)
              ORDER BY nc.id DESC
-             LIMIT $7",
+             LIMIT $8",
             fields = summary_select(""),
         ))
         .bind(&member.workspace_id)
@@ -1864,6 +1883,7 @@ pub async fn list(
         .bind(status_filter)
         .bind(source_filter)
         .bind(audit_engagement_id)
+        .bind(owner_filter)
         .bind(before)
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
@@ -1931,12 +1951,16 @@ pub async fn create(
 
 #[utoipa::path(
     get, path = "/api/nonconformities/{id}", operation_id = "readNonconformity",
-    params(("id" = String, Path, description = "Nonconformity ID")),
+    params(
+        ("id" = String, Path, description = "Nonconformity ID"),
+        ("revision" = Option<i32>, Query, description = "Optional revision number to read"),
+        ("engagementId" = Option<String>, Query, description = "Optional audit engagement ID to read its pinned snapshot")
+    ),
     responses(
         (status = 200, description = "Nonconformity detail with source links and effectiveness reviews", body = NonconformityResponse),
-        (status = 400, description = "Invalid nonconformity ID", body = ApiError),
+        (status = 400, description = "Invalid nonconformity ID or query parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management or reviewer role required", body = ApiError),
+        (status = 403, description = "Assigned work capability or reviewer role required", body = ApiError),
         (status = 404, description = "Nonconformity unavailable in this scope", body = ApiError),
         (status = 500, description = "Nonconformity could not be read", body = ApiError)
     )
@@ -1945,36 +1969,52 @@ pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    query: Result<Query<ReadRecordQuery>, QueryRejection>,
 ) -> Result<Json<NonconformityResponse>, ApiFailure> {
-    let (mut tx, member, reader) = governance_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let actor = nonconformity_actor(&member)?;
     let nc_id = positive_id(&id)?;
-    let pinned = if reader == Reader::Reviewer {
-        let Some(rev) = pinned_revision_for_reviewer(&mut tx, &member, nc_id).await? else {
-            return Err(not_found());
-        };
-        record_reviewer_read(
-            &mut tx,
-            &member,
-            reader,
-            "audit_engagement_nonconformities",
-            "nonconformity_id",
-            nc_id,
-            "audit_nonconformity_read",
-        )
-        .await?;
-        Some(rev)
-    } else {
-        None
+    let Query(query) = query.map_err(|_| invalid())?;
+    let (target_revision, max_revision, scope) = match actor {
+        NonconformityActor::ProgramManager => {
+            resolve_detail_read(&mut tx, &member, Reader::Operator, PIN_TARGET, nc_id, &query)
+                .await?
+        }
+        NonconformityActor::Reviewer => {
+            resolve_detail_read(&mut tx, &member, Reader::Reviewer, PIN_TARGET, nc_id, &query)
+                .await?
+        }
+        NonconformityActor::AssignedOwner => {
+            let (requested_rev, engagement_id) = query.validate()?;
+            if engagement_id.is_some() {
+                return Err(not_found());
+            }
+            let latest_owner = sqlx::query_scalar::<_, String>(
+                "SELECT owner_member_id FROM nonconformity_revisions
+                 WHERE workspace_id = $1 AND nonconformity_id = $2
+                 ORDER BY revision DESC LIMIT 1",
+            )
+            .bind(&member.workspace_id)
+            .bind(nc_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            if latest_owner.as_deref() != Some(member.member_id.as_str()) {
+                return Err(not_found());
+            }
+            (requested_rev, None, ReadScope::Operator)
+        }
     };
-    let scope = if reader == Reader::Reviewer {
-        ReadScope::Reviewer(&member)
-    } else {
-        ReadScope::Operator
-    };
-    let mut nonconformity =
-        load_detail(&mut tx, &member.workspace_id, nc_id, pinned, pinned, scope)
-            .await?
-            .ok_or_else(not_found)?;
+    let mut nonconformity = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        nc_id,
+        target_revision,
+        max_revision,
+        scope,
+    )
+    .await?
+    .ok_or_else(not_found)?;
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, [&mut nonconformity]);
     Ok(Json(NonconformityResponse {
@@ -1993,7 +2033,7 @@ pub async fn read(
         (status = 200, description = "Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision", body = NonconformityRevisionPage),
         (status = 400, description = "Invalid nonconformity ID or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management or reviewer role required", body = ApiError),
+        (status = 403, description = "Assigned work capability or reviewer role required", body = ApiError),
         (status = 404, description = "Nonconformity unavailable in this scope", body = ApiError),
         (status = 500, description = "Revisions unavailable", body = ApiError)
     )
@@ -2004,7 +2044,8 @@ pub async fn list_revisions(
     headers: HeaderMap,
     query: Result<Query<RevisionQuery>, QueryRejection>,
 ) -> Result<Json<NonconformityRevisionPage>, ApiFailure> {
-    let (mut tx, member, reader) = governance_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let actor = nonconformity_actor(&member)?;
     let nc_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -2013,24 +2054,45 @@ pub async fn list_revisions(
         .map(|v| i32::try_from(positive_id(v)?).map_err(|_| invalid()))
         .transpose()?;
 
-    let max_rev = if reader == Reader::Reviewer {
-        let Some(rev) = pinned_revision_for_reviewer(&mut tx, &member, nc_id).await? else {
-            return Err(not_found());
-        };
-        Some(rev)
-    } else {
-        let exists = sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM nonconformities WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(&member.workspace_id)
-        .bind(nc_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if exists.is_none() {
-            return Err(not_found());
+    let max_rev = match actor {
+        NonconformityActor::Reviewer => {
+            let Some(rev) =
+                pinned_revision_for_reviewer(&mut tx, &member, PIN_TARGET, nc_id).await?
+            else {
+                return Err(not_found());
+            };
+            Some(rev)
         }
-        None
+        NonconformityActor::ProgramManager => {
+            let exists = sqlx::query_scalar::<_, bool>(
+                "SELECT true FROM nonconformities WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(nc_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            if exists.is_none() {
+                return Err(not_found());
+            }
+            None
+        }
+        NonconformityActor::AssignedOwner => {
+            let latest_owner = sqlx::query_scalar::<_, String>(
+                "SELECT owner_member_id FROM nonconformity_revisions
+                 WHERE workspace_id = $1 AND nonconformity_id = $2
+                 ORDER BY revision DESC LIMIT 1",
+            )
+            .bind(&member.workspace_id)
+            .bind(nc_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            if latest_owner.as_deref() != Some(member.member_id.as_str()) {
+                return Err(not_found());
+            }
+            None
+        }
     };
 
     let mut revisions = sqlx::query_as::<_, NonconformitySummary>(&format!(
@@ -2062,7 +2124,7 @@ pub async fn list_revisions(
     } else {
         None
     };
-    if reader == Reader::Reviewer {
+    if actor == NonconformityActor::Reviewer {
         redact_unselected_summary_sources(&mut tx, &member, &mut revisions).await?;
     }
     tx.commit().await.map_err(access::unavailable)?;
@@ -2074,6 +2136,17 @@ pub async fn list_revisions(
     }))
 }
 
+#[derive(FromRow)]
+struct LatestRevisionState {
+    revision: i32,
+    status: NonconformityStatus,
+    severity: Severity,
+    owner_member_id: String,
+    due_on: NaiveDate,
+    due_reason: Option<String>,
+    control_id: Option<i64>,
+}
+
 #[utoipa::path(
     post, path = "/api/nonconformities/{id}/revisions", operation_id = "appendNonconformityRevision",
     params(("id" = String, Path, description = "Nonconformity ID")),
@@ -2083,7 +2156,7 @@ pub async fn list_revisions(
         (status = 201, description = "New nonconformity revision recorded and synced to remediation task", body = NonconformityResponse),
         (status = 400, description = "Invalid fields or custom due date without reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin, session binding or program management refused", body = ApiError),
+        (status = 403, description = "Origin, session binding, assigned work capability or restricted field change refused", body = ApiError),
         (status = 404, description = "Nonconformity, owner or control unavailable", body = ApiError),
         (status = 409, description = "Stale revision, already closed, attempted closure without effectiveness review, or request ID reused", body = ApiError),
         (status = 500, description = "Nonconformity revision could not be recorded", body = ApiError)
@@ -2096,6 +2169,10 @@ pub async fn append_revision(
     payload: Result<Json<ReviseNonconformity>, JsonRejection>,
 ) -> Result<(StatusCode, Json<NonconformityResponse>), ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let actor = nonconformity_actor(&member)?;
+    if actor == NonconformityActor::Reviewer {
+        return Err(crate::route_guard::wrong_role());
+    }
     let nc_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.expected_revision < 1 || !valid_id(&input.owner_member_id) || !valid_date(input.due_on)
@@ -2145,6 +2222,31 @@ pub async fn append_revision(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
 
+    let current = sqlx::query_as::<_, LatestRevisionState>(
+        "SELECT revision, status, severity, owner_member_id, due_on, due_reason, control_id
+         FROM nonconformity_revisions
+         WHERE workspace_id = $1 AND nonconformity_id = $2
+         ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(nc_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    if actor == NonconformityActor::AssignedOwner {
+        if current.owner_member_id != member.member_id {
+            return Err(not_found());
+        }
+        if input.owner_member_id != current.owner_member_id
+            || input.due_on != current.due_on
+            || control_id != current.control_id
+            || due_reason != current.due_reason
+        {
+            return Err(crate::route_guard::wrong_role());
+        }
+    }
+
     let prior = sqlx::query_as::<_, (i32, Vec<u8>)>(
         "SELECT revision, request_digest FROM nonconformity_revisions
          WHERE workspace_id = $1 AND nonconformity_id = $2
@@ -2166,29 +2268,19 @@ pub async fn append_revision(
         }
         StatusCode::OK
     } else {
-        let (current_rev, current_status, severity) =
-            sqlx::query_as::<_, (i32, NonconformityStatus, Severity)>(
-                "SELECT revision, status, severity FROM nonconformity_revisions
-                 WHERE workspace_id = $1 AND nonconformity_id = $2
-                 ORDER BY revision DESC LIMIT 1",
-            )
-            .bind(&member.workspace_id)
-            .bind(nc_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(access::unavailable)?;
-        if current_status == NonconformityStatus::Closed {
+        if current.status == NonconformityStatus::Closed {
             return Err(conflict("nonconformity_already_closed"));
         }
-        if current_rev != input.expected_revision {
+        if current.revision != input.expected_revision {
             return Err(conflict("stale_revision"));
         }
-        let next_rev = current_rev
+        let next_rev = current
+            .revision
             .checked_add(1)
             .ok_or_else(|| conflict("revision_limit_reached"))?;
 
         let (_, _, _) =
-            compute_due_terms(severity, nc_row.1, Some(input.due_on), due_reason.clone())?;
+            compute_due_terms(current.severity, nc_row.1, Some(input.due_on), due_reason.clone())?;
 
         access::require_admitted_member(
             &mut tx,
@@ -2233,7 +2325,7 @@ pub async fn append_revision(
         .bind(correction.as_deref())
         .bind(root_cause.as_deref())
         .bind(corrective_action.as_deref())
-        .bind(severity)
+        .bind(current.severity)
         .bind(&input.owner_member_id)
         .bind(input.due_on)
         .bind(due_reason.as_deref())
@@ -2431,61 +2523,64 @@ pub async fn record_effectiveness_review(
             }
         }
 
-        let review_revision = if input.outcome == EffectivenessOutcome::Effective {
-            let next_rev = current
-                .revision
-                .checked_add(1)
-                .ok_or_else(|| conflict("revision_limit_reached"))?;
-            let close_request_id = format!("effectiveness-close-{}", binding.request_id);
-            sqlx::query(
-                "INSERT INTO nonconformity_revisions (
-                     workspace_id, nonconformity_id, revision, title, description,
-                     correction, root_cause, corrective_action, severity, owner_member_id,
-                     due_on, due_reason, status, control_id,
-                     revised_by_member_id, request_id, request_digest
-                 )
-                 VALUES (
-                     $1, $2, $3, $4, $5,
-                     $6, $7, $8, $9, $10,
-                     $11, $12, 'closed', $13,
-                     $14, $15, $16
-                 )",
+        let next_rev = current
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| conflict("revision_limit_reached"))?;
+        let next_status = if input.outcome == EffectivenessOutcome::Effective {
+            NonconformityStatus::Closed
+        } else {
+            current.status
+        };
+        let eff_request_id = format!("effectiveness:{}", binding.request_id);
+        sqlx::query(
+            "INSERT INTO nonconformity_revisions (
+                 workspace_id, nonconformity_id, revision, title, description,
+                 correction, root_cause, corrective_action, severity, owner_member_id,
+                 due_on, due_reason, status, control_id,
+                 revised_by_member_id, request_id, request_digest
+             )
+             VALUES (
+                 $1, $2, $3, $4, $5,
+                 $6, $7, $8, $9, $10,
+                 $11, $12, $13, $14,
+                 $15, $16, $17
+             )",
+        )
+        .bind(&member.workspace_id)
+        .bind(nc_id)
+        .bind(next_rev)
+        .bind(&current.title)
+        .bind(&current.description)
+        .bind(current.correction.as_deref())
+        .bind(current.root_cause.as_deref())
+        .bind(current.corrective_action.as_deref())
+        .bind(current.severity)
+        .bind(&current.owner_member_id)
+        .bind(current.due_on)
+        .bind(current.due_reason.as_deref())
+        .bind(next_status.as_str())
+        .bind(current.control_id)
+        .bind(&member.member_id)
+        .bind(&eff_request_id)
+        .bind(digest.as_slice())
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+
+        if input.outcome == EffectivenessOutcome::Effective
+            && let Some(task_id) = task_id
+        {
+            close_nonconformity_task(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                task_id,
+                &notes,
             )
-            .bind(&member.workspace_id)
-            .bind(nc_id)
-            .bind(next_rev)
-            .bind(&current.title)
-            .bind(&current.description)
-            .bind(current.correction.as_deref())
-            .bind(current.root_cause.as_deref())
-            .bind(current.corrective_action.as_deref())
-            .bind(current.severity)
-            .bind(&current.owner_member_id)
-            .bind(current.due_on)
-            .bind(current.due_reason.as_deref())
-            .bind(current.control_id)
-            .bind(&member.member_id)
-            .bind(&close_request_id)
-            .bind(digest.as_slice())
-            .execute(&mut *tx)
             .await
             .map_err(access::unavailable)?;
-
-            if let Some(task_id) = task_id {
-                close_nonconformity_task(
-                    &mut tx,
-                    &member.workspace_id,
-                    &member.member_id,
-                    task_id,
-                    &notes,
-                )
-                .await
-                .map_err(access::unavailable)?;
-            }
-            next_rev
-        } else {
-            current.revision
-        };
+        }
 
         sqlx::query(
             "INSERT INTO nonconformity_effectiveness_reviews (
@@ -2498,7 +2593,7 @@ pub async fn record_effectiveness_review(
         )
         .bind(&member.workspace_id)
         .bind(nc_id)
-        .bind(review_revision)
+        .bind(next_rev)
         .bind(&current.owner_member_id)
         .bind(&member.member_id)
         .bind(input.reviewed_on)

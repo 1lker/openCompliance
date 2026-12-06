@@ -11,11 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{
-    bind_session,
-    constants::{MAX_EFFECTIVENESS_CHECK_DAYS, MAX_INTERVAL_MONTHS},
-    due_soon_days, record_event, today_utc, valid_date, valid_opt_date,
-};
+use super::{bind_session, due_soon_days, record_event, today_utc, valid_date, valid_opt_date};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -87,16 +83,18 @@ pub struct UpdateGovernanceCadence {
 }
 
 impl UpdateGovernanceCadence {
-    fn validate(&self) -> Result<(), ApiFailure> {
+    fn validate(&self, today: NaiveDate) -> Result<(), ApiFailure> {
+        let valid_months = |months: i32| months >= 1 && add_months(today, months).is_some();
+        let valid_days = |days: i32| days >= 1 && add_days(today, days).is_some();
         if self
             .internal_audit_interval_months
-            .is_some_and(|months| !(1..=MAX_INTERVAL_MONTHS).contains(&months))
+            .is_some_and(|months| !valid_months(months))
             || self
                 .management_review_interval_months
-                .is_some_and(|months| !(1..=MAX_INTERVAL_MONTHS).contains(&months))
+                .is_some_and(|months| !valid_months(months))
             || self
                 .effectiveness_check_days
-                .is_some_and(|days| !(1..=MAX_EFFECTIVENESS_CHECK_DAYS).contains(&days))
+                .is_some_and(|days| !valid_days(days))
             || !valid_opt_date(self.internal_audit_next_due_on)
             || !valid_opt_date(self.management_review_next_due_on)
         {
@@ -141,6 +139,12 @@ pub(crate) fn compute_state(
 pub(crate) fn add_months(from: NaiveDate, months: i32) -> Option<NaiveDate> {
     let months = u32::try_from(months).ok()?;
     let next = from.checked_add_months(Months::new(months))?;
+    valid_date(next).then_some(next)
+}
+
+pub(crate) fn add_days(from: NaiveDate, days: i32) -> Option<NaiveDate> {
+    let days = u64::try_from(days).ok()?;
+    let next = from.checked_add_days(Days::new(days))?;
     valid_date(next).then_some(next)
 }
 
@@ -371,7 +375,8 @@ pub async fn update(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
-    input.validate()?;
+    let today = today_utc(&mut tx).await?;
+    input.validate(today)?;
     sqlx::query(
         "INSERT INTO program_governance_cadences
              (workspace_id, internal_audit_interval_months, internal_audit_next_due_on,

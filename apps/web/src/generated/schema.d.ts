@@ -27820,7 +27820,12 @@ export interface operations {
     };
     readInternalAudit: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional revision number to read */
+                revision?: number;
+                /** @description Optional audit engagement ID to read its pinned snapshot */
+                engagementId?: string;
+            };
             header?: never;
             path: {
                 /** @description Internal audit ID */
@@ -27839,7 +27844,7 @@ export interface operations {
                     "application/json": components["schemas"]["InternalAuditResponse"];
                 };
             };
-            /** @description Invalid internal audit ID */
+            /** @description Invalid internal audit ID or query parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28117,7 +28122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Stale revision, independence conflict without acknowledgement reason, or request ID reused */
+            /** @description Internal audit already completed, stale revision, independence conflict without acknowledgement reason, or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28289,7 +28294,12 @@ export interface operations {
     };
     readManagementReview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional revision number to read */
+                revision?: number;
+                /** @description Optional audit engagement ID to read its pinned snapshot */
+                engagementId?: string;
+            };
             header?: never;
             path: {
                 /** @description Management review ID */
@@ -28308,7 +28318,7 @@ export interface operations {
                     "application/json": components["schemas"]["ManagementReviewResponse"];
                 };
             };
-            /** @description Invalid management review ID */
+            /** @description Invalid management review ID or query parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29687,7 +29697,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 nonconformities, newest first; reviewers see only engagement-pinned records */
+            /** @description Up to 30 nonconformities, newest first; assigned owners see their own records and reviewers see only engagement-pinned records */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29714,7 +29724,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            /** @description Assigned work capability or reviewer role required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29823,7 +29833,12 @@ export interface operations {
     };
     readNonconformity: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional revision number to read */
+                revision?: number;
+                /** @description Optional audit engagement ID to read its pinned snapshot */
+                engagementId?: string;
+            };
             header?: never;
             path: {
                 /** @description Nonconformity ID */
@@ -29842,7 +29857,7 @@ export interface operations {
                     "application/json": components["schemas"]["NonconformityResponse"];
                 };
             };
-            /** @description Invalid nonconformity ID */
+            /** @description Invalid nonconformity ID or query parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29860,7 +29875,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            /** @description Assigned work capability or reviewer role required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30021,7 +30036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            /** @description Assigned work capability or reviewer role required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30102,7 +30117,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            /** @description Origin, session binding, assigned work capability or restricted field change refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

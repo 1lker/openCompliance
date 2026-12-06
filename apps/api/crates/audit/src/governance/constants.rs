@@ -53,11 +53,3 @@ pub fn is_valid_agenda_key(key: &str) -> bool {
         .iter()
         .any(|item| item.key == key)
 }
-
-pub const CLAUSE_REF_MAX: usize = 64;
-pub const MAX_FRAMEWORK_CODES: usize = 20;
-pub const MAX_LINKED_IDS: usize = 50;
-pub const MAX_ATTENDEES: usize = 50;
-pub const MAX_DECISIONS: usize = 50;
-pub const MAX_INTERVAL_MONTHS: i32 = 120;
-pub const MAX_EFFECTIVENESS_CHECK_DAYS: i32 = 3650;

@@ -17121,6 +17121,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional revision number to read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to read its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17135,7 +17154,7 @@
             }
           },
           "400": {
-            "description": "Invalid internal audit ID",
+            "description": "Invalid internal audit ID or query parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -17478,7 +17497,7 @@
             }
           },
           "409": {
-            "description": "Stale revision, independence conflict without acknowledgement reason, or request ID reused",
+            "description": "Internal audit already completed, stale revision, independence conflict without acknowledgement reason, or request ID reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -17705,6 +17724,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional revision number to read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to read its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17719,7 +17757,7 @@
             }
           },
           "400": {
-            "description": "Invalid management review ID",
+            "description": "Invalid management review ID or query parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -19610,7 +19648,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 nonconformities, newest first; reviewers see only engagement-pinned records",
+            "description": "Up to 30 nonconformities, newest first; assigned owners see their own records and reviewers see only engagement-pinned records",
             "content": {
               "application/json": {
                 "schema": {
@@ -19640,7 +19678,7 @@
             }
           },
           "403": {
-            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "description": "Assigned work capability or reviewer role required",
             "content": {
               "application/json": {
                 "schema": {
@@ -19660,7 +19698,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       },
       "post": {
         "tags": [
@@ -19777,6 +19815,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional revision number to read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to read its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19791,7 +19848,7 @@
             }
           },
           "400": {
-            "description": "Invalid nonconformity ID",
+            "description": "Invalid nonconformity ID or query parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -19811,7 +19868,7 @@
             }
           },
           "403": {
-            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "description": "Assigned work capability or reviewer role required",
             "content": {
               "application/json": {
                 "schema": {
@@ -19841,7 +19898,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       }
     },
     "/api/nonconformities/{id}/effectiveness-reviews": {
@@ -20014,7 +20071,7 @@
             }
           },
           "403": {
-            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "description": "Assigned work capability or reviewer role required",
             "content": {
               "application/json": {
                 "schema": {
@@ -20044,7 +20101,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       },
       "post": {
         "tags": [
@@ -20114,7 +20171,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "description": "Origin, session binding, assigned work capability or restricted field change refused",
             "content": {
               "application/json": {
                 "schema": {
@@ -20154,7 +20211,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "contribution:assigned_work"
       }
     },
     "/api/notifications": {

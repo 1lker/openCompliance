@@ -18,25 +18,32 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, ReadScope, Reader, WriteBinding, bind_session, cadence, conflict,
-    constants::{
-        MANAGEMENT_REVIEW_AGENDA_ITEMS, MAX_ATTENDEES, MAX_DECISIONS, MAX_LINKED_IDS,
-        is_valid_agenda_key,
-    },
+    PinTarget, ReadRecordQuery, ReadScope, Reader, WriteBinding, bind_session, cadence, conflict,
+    constants::{MANAGEMENT_REVIEW_AGENDA_ITEMS, is_valid_agenda_key},
     governance_member,
     internal_audits::InternalAuditStatus,
     nonconformities::NonconformityStatus,
-    normalize_id_list, optional_text, record_event, record_reviewer_read, request_digest,
-    reviewed_by, valid_date,
+    normalize_id_list, optional_text, pinned_revision_for_reviewer, record_event, request_digest,
+    resolve_detail_read, reviewed_by, valid_date,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    control_register::{TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found, positive_id, text},
+    audit_engagement::MAX_SELECTIONS,
+    control_register::{
+        PAGE_SIZE, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found, positive_id, text,
+    },
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::Severity,
     route_guard::{Admits, Internal},
     valid_id,
+};
+
+const PIN_TARGET: PinTarget = PinTarget {
+    table: "audit_engagement_management_reviews",
+    id_column: "review_id",
+    rev_column: "review_revision",
+    read_event_kind: "audit_management_review_read",
 };
 
 const INTERNAL_MEMBERS: Admits = Admits {
@@ -550,7 +557,7 @@ pub(crate) fn incomplete_input_keys(inputs: &[ReviewInputItem]) -> Vec<String> {
 }
 
 fn normalize_attendees(raw: &[ReviewAttendee]) -> Result<Vec<ReviewAttendee>, ApiFailure> {
-    if raw.len() > MAX_ATTENDEES {
+    if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut out = Vec::with_capacity(raw.len());
@@ -572,7 +579,7 @@ fn normalize_attendees(raw: &[ReviewAttendee]) -> Result<Vec<ReviewAttendee>, Ap
 fn normalize_decisions(
     raw: &[ManagementReviewDecision],
 ) -> Result<Vec<ManagementReviewDecision>, ApiFailure> {
-    if raw.len() > MAX_DECISIONS {
+    if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut out = Vec::with_capacity(raw.len());
@@ -606,8 +613,8 @@ fn normalize_review(
         inputs: normalize_inputs(inputs)?,
         decisions: normalize_decisions(decisions)?,
         summary: optional_text(summary, TEXT_MAX)?,
-        internal_audit_ids: normalize_id_list(internal_audit_ids, MAX_LINKED_IDS)?,
-        nonconformity_ids: normalize_id_list(nonconformity_ids, MAX_LINKED_IDS)?,
+        internal_audit_ids: normalize_id_list(internal_audit_ids, MAX_SELECTIONS)?,
+        nonconformity_ids: normalize_id_list(nonconformity_ids, MAX_SELECTIONS)?,
     })
 }
 
@@ -694,41 +701,26 @@ fn summary_select() -> String {
          m.created_by_member_id,
          m.created_at,
          (SELECT count(*) FROM management_review_actions act
-          WHERE (act.workspace_id, act.review_id) = (r.workspace_id, r.review_id)) AS actions_count,
+          WHERE (act.workspace_id, act.review_id) = (r.workspace_id, r.review_id)
+            AND act.created_in_revision <= r.revision) AS actions_count,
          (SELECT count(*) FROM management_review_actions act
           WHERE (act.workspace_id, act.review_id) = (r.workspace_id, r.review_id)
-            AND act.status = 'open') AS open_actions_count",
+            AND act.created_in_revision <= r.revision
+            AND (act.completed_in_revision IS NULL OR act.completed_in_revision > r.revision)) AS open_actions_count",
         overdue = date_overdue("r.review_date"),
         completed_by = person_json("r.workspace_id", "r.completed_by_member_id"),
         revised_by = person_json("r.workspace_id", "r.revised_by_member_id"),
     )
 }
 
-async fn pinned_revision_for_reviewer(
-    connection: &mut PgConnection,
-    member: &Member,
-    review_id: i64,
-) -> Result<Option<i32>, ApiFailure> {
-    sqlx::query_scalar::<_, Option<i32>>(&format!(
-        "SELECT max(selected.review_revision)
-         FROM audit_engagement_management_reviews selected
-         WHERE selected.workspace_id = $1 AND selected.review_id = $2
-           AND {reviewed}",
-        reviewed = reviewed_by("selected", "$3"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(review_id)
-    .bind(&member.member_id)
-    .fetch_one(connection)
-    .await
-    .map_err(access::unavailable)
-}
-
 async fn load_actions(
     connection: &mut PgConnection,
     workspace_id: &str,
     review_id: i64,
+    max_revision: Option<i32>,
 ) -> Result<Vec<ManagementReviewAction>, ApiFailure> {
+    let completed_then =
+        "(a.completed_in_revision IS NOT NULL AND ($3::integer IS NULL OR a.completed_in_revision <= $3))";
     sqlx::query_as::<_, ManagementReviewAction>(&format!(
         "SELECT a.id::text AS id,
                 a.review_id::text AS review_id,
@@ -737,15 +729,16 @@ async fn load_actions(
                 a.owner_member_id,
                 {owner} AS owner,
                 a.due_on,
-                (a.status = 'open' AND {overdue}) AS overdue,
-                a.status,
-                {completed_by} AS completed_by,
-                a.completed_at,
+                (NOT {completed_then} AND {overdue}) AS overdue,
+                CASE WHEN {completed_then} THEN 'completed'::text ELSE 'open'::text END AS status,
+                CASE WHEN {completed_then} THEN {completed_by} ELSE NULL::jsonb END AS completed_by,
+                CASE WHEN {completed_then} THEN a.completed_at ELSE NULL END AS completed_at,
                 a.created_by_member_id,
                 {created_by} AS created_by,
                 a.created_at
          FROM management_review_actions a
          WHERE a.workspace_id = $1 AND a.review_id = $2
+           AND ($3::integer IS NULL OR a.created_in_revision <= $3)
          ORDER BY a.id",
         owner = person_json("a.workspace_id", "a.owner_member_id"),
         overdue = date_overdue("a.due_on"),
@@ -754,6 +747,7 @@ async fn load_actions(
     ))
     .bind(workspace_id)
     .bind(review_id)
+    .bind(max_revision)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)
@@ -980,7 +974,7 @@ async fn load_detail(
     .await
     .map_err(access::unavailable)?;
 
-    let actions = load_actions(connection, workspace_id, review_id).await?;
+    let actions = load_actions(connection, workspace_id, review_id, Some(summary.revision)).await?;
     let linked_audits =
         load_linked_audits(connection, workspace_id, review_id, summary.revision, scope).await?;
     let linked_nonconformities =
@@ -1094,6 +1088,83 @@ async fn insert_revision(
     Ok(())
 }
 
+async fn copy_latest_revision(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    review_id: i64,
+    actor_member_id: &str,
+    request_id: &str,
+    digest: &[u8; 32],
+) -> Result<i32, ApiFailure> {
+    let current_rev = sqlx::query_scalar::<_, i32>(
+        "SELECT max(revision) FROM management_review_revisions
+         WHERE workspace_id = $1 AND review_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(review_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let next_rev = current_rev
+        .checked_add(1)
+        .ok_or_else(|| conflict("revision_limit_reached"))?;
+
+    sqlx::query(
+        "INSERT INTO management_review_revisions (
+             workspace_id, review_id, revision, title, review_date, status,
+             attendees, inputs, decisions, summary,
+             completed_by_member_id, completed_at,
+             revised_by_member_id, request_id, request_digest
+         )
+         SELECT workspace_id, review_id, $4, title, review_date, status,
+                attendees, inputs, decisions, summary,
+                completed_by_member_id, completed_at,
+                $5, $6, $7
+         FROM management_review_revisions
+         WHERE workspace_id = $1 AND review_id = $2 AND revision = $3",
+    )
+    .bind(workspace_id)
+    .bind(review_id)
+    .bind(current_rev)
+    .bind(next_rev)
+    .bind(actor_member_id)
+    .bind(request_id)
+    .bind(digest.as_slice())
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+
+    sqlx::query(
+        "INSERT INTO management_review_revision_audits (workspace_id, review_id, revision, audit_id)
+         SELECT workspace_id, review_id, $4, audit_id
+         FROM management_review_revision_audits
+         WHERE workspace_id = $1 AND review_id = $2 AND revision = $3",
+    )
+    .bind(workspace_id)
+    .bind(review_id)
+    .bind(current_rev)
+    .bind(next_rev)
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+
+    sqlx::query(
+        "INSERT INTO management_review_revision_nonconformities (workspace_id, review_id, revision, nonconformity_id)
+         SELECT workspace_id, review_id, $4, nonconformity_id
+         FROM management_review_revision_nonconformities
+         WHERE workspace_id = $1 AND review_id = $2 AND revision = $3",
+    )
+    .bind(workspace_id)
+    .bind(review_id)
+    .bind(current_rev)
+    .bind(next_rev)
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+
+    Ok(next_rev)
+}
+
 /// Loads all management reviews pinned to an audit engagement, at their pinned revisions.
 pub async fn selected_for_engagement(
     connection: &mut PgConnection,
@@ -1121,7 +1192,7 @@ pub async fn selected_for_engagement(
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
         let review_id = positive_id(&item.id)?;
-        let actions = load_actions(connection, workspace_id, review_id).await?;
+        let actions = load_actions(connection, workspace_id, review_id, Some(item.revision)).await?;
         let scope = ReadScope::Engagement(engagement_id);
         let linked_audits =
             load_linked_audits(connection, workspace_id, review_id, item.revision, scope).await?;
@@ -1431,10 +1502,14 @@ pub async fn create(
 
 #[utoipa::path(
     get, path = "/api/management-reviews/{id}", operation_id = "readManagementReview",
-    params(("id" = String, Path, description = "Management review ID")),
+    params(
+        ("id" = String, Path, description = "Management review ID"),
+        ("revision" = Option<i32>, Query, description = "Optional revision number to read"),
+        ("engagementId" = Option<String>, Query, description = "Optional audit engagement ID to read its pinned snapshot")
+    ),
     responses(
         (status = 200, description = "Management review detail with 8 clause 9.3.2 checklist inputs, decisions, actions and linked records", body = ManagementReviewResponse),
-        (status = 400, description = "Invalid management review ID", body = ApiError),
+        (status = 400, description = "Invalid management review ID or query parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or reviewer role required", body = ApiError),
         (status = 404, description = "Management review unavailable in this scope", body = ApiError),
@@ -1445,38 +1520,19 @@ pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    query: Result<Query<ReadRecordQuery>, QueryRejection>,
 ) -> Result<Json<ManagementReviewResponse>, ApiFailure> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let review_id = positive_id(&id)?;
-    let pinned = if reader == Reader::Reviewer {
-        let Some(rev) = pinned_revision_for_reviewer(&mut tx, &member, review_id).await? else {
-            return Err(not_found());
-        };
-        record_reviewer_read(
-            &mut tx,
-            &member,
-            reader,
-            "audit_engagement_management_reviews",
-            "review_id",
-            review_id,
-            "audit_management_review_read",
-        )
-        .await?;
-        Some(rev)
-    } else {
-        None
-    };
-    let scope = if reader == Reader::Reviewer {
-        ReadScope::Reviewer(&member)
-    } else {
-        ReadScope::Operator
-    };
+    let Query(query) = query.map_err(|_| invalid())?;
+    let (target_revision, max_revision, scope) =
+        resolve_detail_read(&mut tx, &member, reader, PIN_TARGET, review_id, &query).await?;
     let mut review = load_detail(
         &mut tx,
         &member.workspace_id,
         review_id,
-        pinned,
-        pinned,
+        target_revision,
+        max_revision,
         scope,
     )
     .await?
@@ -1520,7 +1576,9 @@ pub async fn list_revisions(
         .transpose()?;
 
     let max_rev = if reader == Reader::Reviewer {
-        let Some(rev) = pinned_revision_for_reviewer(&mut tx, &member, review_id).await? else {
+        let Some(rev) =
+            pinned_revision_for_reviewer(&mut tx, &member, PIN_TARGET, review_id).await?
+        else {
             return Err(not_found());
         };
         Some(rev)
@@ -1989,15 +2047,26 @@ pub async fn create_action(
             &INTERNAL_MEMBERS,
         )
         .await?;
+        let rev_request_id = format!("action-create:{}", binding.request_id);
+        let next_rev = copy_latest_revision(
+            &mut tx,
+            &member.workspace_id,
+            review_id,
+            &member.member_id,
+            &rev_request_id,
+            &digest,
+        )
+        .await?;
         sqlx::query(
             "INSERT INTO management_review_actions (
-                 workspace_id, review_id, title, description, owner_member_id, due_on,
-                 status, created_by_member_id, request_id, request_digest
+                 workspace_id, review_id, created_in_revision, title, description,
+                 owner_member_id, due_on, status, created_by_member_id, request_id, request_digest
              )
-             VALUES ($1, $2, $3, $4, $5, $6, 'open', $7, $8, $9)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10)",
         )
         .bind(&member.workspace_id)
         .bind(review_id)
+        .bind(next_rev)
         .bind(&title)
         .bind(description.as_deref())
         .bind(&input.owner_member_id)
@@ -2059,6 +2128,18 @@ pub async fn complete_action(
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
 
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM management_reviews WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(review_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if exists.is_none() {
+        return Err(not_found());
+    }
+
     let current_status = sqlx::query_scalar::<_, ReviewActionStatus>(
         "SELECT status FROM management_review_actions
          WHERE workspace_id = $1 AND review_id = $2 AND id = $3 FOR UPDATE",
@@ -2072,17 +2153,30 @@ pub async fn complete_action(
     .ok_or_else(not_found)?;
 
     if current_status != ReviewActionStatus::Completed {
+        let rev_request_id = format!("action-complete:{action_id}");
+        let digest = request_digest(&("action-complete", action_id));
+        let next_rev = copy_latest_revision(
+            &mut tx,
+            &member.workspace_id,
+            review_id,
+            &member.member_id,
+            &rev_request_id,
+            &digest,
+        )
+        .await?;
         sqlx::query(
             "UPDATE management_review_actions
              SET status = 'completed',
                  completed_by_member_id = $4,
-                 completed_at = statement_timestamp()
+                 completed_at = statement_timestamp(),
+                 completed_in_revision = $5
              WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
         )
         .bind(&member.workspace_id)
         .bind(review_id)
         .bind(action_id)
         .bind(&member.member_id)
+        .bind(next_rev)
         .execute(&mut *tx)
         .await
         .map_err(access::unavailable)?;

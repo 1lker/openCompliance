@@ -11,7 +11,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{Datelike, NaiveDate};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 
@@ -19,9 +19,10 @@ use crate::{
     ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    audit_engagement::team_open,
+    audit_engagement::{MAX_SELECTIONS, team_open},
+    capabilities::Capability,
     config::DueSoonWindow,
-    control_register::{TODAY_UTC, invalid, not_found, positive_id, text},
+    control_register::{EXTERNAL_CODE_MAX, TODAY_UTC, invalid, not_found, positive_id, text},
     valid_id,
 };
 
@@ -34,7 +35,38 @@ pub mod nonconformities;
 #[cfg(test)]
 mod tests;
 
-pub(crate) const PAGE_SIZE: usize = 30;
+/// Optional revision and engagement scope parameters on governance detail reads.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReadRecordQuery {
+    /// Optional revision number to read; defaults to the latest (or engagement-pinned) revision.
+    pub revision: Option<i32>,
+    /// Optional audit engagement ID to read the exact snapshot pinned to that engagement.
+    pub engagement_id: Option<String>,
+}
+
+impl ReadRecordQuery {
+    pub(crate) fn validate(&self) -> Result<(Option<i32>, Option<&str>), ApiFailure> {
+        if self.revision.is_some_and(|rev| rev < 1) {
+            return Err(invalid());
+        }
+        let engagement_id = match self.engagement_id.as_deref() {
+            None => None,
+            Some(id) if valid_id(id) => Some(id),
+            Some(_) => return Err(invalid()),
+        };
+        Ok((self.revision, engagement_id))
+    }
+}
+
+/// Engagement pin table metadata for one governance record type.
+#[derive(Clone, Copy)]
+pub(crate) struct PinTarget {
+    pub(crate) table: &'static str,
+    pub(crate) id_column: &'static str,
+    pub(crate) rev_column: &'static str,
+    pub(crate) read_event_kind: &'static str,
+}
 
 /// How the signed-in member may use governance registers.
 #[derive(Clone, Copy, PartialEq)]
@@ -64,7 +96,7 @@ pub(crate) async fn governance_member(
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
     let (tx, member) = access::guard(state, headers).await?;
-    let reader = if member.is_operator() {
+    let reader = if member.reach(Capability::ProgramManagement).is_some() {
         Reader::Operator
     } else if member.is_reviewer() {
         Reader::Reviewer
@@ -151,12 +183,12 @@ pub(crate) fn normalize_id_list(ids: &[String], max: usize) -> Result<Vec<i64>, 
 pub(crate) fn normalize_framework_codes(codes: &[String]) -> Result<Vec<String>, ApiFailure> {
     let mut normalized = Vec::with_capacity(codes.len());
     for code in codes {
-        let cleaned = text(code, constants::CLAUSE_REF_MAX)?;
+        let cleaned = text(code, EXTERNAL_CODE_MAX)?;
         normalized.push(cleaned);
     }
     normalized.sort();
     normalized.dedup();
-    if normalized.len() > constants::MAX_FRAMEWORK_CODES {
+    if normalized.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     Ok(normalized)
@@ -213,32 +245,105 @@ pub(crate) async fn record_event(
     Ok(())
 }
 
-/// Records a reviewer read against every active open engagement selecting `record_id`.
-/// Returns 404 when no open engagement grants access so no read goes unrecorded.
-pub(crate) async fn record_reviewer_read(
+pub(crate) async fn pinned_revision_for_reviewer(
     connection: &mut PgConnection,
     member: &Member,
-    reader: Reader,
-    pin_table: &str,
-    id_column: &str,
+    target: PinTarget,
     record_id: i64,
-    kind: &str,
-) -> Result<(), ApiFailure> {
-    if reader != Reader::Reviewer {
-        return Ok(());
-    }
-    let recorded = sqlx::query(&format!(
-        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
-         SELECT selected.workspace_id, $3::text, $4::text, selected.engagement_id, selected.{id_column}::text
-         FROM {pin_table} selected
-         WHERE (selected.workspace_id, selected.{id_column}) = ($1, $2) AND {reviewed}
-         ORDER BY selected.engagement_id",
+) -> Result<Option<i32>, ApiFailure> {
+    sqlx::query_scalar::<_, Option<i32>>(&format!(
+        "SELECT max(selected.{rev_col})
+         FROM {table} selected
+         WHERE selected.workspace_id = $1 AND selected.{id_col} = $2
+           AND {reviewed}",
+        rev_col = target.rev_column,
+        table = target.table,
+        id_col = target.id_column,
         reviewed = reviewed_by("selected", "$3"),
     ))
     .bind(&member.workspace_id)
     .bind(record_id)
     .bind(&member.member_id)
-    .bind(kind)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+pub(crate) async fn pinned_revision_for_engagement(
+    connection: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    target: PinTarget,
+    engagement_id: &str,
+    record_id: i64,
+) -> Result<Option<i32>, ApiFailure> {
+    if reader == Reader::Reviewer {
+        sqlx::query_scalar::<_, i32>(&format!(
+            "SELECT selected.{rev_col}
+             FROM {table} selected
+             WHERE selected.workspace_id = $1
+               AND selected.engagement_id = $2
+               AND selected.{id_col} = $3
+               AND {reviewed}",
+            rev_col = target.rev_column,
+            table = target.table,
+            id_col = target.id_column,
+            reviewed = reviewed_by("selected", "$4"),
+        ))
+        .bind(&member.workspace_id)
+        .bind(engagement_id)
+        .bind(record_id)
+        .bind(&member.member_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)
+    } else {
+        sqlx::query_scalar::<_, i32>(&format!(
+            "SELECT selected.{rev_col}
+             FROM {table} selected
+             WHERE selected.workspace_id = $1
+               AND selected.engagement_id = $2
+               AND selected.{id_col} = $3",
+            rev_col = target.rev_column,
+            table = target.table,
+            id_col = target.id_column,
+        ))
+        .bind(&member.workspace_id)
+        .bind(engagement_id)
+        .bind(record_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)
+    }
+}
+
+/// Records a reviewer read against the active open engagement(s) selecting `record_id`.
+/// When `engagement_id` is given, records against that engagement only.
+/// Returns 404 when no open engagement grants access so no read goes unrecorded.
+pub(crate) async fn record_reviewer_read(
+    connection: &mut PgConnection,
+    member: &Member,
+    target: PinTarget,
+    record_id: i64,
+    engagement_id: Option<&str>,
+) -> Result<(), ApiFailure> {
+    let recorded = sqlx::query(&format!(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
+         SELECT selected.workspace_id, $3::text, $4::text, selected.engagement_id, selected.{id_col}::text
+         FROM {table} selected
+         WHERE (selected.workspace_id, selected.{id_col}) = ($1, $2)
+           AND ($5::text IS NULL OR selected.engagement_id = $5)
+           AND {reviewed}
+         ORDER BY selected.engagement_id",
+        id_col = target.id_column,
+        table = target.table,
+        reviewed = reviewed_by("selected", "$3"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(record_id)
+    .bind(&member.member_id)
+    .bind(target.read_event_kind)
+    .bind(engagement_id)
     .execute(connection)
     .await
     .map_err(access::unavailable)?
@@ -247,4 +352,87 @@ pub(crate) async fn record_reviewer_read(
         return Err(not_found());
     }
     Ok(())
+}
+
+/// Resolves `(target_revision, max_revision, ReadScope)` for a program manager or reviewer
+/// detail read, recording reviewer read events against the matching open engagement(s).
+pub(crate) async fn resolve_detail_read<'a>(
+    connection: &mut PgConnection,
+    member: &'a Member,
+    reader: Reader,
+    target: PinTarget,
+    record_id: i64,
+    query: &'a ReadRecordQuery,
+) -> Result<(Option<i32>, Option<i32>, ReadScope<'a>), ApiFailure> {
+    let (requested_rev, engagement_id) = query.validate()?;
+    match reader {
+        Reader::Operator => {
+            if let Some(eid) = engagement_id {
+                let Some(pinned_rev) = pinned_revision_for_engagement(
+                    connection,
+                    member,
+                    Reader::Operator,
+                    target,
+                    eid,
+                    record_id,
+                )
+                .await?
+                else {
+                    return Err(not_found());
+                };
+                if requested_rev.is_some_and(|rev| rev != pinned_rev) {
+                    return Err(not_found());
+                }
+                Ok((
+                    Some(pinned_rev),
+                    Some(pinned_rev),
+                    ReadScope::Engagement(eid),
+                ))
+            } else {
+                Ok((requested_rev, None, ReadScope::Operator))
+            }
+        }
+        Reader::Reviewer => {
+            if let Some(eid) = engagement_id {
+                let Some(pinned_rev) = pinned_revision_for_engagement(
+                    connection,
+                    member,
+                    Reader::Reviewer,
+                    target,
+                    eid,
+                    record_id,
+                )
+                .await?
+                else {
+                    return Err(not_found());
+                };
+                if requested_rev.is_some_and(|rev| rev != pinned_rev) {
+                    return Err(not_found());
+                }
+                record_reviewer_read(connection, member, target, record_id, Some(eid)).await?;
+                Ok((
+                    Some(pinned_rev),
+                    Some(pinned_rev),
+                    ReadScope::Engagement(eid),
+                ))
+            } else {
+                let Some(max_pinned) =
+                    pinned_revision_for_reviewer(connection, member, target, record_id).await?
+                else {
+                    return Err(not_found());
+                };
+                let target_rev = match requested_rev {
+                    Some(rev) if rev > max_pinned => return Err(not_found()),
+                    Some(rev) => rev,
+                    None => max_pinned,
+                };
+                record_reviewer_read(connection, member, target, record_id, None).await?;
+                Ok((
+                    Some(target_rev),
+                    Some(max_pinned),
+                    ReadScope::Reviewer(member),
+                ))
+            }
+        }
+    }
 }

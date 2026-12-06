@@ -6,11 +6,11 @@
 
 CREATE TABLE program_governance_cadences (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id),
-    internal_audit_interval_months integer CHECK (internal_audit_interval_months BETWEEN 1 AND 120),
+    internal_audit_interval_months integer CHECK (internal_audit_interval_months > 0),
     internal_audit_next_due_on date CHECK (internal_audit_next_due_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
-    management_review_interval_months integer CHECK (management_review_interval_months BETWEEN 1 AND 120),
+    management_review_interval_months integer CHECK (management_review_interval_months > 0),
     management_review_next_due_on date CHECK (management_review_next_due_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
-    effectiveness_check_days integer CHECK (effectiveness_check_days BETWEEN 1 AND 3650),
+    effectiveness_check_days integer CHECK (effectiveness_check_days > 0),
     updated_by_member_id text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
@@ -185,6 +185,7 @@ CREATE TABLE management_review_actions (
     workspace_id text NOT NULL,
     review_id bigint NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,
+    created_in_revision integer NOT NULL CHECK (created_in_revision > 0),
     title text NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
     description text CHECK (length(description) BETWEEN 1 AND 2000),
     owner_member_id text NOT NULL,
@@ -192,6 +193,7 @@ CREATE TABLE management_review_actions (
     status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'completed')),
     completed_by_member_id text,
     completed_at timestamptz,
+    completed_in_revision integer CHECK (completed_in_revision > 0),
     created_by_member_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     request_id text NOT NULL,
@@ -199,10 +201,21 @@ CREATE TABLE management_review_actions (
     PRIMARY KEY (workspace_id, review_id, id),
     UNIQUE (workspace_id, review_id, created_by_member_id, request_id),
     FOREIGN KEY (workspace_id, review_id) REFERENCES management_reviews (workspace_id, id),
+    FOREIGN KEY (workspace_id, review_id, created_in_revision)
+        REFERENCES management_review_revisions (workspace_id, review_id, revision),
+    FOREIGN KEY (workspace_id, review_id, completed_in_revision)
+        REFERENCES management_review_revisions (workspace_id, review_id, revision),
     CHECK (
-        (status = 'open' AND completed_by_member_id IS NULL AND completed_at IS NULL)
+        (status = 'open'
+         AND completed_by_member_id IS NULL
+         AND completed_at IS NULL
+         AND completed_in_revision IS NULL)
         OR
-        (status = 'completed' AND completed_by_member_id IS NOT NULL AND completed_at IS NOT NULL)
+        (status = 'completed'
+         AND completed_by_member_id IS NOT NULL
+         AND completed_at IS NOT NULL
+         AND completed_in_revision IS NOT NULL
+         AND completed_in_revision >= created_in_revision)
     )
 );
 

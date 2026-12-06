@@ -3070,7 +3070,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/governance/cadence",
             route_guard::put(Members(MANAGE_PROGRAM), governance::cadence::update)
-                .layer(DefaultBodyLimit::max(4 * 1024)),
+                .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/internal-audits",
@@ -3106,7 +3106,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::internal_audits::record_finding,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/management-reviews",
@@ -3118,7 +3118,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::create,
             )
-            .layer(DefaultBodyLimit::max(128 * 1024)),
+            .layer(DefaultBodyLimit::max(256 * 1024)),
         )
         .route(
             "/management-reviews/{id}",
@@ -3137,7 +3137,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::append_revision,
             )
-            .layer(DefaultBodyLimit::max(128 * 1024)),
+            .layer(DefaultBodyLimit::max(256 * 1024)),
         )
         .route(
             "/management-reviews/{id}/complete",
@@ -3145,7 +3145,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::complete,
             )
-            .layer(DefaultBodyLimit::max(4 * 1024)),
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/management-reviews/{id}/actions",
@@ -3161,12 +3161,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::complete_action,
             )
-            .layer(DefaultBodyLimit::max(4 * 1024)),
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/nonconformities",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 governance::nonconformities::list,
             )
             .post(
@@ -3178,18 +3178,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/nonconformities/{id}",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 governance::nonconformities::read,
             ),
         )
         .route(
             "/nonconformities/{id}/revisions",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 governance::nonconformities::list_revisions,
             )
             .post(
-                Members(MANAGE_PROGRAM),
+                Members(ASSIGNED_WORK),
                 governance::nonconformities::append_revision,
             )
             .layer(DefaultBodyLimit::max(64 * 1024)),
@@ -3200,7 +3200,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::nonconformities::record_effectiveness_review,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
 }
 

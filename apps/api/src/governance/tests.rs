@@ -578,7 +578,7 @@ async fn ian99_full_success_flow_audit_nonconformity_review_and_engagement_selec
             "workspaceId": workspace,
             "memberId": "priya",
             "requestId": "mr-1-complete",
-            "expectedRevision": 2
+            "expectedRevision": 4
         }),
     )
     .await;
@@ -591,7 +591,7 @@ async fn ian99_full_success_flow_audit_nonconformity_review_and_engagement_selec
         &format!("/api/management-reviews/{review_id}/revisions"),
         &priya,
         json!({
-            "expectedRevision": 3,
+            "expectedRevision": 5,
             "workspaceId": workspace,
             "memberId": "priya",
             "requestId": "mr-1-rev4",
@@ -1357,13 +1357,13 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Mutate selected records AFTER pinning (rev 2 + post-pin finding + post-pin effectiveness review).
+    // Mutate selected records AFTER pinning (post-pin revision + finding + effectiveness review).
     let (status, _) = post(
         &app,
         &format!("/api/internal-audits/{}/revisions", audit_ids[0]),
         &op_a,
         json!({
-            "expectedRevision": 1,
+            "expectedRevision": 2,
             "workspaceId": ws_a,
             "memberId": "op-a",
             "requestId": "a1-rev2",
@@ -1447,12 +1447,12 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // Reviewer sees ONLY selected records pinned at revision 1.
+    // Reviewer sees ONLY selected records pinned at their selection-time revisions.
     let (status, rev_audits) = get(&app, "/api/internal-audits", &reviewer_a).await;
     assert_eq!(status, StatusCode::OK, "{rev_audits}");
     assert_eq!(rev_audits["audits"].as_array().unwrap().len(), 1);
     assert_eq!(rev_audits["audits"][0]["id"], audit_ids[0]);
-    assert_eq!(rev_audits["audits"][0]["revision"], 1);
+    assert_eq!(rev_audits["audits"][0]["revision"], 2);
     assert_eq!(rev_audits["audits"][0]["title"], "Selected Audit");
 
     let (status, rev_audit_detail) = get(
@@ -1462,7 +1462,7 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{rev_audit_detail}");
-    assert_eq!(rev_audit_detail["audit"]["revision"], 1);
+    assert_eq!(rev_audit_detail["audit"]["revision"], 2);
     assert_eq!(
         rev_audit_detail["audit"]["findings"]
             .as_array()
@@ -1482,7 +1482,7 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{rev_audit_revs}");
-    assert_eq!(rev_audit_revs["revisions"].as_array().unwrap().len(), 1);
+    assert_eq!(rev_audit_revs["revisions"].as_array().unwrap().len(), 2);
 
     let (status, rev_reviews) = get(&app, "/api/management-reviews", &reviewer_a).await;
     assert_eq!(status, StatusCode::OK, "{rev_reviews}");
@@ -1610,7 +1610,7 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
         get(&app, "/api/governance/cadence", &reviewer_a).await,
         forbidden
     );
-    for cookie in [&tester_a, &participant_a, &control_owner_a] {
+    for cookie in [&tester_a, &participant_a] {
         for path in [
             "/api/governance/cadence",
             "/api/internal-audits",
@@ -1620,6 +1620,17 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
             assert_eq!(get(&app, path, cookie).await, forbidden, "{path}");
         }
     }
+    for path in [
+        "/api/governance/cadence",
+        "/api/internal-audits",
+        "/api/management-reviews",
+    ] {
+        assert_eq!(get(&app, path, &control_owner_a).await, forbidden, "{path}");
+    }
+    let (status, owner_ncs) = get(&app, "/api/nonconformities", &control_owner_a).await;
+    assert_eq!(status, StatusCode::OK, "{owner_ncs}");
+    assert_eq!(owner_ncs["total"], 0, "{owner_ncs}");
+    assert!(owner_ncs["nonconformities"].as_array().unwrap().is_empty());
 
     // Reviewer read events were recorded against the open engagement.
     let read_events: Vec<String> = sqlx::query_scalar(
@@ -1897,13 +1908,13 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Mutate selected audit & selected NC after pinning (post-pin rev 2 must not leak to reviewer).
+    // Mutate selected audit & selected NC after pinning (post-pin revisions must not leak to reviewer).
     let (status, _) = post(
         &app,
         &format!("/api/internal-audits/{audit_sel_id}/revisions"),
         &priya,
         json!({
-            "expectedRevision": 1,
+            "expectedRevision": 2,
             "workspaceId": workspace,
             "memberId": "priya",
             "requestId": "iso-audit-selected-rev2",
@@ -3368,4 +3379,552 @@ async fn nonconformity_due_date_rule_matches_across_prior_day_exception_and_revi
         json!(expected_default_due)
     );
     assert!(restored_readback["nonconformity"]["dueReason"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn cadence_accepts_unbounded_calendar_intervals_and_management_review_accepts_large_payload()
+{
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let today = today(&pool).await;
+
+    // Seed a completed audit and management review so interval-only due SQL exercises the PG path.
+    let completed_day = days_ago(today, 30);
+    let (status, _) = post(
+        &app,
+        "/api/internal-audits",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "cap-ia-1",
+            "title": "Prior Audit For Long Interval",
+            "scope": "ISMS scope",
+            "criteria": "ISO 27001",
+            "plannedDate": completed_day,
+            "status": "completed",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent.",
+            "auditDate": completed_day,
+            "areasCovered": "Access controls",
+            "evidenceReviewed": "Logs"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, mr) = post(
+        &app,
+        "/api/management-reviews",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "cap-mr-1",
+            "title": "Prior Review For Long Interval",
+            "reviewDate": completed_day,
+            "attendees": [{ "memberId": "priya", "name": "Priya Shah", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr}");
+    let mr_id = mr["review"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/complete"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "cap-mr-1-complete",
+            "expectedRevision": 1
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Intervals above the old invented 120-month / 3650-day caps succeed cleanly.
+    let (status, cadence) = put(
+        &app,
+        "/api/governance/cadence",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "internalAuditIntervalMonths": 240,
+            "managementReviewIntervalMonths": 240,
+            "effectivenessCheckDays": 5000
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cadence}");
+    assert_eq!(cadence["cadence"]["internalAudit"]["intervalMonths"], 240);
+    assert_eq!(
+        cadence["cadence"]["managementReview"]["intervalMonths"],
+        240
+    );
+    assert_eq!(cadence["cadence"]["effectivenessCheckDays"], 5000);
+    assert!(cadence["cadence"]["internalAudit"]["nextDueOn"].is_string());
+    assert!(cadence["cadence"]["managementReview"]["nextDueOn"].is_string());
+
+    // Queue and readiness queries handle > 120 month intervals without date overflow.
+    let (status, work) = get(&app, "/api/my-work", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    let (status, attention) = get(&app, "/api/workspace/readiness/needs-attention", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{attention}");
+
+    // Zero, negative, and calendar-overflow values are refused with 400 invalid_request.
+    for invalid_payload in [
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "internalAuditIntervalMonths": 0
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "managementReviewIntervalMonths": 0
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "effectivenessCheckDays": 0
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "internalAuditIntervalMonths": 1_000_000
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "managementReviewIntervalMonths": 1_000_000
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "effectivenessCheckDays": 5_000_000
+        }),
+    ] {
+        let (status, body) = put(&app, "/api/governance/cadence", &priya, invalid_payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], "invalid_request");
+    }
+
+    // Management review accepts a valid payload well above 128 KiB without 413 Payload Too Large.
+    let long_text = "a".repeat(2000);
+    let decisions: Vec<Value> = (0..50)
+        .map(|_| {
+            json!({
+                "category": "continual_improvement",
+                "summary": &long_text
+            })
+        })
+        .collect();
+    let inputs: Vec<Value> = [
+        "prior_actions",
+        "context_and_scope_changes",
+        "performance_and_control_health",
+        "incidents_and_exercises",
+        "audit_results_and_nonconformities",
+        "risk_assessment_and_exceptions",
+        "supplier_security",
+        "stakeholder_feedback_and_improvement",
+    ]
+    .into_iter()
+    .map(|key| {
+        json!({
+            "key": key,
+            "status": "addressed",
+            "summary": &long_text
+        })
+    })
+    .collect();
+    let attendees: Vec<Value> = (0..50)
+        .map(|i| {
+            json!({
+                "name": format!("Executive Attendee {i:02} {}", "x".repeat(80)),
+                "roleTitle": format!("Leadership Representative {i:02} {}", "y".repeat(80))
+            })
+        })
+        .collect();
+    let large_body = json!({
+        "workspaceId": workspace,
+        "memberId": "priya",
+        "requestId": "mr-large-payload",
+        "title": "Annual Comprehensive Management Review",
+        "reviewDate": today,
+        "attendees": attendees,
+        "inputs": inputs,
+        "decisions": decisions,
+        "summary": &long_text
+    });
+    assert!(
+        large_body.to_string().len() > 128 * 1024,
+        "payload must exceed old 128 KiB cap"
+    );
+    let (status, created_large) = post(&app, "/api/management-reviews", &priya, large_body).await;
+    assert_eq!(status, StatusCode::CREATED, "{created_large}");
+    assert_eq!(
+        created_large["review"]["decisions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        50
+    );
+    assert_eq!(
+        created_large["review"]["attendees"]
+            .as_array()
+            .unwrap()
+            .len(),
+        50
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn detail_read_supports_pinned_revision_and_engagement_scope_across_multiple_engagements() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let op = sign_in_as(&pool, &app, &workspace, "op", Role::Operator, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "rev", Role::Reviewer, &[]).await;
+    let owner = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let today = today(&pool).await;
+
+    // Create rev 1 of an internal audit, a management review, and a nonconformity owned by `owner`.
+    let (status, ia) = post(
+        &app,
+        "/api/internal-audits",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-ia-1",
+            "title": "Audit Rev 1",
+            "scope": "Initial scope",
+            "criteria": "ISO 27001",
+            "plannedDate": today,
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ia}");
+    let ia_id = ia["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mr) = post(
+        &app,
+        "/api/management-reviews",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-mr-1",
+            "title": "Review Rev 1",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "op", "name": "Op", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr}");
+    let mr_id = mr["review"]["id"].as_str().unwrap().to_owned();
+
+    let (status, nc) = post(
+        &app,
+        "/api/nonconformities",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-nc-1",
+            "sourceKind": "incident",
+            "title": "NC Rev 1",
+            "description": "Initial NC description.",
+            "severity": "medium",
+            "ownerMemberId": "owner",
+            "discoveredOn": today
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nc}");
+    let nc_id = nc["nonconformity"]["id"].as_str().unwrap().to_owned();
+
+    // Engagement A pins rev 1 of all three records and is released to `rev`.
+    let (status, eng_a) = post(
+        &app,
+        "/api/audit-engagements",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-eng-a",
+            "title": "Engagement A",
+            "reviewerMemberId": "rev",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_a}");
+    let eng_a_id = eng_a["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_a_id}/release"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Advance all three records after Engagement A pinned rev 1.
+    let (status, _) = post(
+        &app,
+        &format!("/api/internal-audits/{ia_id}/revisions"),
+        &op,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-ia-rev2",
+            "title": "Audit Rev 2",
+            "scope": "Expanded scope",
+            "criteria": "ISO 27001",
+            "plannedDate": today,
+            "status": "in_progress",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = post(
+        &app,
+        &format!("/api/internal-audits/{ia_id}/findings"),
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-ia-f1",
+            "grade": "observation",
+            "title": "Post-EngA finding",
+            "description": "Added after Engagement A pinned rev 1."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, _) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/revisions"),
+        &op,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-mr-rev2",
+            "title": "Review Rev 2",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "op", "name": "Op", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/actions"),
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-mr-a1",
+            "title": "Post-EngA action",
+            "ownerMemberId": "op",
+            "dueOn": days_ahead(today, 30)
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, _) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/revisions"),
+        &op,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-nc-rev2",
+            "title": "NC Rev 2",
+            "description": "Updated NC description.",
+            "ownerMemberId": "owner",
+            "dueOn": days_ahead(today, 90),
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Engagement B pins the newer revisions (IA rev 3, MR rev 3, NC rev 2) for the same reviewer.
+    let (status, eng_b) = post(
+        &app,
+        "/api/audit-engagements",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "pin-read-eng-b",
+            "title": "Engagement B",
+            "reviewerMemberId": "rev",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_b}");
+    let eng_b_id = eng_b["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_b_id}/release"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Both operator and multi-engagement reviewer read Engagement A's pinned rev 1 cleanly.
+    for cookie in [&op, &reviewer] {
+        let (status, ia_pinned) = get(
+            &app,
+            &format!("/api/internal-audits/{ia_id}?revision=1&engagementId={eng_a_id}"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{ia_pinned}");
+        assert_eq!(ia_pinned["audit"]["revision"], 1);
+        assert_eq!(ia_pinned["audit"]["title"], "Audit Rev 1");
+        assert_eq!(ia_pinned["audit"]["findings"], json!([]));
+
+        let (status, mr_pinned) = get(
+            &app,
+            &format!("/api/management-reviews/{mr_id}?revision=1&engagementId={eng_a_id}"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{mr_pinned}");
+        assert_eq!(mr_pinned["review"]["revision"], 1);
+        assert_eq!(mr_pinned["review"]["title"], "Review Rev 1");
+        assert_eq!(mr_pinned["review"]["actions"], json!([]));
+
+        let (status, nc_pinned) = get(
+            &app,
+            &format!("/api/nonconformities/{nc_id}?revision=1&engagementId={eng_a_id}"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{nc_pinned}");
+        assert_eq!(nc_pinned["nonconformity"]["revision"], 1);
+        assert_eq!(nc_pinned["nonconformity"]["title"], "NC Rev 1");
+
+        // Mismatched revision against Engagement A's pin returns 404.
+        let (status, _) = get(
+            &app,
+            &format!("/api/internal-audits/{ia_id}?revision=2&engagementId={eng_a_id}"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    // Reviewer read event for engagementId=eng_a was recorded only against eng_a, not eng_b.
+    let eng_a_reads: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND member_id = 'rev'
+           AND kind = 'audit_internal_audit_read' AND audit_engagement_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&eng_a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let eng_b_reads: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND member_id = 'rev'
+           AND kind = 'audit_internal_audit_read' AND audit_engagement_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&eng_b_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(eng_a_reads, 1);
+    assert_eq!(eng_b_reads, 0);
+
+    // Without engagementId, reviewer defaults to max pinned (rev 3) and rejects rev > max_pinned.
+    let (status, rev_default) =
+        get(&app, &format!("/api/internal-audits/{ia_id}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK, "{rev_default}");
+    assert_eq!(rev_default["audit"]["revision"], 3);
+    assert_eq!(
+        rev_default["audit"]["findings"].as_array().unwrap().len(),
+        1
+    );
+    let (status, _) = get(
+        &app,
+        &format!("/api/internal-audits/{ia_id}?revision=4"),
+        &reviewer,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = get(
+        &app,
+        &format!("/api/internal-audits/{ia_id}?revision=0"),
+        &reviewer,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // AssignedOwner can read historical revision 1 of their own NC, but engagementId returns 404.
+    let (status, owner_rev1) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_id}?revision=1"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_rev1}");
+    assert_eq!(owner_rev1["nonconformity"]["revision"], 1);
+    assert_eq!(owner_rev1["nonconformity"]["title"], "NC Rev 1");
+    let (status, _) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_id}?engagementId={eng_a_id}"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

@@ -16,21 +16,29 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, ReadScope, Reader, WriteBinding, cadence, conflict,
-    constants::{CLAUSE_REF_MAX, MAX_LINKED_IDS},
-    governance_member, normalize_framework_codes, normalize_id_list, optional_text, record_event,
-    record_reviewer_read, request_digest, reviewed_by, valid_date, valid_opt_date,
+    PinTarget, ReadRecordQuery, ReadScope, Reader, WriteBinding, cadence, conflict,
+    governance_member, normalize_framework_codes, normalize_id_list, optional_text,
+    pinned_revision_for_reviewer, record_event, request_digest, resolve_detail_read, reviewed_by,
+    valid_date, valid_opt_date,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    audit_engagement::MAX_SELECTIONS,
     control_register::{
-        LATEST_CONTROL_REVISION, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found,
-        positive_id, text,
+        EXTERNAL_CODE_MAX, LATEST_CONTROL_REVISION, PAGE_SIZE, TEXT_MAX, TITLE_MAX, date_overdue,
+        invalid, not_found, positive_id, text,
     },
     people::{self, NamesPeople, PersonRef, person_json},
     valid_id,
+};
+
+const PIN_TARGET: PinTarget = PinTarget {
+    table: "audit_engagement_internal_audits",
+    id_column: "audit_id",
+    rev_column: "audit_revision",
+    read_event_kind: "audit_internal_audit_read",
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -560,13 +568,13 @@ fn normalize_audit_fields(
         scope: text(scope, TEXT_MAX)?,
         criteria: text(criteria, TEXT_MAX)?,
         framework_codes: normalize_framework_codes(framework_codes)?,
-        scope_entry_ids: normalize_id_list(scope_entry_ids, MAX_LINKED_IDS)?,
+        scope_entry_ids: normalize_id_list(scope_entry_ids, MAX_SELECTIONS)?,
         planned_date,
         status,
         auditor_member_id,
         auditor_name: text(auditor_name, TITLE_MAX)?,
         auditor_affiliation: optional_text(auditor_affiliation, TITLE_MAX)?,
-        audited_control_ids: normalize_id_list(audited_control_ids, MAX_LINKED_IDS)?,
+        audited_control_ids: normalize_id_list(audited_control_ids, MAX_SELECTIONS)?,
         independence_note: text(independence_note, TEXT_MAX)?,
         independence_conflict_reason: optional_text(independence_conflict_reason, TEXT_MAX)?,
         testing_guardrails: optional_text(testing_guardrails, TEXT_MAX)?,
@@ -729,26 +737,6 @@ fn summary_select(findings_filter: &str) -> String {
     )
 }
 
-async fn pinned_revision_for_reviewer(
-    connection: &mut PgConnection,
-    member: &Member,
-    audit_id: i64,
-) -> Result<Option<i32>, ApiFailure> {
-    sqlx::query_scalar::<_, Option<i32>>(&format!(
-        "SELECT max(selected.audit_revision)
-         FROM audit_engagement_internal_audits selected
-         WHERE selected.workspace_id = $1 AND selected.audit_id = $2
-           AND {reviewed}",
-        reviewed = reviewed_by("selected", "$3"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(audit_id)
-    .bind(&member.member_id)
-    .fetch_one(connection)
-    .await
-    .map_err(access::unavailable)
-}
-
 async fn load_findings(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -838,7 +826,7 @@ async fn load_detail(
     workspace_id: &str,
     audit_id: i64,
     target_revision: Option<i32>,
-    max_finding_revision: Option<i32>,
+    max_revision: Option<i32>,
     scope: ReadScope<'_>,
 ) -> Result<Option<InternalAuditDetail>, ApiFailure> {
     let summary = sqlx::query_as::<_, InternalAuditSummary>(&format!(
@@ -850,12 +838,11 @@ async fn load_detail(
            AND ($3::integer IS NULL OR r.revision = $3)
          ORDER BY r.revision DESC
          LIMIT 1",
-        fields = summary_select("AND ($4::integer IS NULL OR f.audit_revision <= $4)"),
+        fields = summary_select("AND f.audit_revision <= r.revision"),
     ))
     .bind(workspace_id)
     .bind(audit_id)
     .bind(target_revision)
-    .bind(max_finding_revision)
     .fetch_optional(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -869,7 +856,7 @@ async fn load_detail(
     )
     .bind(workspace_id)
     .bind(audit_id)
-    .bind(max_finding_revision)
+    .bind(max_revision)
     .fetch_one(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -936,7 +923,7 @@ async fn load_detail(
         connection,
         workspace_id,
         audit_id,
-        max_finding_revision,
+        Some(summary.revision),
         scope,
     )
     .await?;
@@ -1456,10 +1443,14 @@ pub async fn create(
 
 #[utoipa::path(
     get, path = "/api/internal-audits/{id}", operation_id = "readInternalAudit",
-    params(("id" = String, Path, description = "Internal audit ID")),
+    params(
+        ("id" = String, Path, description = "Internal audit ID"),
+        ("revision" = Option<i32>, Query, description = "Optional revision number to read"),
+        ("engagementId" = Option<String>, Query, description = "Optional audit engagement ID to read its pinned snapshot")
+    ),
     responses(
         (status = 200, description = "Internal audit detail with audited controls, scope entries and findings", body = InternalAuditResponse),
-        (status = 400, description = "Invalid internal audit ID", body = ApiError),
+        (status = 400, description = "Invalid internal audit ID or query parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or reviewer role required", body = ApiError),
         (status = 404, description = "Internal audit unavailable in this scope", body = ApiError),
@@ -1470,38 +1461,19 @@ pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    query: Result<Query<ReadRecordQuery>, QueryRejection>,
 ) -> Result<Json<InternalAuditResponse>, ApiFailure> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let audit_id = positive_id(&id)?;
-    let pinned = if reader == Reader::Reviewer {
-        let Some(rev) = pinned_revision_for_reviewer(&mut tx, &member, audit_id).await? else {
-            return Err(not_found());
-        };
-        record_reviewer_read(
-            &mut tx,
-            &member,
-            reader,
-            "audit_engagement_internal_audits",
-            "audit_id",
-            audit_id,
-            "audit_internal_audit_read",
-        )
-        .await?;
-        Some(rev)
-    } else {
-        None
-    };
-    let scope = if reader == Reader::Reviewer {
-        ReadScope::Reviewer(&member)
-    } else {
-        ReadScope::Operator
-    };
+    let Query(query) = query.map_err(|_| invalid())?;
+    let (target_revision, max_revision, scope) =
+        resolve_detail_read(&mut tx, &member, reader, PIN_TARGET, audit_id, &query).await?;
     let mut audit = load_detail(
         &mut tx,
         &member.workspace_id,
         audit_id,
-        pinned,
-        pinned,
+        target_revision,
+        max_revision,
         scope,
     )
     .await?
@@ -1545,7 +1517,9 @@ pub async fn list_revisions(
         .transpose()?;
 
     let max_rev = if reader == Reader::Reviewer {
-        let Some(rev) = pinned_revision_for_reviewer(&mut tx, &member, audit_id).await? else {
+        let Some(rev) =
+            pinned_revision_for_reviewer(&mut tx, &member, PIN_TARGET, audit_id).await?
+        else {
             return Err(not_found());
         };
         Some(rev)
@@ -1611,7 +1585,7 @@ pub async fn list_revisions(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or program management refused", body = ApiError),
         (status = 404, description = "Internal audit, auditor member, control or scope entry unavailable", body = ApiError),
-        (status = 409, description = "Stale revision, independence conflict without acknowledgement reason, or request ID reused", body = IndependenceConflictError),
+        (status = 409, description = "Internal audit already completed, stale revision, independence conflict without acknowledgement reason, or request ID reused", body = IndependenceConflictError),
         (status = 500, description = "Internal audit revision could not be recorded", body = ApiError)
     )
 )]
@@ -1698,6 +1672,9 @@ pub async fn append_revision(
         .fetch_one(&mut *tx)
         .await
         .map_err(access::unavailable)?;
+        if current_status == InternalAuditStatus::Completed {
+            return Err(conflict("internal_audit_completed").into());
+        }
         if current_rev != input.expected_revision {
             return Err(conflict("stale_revision").into());
         }
@@ -1718,8 +1695,7 @@ pub async fn append_revision(
             &conflicts,
         )
         .await?;
-        if current_status != InternalAuditStatus::Completed
-            && normalized.status == InternalAuditStatus::Completed
+        if normalized.status == InternalAuditStatus::Completed
             && let Some(audit_date) = normalized.audit_date
         {
             cadence::advance_internal_audit_next_due(
@@ -1794,7 +1770,7 @@ pub async fn record_finding(
     let title = text(&input.title, TITLE_MAX)?;
     let description = text(&input.description, TEXT_MAX)?;
     let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
-    let clause_ref = optional_text(input.clause_ref.as_deref(), CLAUSE_REF_MAX)?;
+    let clause_ref = optional_text(input.clause_ref.as_deref(), EXTERNAL_CODE_MAX)?;
     let digest = request_digest(&(
         input.grade,
         &title,
@@ -1856,6 +1832,67 @@ pub async fn record_finding(
         .fetch_one(&mut *tx)
         .await
         .map_err(access::unavailable)?;
+        let next_rev = current_rev
+            .checked_add(1)
+            .ok_or_else(|| conflict("revision_limit_reached"))?;
+        let rev_request_id = format!("finding:{}", binding.request_id);
+
+        sqlx::query(
+            "INSERT INTO internal_audit_revisions (
+                 workspace_id, audit_id, revision, title, scope, criteria, framework_codes,
+                 planned_date, status, auditor_member_id, auditor_name, auditor_affiliation,
+                 independence_note, independence_conflict_control_ids, independence_conflict_reason,
+                 independence_acknowledged_by_member_id, independence_acknowledged_at,
+                 testing_guardrails, audit_date, areas_covered, evidence_reviewed, summary,
+                 completed_by_member_id, completed_at, revised_by_member_id, request_id, request_digest
+             )
+             SELECT workspace_id, audit_id, $4, title, scope, criteria, framework_codes,
+                    planned_date, status, auditor_member_id, auditor_name, auditor_affiliation,
+                    independence_note, independence_conflict_control_ids, independence_conflict_reason,
+                    independence_acknowledged_by_member_id, independence_acknowledged_at,
+                    testing_guardrails, audit_date, areas_covered, evidence_reviewed, summary,
+                    completed_by_member_id, completed_at, $5, $6, $7
+             FROM internal_audit_revisions
+             WHERE workspace_id = $1 AND audit_id = $2 AND revision = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(audit_id)
+        .bind(current_rev)
+        .bind(next_rev)
+        .bind(&member.member_id)
+        .bind(&rev_request_id)
+        .bind(digest.as_slice())
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+
+        sqlx::query(
+            "INSERT INTO internal_audit_revision_controls (workspace_id, audit_id, revision, control_id)
+             SELECT workspace_id, audit_id, $4, control_id
+             FROM internal_audit_revision_controls
+             WHERE workspace_id = $1 AND audit_id = $2 AND revision = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(audit_id)
+        .bind(current_rev)
+        .bind(next_rev)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+
+        sqlx::query(
+            "INSERT INTO internal_audit_revision_scope_entries (workspace_id, audit_id, revision, scope_entry_id)
+             SELECT workspace_id, audit_id, $4, scope_entry_id
+             FROM internal_audit_revision_scope_entries
+             WHERE workspace_id = $1 AND audit_id = $2 AND revision = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(audit_id)
+        .bind(current_rev)
+        .bind(next_rev)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
 
         sqlx::query(
             "INSERT INTO internal_audit_findings (
@@ -1866,7 +1903,7 @@ pub async fn record_finding(
         )
         .bind(&member.workspace_id)
         .bind(audit_id)
-        .bind(current_rev)
+        .bind(next_rev)
         .bind(input.grade.as_str())
         .bind(&title)
         .bind(&description)

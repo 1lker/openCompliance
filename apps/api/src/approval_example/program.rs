@@ -846,7 +846,7 @@ async fn governance(
             write(
                 operator,
                 text::COMPLETED_REVIEW_COMPLETE_REQUEST,
-                json!({ "expectedRevision": 1 }),
+                json!({ "expectedRevision": 2 }),
             ),
         )
         .await?;

@@ -43,4 +43,5 @@ pub const SOURCES: &[&Source] = &[
     &governance::MANAGEMENT_REVIEWS,
     &governance::INTERNAL_AUDITS,
     &governance::CORRECTIVE_ACTIONS,
+    &missing_owners::CORRECTIVE_ACTIONS,
 ];
