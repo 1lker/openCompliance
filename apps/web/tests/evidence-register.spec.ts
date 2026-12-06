@@ -72,7 +72,7 @@ test("lists every request with counts that add up and filters overdue requests t
   const shown = await byState.allTextContents();
   expect(shown.map(Number).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
   await expect(page.getByRole("link", { name: "Overdue: 2 requests", exact: true })).toHaveAttribute("href", /state=overdue/);
-  await expect(page.getByRole("tab", { name: "Requests", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "true");
 
   await page.getByRole("combobox", { name: "State" }).click();
   await page.getByRole("option", { name: "Overdue", exact: true }).click();
@@ -175,7 +175,7 @@ test("a failed bulk action changes nothing and keeps the selection", async ({ pa
   await dialog.getByLabel("New due date (UTC)").fill("2027-01-15");
   await dialog.getByLabel("Reason").fill("The audit moved.");
   await dialog.getByRole("button", { name: "Change due date", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(list.getByRole("checkbox", { name: rows[1]!.prompt })).toBeChecked();
 });

@@ -573,6 +573,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::team::complete,
         audit_engagement::team::reopen,
         audit_engagement::assurance::set,
+        audit_engagement::added_evidence::add,
         audit_engagement::continuity::read,
         audit_engagement::read_check,
         audit_engagement::read_report,
@@ -1828,6 +1829,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/audit-engagements/{id}/assurance",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::assurance::set)
                 .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/evidence",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::added_evidence::add,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/continuity",

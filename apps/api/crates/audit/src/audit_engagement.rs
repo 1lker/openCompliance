@@ -60,6 +60,7 @@ macro_rules! team_open {
 }
 pub use crate::team_open;
 
+pub mod added_evidence;
 pub mod applicability_statement;
 pub mod assurance;
 pub mod continuity;

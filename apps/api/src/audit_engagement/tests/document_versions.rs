@@ -10,6 +10,7 @@ use crate::{evidence_documents::settings::DocumentLimits, evidence_store::Eviden
 
 const FIRST: &[u8] = b"%PDF-1.7 synthetic access review, version one";
 const SECOND: &[u8] = b"%PDF-1.7 synthetic access review, version two";
+const HANDBOOK: &[u8] = b"%PDF-1.7 synthetic access handbook";
 
 fn digest(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
@@ -809,4 +810,162 @@ async fn reviewer_cannot_read_a_version_that_was_not_selected() {
         .await;
         assert_eq!(status, refused);
     }
+}
+
+/// A policy with one published revision in force from `effective_from`.
+async fn policy_in_force(f: &Fixture, request: &str, effective_from: &str) -> String {
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_policies (workspace_id, created_by_member_id, request_id, owner_member_id)
+         VALUES ($1, 'operator', $2, 'operator') RETURNING id",
+    )
+    .bind(&f.workspace)
+    .bind(request)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    for statement in [
+        "INSERT INTO program_policy_revisions (workspace_id, policy_id, revision, title, content, created_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'Access control', 'Revision 1', 'operator', NULL)",
+        "INSERT INTO program_policy_reviews (workspace_id, policy_id, revision, decision, reason, reviewed_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'approved', 'Approved', 'operator', 'review-1')",
+    ] {
+        sqlx::query(statement)
+            .bind(&f.workspace)
+            .bind(id)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
+         VALUES ($1, $2, 1, 'operator', 'publish-1', $3::date)",
+    )
+    .bind(&f.workspace)
+    .bind(id)
+    .bind(effective_from)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_operator_adds_a_policy_and_a_document_after_release_and_the_reviewer_reads_both_pinned()
+{
+    let f = fixture().await;
+    let (handbook, handbook_pin) = f.pinned_document("handbook", HANDBOOK).await;
+    let policy = policy_in_force(&f, "access-policy", "2026-01-01").await;
+    let path = format!("{ENGAGEMENTS}/{}/evidence", f.engagement);
+    let handbook_download = format!(
+        "{ENGAGEMENTS}/{}/documents/{handbook}/versions/1/download",
+        f.engagement
+    );
+    let add = |member: &str| {
+        json!({
+            "workspaceId":f.workspace, "memberId":member, "policyIds":[policy],
+            "documentVersionSelections":[{"controlId":f.control,"pinId":handbook_pin}],
+        })
+    };
+    // Before it is added, the reviewer cannot read the handbook.
+    let (status, _) = request(
+        &f.app,
+        Method::GET,
+        &handbook_download,
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, added) = call(&f.app, &path, &f.operator, Some(add("operator"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(added["id"], f.engagement);
+    let (status, detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["policies"][0]["policyId"], policy);
+    assert_eq!(detail["policies"][0]["revision"], 1);
+    let documents = detail["documentVersions"].as_array().unwrap();
+    assert_eq!(documents.len(), 2, "{detail}");
+    let pinned = documents
+        .iter()
+        .find(|item| item["documentId"] == handbook)
+        .unwrap();
+    assert_eq!(pinned["version"], 1);
+    assert_eq!(pinned["digest"], digest(HANDBOOK));
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &handbook_download,
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, HANDBOOK);
+
+    // The signed handoff carries both, and the shipped document verifies offline.
+    let (status, handoff) = f.export(&f.engagement).await;
+    assert_eq!(status, StatusCode::OK, "{handoff}");
+    assert_eq!(handoff["policies"][0]["policyId"], policy);
+    assert!(
+        verify_offline(&handoff).iter().any(
+            |(document, content)| *document == handbook && content.as_deref() == Some(HANDBOOK)
+        )
+    );
+
+    // Adding what it already holds changes nothing and logs nothing more.
+    let (status, again) = call(&f.app, &path, &f.operator, Some(add("operator"))).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND audit_engagement_id = $2 AND kind = 'audit_engagement_evidence_added'",
+    )
+    .bind(&f.workspace)
+    .bind(&f.engagement)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 1);
+
+    // A policy first in force after the period is refused with the record named.
+    let later = policy_in_force(&f, "later-policy", "2026-03-01").await;
+    let (status, refused) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({"workspaceId":f.workspace, "memberId":"operator", "policyIds":[later]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["refused"][0]["record"]["policyId"], later);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&f.app, &path, &f.auditor, Some(add("auditor"))).await,
+        wrong_role
+    );
+    let (status, _) = call(
+        &f.app,
+        &path,
+        &f.operator,
+        Some(json!({"workspaceId":f.workspace, "memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &f.app,
+        &path,
+        &f.foreign,
+        Some(json!({"workspaceId":"elsewhere", "memberId":"operator", "policyIds":[policy]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

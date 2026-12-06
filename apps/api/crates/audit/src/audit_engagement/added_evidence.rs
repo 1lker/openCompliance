@@ -1,0 +1,165 @@
+//! Policies and document versions the operator adds to an engagement after creating it. Each is
+//! pinned exactly as a selection made at creation: a policy at the revisions in force in the
+//! period, a document at the version and digest pinned to its control.
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use serde::Deserialize;
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use super::{
+    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict,
+    document_versions::{self, DocumentVersionSelection},
+    engagement_in_scope, event, invalid,
+    period::{self, CreateFailure, PeriodRecord},
+    pinned_records, policies, team,
+};
+use crate::{ApiError, ApiFailure, AppState, access, control_register::positive_id};
+
+/// Evidence to add to an engagement. Items it already holds are left as they are.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AddEngagementEvidence {
+    #[serde(flatten)]
+    actor: EngagementActor,
+    /// Policies with a published revision in force in the engagement's period or on its as-of date.
+    #[serde(default)]
+    policy_ids: Vec<String>,
+    /// Document versions pinned to controls, dated inside the engagement's period.
+    #[serde(default)]
+    document_version_selections: Vec<DocumentVersionSelection>,
+}
+
+impl AddEngagementEvidence {
+    fn normalize(&mut self) -> Result<(), ApiFailure> {
+        let mut policy_ids = self
+            .policy_ids
+            .iter()
+            .map(|id| positive_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        policy_ids.sort_unstable();
+        self.document_version_selections.sort();
+        if (policy_ids.is_empty() && self.document_version_selections.is_empty())
+            || policy_ids.len() + self.document_version_selections.len() > MAX_SELECTIONS
+            || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
+            || self
+                .document_version_selections
+                .iter()
+                .any(|selection| !selection.valid())
+            || self
+                .document_version_selections
+                .windows(2)
+                .any(|pair| pair[0] == pair[1])
+        {
+            return Err(invalid());
+        }
+        self.policy_ids = policy_ids.iter().map(i64::to_string).collect();
+        Ok(())
+    }
+}
+
+/// Whether the engagement already holds the document version this pin names.
+async fn holds_document(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    selection: &DocumentVersionSelection,
+) -> Result<bool, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM audit_engagement_document_versions held
+             JOIN control_document_pins pin
+               ON (pin.workspace_id, pin.document_id, pin.document_version)
+                = (held.workspace_id, held.document_id, held.document_version)
+             WHERE held.workspace_id = $1 AND held.engagement_id = $2
+               AND pin.control_id = $3 AND pin.id = $4)",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(positive_id(&selection.control_id)?)
+    .bind(positive_id(&selection.pin_id)?)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/evidence", operation_id = "addAuditEngagementEvidence",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    request_body = AddEngagementEvidence,
+    responses(
+        (status = 201, description = "The new items are pinned and the audit team can read them", body = AuditEngagement),
+        (status = 200, description = "The engagement already held every item", body = AuditEngagement),
+        (status = 400, description = "Invalid input: nothing to add, a repeated item or an invalid ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, role or actor binding refused", body = ApiError),
+        (status = 404, description = "The engagement or a document pin is unavailable in this scope", body = ApiError),
+        (status = 409, description = "The engagement is revoked or completed, holds 50 records, or an item falls outside its period (listed in refused)", body = period::CreateConflict),
+        (status = 500, description = "The evidence could not be added", body = ApiError)
+    )
+)]
+pub async fn add(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AddEngagementEvidence>, JsonRejection>,
+) -> Result<(StatusCode, Json<AuditEngagement>), CreateFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.actor.validate(&member)?;
+    input.normalize()?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    if engagement.revoked_at.is_some() {
+        return Err(conflict("engagement_revoked").into());
+    }
+    team::require_not_completed(&engagement)?;
+    let held = policies::selected_ids(&mut tx, &engagement).await?;
+    let policy_ids: Vec<&String> = input
+        .policy_ids
+        .iter()
+        .filter(|policy| !held.iter().any(|id| id.to_string() == **policy))
+        .collect();
+    let mut documents = Vec::new();
+    for selection in &input.document_version_selections {
+        if !holds_document(&mut tx, &engagement, selection).await? {
+            documents.push(selection);
+        }
+    }
+    if policy_ids.is_empty() && documents.is_empty() {
+        let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((StatusCode::OK, Json(engagement)));
+    }
+    if pinned_records(&mut tx, &engagement).await? + policy_ids.len() + documents.len()
+        > MAX_SELECTIONS
+    {
+        return Err(conflict("audit_selection_limit").into());
+    }
+    let records = documents
+        .iter()
+        .map(|selection| PeriodRecord::from(*selection))
+        .chain(policy_ids.iter().map(|policy_id| PeriodRecord::Policy {
+            policy_id: (*policy_id).clone(),
+        }))
+        .collect();
+    period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
+    for selection in documents {
+        document_versions::attach(&mut tx, &engagement, selection).await?;
+    }
+    for policy_id in policy_ids {
+        policies::attach(&mut tx, &engagement, policy_id).await?;
+    }
+    event(
+        &mut tx,
+        &member,
+        "audit_engagement_evidence_added",
+        AuditTarget::Engagement(&engagement.id),
+    )
+    .await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((StatusCode::CREATED, Json(engagement)))
+}
