@@ -430,6 +430,36 @@ mod tests {
     }
 
     #[test]
+    fn no_test_supports_a_requirement_of_a_pack_the_research_names_for_no_test() {
+        // Neither the connector research nor the framework research names a requirement of these
+        // packs for any test. Their starter controls name tests, so each pack had tests through
+        // them before; a mapping needs research that names the requirement for the test.
+        let unnamed = [
+            "eu-nis2",
+            "eu-dora",
+            "eu-ai-act",
+            "eu-cra",
+            "uk-gdpr",
+            "uk-cyber-essentials",
+        ];
+        for framework in unnamed {
+            assert!(
+                SHIPPED.iter().any(|rule| inherited(rule)
+                    .iter()
+                    .any(|(mapped_to, _)| mapped_to == framework)),
+                "{framework}: no starter control of a test maps to it"
+            );
+        }
+        for rule in SHIPPED {
+            let mapped: Vec<_> = direct_codes(rule.rule.id)
+                .into_iter()
+                .filter(|(framework, _)| unnamed.contains(&framework.as_str()))
+                .collect();
+            assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+        }
+    }
+
+    #[test]
     fn requirements_follow_pack_order_whatever_order_the_file_lists_them_in() {
         let rule = "github.secret-scanning-enabled";
         let shuffled = file_with(|file| {
