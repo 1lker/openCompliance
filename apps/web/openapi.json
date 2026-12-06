@@ -20390,6 +20390,229 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/{id}/acceptances": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::acceptances"
+        ],
+        "operationId": "proposeRiskAcceptance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeRiskAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original proposal for an identical request by this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Acceptance of the risk's current revision proposed; an approver decides it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, reason (invalid_request) or review date (invalid_review_date: not after today in UTC)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The proposal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/acceptances/{acceptance_id}/decision": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::acceptances"
+        ],
+        "operationId": "decideRiskAcceptance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "acceptance_id",
+            "in": "path",
+            "description": "Acceptance ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRiskAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded decision on the acceptance, by an internal approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision or reason, or a single-operator mark on a rejection or from an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member without approval (the external auditor included), or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer or approver_is_risk_owner; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or acceptance unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "acceptance_already_decided, revision_changed (the risk was reassessed after the proposal) or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
     "/api/program/risks/{id}/revisions": {
       "get": {
         "tags": [
@@ -26548,6 +26771,31 @@
               }
             ]
           },
+          "riskAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityRiskAcceptance",
+                "description": "The acceptance a risk acceptance event proposed or decided."
+              }
+            ]
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The risk a risk acceptance event is about."
+          },
+          "riskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title of the risk revision the acceptance is for."
+          },
           "role": {
             "oneOf": [
               {
@@ -26621,6 +26869,31 @@
           }
         }
       },
+      "ActivityRiskAcceptance": {
+        "type": "object",
+        "required": [
+          "proposedBy",
+          "reasonCode",
+          "reviewOn",
+          "singleOperator"
+        ],
+        "properties": {
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reasonCode": {
+            "$ref": "#/components/schemas/RiskAcceptanceReason"
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal and a rejection."
+          }
+        }
+      },
       "AddEmailDomain": {
         "type": "object",
         "required": [
@@ -26668,6 +26941,13 @@
                   "type": "string"
                 },
                 "description": "Policies with a published revision in force in the engagement's period or on its as-of date."
+              },
+              "riskIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Risks of the register, each pinned at its current revision; the audit team reads them with\ntheir acceptance."
               }
             }
           }
@@ -28323,6 +28603,13 @@
               "$ref": "#/components/schemas/EngagementReviewer"
             },
             "description": "The audit team. Reviewers see the current team; operators also see removed reviewers."
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedRisk"
+            },
+            "description": "Risks at the revision pinned when each was added, with their acceptance, by risk ID."
           },
           "selections": {
             "type": "array",
@@ -33546,6 +33833,42 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approve as the exception's proposer or owner, or as the owner of a control the check is\nevidence for, without an independent approver. The decision keeps this mark."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideRiskAcceptance": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/RiskAcceptanceDecisionKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve as the acceptance's proposer or the risk's owner, without an independent approver.\nThe decision keeps this mark."
           },
           "workspaceId": {
             "type": "string"
@@ -39804,6 +40127,13 @@
               "$ref": "#/components/schemas/Report"
             }
           },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedRisk"
+            },
+            "description": "Selected risks at their pinned revisions with their acceptance: proposer, reason code,\nrationale and review date, and once decided the approver and whether they approved it\nwithout an independent approver. People are named without their membership status."
+          },
           "statementReceiptLinks": {
             "type": "array",
             "items": {
@@ -44785,9 +45115,21 @@
           "owner",
           "createdBy",
           "revisedBy",
-          "exceptions"
+          "exceptions",
+          "acceptance"
         ],
         "properties": {
+          "acceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptance",
+                "description": "The newest acceptance of the risk at or before this revision; null when none was proposed."
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -44995,6 +45337,50 @@
               "null"
             ],
             "description": "Risk the exception accepts."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProposeRiskAcceptance": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "reasonCode",
+          "reason",
+          "reviewOn"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk's current revision; its treatment must be \"accept\"."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "reasonCode": {
+            "$ref": "#/components/schemas/RiskAcceptanceReason"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC date after today on which the acceptance is reviewed."
           },
           "workspaceId": {
             "type": "string"
@@ -48560,6 +48946,129 @@
           }
         }
       },
+      "RiskAcceptance": {
+        "type": "object",
+        "description": "The newest acceptance of a risk: the proposal and, once an approver decided it, the decision.",
+        "required": [
+          "id",
+          "riskRevision",
+          "reasonCode",
+          "reason",
+          "reviewOn",
+          "proposedAt",
+          "proposedByMemberId",
+          "proposedBy",
+          "state",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceDecision"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "proposedByMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters."
+          },
+          "reasonCode": {
+            "$ref": "#/components/schemas/RiskAcceptanceReason"
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC date on which the acceptance is reviewed; past it, the risk returns to the queue."
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk revision it accepts."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RiskAcceptanceState"
+          }
+        }
+      },
+      "RiskAcceptanceDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedAt",
+          "decidedByMemberId",
+          "decidedBy",
+          "singleOperator"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decidedByMemberId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/RiskAcceptanceDecisionKind"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the risk owner approved it without an independent approver."
+          }
+        }
+      },
+      "RiskAcceptanceDecisionKind": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected"
+        ]
+      },
+      "RiskAcceptanceReason": {
+        "type": "string",
+        "description": "Why a risk is accepted: the risk acceptance reason codes of the exception and risk acceptance\nplaybook, as written there.",
+        "enum": [
+          "RESIDUAL_RISK_WITHIN_APPETITE",
+          "PROPORTIONALITY_COST_VS_IMPACT",
+          "SHARED_CLOUD_PLATFORM_LIMITATION",
+          "INSURED_OR_CONTRACTUALLY_CAPPED"
+        ]
+      },
+      "RiskAcceptanceState": {
+        "type": "string",
+        "description": "Where an acceptance stands, judged now against the risk revision of the record that lists it.",
+        "enum": [
+          "pending",
+          "approved",
+          "review_due",
+          "rejected",
+          "superseded"
+        ]
+      },
       "RiskException": {
         "type": "object",
         "required": [
@@ -49745,6 +50254,84 @@
           },
           "evidence": {
             "$ref": "#/components/schemas/ProwlerEvidence"
+          }
+        }
+      },
+      "SelectedRisk": {
+        "type": "object",
+        "description": "A selected risk at its pinned revision, with the newest acceptance of that revision or an\nearlier one.",
+        "required": [
+          "id",
+          "title",
+          "riskStatement",
+          "revision",
+          "ownerMemberId",
+          "owner",
+          "likelihood",
+          "impact",
+          "treatment",
+          "acceptance"
+        ],
+        "properties": {
+          "acceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptance"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "impact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "likelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk revision the engagement pins."
+          },
+          "riskStatement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskTreatment"
+              }
+            ]
           }
         }
       },
@@ -53178,7 +53765,9 @@
           "record_vendor_review",
           "review_policy",
           "assign_owner",
-          "open_connection"
+          "open_connection",
+          "decide_risk_acceptance",
+          "review_risk_acceptance"
         ]
       },
       "WorkGroup": {
@@ -53354,7 +53943,9 @@
           "policy_approval",
           "control_owner",
           "risk_owner",
-          "connector_attention"
+          "connector_attention",
+          "risk_acceptance_decision",
+          "risk_acceptance_review"
         ]
       },
       "WorkState": {
