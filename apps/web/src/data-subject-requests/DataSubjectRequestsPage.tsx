@@ -15,7 +15,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -56,6 +56,7 @@ import {
 } from "./route";
 import { DsrDeadlineText, DsrQueueStateText, DsrVerificationText } from "./DsrStatus";
 import type {
+  DataSubjectRequestPage,
   DataSubjectRequestSummary,
   DsrCounts,
   DsrListFilters,
@@ -217,6 +218,7 @@ export function DataSubjectRequestsPage({
     onNavigateSearch(buildDsrSearch({ ...route, openNew: false }), { replace: true });
   }, [access, onNavigateSearch, route]);
 
+  const lastGoodPageRef = useRef<{ page: DataSubjectRequestPage; loadedAt: string } | null>(null);
   const listQuery = useQuery({
     queryKey: dsrKeys.list(access, queryKey),
     queryFn: ({ signal }) => listDataSubjectRequests(filters, route.before, signal),
@@ -224,13 +226,25 @@ export function DataSubjectRequestsPage({
   });
 
   const failure = listQuery.error;
+  const scopeError = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
   useEffect(() => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+    if (scopeError) {
+      lastGoodPageRef.current = null;
       onAccessChange(failure);
     }
-  }, [failure, onAccessChange]);
+  }, [failure, onAccessChange, scopeError]);
 
-  const page = listQuery.data;
+  if (listQuery.data && !listQuery.isPlaceholderData) {
+    lastGoodPageRef.current = {
+      page: listQuery.data,
+      loadedAt: listQuery.dataUpdatedAt > 0
+        ? new Date(listQuery.dataUpdatedAt).toISOString()
+        : new Date().toISOString(),
+    };
+  }
+
+  const page = scopeError ? undefined : (listQuery.data ?? lastGoodPageRef.current?.page);
+  const lastLoadedAt = lastGoodPageRef.current?.loadedAt;
   const requests = page?.requests ?? [];
   const canManage = page ? page.canManage : hasPrivacyAccess(access);
   const canReadRequesterDetails = page ? page.canReadRequesterDetails : hasPrivacyAccess(access);
@@ -437,7 +451,7 @@ export function DataSubjectRequestsPage({
         )}
       />
 
-      {listQuery.isError && !(failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) && (
+      {listQuery.isError && !scopeError && (
         <Banner
           status="error"
           role="alert"
@@ -446,7 +460,15 @@ export function DataSubjectRequestsPage({
               {page ? "Could not refresh data subject requests" : "Could not load data subject requests"}
             </Heading>
           }
-          description={page ? "Showing the last loaded list." : "Try loading data subject requests again."}
+          description={
+            page && lastLoadedAt ? (
+              <>Showing results loaded at <DateText value={lastLoadedAt} withTime />.</>
+            ) : page ? (
+              "Showing the last loaded list."
+            ) : (
+              "Try loading data subject requests again."
+            )
+          }
           endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
         />
       )}
