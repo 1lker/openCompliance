@@ -376,6 +376,34 @@ test("Search tests stays while the next page of custom rules loads, with no ship
   await expect(search).toBeVisible();
 });
 
+test("a search that is loading or failed counts the rules still shown, never as matches", async ({ page }) => {
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/test-catalog\/custom-rules\?(?:.*&)?search=/, async (route) => {
+    await held;
+    await route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+  });
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  const count = region.getByText(/^\d+ rules?( match)?$/);
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  await expect(count).toHaveText("3 rules");
+
+  const asked = page.waitForRequest(/\/api\/test-catalog\/custom-rules\?(?:.*&)?search=KEY/);
+  await page.getByRole("textbox", { name: "Search tests" }).fill("KEY");
+  await asked;
+  // The unfiltered page stays shown while the search loads, counted as all the rules.
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  await expect(count).toHaveText("3 rules");
+  release();
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  await expect(count).toHaveText("3 rules");
+});
+
 test("custom rules read for another session are not shown, and the session is read again", async ({ page }) => {
   let sessionReads = 0;
   await page.route("**/api/session", (route) => {

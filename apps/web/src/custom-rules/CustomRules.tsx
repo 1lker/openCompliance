@@ -177,7 +177,7 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
     ];
   const retry = <Button label="Retry" variant="secondary" onClick={catalog.retry} />;
   const meta = page
-    ? `${page.total} ${page.total === 1 ? "rule" : "rules"}${catalog.searching ? " match" : ""}`
+    ? `${page.total} ${page.total === 1 ? "rule" : "rules"}${catalog.searched ? " match" : ""}`
     : undefined;
 
   return (
@@ -196,7 +196,7 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
             </VStack>
           )
       ) : page.rules.length === 0 && catalog.page === 1 ? (
-        catalog.searching
+        catalog.searched
           ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
           : (
             <EmptyState isCompact headingLevel={3} title="No custom rules yet"

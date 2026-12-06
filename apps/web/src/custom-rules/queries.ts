@@ -69,6 +69,9 @@ function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: Abo
   };
 }
 
+/** A page of the catalog's custom rules, with the search it answered. */
+type SearchedPage = CustomCatalogPage & { search: string };
+
 /**
  * The catalog's custom rules, one server page at a time. Page n reads after the cursor that ended page n - 1, so
  * the cursors of the pages before the open one are kept; a new search, and clearing one, starts again at page 1.
@@ -81,8 +84,8 @@ export function useCustomCatalog(access: WorkspaceAccess, search: string, onAcce
   const after = cursors.at(-1) ?? null;
   // No rule's title or identifier is longer than a title may be, so a longer search matches nothing.
   const searchable = [...needle].length <= TITLE_MAX_CHARS;
-  const page = useKeptPage<CustomCatalogPage>(customCatalogKeys.all(access), customCatalogKeys.page(access, needle, after),
-    (signal) => readCustomCatalog(access, after, needle, signal), onAccessChange, searchable);
+  const page = useKeptPage<SearchedPage>(customCatalogKeys.all(access), customCatalogKeys.page(access, needle, after),
+    async (signal) => ({ ...(await readCustomCatalog(access, after, needle, signal)), search: needle }), onAccessChange, searchable);
   const nextAfter = page.current?.nextAfter ?? null;
   // While a page loads the one before it is shown, and its cursor is not the next page's.
   const settled = !page.query.isPlaceholderData;
@@ -90,6 +93,11 @@ export function useCustomCatalog(access: WorkspaceAccess, search: string, onAcce
     ...page,
     searchable,
     searching: needle !== "",
+    /**
+     * Whether the rules shown answered a search. While another page or search loads, and after it fails, the page
+     * shown is one read before, so it is told by its own search, not by the one typed since.
+     */
+    searched: (searchable && page.data ? page.data.search : needle) !== "",
     page: cursors.length + 1,
     hasMore: nextAfter !== null,
     /** Moves one page forward or back; ignored while a page loads, so a cursor is never used twice. */
