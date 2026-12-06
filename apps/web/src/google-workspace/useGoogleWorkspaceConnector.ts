@@ -98,6 +98,8 @@ export function useGoogleWorkspaceConnector(
   const lifetimeRef = useRef<AbortController | null>(null);
   const consentControllerRef = useRef<AbortController | null>(null);
   const exportControllerRef = useRef<AbortController | null>(null);
+  /** The connector the screen shows, which a failed inventory read falls back to. */
+  const shownConnectorRef = useRef<Connector | undefined>(undefined);
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
@@ -110,6 +112,11 @@ export function useGoogleWorkspaceConnector(
     actionRef.current = null;
     setAction(null);
   }, []);
+
+  // Another workspace starts with no connector shown; a refresh of this one keeps it.
+  useEffect(() => {
+    shownConnectorRef.current = undefined;
+  }, [access]);
 
   useEffect(() => {
     cancelMutations();
@@ -125,7 +132,6 @@ export function useGoogleWorkspaceConnector(
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let checking = false;
-    let lastConnector: Connector | undefined;
 
     async function revalidate() {
       if (
@@ -146,12 +152,12 @@ export function useGoogleWorkspaceConnector(
         const [oidc, latestResult, connector] = await Promise.all([
           loadAuthentication(boundedSignal),
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
-          loadGoogleConnector(access, boundedSignal, lastConnector),
+          loadGoogleConnector(access, boundedSignal, shownConnectorRef.current),
         ]);
         // Read after the latest run, which refuses anyone who is not an operator here.
         const status = await loadStatus(access, boundedSignal);
         if (controller.signal.aborted) return;
-        lastConnector = connector;
+        shownConnectorRef.current = connector;
         const loadedAt = new Date().toISOString();
         setViewState({
           kind: "ready",
@@ -443,6 +449,7 @@ export function useGoogleWorkspaceConnector(
             const read = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
             const connector = (await loadInventory(access, read)).find((item) => item.provider === "google_workspace");
             if (!cancelled.aborted) {
+              shownConnectorRef.current = connector;
               setViewState((current) => (current.kind === "ready" ? { ...current, connector } : current));
             }
           } catch (failure) {

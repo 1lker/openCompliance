@@ -272,6 +272,31 @@ test("a disconnect the server completed is not undone when the read after it run
     .getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
 });
 
+test("a refresh that cannot read the inventory keeps Google Workspace disconnected after a disconnect", async ({ page }) => {
+  const server = await openGrantedGoogle(page);
+  const start = page.getByRole("button", { name: "Start collection", exact: true });
+  await expect(start).toBeEnabled();
+  await disconnectGoogle(page);
+  await expect(start).toBeDisabled();
+  await expect(fact(page, "Connection")).toHaveCount(0);
+
+  // Everything else the refresh reads has changed, so the screen shows that the refresh landed.
+  let failed = 0;
+  await page.route(inventoryPath, (route) => {
+    failed += 1;
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  server.status = googleStatusReply({ grant: null, unattended: "not_set_up" });
+  const schedule = page.getByRole("heading", { name: "Schedule", level: 3 });
+  await expect(schedule).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(schedule).toHaveCount(0);
+  expect(failed).toBeGreaterThan(0);
+  await expect(start).toBeDisabled();
+  await expect(fact(page, "Connection")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+});
+
 test("Google Workspace that the server has no settings for reads as not connected, whatever it recorded before", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: googleAccess }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
