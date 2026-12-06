@@ -51,8 +51,8 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
   "/api/workspace/setup-checklist": "the stages and their steps are the fixed set the release defines; a framework step holds one count per active framework",
   "/api/my-work": "the kinds of work a member can be asked for are the fixed set the release defines; each group's items page through /api/my-work/{group}",
-  "/api/trust-center": "the server caps the workspace's Trust Center publication records (200) and live in-use subprocessors (200)",
-  "/api/public/trust-center/{slug}": "the server caps the published Trust Center documents (200) and live in-use subprocessors (200) served on one public page",
+  "/api/trust-center": "the workspace's full Trust Center publication history and active in-use subprocessors, which operators read in full",
+  "/api/public/trust-center/{slug}": "the workspace's full set of currently published Trust Center documents and active in-use subprocessors, which visitors read in full",
 };
 
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */

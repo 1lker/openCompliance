@@ -31,8 +31,6 @@ use crate::{
 pub const BODY_LIMIT: usize = 16 * 1024;
 
 const DEFAULT_TITLE: &str = "Trust Center";
-const MAX_DOCUMENTS: i64 = 200;
-const MAX_SUBPROCESSORS: i64 = 200;
 const DIGEST_PREFIX: &str = "sha256:";
 const PUBLICATION_ID_LEN: usize = 32;
 
@@ -371,11 +369,9 @@ async fn load_subprocessors(
          WHERE v.workspace_id = $1
            AND v.processing_role = 'subprocessor'
            AND v.status = 'in_use'
-         ORDER BY lower(v.name) ASC, v.vendor_id ASC
-         LIMIT $2",
+         ORDER BY lower(v.name) ASC, v.vendor_id ASC",
     )
     .bind(workspace_id)
-    .bind(MAX_SUBPROCESSORS)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)
@@ -443,12 +439,11 @@ pub async fn overview(
     .await
     .map_err(access::unavailable)?;
     let list_sql = format!(
-        "{} WHERE t.workspace_id = $1 ORDER BY t.published_at DESC, t.id DESC LIMIT $2",
+        "{} WHERE t.workspace_id = $1 ORDER BY t.published_at DESC, t.id DESC",
         document_select_sql()
     );
     let documents: Vec<TrustCenterDocument> = sqlx::query_as::<_, StoredDocument>(&list_sql)
         .bind(&member.workspace_id)
-        .bind(MAX_DOCUMENTS)
         .fetch_all(&mut *tx)
         .await
         .map_err(access::unavailable)?
@@ -545,6 +540,19 @@ pub async fn update_settings(
     }))
 }
 
+fn matches_publish_request(
+    existing: &TrustCenterDocument,
+    document_id: i64,
+    requested_version: Option<i32>,
+    final_title: &str,
+    requested_summary: Option<&str>,
+) -> bool {
+    existing.document_id == document_id.to_string()
+        && requested_version.is_none_or(|version| version == existing.document_version)
+        && existing.public_title == final_title
+        && existing.public_summary.as_deref() == requested_summary
+}
+
 #[utoipa::path(
     post, path = "/api/trust-center/documents", operation_id = "publishTrustCenterDocument",
     request_body = PublishTrustCenterDocument,
@@ -590,13 +598,13 @@ pub async fn publish_document(
     let final_title = requested_title.unwrap_or(doc_title);
 
     if let Some(existing) = load_document_by_request(&mut tx, &member, &input.request_id).await? {
-        let same_document = existing.document_id == document_id.to_string()
-            && input
-                .version
-                .is_none_or(|version| version == existing.document_version)
-            && existing.public_title == final_title
-            && existing.public_summary == requested_summary;
-        if !same_document {
+        if !matches_publish_request(
+            &existing,
+            document_id,
+            input.version,
+            &final_title,
+            requested_summary.as_deref(),
+        ) {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
         tx.commit().await.map_err(access::unavailable)?;
@@ -658,11 +666,13 @@ pub async fn publish_document(
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
     let publication_id = &token[..PUBLICATION_ID_LEN];
 
-    sqlx::query(
+    let inserted: Option<String> = sqlx::query_scalar(
         "INSERT INTO trust_center_documents
              (workspace_id, id, document_id, document_version, content_digest,
               public_title, public_summary, published_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (workspace_id, published_by_member_id, request_id) DO NOTHING
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(publication_id)
@@ -673,9 +683,32 @@ pub async fn publish_document(
     .bind(&requested_summary)
     .bind(&member.member_id)
     .bind(&input.request_id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+
+    let Some(inserted_id) = inserted else {
+        let existing = load_document_by_request(&mut tx, &member, &input.request_id)
+            .await?
+            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        if !matches_publish_request(
+            &existing,
+            document_id,
+            input.version,
+            &final_title,
+            requested_summary.as_deref(),
+        ) {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(TrustCenterDocumentResponse {
+                access: member,
+                document: existing,
+            }),
+        ));
+    };
 
     access::event(
         &mut tx,
@@ -687,7 +720,7 @@ pub async fn publish_document(
     .await
     .map_err(access::unavailable)?;
 
-    let document = load_document(&mut tx, &member.workspace_id, publication_id)
+    let document = load_document(&mut tx, &member.workspace_id, &inserted_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -812,11 +845,9 @@ pub async fn public_view(
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (t.workspace_id, t.document_id, t.document_version, t.content_digest)
          WHERE t.workspace_id = $1 AND t.withdrawn_at IS NULL
-         ORDER BY t.published_at DESC, t.id DESC
-         LIMIT $2",
+         ORDER BY t.published_at DESC, t.id DESC",
     )
     .bind(&slug)
-    .bind(MAX_DOCUMENTS)
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
