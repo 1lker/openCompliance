@@ -12,7 +12,10 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    constants::{MAX_CSV_BYTES, MAX_CSV_ROWS},
+    constants::{
+        CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, REFERENCE_MAX,
+        TITLE_MAX,
+    },
     policy::effective_policy,
     store::{
         EFFECTIVE_STATUS_SQL, bind_session, conflict, max_found_day, record_event, record_history,
@@ -73,9 +76,6 @@ fn map_header(raw: &str) -> Option<Column> {
 
 /// RFC 4180 CSV parser rejecting NUL bytes, unclosed quotes, and trailing garbage after quotes.
 pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, &'static str> {
-    if input.len() > MAX_CSV_BYTES {
-        return Err("csv_too_large");
-    }
     let stripped = input.strip_prefix('\u{feff}').unwrap_or(input);
     if stripped.contains('\0') {
         return Err("invalid_csv");
@@ -194,16 +194,16 @@ fn derive_external_key(
     references: &[String],
 ) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(scanner_name.trim().to_ascii_lowercase().as_bytes());
+    hasher.update(scanner_name.trim().to_lowercase().as_bytes());
     hasher.update([0]);
-    hasher.update(title.trim().to_ascii_lowercase().as_bytes());
+    hasher.update(title.trim().to_lowercase().as_bytes());
     hasher.update([0]);
     if let Some(id) = scope_id {
         hasher.update(id.to_string().as_bytes());
     }
     hasher.update([0]);
     for reference in references {
-        hasher.update(reference.to_ascii_lowercase().as_bytes());
+        hasher.update(reference.to_lowercase().as_bytes());
         hasher.update([0]);
     }
     let digest: [u8; 32] = hasher.finalize().into();
@@ -288,7 +288,7 @@ async fn load_active_scope_map(
     let mut by_name = HashMap::with_capacity(rows.len());
     for (id, name) in rows {
         by_id.insert(id);
-        by_name.insert(name.trim().to_ascii_lowercase(), id);
+        by_name.insert(name.trim().to_lowercase(), id);
     }
     Ok((by_id, by_name))
 }
@@ -384,9 +384,13 @@ async fn build_import_plan(
     }
 
     let data_rows = &raw_rows[1..];
-    if data_rows.len() > MAX_CSV_ROWS {
-        return Err(api_error(StatusCode::BAD_REQUEST, "too_many_csv_rows"));
-    }
+    let has_description = columns.contains_key(&Column::Description);
+    let has_severity_scale = columns.contains_key(&Column::SeverityScale);
+    let has_cvss_score = columns.contains_key(&Column::CvssScore);
+    let has_cvss_vector = columns.contains_key(&Column::CvssVector);
+    let has_affected_scope = columns.contains_key(&Column::AffectedScope);
+    let has_references = columns.contains_key(&Column::References);
+    let has_owner = columns.contains_key(&Column::Owner);
 
     let max_day = max_found_day(connection).await?;
     let (scope_by_id, scope_by_name) =
@@ -396,7 +400,7 @@ async fn build_import_plan(
         load_existing_scanner_findings(connection, &member.workspace_id, &scanner_name).await?;
     let existing_by_key: HashMap<String, &ExistingScannerFinding> = existing_list
         .iter()
-        .map(|item| (item.external_key.to_ascii_lowercase(), item))
+        .map(|item| (item.external_key.to_lowercase(), item))
         .collect();
 
     fn cell_of<'a>(columns: &HashMap<Column, usize>, row: &'a [String], col: Column) -> &'a str {
@@ -429,7 +433,9 @@ async fn build_import_plan(
         let title = match normalize_title(cell_of(&columns, row, Column::Title)) {
             Ok(value) => Some(value),
             Err(_) => {
-                errors.push("Title is required and must be 1 to 160 characters.".to_owned());
+                errors.push(format!(
+                    "Title is required and must be 1 to {TITLE_MAX} characters."
+                ));
                 None
             }
         };
@@ -437,7 +443,9 @@ async fn build_import_plan(
         let description = match normalize_description(cell_of(&columns, row, Column::Description)) {
             Ok(value) => value,
             Err(_) => {
-                errors.push("Description must be at most 4,000 characters.".to_owned());
+                errors.push(format!(
+                    "Description must be at most {DESCRIPTION_MAX} characters."
+                ));
                 String::new()
             }
         };
@@ -453,16 +461,16 @@ async fn build_import_plan(
             };
 
         let raw_scale = cell_of(&columns, row, Column::SeverityScale).trim();
-        let severity_scale = if raw_scale.is_empty() {
-            policy.default_severity_scale
+        let explicit_severity_scale = if !has_severity_scale || raw_scale.is_empty() {
+            None
         } else {
             match SeverityScale::parse_normalized(raw_scale) {
-                Some(scale) => scale,
+                Some(scale) => Some(scale),
                 None => {
                     errors.push(
                         "Severity scale must be cvss_v3, cvss_v4, or qualitative.".to_owned(),
                     );
-                    policy.default_severity_scale
+                    None
                 }
             }
         };
@@ -489,7 +497,9 @@ async fn build_import_plan(
             match normalize_cvss_vector(Some(cell_of(&columns, row, Column::CvssVector))) {
                 Ok(value) => value,
                 Err(_) => {
-                    errors.push("CVSS vector must be at most 160 characters.".to_owned());
+                    errors.push(format!(
+                        "CVSS vector must be at most {CVSS_VECTOR_MAX} characters."
+                    ));
                     None
                 }
             };
@@ -517,7 +527,7 @@ async fn build_import_plan(
             && scope_by_id.contains(&id)
         {
             Some(id)
-        } else if let Some(&id) = scope_by_name.get(&raw_scope.to_ascii_lowercase()) {
+        } else if let Some(&id) = scope_by_name.get(&raw_scope.to_lowercase()) {
             Some(id)
         } else {
             errors.push(format!(
@@ -527,7 +537,7 @@ async fn build_import_plan(
         };
 
         let raw_owner = cell_of(&columns, row, Column::Owner).trim();
-        let (owner_member_id, owner_explicit) = if raw_owner.is_empty() {
+        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
             (default_owner.clone(), false)
         } else if operators.contains(raw_owner) {
             (raw_owner.to_owned(), true)
@@ -545,10 +555,9 @@ async fn build_import_plan(
         let references = match normalize_references(&raw_refs) {
             Ok(refs) => refs,
             Err(_) => {
-                errors.push(
-                    "References must contain at most 20 items of up to 255 characters each."
-                        .to_owned(),
-                );
+                errors.push(format!(
+                    "References must contain at most {MAX_REFERENCES} items of up to {REFERENCE_MAX} characters each."
+                ));
                 Vec::new()
             }
         };
@@ -557,7 +566,9 @@ async fn build_import_plan(
         let explicit_key = match normalize_external_key(Some(raw_key)) {
             Ok(key) => key,
             Err(_) => {
-                errors.push("External key must be at most 160 characters.".to_owned());
+                errors.push(format!(
+                    "External key must be at most {EXTERNAL_KEY_MAX} characters."
+                ));
                 None
             }
         };
@@ -574,7 +585,7 @@ async fn build_import_plan(
         };
 
         if let Some(key) = &resolved_key {
-            let lower = key.to_ascii_lowercase();
+            let lower = key.to_lowercase();
             if !seen_keys.insert(lower) {
                 errors.push(format!("Duplicate external key '{key}' in CSV file."));
             }
@@ -602,28 +613,92 @@ async fn build_import_plan(
         let found_at = found_at.expect("validated found_at");
         let external_key = resolved_key.expect("validated external_key");
         let policy_days = policy.days_for(severity);
-        let due_date = compute_due_date(found_at, policy_days)?;
 
         checked_inc(&mut valid_rows)?;
 
-        let key_lower = external_key.to_ascii_lowercase();
+        let key_lower = external_key.to_lowercase();
         if let Some(existing) = existing_by_key.get(&key_lower) {
+            if existing.effective_status != "open" && existing.effective_status != "in_progress" {
+                let existing_severity = match existing.severity.as_str() {
+                    "critical" => VulnerabilitySeverity::Critical,
+                    "high" => VulnerabilitySeverity::High,
+                    "medium" => VulnerabilitySeverity::Medium,
+                    "low" => VulnerabilitySeverity::Low,
+                    _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+                };
+                checked_inc(&mut unchanged_count)?;
+                preview_rows.push(VulnerabilityImportPreviewRow {
+                    row_number,
+                    external_key: Some(external_key),
+                    title: Some(existing.title.clone()),
+                    severity: Some(existing_severity),
+                    found_at: Some(found_at),
+                    computed_due_date: Some(existing.due_date),
+                    action: ImportRowAction::Unchanged,
+                    existing_id: Some(existing.id.to_string()),
+                    errors: Vec::new(),
+                });
+                planned_rows.push(PlannedRow::Unchanged);
+                continue;
+            }
+
+            let existing_scale = match existing.severity_scale.as_str() {
+                "cvss_v3" => SeverityScale::CvssV3,
+                "cvss_v4" => SeverityScale::CvssV4,
+                "qualitative" => SeverityScale::Qualitative,
+                _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            };
+            let effective_description = if has_description {
+                description
+            } else {
+                existing.description.clone()
+            };
+            let effective_scope_id = if has_affected_scope {
+                affected_scope_id
+            } else {
+                existing.affected_scope_id
+            };
+            let effective_severity_scale = explicit_severity_scale.unwrap_or(existing_scale);
+            let mut effective_cvss_score_tenths = if has_cvss_score {
+                cvss_score_tenths
+            } else {
+                existing.cvss_score_tenths
+            };
+            let mut effective_cvss_vector = if has_cvss_vector {
+                cvss_vector
+            } else {
+                existing.cvss_vector.clone()
+            };
+            if effective_severity_scale == SeverityScale::Qualitative {
+                if !has_cvss_score {
+                    effective_cvss_score_tenths = None;
+                }
+                if !has_cvss_vector {
+                    effective_cvss_vector = None;
+                }
+            }
             let effective_owner = if owner_explicit {
-                owner_member_id.clone()
+                owner_member_id
             } else {
                 existing.owner_member_id.clone()
             };
             let mut existing_refs = existing.references_json.clone();
             existing_refs.sort();
             existing_refs.dedup();
+            let effective_references = if has_references {
+                references
+            } else {
+                existing_refs.clone()
+            };
+
             let changed = existing.title != title
-                || existing.description != description
-                || existing.affected_scope_id != affected_scope_id
-                || existing.severity_scale != severity_scale.as_str()
-                || existing.cvss_score_tenths != cvss_score_tenths
-                || existing.cvss_vector != cvss_vector
+                || existing.description != effective_description
+                || existing.affected_scope_id != effective_scope_id
+                || existing.severity_scale != effective_severity_scale.as_str()
+                || existing.cvss_score_tenths != effective_cvss_score_tenths
+                || existing.cvss_vector != effective_cvss_vector
                 || existing.owner_member_id != effective_owner
-                || existing_refs != references;
+                || existing_refs != effective_references;
 
             let action = if changed {
                 checked_inc(&mut updated_count)?;
@@ -649,17 +724,17 @@ async fn build_import_plan(
                     row_number,
                     external_key,
                     title,
-                    description,
-                    affected_scope_id,
+                    description: effective_description,
+                    affected_scope_id: effective_scope_id,
                     severity,
-                    severity_scale,
-                    cvss_score_tenths,
-                    cvss_vector,
+                    severity_scale: effective_severity_scale,
+                    cvss_score_tenths: effective_cvss_score_tenths,
+                    cvss_vector: effective_cvss_vector,
                     found_at,
                     due_date: existing.due_date,
                     policy_days,
                     owner_member_id: effective_owner,
-                    references,
+                    references: effective_references,
                 };
                 planned_rows.push(PlannedRow::Updated {
                     existing_id: existing.id,
@@ -669,6 +744,8 @@ async fn build_import_plan(
                 planned_rows.push(PlannedRow::Unchanged);
             }
         } else {
+            let due_date = compute_due_date(found_at, policy_days)?;
+            let severity_scale = explicit_severity_scale.unwrap_or(policy.default_severity_scale);
             checked_inc(&mut new_count)?;
             preview_rows.push(VulnerabilityImportPreviewRow {
                 row_number,
@@ -706,7 +783,7 @@ async fn build_import_plan(
     let mut will_close_count: i64 = 0;
 
     for existing in &existing_list {
-        if seen_keys.contains(&existing.external_key.to_ascii_lowercase()) {
+        if seen_keys.contains(&existing.external_key.to_lowercase()) {
             continue;
         }
         // Only active findings (including expired acceptances returned to open) can be missing-from-scan candidates.
@@ -736,7 +813,7 @@ async fn build_import_plan(
         });
     }
 
-    let can_apply = error_count == 0 && valid_rows > 0;
+    let can_apply = error_count == 0 && (valid_rows > 0 || will_close_count > 0);
     let summary = VulnerabilityImportPreviewSummary {
         total_rows,
         valid_rows,
@@ -764,10 +841,11 @@ async fn build_import_plan(
     request_body = PreviewVulnerabilityImport,
     responses(
         (status = 200, description = "Dry-run preview of CSV vulnerability import with row validation and missing-finding impact", body = VulnerabilityImportPreview),
-        (status = 400, description = "Invalid CSV format, missing required columns, or size/row limits exceeded", body = ApiError),
+        (status = 400, description = "Invalid CSV format or missing required columns", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Default owner unavailable in this scope", body = ApiError),
+        (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 500, description = "Preview could not be generated", body = ApiError)
     )
 )]
@@ -825,11 +903,12 @@ struct SavedBatchRow {
     responses(
         (status = 200, description = "Original import result returned for an identical retry", body = VulnerabilityImportResult),
         (status = 201, description = "CSV vulnerability import applied idempotently", body = VulnerabilityImportResult),
-        (status = 400, description = "Invalid CSV format, invalid_csv_rows, or limits exceeded", body = ApiError),
+        (status = 400, description = "Invalid CSV format or invalid_csv_rows", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Default owner unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID already used for a different import", body = ApiError),
+        (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 500, description = "Import could not be applied", body = ApiError)
     )
 )]
@@ -937,6 +1016,7 @@ pub async fn apply(
     let mut updated_count: i64 = 0;
     let mut unchanged_count: i64 = 0;
     let mut closed_as_fixed_count: i64 = 0;
+    let today = today_utc(&mut tx).await?;
 
     for item in plan.planned_rows {
         match item {
@@ -995,6 +1075,20 @@ pub async fn apply(
                 checked_inc(&mut created_count)?;
             }
             PlannedRow::Updated { existing_id, row } => {
+                let mut locked =
+                    super::store::lock_vulnerability(&mut tx, &member.workspace_id, existing_id)
+                        .await?;
+                super::store::materialize_expired_acceptance_if_needed(
+                    &mut tx,
+                    &member,
+                    &mut locked,
+                    today,
+                )
+                .await?;
+                if locked.status != "open" && locked.status != "in_progress" {
+                    checked_inc(&mut unchanged_count)?;
+                    continue;
+                }
                 // Metadata updates NEVER move due_date, found_at, severity, or closed_timeliness.
                 let refs_json = serde_json::to_value(&row.references).map_err(|_| invalid())?;
                 sqlx::query(
@@ -1054,7 +1148,6 @@ pub async fn apply(
     }
 
     if close_missing_applied {
-        let today = today_utc(&mut tx).await?;
         for missing in &plan.missing_from_scan {
             let missing_id = positive_id(&missing.id)?;
             let mut locked =
@@ -1202,5 +1295,9 @@ mod tests {
         let k2 = derive_external_key("trivy", "openssl cve", Some(4), &["cve-2026-1".into()]);
         assert_eq!(k1, k2);
         assert!(k1.starts_with("auto-"));
+
+        let u1 = derive_external_key("Trivy", "Éclair finding", None, &[]);
+        let u2 = derive_external_key("trivy", "éclair finding", None, &[]);
+        assert_eq!(u1, u2);
     }
 }

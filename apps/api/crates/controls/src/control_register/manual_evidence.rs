@@ -101,6 +101,8 @@ fn acceptance_json(evidence: &str) -> String {
 
 /// SQL list of the review decisions that accept a submission as control evidence.
 pub(crate) const ACCEPTING_DECISIONS: &str = "'accepted','follow_up_requested'";
+/// Longest custodian document reference, in characters.
+pub(crate) const DOCUMENT_REFERENCE_MAX: usize = super::TITLE_MAX;
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -192,7 +194,7 @@ pub(super) fn validate_metadata(
 ) -> Result<(), ApiFailure> {
     *title = text(title, 160)?;
     if document_reference.is_empty()
-        || document_reference.len() > 160
+        || document_reference.len() > DOCUMENT_REFERENCE_MAX
         || !document_reference
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))

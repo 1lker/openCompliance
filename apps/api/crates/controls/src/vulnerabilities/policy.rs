@@ -11,7 +11,7 @@ use sqlx::{FromRow, PgConnection};
 use super::{
     constants::{
         DEFAULT_CRITICAL_DAYS, DEFAULT_HIGH_DAYS, DEFAULT_LOW_DAYS, DEFAULT_MEDIUM_DAYS,
-        DEFAULT_SEVERITY_SCALE, DEFAULT_SOURCE_CITATION, MAX_DEADLINE_DAYS, MIN_DEADLINE_DAYS,
+        DEFAULT_SEVERITY_SCALE, DEFAULT_SOURCE_CITATION, MIN_DEADLINE_DAYS,
     },
     store::{bind_session, conflict, record_event, request_digest},
     types::{
@@ -96,7 +96,7 @@ pub async fn effective_policy(
 }
 
 fn validate_days(days: i32) -> Result<i32, ApiFailure> {
-    if (MIN_DEADLINE_DAYS..=MAX_DEADLINE_DAYS).contains(&days) {
+    if days >= MIN_DEADLINE_DAYS {
         Ok(days)
     } else {
         Err(api_error(StatusCode::BAD_REQUEST, "invalid_deadline_days"))

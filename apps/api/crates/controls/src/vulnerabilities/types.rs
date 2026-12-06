@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::constants::{
-    CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, REASON_MAX, REFERENCE_MAX,
-    SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
+    CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, MIN_DEADLINE_DAYS,
+    REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
 };
 use crate::{
     ApiFailure,
@@ -352,7 +352,10 @@ pub struct Vulnerability {
     pub policy_days_at_recording: i32,
     pub owner_member_id: String,
     pub owner: PersonRef,
-    pub owner_active: bool,
+    /// Whether the owner is still an active operator in this workspace. Sent to operators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub owner_active: Option<bool>,
     pub status: VulnerabilityStatus,
     pub timeliness: VulnerabilityTimeliness,
     #[schema(required = true)]
@@ -485,8 +488,28 @@ pub struct VulnerabilityDetail {
     pub vulnerability: Vulnerability,
     pub acceptances: Vec<VulnerabilityAcceptance>,
     pub false_positive_proposals: Vec<FalsePositiveProposal>,
+    /// Up to 30 history entries, newest first.
     pub history: Vec<VulnerabilityHistoryEntry>,
+    /// Pass to `GET /api/vulnerabilities/{id}/history` for older entries; null when there are none.
+    #[schema(required = true)]
+    pub history_next_before: Option<String>,
     pub reviewer_selections: Vec<VulnerabilityReviewerSelection>,
+}
+
+/// Query parameters for `GET /api/vulnerabilities/{id}/history`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VulnerabilityHistoryQuery {
+    pub before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VulnerabilityHistoryPage {
+    pub access: Member,
+    pub history: Vec<VulnerabilityHistoryEntry>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
 }
 
 /// Query parameters for `GET /api/vulnerabilities`.
@@ -583,7 +606,7 @@ pub struct CreateVulnerability {
     pub source: VulnerabilitySource,
     /// Up to 160 characters after trimming.
     pub title: String,
-    /// Up to 4,000 characters after trimming.
+    /// Up to 2,000 characters after trimming.
     #[serde(default)]
     pub description: String,
     #[serde(default)]
@@ -598,7 +621,7 @@ pub struct CreateVulnerability {
     pub found_at: NaiveDate,
     pub owner_member_id: String,
     #[serde(default)]
-    #[schema(max_items = 20)]
+    #[schema(max_items = 30)]
     pub references: Vec<String>,
     #[serde(default)]
     pub scanner_name: Option<String>,
@@ -626,7 +649,7 @@ pub struct UpdateVulnerability {
     #[serde(default)]
     pub cvss_vector: Option<String>,
     #[serde(default)]
-    #[schema(max_items = 20)]
+    #[schema(max_items = 30)]
     pub references: Vec<String>,
     pub status: EditableVulnerabilityStatus,
 }
@@ -763,13 +786,13 @@ pub struct UpdateVulnerabilityPolicy {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1)]
     pub critical_days: i32,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1)]
     pub high_days: i32,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1)]
     pub medium_days: i32,
-    #[schema(minimum = 1, maximum = 3650)]
+    #[schema(minimum = 1)]
     pub low_days: i32,
     pub default_severity_scale: SeverityScale,
     pub close_missing_on_complete_scan: bool,
@@ -999,11 +1022,18 @@ pub fn normalize_references(raw: &[String]) -> Result<Vec<String>, ApiFailure> {
 
 /// Computes an immutable due date from `found_at` and policy deadline days using checked arithmetic.
 pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, ApiFailure> {
-    let days_u64 = u64::try_from(days).map_err(|_| invalid())?;
+    if days < MIN_DEADLINE_DAYS {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
+    }
+    let days_u64 = u64::try_from(days)
+        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
     let due = found_at
         .checked_add_days(chrono::Days::new(days_u64))
-        .ok_or_else(invalid)?;
-    valid_day(due)
+        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
+    if !(1..=9999).contains(&due.year()) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
+    }
+    Ok(due)
 }
 
 /// Formats a UTC calendar date as `16 Nov 2026` for human-readable history summaries.

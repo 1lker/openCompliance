@@ -264,7 +264,7 @@ pub async fn reopen(
     .map_err(access::unavailable)?;
 
     let summary = format!("Reopened: {reason}");
-    let summary_truncated: String = summary.chars().take(2000).collect();
+    let summary_truncated: String = summary.chars().take(EVIDENCE_NOTE_MAX).collect();
     record_history(
         &mut tx,
         &member,
@@ -992,7 +992,7 @@ pub async fn select_for_reviewer(
     let status = if inserted == 1 {
         let summary =
             format!("Selected for reviewer access under engagement '{engagement_title}'.");
-        let summary_truncated: String = summary.chars().take(2000).collect();
+        let summary_truncated: String = summary.chars().take(EVIDENCE_NOTE_MAX).collect();
         record_history(
             &mut tx,
             &member,
@@ -1082,7 +1082,7 @@ pub async fn unselect_for_reviewer(
         Some(title) => format!("Removed reviewer selection for engagement '{title}'."),
         None => "Removed reviewer selection for audit engagement.".to_owned(),
     };
-    let summary_truncated: String = summary.chars().take(2000).collect();
+    let summary_truncated: String = summary.chars().take(EVIDENCE_NOTE_MAX).collect();
     record_history(
         &mut tx,
         &member,

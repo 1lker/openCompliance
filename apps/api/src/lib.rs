@@ -756,6 +756,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         vulnerabilities::list,
         vulnerabilities::create,
         vulnerabilities::detail,
+        vulnerabilities::history,
         vulnerabilities::update,
         vulnerabilities::closure::fix,
         vulnerabilities::closure::reopen,
@@ -3067,12 +3068,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/vulnerabilities/import/preview",
             route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::import::preview)
-                .layer(DefaultBodyLimit::max(vulnerabilities::IMPORT_BODY_LIMIT)),
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
         )
         .route(
             "/vulnerabilities/import/apply",
             route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::import::apply)
-                .layer(DefaultBodyLimit::max(vulnerabilities::IMPORT_BODY_LIMIT)),
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
         )
         .route(
             "/vulnerabilities/{id}",
@@ -3082,6 +3089,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             )
             .post(Members(MANAGE_PROGRAM), vulnerabilities::update)
             .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/history",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                vulnerabilities::history,
+            ),
         )
         .route(
             "/vulnerabilities/{id}/fix",

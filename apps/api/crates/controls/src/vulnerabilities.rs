@@ -17,7 +17,7 @@ use crate::{
     access::{self, Role},
     api_error,
     config::DueSoonWindow,
-    control_register::{PAGE_SIZE, invalid, positive_id},
+    control_register::{invalid, positive_id},
     people, valid_id,
 };
 
@@ -28,7 +28,7 @@ pub mod policy;
 pub mod store;
 pub mod types;
 
-pub use constants::{BODY_LIMIT, IMPORT_BODY_LIMIT};
+pub use constants::BODY_LIMIT;
 pub use types::{
     AcceptanceDecision, AcceptanceDecisionKind, AcceptanceState, ApplyVulnerabilityImport,
     ClosedTimeliness, CreateVulnerability, DecideFalsePositive, DecideVulnerabilityAcceptance,
@@ -37,21 +37,23 @@ pub use types::{
     PreviewVulnerabilityImport, ProposeFalsePositive, ProposeVulnerabilityAcceptance,
     ReopenVulnerability, SelectVulnerabilityForEngagement, SeverityScale, UpdateVulnerability,
     UpdateVulnerabilityPolicy, Vulnerability, VulnerabilityAcceptance, VulnerabilityDetail,
-    VulnerabilityHistoryEntry, VulnerabilityImportApplySummary, VulnerabilityImportMissingItem,
-    VulnerabilityImportPreview, VulnerabilityImportPreviewRow, VulnerabilityImportPreviewSummary,
-    VulnerabilityImportResult, VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy,
-    VulnerabilityPolicyResponse, VulnerabilityResponse, VulnerabilityReviewerSelection,
-    VulnerabilityScopeKind, VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource,
-    VulnerabilityStatus, VulnerabilitySummary, VulnerabilityTimeliness,
+    VulnerabilityHistoryEntry, VulnerabilityHistoryPage, VulnerabilityHistoryQuery,
+    VulnerabilityImportApplySummary, VulnerabilityImportMissingItem, VulnerabilityImportPreview,
+    VulnerabilityImportPreviewRow, VulnerabilityImportPreviewSummary, VulnerabilityImportResult,
+    VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy, VulnerabilityPolicyResponse,
+    VulnerabilityResponse, VulnerabilityReviewerSelection, VulnerabilityScopeKind,
+    VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource, VulnerabilityStatus,
+    VulnerabilitySummary, VulnerabilityTimeliness,
 };
 
+use constants::PAGE_SIZE;
 use policy::effective_policy;
 use store::{
     EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay, conflict,
-    due_soon_days, load_detail, load_vulnerability, lock_vulnerability,
+    due_soon_days, load_detail, load_history_page, load_vulnerability, lock_vulnerability,
     materialize_expired_acceptance_if_needed, max_found_day, record_event, record_history,
-    request_digest, require_active_scope_entry, reviewer_visible_sql, timeliness_sql, today_utc,
-    vulnerability_fields, vulnerability_reader,
+    request_digest, require_active_scope_entry, require_readable_vulnerability,
+    reviewer_visible_sql, timeliness_sql, today_utc, vulnerability_fields, vulnerability_reader,
 };
 use types::{
     compute_due_date, format_human_date, normalize_cvss_score, normalize_cvss_vector,
@@ -129,7 +131,7 @@ pub async fn list(
 
     let mut vulnerabilities = Vec::with_capacity(rows.len().min(PAGE_SIZE));
     for row in rows {
-        vulnerabilities.push(row.into_vulnerability()?);
+        vulnerabilities.push(row.into_vulnerability(reader)?);
     }
     let next_before = if vulnerabilities.len() > PAGE_SIZE {
         vulnerabilities.truncate(PAGE_SIZE);
@@ -412,6 +414,49 @@ pub async fn detail(
     let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(detail))
+}
+
+#[utoipa::path(
+    get, path = "/api/vulnerabilities/{id}/history", operation_id = "listVulnerabilityHistory",
+    params(
+        ("id" = String, Path, description = "Vulnerability ID"),
+        ("before" = Option<String>, Query, description = "Use historyNextBefore from vulnerability detail, or nextBefore from the preceding history page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 vulnerability history entries, newest first", body = VulnerabilityHistoryPage),
+        (status = 400, description = "Invalid vulnerability ID or history cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role not allowed", body = ApiError),
+        (status = 404, description = "Vulnerability unavailable in this scope", body = ApiError),
+        (status = 500, description = "Vulnerability history could not be read", body = ApiError)
+    )
+)]
+pub async fn history(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<VulnerabilityHistoryQuery>, QueryRejection>,
+) -> Result<Json<VulnerabilityHistoryPage>, ApiFailure> {
+    let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query
+        .before
+        .as_deref()
+        .map(|value| {
+            positive_id(value).map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_cursor"))
+        })
+        .transpose()?;
+    require_readable_vulnerability(&mut tx, &member, reader, id).await?;
+    let (mut history, next_before) =
+        load_history_page(&mut tx, &member.workspace_id, id, before).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut history);
+    Ok(Json(VulnerabilityHistoryPage {
+        access: member,
+        history,
+        next_before,
+    }))
 }
 
 #[utoipa::path(

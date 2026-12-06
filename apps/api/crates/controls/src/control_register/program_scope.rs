@@ -25,7 +25,7 @@ pub mod revisions;
 
 /// Request body limit shared by every program scope write.
 pub const BODY_LIMIT: usize = 16 * 1024;
-const NAME_LIMIT: usize = 120;
+pub(crate) const NAME_LIMIT: usize = 120;
 const DESCRIPTION_LIMIT: usize = 1000;
 const REASON_LIMIT: usize = 2000;
 

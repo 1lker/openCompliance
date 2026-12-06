@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 
 use super::{
-    constants::HISTORY_LIMIT,
+    constants::PAGE_SIZE,
     types::{
         ClosedTimeliness, FalsePositiveProposal, SeverityScale, Vulnerability,
         VulnerabilityAcceptance, VulnerabilityDetail, VulnerabilityHistoryEntry,
@@ -312,7 +312,7 @@ pub struct VulnerabilityRow {
 }
 
 impl VulnerabilityRow {
-    pub fn into_vulnerability(self) -> Result<Vulnerability, ApiFailure> {
+    pub fn into_vulnerability(self, reader: Reader) -> Result<Vulnerability, ApiFailure> {
         let source = match self.source.as_str() {
             "scanner_import" => VulnerabilitySource::ScannerImport,
             "penetration_test" => VulnerabilitySource::PenetrationTest,
@@ -373,7 +373,7 @@ impl VulnerabilityRow {
             policy_days_at_recording: self.policy_days_at_recording,
             owner_member_id: self.owner_member_id,
             owner: self.owner,
-            owner_active: self.owner_active,
+            owner_active: (reader == Reader::Operator).then_some(self.owner_active),
             status,
             timeliness,
             closed_timeliness,
@@ -519,9 +519,69 @@ pub async fn load_vulnerability(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
-    let mut vulnerability = row.into_vulnerability()?;
+    let mut vulnerability = row.into_vulnerability(reader)?;
     people::as_seen_by(member.role, [&mut vulnerability]);
     Ok(vulnerability)
+}
+
+/// Verifies one vulnerability exists in the workspace and is visible to `reader`; otherwise returns 404.
+pub async fn require_readable_vulnerability(
+    connection: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    id: i64,
+) -> Result<(), ApiFailure> {
+    let visible = reviewer_visible_sql("$3");
+    sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT true
+         FROM vulnerabilities v
+         WHERE v.workspace_id = $1
+           AND v.id = $2
+           AND ($4 OR {visible})"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(reader == Reader::Operator)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    Ok(())
+}
+
+/// Loads one page of a vulnerability's history older than `before`, newest first, with the next cursor.
+pub async fn load_history_page(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    vulnerability_id: i64,
+    before: Option<i64>,
+) -> Result<(Vec<VulnerabilityHistoryEntry>, Option<String>), ApiFailure> {
+    let mut history = sqlx::query_as::<_, VulnerabilityHistoryEntry>(concat!(
+        "SELECT h.id::text AS id, h.kind, h.summary, h.actor_member_id, ",
+        person_sql!("h.workspace_id", "h.actor_member_id"),
+        " AS actor, h.recorded_at
+         FROM vulnerability_history h
+         WHERE h.workspace_id = $1
+           AND h.vulnerability_id = $2
+           AND ($3::bigint IS NULL OR h.id < $3)
+         ORDER BY h.id DESC
+         LIMIT $4"
+    ))
+    .bind(workspace_id)
+    .bind(vulnerability_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if history.len() > PAGE_SIZE {
+        history.truncate(PAGE_SIZE);
+        history.last().map(|entry| entry.id.clone())
+    } else {
+        None
+    };
+    Ok((history, next_before))
 }
 
 /// Loads full detail for one vulnerability visible to `reader`.
@@ -566,21 +626,8 @@ pub async fn load_detail(
         .map(|item| item.0)
         .collect();
 
-    let mut history = sqlx::query_as::<_, VulnerabilityHistoryEntry>(concat!(
-        "SELECT h.id::text AS id, h.kind, h.summary, h.actor_member_id, ",
-        person_sql!("h.workspace_id", "h.actor_member_id"),
-        " AS actor, h.recorded_at
-         FROM vulnerability_history h
-         WHERE h.workspace_id = $1 AND h.vulnerability_id = $2
-         ORDER BY h.id DESC
-         LIMIT $3"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(HISTORY_LIMIT)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(access::unavailable)?;
+    let (mut history, history_next_before) =
+        load_history_page(&mut *connection, &member.workspace_id, id, None).await?;
 
     // Reviewers see only their own active open audit engagements, never other engagements' titles.
     let mut reviewer_selections = sqlx::query_as::<_, VulnerabilityReviewerSelection>(&format!(
@@ -625,6 +672,7 @@ pub async fn load_detail(
         acceptances,
         false_positive_proposals,
         history,
+        history_next_before,
         reviewer_selections,
     })
 }
