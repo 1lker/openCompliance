@@ -642,11 +642,12 @@ macro_rules! policy_checks {
 }
 
 /// When a resource policy test cannot settle a Region.
-const POLICY_INSUFFICIENT: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable in a value, a negated, IfExists or set operator, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
+const POLICY_INSUFFICIENT: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable in a value, a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
 
 /// The same for a test where a wildcard or policy variable in a limiting condition fails the
-/// statement instead (KMS.5, Lambda.1).
-const POLICY_INSUFFICIENT_OPEN_WILDCARDS: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
+/// statement instead (Lambda.1); a statement that lets Amazon S3 invoke the function is
+/// unjudged the same way when its aws:SourceAccount condition is one the test cannot judge.
+const POLICY_INSUFFICIENT_OPEN_WILDCARDS: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. A statement that lets Amazon S3 invoke the function is insufficient evidence too when its aws:SourceAccount condition uses a negated, IfExists or set operator, or has an empty value list. The result names the call or the condition key, the resource and every Region that could not be read.";
 
 pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
     QUEUE_POLICY,
@@ -706,7 +707,7 @@ pub const CATALOG_FUNCTION_POLICY: CatalogRule = catalog(
         checks: policy_checks!(
             "The resource-based policy of every Lambda function in each selected Region (Security Hub CSPM Lambda.1); policies of published versions and aliases are not read.",
             open,
-            "lambda:FunctionUrlAuthType and lambda:InvokedViaFunctionUrl say how a caller reaches the function, never who it is, so they never limit a statement. A statement that lets Amazon S3 (s3.amazonaws.com) invoke the function fails unless aws:SourceAccount names the bucket owner with a fixed value."
+            "lambda:FunctionUrlAuthType and lambda:InvokedViaFunctionUrl say how a caller reaches the function, never who it is, so they never limit a statement. A statement that lets Amazon S3 (s3.amazonaws.com) invoke the function fails unless aws:SourceAccount names the bucket owner with a fixed value; when its aws:SourceAccount condition uses a negated, IfExists or set operator, or has an empty value list, the test cannot judge it and the result is insufficient evidence."
         ),
         passes_when: "No function policy has such a statement, or a function has no policy.",
         fails_when: "A function policy allows everyone without such a condition, or lets Amazon S3 invoke the function without aws:SourceAccount or with a wildcard or policy variable as its value; the result names the function and the statement.",
