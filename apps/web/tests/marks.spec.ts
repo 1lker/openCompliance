@@ -199,7 +199,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(shown).toHaveCount(1);
     const themes = filesOf("framework", file.framework).map((asset) => asset.theme);
     await expect(shown).toHaveAttribute("data-appearance", themes.includes("any") ? "any" : mode);
-    await expectServedAsShipped(page, page.getByRole("table"), "framework", file.framework);
+    await expectServedAsShipped(page, markOf(name).locator("img"), filesOf("framework", file.framework));
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
@@ -331,22 +331,26 @@ const githubFiles = filesOf("connector", "github");
 const fileFor = (id: Appearance) => githubFiles.find((asset) => asset.theme === id)!;
 
 /**
- * Every image of one framework's or connector's mark in `scope` decodes, is the appearance the manifest lists it
- * for, and is, as the build serves it, the file in the asset set byte for byte.
+ * Every image in `images` decodes, is the appearance the manifest lists its file for, and is, as the build serves it,
+ * the file in the asset set byte for byte. `expected` are the files these images are, each drawn once; the build
+ * serves a file as its name and a hash.
  */
-async function expectServedAsShipped(page: Page, scope: Locator, kind: "framework" | "connector", id: string) {
-  const expected = filesOf(kind, id);
-  const images = scope.locator("[data-mark] img");
+async function expectServedAsShipped(page: Page, images: Locator, expected: typeof markAssets) {
   await expect(images).toHaveCount(expected.length);
   await expect.poll(() => images.evaluateAll((items) => Promise.all(items.map((item) => (item as HTMLImageElement).decode().then(() => true, () => false))))).toEqual(expected.map(() => true));
   const shown = await images.evaluateAll((items) => items.map((item) => ({ src: (item as HTMLImageElement).currentSrc, appearance: (item as HTMLImageElement).dataset.appearance })));
-  for (const [index, image] of shown.entries()) {
-    const asset = expected[index]!;
-    expect(image.appearance, asset.file).toBe(asset.theme);
-    const served = await page.request.get(image.src);
-    expect(served.ok(), asset.file).toBe(true);
-    expect(sha256(await served.body()), asset.file).toBe(sha256(readFileSync(join(assetsDir, asset.file))));
+  const used = new Set<string>();
+  for (const image of shown) {
+    const served = new URL(image.src).pathname.split("/").pop() ?? "";
+    const asset = expected.find(({ file }) => served.startsWith(`${file.replace(/\.[^.]+$/, "")}-`) && served.endsWith(file.slice(file.lastIndexOf("."))));
+    expect(asset, served).toBeDefined();
+    used.add(asset!.file);
+    expect(image.appearance, asset!.file).toBe(asset!.theme);
+    const response = await page.request.get(image.src);
+    expect(response.ok(), asset!.file).toBe(true);
+    expect(sha256(await response.body()), asset!.file).toBe(sha256(readFileSync(join(assetsDir, asset!.file))));
   }
+  expect(used.size).toBe(expected.length);
 }
 
 /** Every appearance mode against the operating system's scheme, and the file each one draws. */
@@ -366,8 +370,9 @@ for (const { mode, os, shows } of appearances) {
     if (mode === "system") await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
     else await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
 
-    const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]");
-    await expectMarked(mark.getByText("GitHub", { exact: true }), "file");
+    const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
+    const mark = markOf(name);
+    await expectMarked(name, "file");
 
     // Both files are in the page; the one for this appearance is drawn and it decoded as an image, the other is hidden.
     await expect(mark.locator("img")).toHaveCount(githubFiles.length);
@@ -379,7 +384,7 @@ for (const { mode, os, shows } of appearances) {
     }));
 
     // The file in the asset set, and the file the build serves, are the same bytes.
-    await expectServedAsShipped(page, page.getByRole("table", { name: "Connectors" }), "connector", "github");
+    await expectServedAsShipped(page, mark.locator("img"), githubFiles);
 
     // Drawn at the file's own proportions (its entry's view box), with no filter and no fade.
     const published = fileFor(shows);
@@ -389,24 +394,20 @@ for (const { mode, os, shows } of appearances) {
   });
 }
 
-/** Every owner's file, for both appearances, is served as shipped and decodes: each connector the manifest draws as a file, in the Connectors table. */
+/** Every owner's file, for both appearances, is served as shipped and decodes: the Connectors table lists every connector. */
 test("every connector's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
-  const providers = Object.entries(connectorMarks).filter(([, mark]) => mark.decision === "file").map(([provider]) => provider as Connector["provider"]);
-  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
-    json: { access: operator, connectors: providers.map((provider) => ({ ...github, provider, resources: [`${provider}-resource`] })) },
-  }));
+  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
   await open(page, "light", "/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
-  await expect(table.locator("[data-mark]")).toHaveCount(providers.length);
-  for (const [index, provider] of providers.entries()) {
-    await expectServedAsShipped(page, table.locator("tbody tr").nth(index), "connector", provider);
-  }
+  const expected = markAssets.filter((asset) => asset.kind === "connector");
+  await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
 });
 
 test("the name beside GitHub's file stays where it is while the file is still arriving", { tag: "@matrix" }, async ({ page }) => {
   let release = () => {};
   const arrived = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(new RegExp(githubFiles.map((asset) => asset.file.replace(/\.[^.]+$/, "")).join("|") + "-?.*\\.svg"), async (route) => {
+  const stems = githubFiles.map((asset) => asset.file.replace(/\.[^.]+$/, ""));
+  await page.route(new RegExp(`(?:${stems.join("|")})-[^/]*$`), async (route) => {
     await arrived;
     await route.continue();
   });
@@ -416,9 +417,10 @@ test("the name beside GitHub's file stays where it is while the file is still ar
   await expect(name).toBeVisible();
   const waiting = await name.boundingBox();
   release();
-  await expect(page.getByRole("table", { name: "Connectors" }).locator("img:visible")).toHaveJSProperty("complete", true);
+  await expect(markOf(name).locator("img:visible")).toHaveJSProperty("complete", true);
   const arrivedAt = await name.boundingBox();
   expect(arrivedAt?.x).toBeCloseTo(waiting?.x ?? -1, 0);
+  expect(arrivedAt?.y).toBeCloseTo(waiting?.y ?? -1, 0);
 });
 
 test("at 768 px in dark mode the framework mark and the connector's dark file draw before their names", { tag: "@matrix" }, async ({ page }) => {
@@ -436,9 +438,9 @@ test("at 768 px in dark mode the framework mark and the connector's dark file dr
   }
 
   await page.goto("/?view=connectors");
-  const connectors = page.getByRole("table", { name: "Connectors" });
-  await expectMarked(connectors.getByText("GitHub", { exact: true }), manifestForm("connector", "github"));
-  await expect(connectors.locator("img:visible")).toHaveAttribute("data-appearance", "dark");
+  const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
+  await expectMarked(name, manifestForm("connector", "github"));
+  await expect(markOf(name).locator("img:visible")).toHaveAttribute("data-appearance", "dark");
 });
 
 for (const mode of ["light", "dark"] as const) {
