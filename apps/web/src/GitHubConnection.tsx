@@ -1,15 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { ConnectionFacts } from "./connectors/ConnectionFacts";
+import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, type Connector } from "./connectors/transport";
 import { ControlApiError } from "./controls/transport";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
@@ -27,7 +28,9 @@ import { useRepositories } from "./github-connection/useRepositories";
 import { useSettingsTests } from "./github-connection/useSettingsTests";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
+import { DateText } from "./ui/DateText";
 import { NotSetUp } from "./ui/NotSetUp";
+import { PageHeaderActions, PageHeaderMenu } from "./ui/PageHeader";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
@@ -83,7 +86,10 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
 
 function sameConnector(previous: Connector | undefined, next: Connector | undefined) {
   const facts = (connector: Connector | undefined) =>
-    JSON.stringify([connector?.collection, connector?.disconnected, connector?.collectedResource]);
+    JSON.stringify([
+      connector?.collection, connector?.disconnected, connector?.collectedResource, connector?.secretProblem,
+      connector?.health, connector?.healthReason, connector?.lastRunCoverage, connector?.lastCompleteRunAt,
+    ]);
   return facts(previous) === facts(next);
 }
 
@@ -195,17 +201,32 @@ function ConfiguredView({
   const blocked = collectionBlock(connector) !== undefined;
   return (
     <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
-      <VStack gap={6} maxWidth="26rem">
-        {connector && <CollectionNotice connector={connector} />}
-        {connection.repository && bootstrapRead && (
-          <MetadataList label={{ position: "top" }}>
+      <PageHeaderActions>
+        <PageHeaderMenu label="More GitHub connection actions"
+          items={[{ label: "Manage connectors", href: views.connectors.href }]} />
+      </PageHeaderActions>
+      {connector && collectionBlock(connector) && (
+        <VStack maxWidth="26rem"><CollectionNotice connector={connector} /></VStack>
+      )}
+      {((connector && connector.collection !== "disconnected") || (connection.repository && bootstrapRead)) && (
+        <ConnectionFacts>
+          {connector && connector.collection !== "disconnected" && (
+            <>
+              <MetadataListItem label="Connection">
+                <ConnectionStateText connector={connector} />
+              </MetadataListItem>
+              <MetadataListItem label="Last complete run">
+                {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
+              </MetadataListItem>
+            </>
+          )}
+          {connection.repository && bootstrapRead && (
             <MetadataListItem label="Repository">
               <Code>{connection.repository}</Code>
             </MetadataListItem>
-          </MetadataList>
-        )}
-        <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
-      </VStack>
+          )}
+        </ConnectionFacts>
+      )}
       <GitHubRepositories scope={connection} repositories={repositories} onAccessFailure={onAccessFailure} />
       <SettingsTests tests={settingsTests} />
       <VStack gap={6} maxWidth="26rem">

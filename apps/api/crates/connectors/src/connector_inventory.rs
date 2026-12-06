@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiFailure, api_error,
     connector_contract::{
-        Provider,
+        CoverageReason, Provider,
         health::{self, HealthState},
     },
     people::PersonRef,
@@ -238,6 +238,12 @@ pub struct Connector {
     provider: Provider,
     collection: CollectionState,
     health: Health,
+    /// The provider's reason category for a degraded or failing health, as the latest
+    /// validation or run recorded it: a permission missing, the source unreachable, a rate
+    /// limit or an incomplete listing. Null for any other health, and for a credential the
+    /// provider refused, which records no category.
+    #[schema(required = true)]
+    health_reason: Option<CoverageReason>,
     /// Repositories for GitHub; the customer for Google Workspace.
     resources: Vec<String>,
     secret_reference: SecretReference,
@@ -319,10 +325,15 @@ pub async fn describe(
             by: row.disconnected_by.clone()?,
         })
     });
-    let health = if disconnected.is_some() {
-        Health::Disconnected
+    let (health, health_reason) = if disconnected.is_some() {
+        (Health::Disconnected, None)
     } else {
-        Health::from_recorded(health::current(connection, workspace, provider).await?)
+        let latest = health::latest(connection, workspace, provider).await?;
+        let health = Health::from_recorded(latest.state);
+        let reason = latest
+            .reason
+            .filter(|_| matches!(health, Health::Degraded | Health::Failing));
+        (health, reason)
     };
     let connected = disconnected.is_none();
     let collected_resource = bootstrap
@@ -344,6 +355,7 @@ pub async fn describe(
             CollectionState::Disconnected
         },
         health,
+        health_reason,
         resources,
         secret_reference,
         previous_secret_reference: row

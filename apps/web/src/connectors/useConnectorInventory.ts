@@ -16,7 +16,7 @@ const refusals: Record<string, string> = {
   secret_directory_not_configured: "Set OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY on the server to rotate references here.",
   secret_reference_refused: "Use a file name or path inside the connector secret directory.",
   secret_reference_unreadable: "No readable credential was found at this reference.",
-  secret_reference_unverified: "The new credential did not reach every selected repository. The current reference stays in use.",
+  secret_reference_unverified: "GitHub could not verify the new credential. The current reference stays in use.",
   invalid_request: "Enter each repository as owner/name.",
 };
 const GENERIC = "The change was not saved. Try again.";
