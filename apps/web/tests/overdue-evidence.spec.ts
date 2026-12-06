@@ -176,7 +176,9 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await overdue.getByRole("radio", { name: "All overdue", exact: true }).press("Enter");
   await expect(links).toHaveText([old.prompt, second.prompt, former.prompt]);
   const inactive = overdue.getByRole("listitem").filter({ hasText: former.prompt });
-  await expect(inactive).toContainText("Marco Alvarez (left the workspace)");
+  await expect(inactive).toContainText("Marco Alvarez");
+  await expect(inactive).toContainText("Assignee");
+  await expect(inactive).toContainText("Left the workspace");
   await expect(inactive).not.toContainText(former.assigneeMemberId);
   await expect(overdue.getByRole("radio", { name: "All overdue", exact: true })).toBeFocused();
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
@@ -285,7 +287,9 @@ test("withholds malformed ordered rows and inconsistent terminal totals", async 
   });
   await page.goto("/");
   const overdue = panel(page);
-  const unavailable = overdue.getByRole("alert").filter({ hasText: "Overdue evidence requests are unavailable." });
+  const unavailable = overdue
+    .getByRole("alert")
+    .filter({ has: page.getByRole("heading", { name: "Overdue evidence requests unavailable", level: 3, exact: true }) });
   await expect(unavailable).toBeVisible();
   await expect(overdue.getByRole("link")).toHaveCount(0);
   const allRead = page.waitForResponse((response) => new URL(response.url()).searchParams.get("scope") === "all");
@@ -312,4 +316,32 @@ test("keeps overdue requests and exact Controls detail private to workspace oper
     await expect(focused(page)).toHaveCount(0);
   }
   expect(calls).toBe(0);
+});
+
+test("shows the shared empty state when nothing is overdue and titles the unavailable banner", async ({ page }) => {
+  await mockWorkspace(page);
+  let unavailable = false;
+  await page.route(readiness, (route) => {
+    if (unavailable) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as OverdueScope;
+    return route.fulfill({ json: pageBody(scope, []) });
+  });
+
+  await page.goto("/");
+  const overdue = panel(page);
+  await expect(overdue.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(overdue.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(overdue.getByRole("listitem")).toHaveCount(0);
+
+  await overdue.getByRole("radio", { name: "All overdue", exact: true }).click();
+  await expect(overdue.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(overdue.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(overdue.getByRole("listitem")).toHaveCount(0);
+
+  unavailable = true;
+  await overdue.getByRole("radio", { name: "Assigned to me", exact: true }).click();
+  const alert = overdue.getByRole("alert");
+  await expect(alert).toHaveCount(1);
+  await expect(alert.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(overdue.getByRole("listitem")).toHaveCount(0);
 });

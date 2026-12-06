@@ -6,7 +6,7 @@ import { views } from "../workspace-nav";
 import { requestsSearch } from "../evidence-register/route";
 import { reachesSection } from "../workspace-session/capabilities";
 import { documentsSearch } from "./route";
-import { requestDocumentUpload, useDocumentStorageSetUp } from "./uploadRequests";
+import { requestDocumentUpload, useDocumentUploadAvailable } from "./uploadRequests";
 
 /**
  * Tabs between check results, private documents and the evidence requests inside Evidence. The Requests tab shows only to a
@@ -27,10 +27,10 @@ export function EvidenceSections({ current }: { current: "checks" | "documents" 
 
 /**
  * Opens the upload drawer: the documents view's primary action (DESIGN.md 4.6). The checks section has no upload
- * action. It is not drawn once the documents view has found that storage is not set up: the view says so in its place.
+ * action. It is not drawn once the documents view has found that storage is not set up, or while a document link
+ * reads as unavailable.
  */
 export function UploadDocumentAction() {
-  const storageSetUp = useDocumentStorageSetUp();
-  if (storageSetUp === false) return null;
+  if (!useDocumentUploadAvailable()) return null;
   return <Button label="Upload document" variant="primary" onClick={requestDocumentUpload} />;
 }

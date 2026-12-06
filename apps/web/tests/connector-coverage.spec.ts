@@ -5,6 +5,7 @@ import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE, NO_AUTOMATED_TES
 import {
   coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage, nothingConnected, operator,
 } from "./support/connectorCoverage";
+import { mockPacks, mockRequirements } from "./support/marksViews";
 
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
 const tester = { workspaceId: "northwind", memberId: "mara-lindqvist", role: "tester" } satisfies WorkspaceAccess;
@@ -47,7 +48,9 @@ test("an operator sees the counts of each active framework and each connector's 
 
   await expect(connectorRow(page, "GitHub")).toContainText("Connected");
   await expect(connectorRow(page, "GitHub")).toContainText("1 test");
-  await expect(connectorRow(page, "Google Workspace")).toContainText("Not connected");
+  const notConnected = connectorRow(page, "Google Workspace").locator('[data-status-form="plain"]', { hasText: "Not connected" });
+  await expect(notConnected).toBeVisible();
+  await expect(notConnected.locator("svg")).toHaveCount(0);
   await expect(page.getByText("2 connectors")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("%");
   expect(reads.count).toBe(1);
@@ -78,9 +81,14 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
   await page.getByRole("link", { name: "GitHub", exact: true }).click();
-  await expect(page).toHaveURL(/\/connector-coverage\?connector=github$/);
+  await expect.poll(() => {
+    const url = new URL(page.url());
+    return `${url.pathname}?peek=${url.searchParams.get("peek")}`;
+  }).toBe("/connector-coverage?peek=connector:github");
 
   const panel = page.getByRole("dialog", { name: "GitHub" });
+  await expect(panel).not.toHaveAttribute("aria-modal", "true");
+  await expect(panel.getByText("Repositories", { exact: true })).toBeVisible();
   await expect(panel.getByRole("link", { name: "Change approval" })).toHaveAttribute("href", "/tests?rule=github.change-approval");
   const counted = testOf(panel, page, "Change approval");
   await expect(counted).toContainText(COUNTED_TEST);
@@ -93,13 +101,74 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
   await expect(panel.getByRole("link", { name: "Setup guide" }))
     .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#github-app-setup");
-  await expect(panel.getByRole("link", { name: "Open GitHub connection" })).toHaveAttribute("href", "/github");
+  await expect(panel.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/github");
+  await expect(panel.getByRole("button", { name: /Open/ })).toHaveCount(0);
   expect((await scanPage(page)).violations).toEqual([]);
 
   await page.reload();
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "GitHub" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+});
+
+test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px the peek fills the width instead of sitting beside the list.");
+  await mockSession(page);
+  await mockConnectorCoverage(page);
+  await page.goto("/connector-coverage");
+
+  const githubLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "GitHub", exact: true });
+  const googleLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Google Workspace", exact: true });
+
+  // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5).
+  await githubLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await expect(githubLink).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(githubLink).toBeFocused();
+
+  await githubLink.click();
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await expect(githubLink).toHaveAttribute("aria-current", "true");
+
+  // With no modal scrim, clicking another connector row switches the peek directly without closing first.
+  await googleLink.click();
+  await expect(page.getByRole("dialog", { name: "Google Workspace" })).toBeVisible();
+  await expect(googleLink).toHaveAttribute("aria-current", "true");
+  await expect(githubLink).not.toHaveAttribute("aria-current", "true");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("connector:google_workspace");
+
+  const googlePanel = page.getByRole("dialog", { name: "Google Workspace" });
+  await expect(googlePanel.getByRole("button", { name: "Next" })).toBeDisabled();
+  await googlePanel.getByRole("button", { name: "Previous" }).click();
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "GitHub" }).getByRole("button", { name: "Previous" })).toBeDisabled();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("connector:github");
+
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Google Workspace" })).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+
+  // Browser Back closes the peek directly to the list instead of stepping back through switched rows.
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+
+  // Switching rows behind an open peek and closing with Escape leaves no dismissed peek on Back.
+  await githubLink.click();
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await googleLink.click();
+  await expect(page.getByRole("dialog", { name: "Google Workspace" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
 });
 
@@ -111,7 +180,7 @@ test("a compliance manager reads each connector's tests and is offered no connec
   await expect(panel.getByRole("link", { name: "Change approval" })).toHaveAttribute("href", "/tests?rule=github.change-approval");
   await expect(panel.getByRole("link", { name: "Setup guide" })).toBeVisible();
   await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
-  await expect(panel.getByRole("link", { name: "Open GitHub connection" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Open connection" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(heading(page)).toBeVisible();
   await expect(connectorRow(page, "GitHub")).toContainText("Connected");
@@ -122,14 +191,17 @@ test("a compliance manager reads each connector's tests and is offered no connec
 test("a connector that is not set up lists what it would test and says none of its tests has run yet", async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page, nothingConnected());
-  await page.goto("/connector-coverage?connector=google_workspace");
+  await page.goto("/connector-coverage?peek=connector%3Agoogle_workspace");
   const panel = page.getByRole("dialog", { name: "Google Workspace" });
+  const health = panel.locator('[data-status-form="plain"]', { hasText: "Not connected" });
+  await expect(health).toBeVisible();
+  await expect(health.locator("svg")).toHaveCount(0);
   await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toBeVisible();
   await expect(panel).not.toContainText(COUNTED_TEST);
   await expect(panel.getByText("ART-32", { exact: true }).first()).toBeVisible();
   await expect(panel.getByText(/Adopt Two-step verification for administrators on/)).toBeVisible();
   await expect(panel.getByRole("link", { name: "Frameworks" })).toHaveAttribute("href", "/frameworks");
-  await expect(panel.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
+  await expect(panel.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/google-workspace");
   await expect(panel.getByRole("link", { name: "Setup guide" }))
     .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#google-workspace-setup");
   const frameworks = page.getByRole("region", { name: "Frameworks" });
@@ -146,6 +218,9 @@ for (const [state, reason] of [
     await mockConnectorCoverage(page, githubNotCounted(state));
     await page.goto("/connector-coverage?connector=github");
     const panel = page.getByRole("dialog", { name: "GitHub" });
+    if (state === "failing") {
+      await expect(panel.locator('[data-status-form="failure"]', { hasText: "Needs attention" })).toBeVisible();
+    }
     await expect(panel.getByText(reason)).toBeVisible();
     await expect(panel).not.toContainText(COUNTED_TEST);
   });
@@ -155,8 +230,8 @@ test("a degraded connector still counts a test whose latest run read its whole s
   await mockSession(page);
   await mockConnectorCoverage(page, githubDegraded());
   await page.goto("/connector-coverage");
-  await expect(connectorRow(page, "GitHub")).toContainText("Needs attention");
-  await page.goto("/connector-coverage?connector=github");
+  await expect(connectorRow(page, "GitHub").locator('[data-status-form="attention"]', { hasText: "Needs attention" })).toBeVisible();
+  await page.goto("/connector-coverage?peek=connector%3Agithub");
   const panel = page.getByRole("dialog", { name: "GitHub" });
   const test = (title: string) => testOf(panel, page, title);
   await expect(test("Change approval")).toContainText(COUNTED_TEST);
@@ -219,12 +294,38 @@ test("before any framework is active the view says so and links to Frameworks on
 test("a link that names no connector, or two, opens no panel", async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
-  for (const search of ["?connector=aws", "?connector=github&connector=google_workspace"]) {
+  for (const search of [
+    "?connector=aws",
+    "?connector=github&connector=google_workspace",
+    "?peek=connector%3Aaws",
+    "?peek=test%3Agithub",
+    "?peek=connector%3Agithub&peek=connector%3Agoogle_workspace",
+  ]) {
     await page.goto(`/connector-coverage${search}`);
     await expect(heading(page)).toBeVisible();
     await expect(connectorRow(page, "GitHub")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
+});
+
+test("requirement automated tests show plain Not connected for an unconnected source and Needs attention for a failing one", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "not_mocked" } }));
+  await mockSession(page);
+  await mockPacks(page);
+  await mockRequirements(page);
+  await mockConnectorCoverage(page, githubNotCounted("failing"));
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.5");
+  const unconnectedTests = page.getByRole("region", { name: "Automated tests" });
+  const plainStatus = unconnectedTests.locator('[data-status-form="plain"]', { hasText: "Not connected" });
+  await expect(plainStatus).toBeVisible();
+  await expect(plainStatus.locator("svg")).toHaveCount(0);
+  await expect(unconnectedTests.locator('[data-status-form="attention"]')).toHaveCount(0);
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.32");
+  const failingTests = page.getByRole("region", { name: "Automated tests" });
+  await expect(failingTests.locator('[data-status-form="failure"]', { hasText: "Needs attention" })).toBeVisible();
+  await expect(failingTests.locator('[data-status-form="plain"]')).toHaveCount(0);
 });
 
 for (const mode of ["light", "dark"] as const) {
@@ -241,7 +342,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
     expect(await fits()).toBe(true);
     for (const [provider, name] of [["github", "GitHub"], ["google_workspace", "Google Workspace"]]) {
-      await page.goto(`/connector-coverage?connector=${provider}`);
+      await page.goto(`/connector-coverage?peek=connector%3A${provider}`);
       await expect(page.getByRole("dialog", { name })).toBeVisible();
       expect(await fits()).toBe(true);
     }

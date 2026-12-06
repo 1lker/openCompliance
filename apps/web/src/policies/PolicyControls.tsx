@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -17,9 +16,11 @@ import { newRequestId } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { bounded } from "../program-scope/useScopeRecords";
 import { controlHref } from "../controls/links";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import LinkControlsDrawer from "./LinkControlsDrawer";
 import { listPolicyControls, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
@@ -103,52 +104,55 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   ];
 
   return (
-    <VStack as="section" aria-labelledby="policy-controls-heading" gap={3}>
-      <HStack gap={3} wrap="wrap" justify="between" vAlign="center">
-        <Heading level={3} id="policy-controls-heading">Controls this policy supports</Heading>
+    <ActionRegion
+      title="Controls this policy supports"
+      actions={(
         <Button label="Link controls" variant="secondary" isDisabled={!canWrite || retired || !links.data}
           onClick={() => setLinking(true)} />
-      </HStack>
-      {links.status === "loading" && !links.data && (
-        <VStack gap={2} aria-busy="true">
-          <VisuallyHidden role="status">Loading linked controls</VisuallyHidden>
-          <Skeleton width="100%" height="var(--spacing-12)" radius={1} />
-        </VStack>
       )}
-      {error && <Banner status="error" role="alert" title={error} />}
-      {links.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load the linked controls."
-          endContent={<Button label="Retry" variant="secondary" onClick={links.refetch} />} />
-      )}
-      {links.data && current.length === 0 && (
-        <EmptyState title="Not linked to a control" headingLevel={4} isCompact
-          description={retired ? "This policy is retired." : "Link the controls this policy supports. It then counts for the requirements they are mapped to."} />
-      )}
-      {current.length > 0 && (
-        <Panel layout="flush">
-          <Table aria-label="Linked controls" data={current} idKey="id" density="compact" emptyState={false} columns={columns} />
-        </Panel>
-      )}
-      {ended.length > 0 && (
-        <VStack as="section" aria-labelledby="policy-controls-ended-heading" gap={2}>
-          <Heading level={4} id="policy-controls-ended-heading">Earlier links</Heading>
-          <Panel as="ul" layout="rows">
-            {ended.map((link) => (
-              <li key={link.id}>
-                <VStack gap={1}>
-                  <Text as="span" dir="auto">{link.controlTitle}</Text>
-                  <HStack gap={1} wrap="wrap" vAlign="center">
-                    <Text as="span" type="supporting" color="secondary">
-                      Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
-                    </Text>
-                    <MemberPerson person={link.unlinkedBy} />
-                  </HStack>
-                </VStack>
-              </li>
-            ))}
+    >
+      <VStack gap={4}>
+        {links.status === "loading" && !links.data && (
+          <VStack gap={2} aria-busy="true">
+            <VisuallyHidden role="status">Loading linked controls</VisuallyHidden>
+            <Skeleton width="100%" height="var(--spacing-12)" radius={1} />
+          </VStack>
+        )}
+        {error && <Banner status="error" role="alert" title={error} />}
+        {links.status === "error" && (
+          <Banner status="error" role="alert" title="Could not load the linked controls."
+            endContent={<Button label="Retry" variant="secondary" onClick={links.refetch} />} />
+        )}
+        {links.data && current.length === 0 && (
+          <EmptyState title="Not linked to a control" headingLevel={3} isCompact
+            description={retired ? "This policy is retired." : "Link the controls this policy supports. It then counts for the requirements they are mapped to."} />
+        )}
+        {current.length > 0 && (
+          <Panel layout="flush">
+            <Table aria-label="Linked controls" data={current} idKey="id" density="compact" dividers="rows" hasHover verticalAlign="middle"
+              emptyState={false} columns={columns} />
           </Panel>
-        </VStack>
-      )}
+        )}
+        {ended.length > 0 && (
+          <Region title="Earlier links" headingId="policy-controls-ended-heading" level={3}>
+            <Panel as="ul" layout="rows">
+              {ended.map((link) => (
+                <li key={link.id}>
+                  <VStack gap={1}>
+                    <Text as="span" dir="auto">{link.controlTitle}</Text>
+                    <HStack gap={1} wrap="wrap" vAlign="center">
+                      <Text as="span" type="supporting" color="secondary">
+                        Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
+                      </Text>
+                      <MemberPerson person={link.unlinkedBy} />
+                    </HStack>
+                  </VStack>
+                </li>
+              ))}
+            </Panel>
+          </Region>
+        )}
+      </VStack>
       <LinkControlsDrawer access={access} isOpen={linking}
         start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
         onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
@@ -156,6 +160,6 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
           setLinking(false);
           toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
         }} />
-    </VStack>
+    </ActionRegion>
   );
 }

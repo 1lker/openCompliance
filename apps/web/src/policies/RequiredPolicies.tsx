@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -111,7 +112,7 @@ function RowStatus({ row }: { row: RequiredPolicy | undefined }) {
 
 function LinkedPolicy({ row }: { row: RequiredPolicy | undefined }) {
   const [first, ...others] = row?.policies ?? [];
-  if (!first) return <Text as="span" type="supporting" color="secondary">No policy linked</Text>;
+  if (!first) return <Text as="span" color="secondary">No policy linked</Text>;
   const { acknowledgements, policy } = first;
   return (
     <VStack gap={1}>
@@ -234,7 +235,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
         </VStack>
       )}
       {state.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load the required policies."
+        <Banner status="error" role="alert" title={<Heading level={3}>Could not load the required policies.</Heading>}
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
       )}
       {state.status === "ready" && listed.length === 0 && (
@@ -242,9 +243,9 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
           description="Policies appear here once a framework that lists policies is active." />
       )}
       {listed.length > 0 && (
-        <Panel layout="flush">
-          <Table aria-label="Required by the active frameworks" data={listed} idKey="id" density="compact" emptyState={false}
-            columns={narrow ? stacked : wide} />
+        <Panel layout="flush" className="oc-whole-times">
+          <Table aria-label="Required by the active frameworks" data={listed} idKey="id" density="compact" dividers="rows"
+            hasHover verticalAlign="middle" emptyState={false} columns={narrow ? stacked : wide} />
         </Panel>
       )}
     </Region>

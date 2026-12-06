@@ -325,26 +325,39 @@ test("keeps the older signing keys readable and a failed load retryable while si
 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const list = signing.getByRole("list", { name: "Signing keys" });
+  const pager = signing.getByRole("navigation", { name: "Signing key pages" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
   await expect(signing.getByRole("button", { name: /^(Rotate|Create) key$/ })).toHaveCount(0);
+  await expect(signing.getByRole("button", { name: "Show older keys" })).toHaveCount(0);
 
-  await signing.getByRole("button", { name: "Show older keys" }).click();
-  await expect(signing.getByText("Signing keys could not be loaded")).toBeVisible();
+  await pager.getByRole("button", { name: "Go to next page" }).click();
+  const statusBanner = signing.getByRole("status").filter({ has: page.getByRole("heading", { level: 3 }) });
+  await expect(statusBanner).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
+  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
   const retryRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return response.request().method() === "GET"
       && url.pathname === "/api/handoff-signing-keys"
-      && !url.searchParams.has("after");
+      && url.searchParams.get("after") === "2";
   });
-  await signing.getByRole("button", { name: "Retry" }).click();
+  await signing.getByRole("button", { name: "Retry", exact: true }).click();
   const retryResponse = await retryRead;
   expect(retryResponse.ok()).toBe(true);
   expect(await retryResponse.finished()).toBeNull();
-  await expect(signing.getByText("Signing keys could not be loaded")).toHaveCount(0);
+  await expect(statusBanner).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  expect(reads).toEqual([null, "2", null]);
+  await expect(list.getByText(earlier.fingerprint, { exact: true })).toBeVisible();
+  await expect(list.getByText(retired.fingerprint, { exact: true })).toHaveCount(0);
+  expect(reads).toEqual([null, "2", "2"]);
 
-  await signing.getByRole("button", { name: "Show older keys" }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(2);
-  expect(reads).toEqual([null, "2", null, "2"]);
+  await pager.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
+  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeEnabled();
 });
