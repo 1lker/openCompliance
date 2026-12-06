@@ -154,6 +154,8 @@ const FILE_ENTITY_TYPES: ReadonlySet<string> = new Set([
   "evidence_document_version",
   "evidence_version",
   "evidence_revision",
+  "control_document_pin",
+  "control_evidence_link",
 ]);
 
 /**

@@ -330,7 +330,7 @@ export function SourceLinksTable({ links }: { links: readonly MigrationSourceLin
     {
       key: "sourceId",
       header: "CISO Assistant source ID",
-      width: pixel(168),
+      width: pixel(192),
       renderCell: (link) => (
         <VStack gap={0.5}>
           <Text className="oc-machine-text">{truncateMiddle(link.sourceId)}</Text>

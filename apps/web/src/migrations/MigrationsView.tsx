@@ -81,7 +81,7 @@ function ImportHistoryTable({
     {
       key: "import",
       header: "Migration",
-      width: proportional(2),
+      width: proportional(3),
       renderCell: (item) => (
         <VStack gap={0.5}>
           <Link
@@ -105,7 +105,7 @@ function ImportHistoryTable({
     {
       key: "summary",
       header: "Results",
-      width: proportional(2),
+      width: wide ? proportional(3) : proportional(2),
       renderCell: (item) => {
         const unresolved = totalUnresolved(item.counts);
         return (
@@ -121,19 +121,19 @@ function ImportHistoryTable({
     ...(wide ? [{
       key: "period",
       header: "Observation period",
-      width: pixel(180),
+      width: pixel(176),
       renderCell: (item: MigrationImportSummary) => <Text>{formatObservationPeriod(item.observationPeriod)}</Text>,
     }] : []),
     {
       key: "importedBy",
       header: "Imported by",
-      width: proportional(1),
+      width: wide ? proportional(3) : pixel(260),
       renderCell: (item) => <Person person={item.importedBy} secondary={<DateText value={item.importedAt} withTime />} inline />,
     },
     {
       key: "status",
       header: "Status",
-      width: pixel(120),
+      width: pixel(112),
       renderCell: (item) => <LifecycleText kind="migration" state={item.status} />,
     },
   ];
