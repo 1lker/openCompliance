@@ -407,6 +407,10 @@ export default function RipplingConnection({ access, onHeaderAction }: {
             <MetadataListItem label="Schedule">
               {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
             </MetadataListItem>
+            <MetadataListItem label="Latest run">
+              {connection.running ? <LifecycleText kind="connector_run" state="running" />
+                : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            </MetadataListItem>
             <MetadataListItem label="Next run">
               {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
                 : connection.disconnected ? "Stopped" : "Not scheduled"}
