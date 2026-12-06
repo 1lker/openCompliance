@@ -165,6 +165,10 @@ function panel(page: Page): Locator {
   return page.getByRole("region", { name: "Control evidence by program scope", exact: true });
 }
 
+function titledAlert(page: Page, section: Locator, title: RegExp): Locator {
+  return section.getByRole("alert").filter({ has: page.getByRole("heading", { level: 3, name: title }) });
+}
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((release) => {
@@ -243,13 +247,15 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
 
   const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("Manual custody and linked check evidence on revision 2");
-  await expect(rows.nth(1)).toContainText("No evidence on current revision 3; recorded evidence exists only on an earlier scoped revision");
+  await expect(rows.nth(0)).toContainText("Manual and check evidence");
+  await expect(rows.nth(0)).toContainText("Revision 2");
+  await expect(rows.nth(1)).toContainText("Evidence on earlier revision only");
   await expect(rows.nth(1)).toContainText("Unknown member");
   await expect(rows.nth(1)).not.toContainText(controlEarlierOnly.ownerMemberId);
   await expect(rows.nth(1)).toContainText("Owner · Revision 3 · No longer an operator");
   await expect(rows.nth(1)).not.toContainText("Left the workspace");
-  await expect(rows.nth(2)).toContainText("No manual custody or linked check evidence recorded on revision 1 or earlier scoped revisions");
+  await expect(rows.nth(2)).toContainText("No recorded evidence");
+  await expect(rows.nth(2)).toContainText("Revision 1");
 
   const loadOlderScopes = section.getByRole("button", { name: "Load older scope entries", exact: true });
   await loadOlderScopes.press("Enter");
@@ -262,9 +268,9 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await page.getByRole("option", { name: /Environment/ }).click();
 
   await expect(section).toContainText(`${duplicateScope.name} · Environment`);
-  await expect(section).toContainText(
-    "No current applicable control revisions are assigned to this scope. 2 applicable controls have scope links only on earlier revisions.",
-  );
+  await expect(section.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(section).toContainText("2 applicable controls");
+  await expect(section.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
   expect(scopeReads.filter((cursor) => cursor !== null)).toEqual([primaryScope.id]);
   expect(readinessReads).toEqual([
     { scopeEntryId: primaryScope.id, before: null },
@@ -340,7 +346,8 @@ test("a scoped control whose only pinned check was not applicable is listed with
   const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(1);
   await expect(rows.first().getByRole("link", { name: controlMissing.title, exact: true })).toBeVisible();
-  await expect(rows.first()).toContainText("1 not applicable");
+  await expect(rows.first()).toContainText("Not applicable");
+  await expect(rows.first()).toContainText("1");
   await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);
 });
@@ -378,7 +385,9 @@ test("a scoped control whose passed check's custom rule is not reported is count
   const section = panel(page);
   const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("1 not reported");
+  await expect(rows.first()).toContainText("Not reported");
+  await expect(rows.first()).toContainText("1 of 1 check");
+  await expect(rows.first()).toContainText("Not counted as evidenced");
   await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
   await expect(section.getByText("Held back by checks 1", { exact: false })).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);
@@ -608,7 +617,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
 
   await page.goto("/");
   const section = panel(page);
-  await expect(section.getByRole("alert").filter({ hasText: "Could not load scoped control evidence." })).toBeVisible();
+  await expect(titledAlert(page, section, /could not load scoped control evidence/i)).toBeVisible();
   await section.getByRole("button", { name: "Retry", exact: true }).press("Enter");
 
   const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
@@ -694,7 +703,7 @@ test("handles empty scope catalogue, rejects malformed or forged states, and res
 
   mode = "malformed";
   await page.reload();
-  await expect(section.getByRole("alert").filter({ hasText: "Scoped control evidence is unavailable." })).toBeVisible();
+  await expect(titledAlert(page, section, /scoped control evidence unavailable/i)).toBeVisible();
   await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
 
   await page.goto(`/?view=controls&control=${controlCurrent.id}&revision=99`);
@@ -754,6 +763,7 @@ test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark
 
   const section = panel(page);
   await expect(section.getByRole("link", { name: longControl.title, exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Refresh scoped evidence", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
   const lightScan = await scanAccessibility(page, (axe) =>
@@ -877,7 +887,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await expect(page.getByRole("heading", { level: 1, name: control31.title, exact: true })).toBeFocused();
   duplicateUnavailable = true;
   await page.goBack();
-  await expect(section.getByRole("alert").filter({ hasText: "Scoped control evidence is unavailable." })).toBeVisible();
+  await expect(titledAlert(page, section, /scoped control evidence unavailable/i)).toBeVisible();
   await expect(sectionHeading).toBeFocused();
 
   // Normal navigation to Overview loads the default scope cleanly without stealing focus.
@@ -891,4 +901,133 @@ test("restores selected scope, requested page depth, and exact opening row focus
   }
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(sectionHeading).not.toBeFocused();
+});
+
+test("shows a busy skeleton status on first load instead of a spinner and caps the facts strip at five items", async ({ page }) => {
+  await mockOverviewShell(page);
+  const holdScopes = deferred();
+  const holdReadiness = deferred();
+  const outcomes = { passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 };
+
+  await page.route(scopeCatalogPath, async (route) => {
+    await holdScopes.promise;
+    return route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } });
+  });
+  await page.route(readinessPath, async (route) => {
+    await holdReadiness.promise;
+    return route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        {
+          currentEvidence: 1,
+          staleEvidence: 0,
+          earlierEvidenceOnly: 0,
+          noEvidence: 0,
+          earlierScopeOnly: 0,
+          currentCheckOutcomes: outcomes,
+          freshness: { current: 1, dueSoon: 0, stale: 0, neverProvided: 0, evidenced: 1, checkNotPassing: 0 },
+        },
+        [{
+          ...controlCurrent,
+          owner: person(actor.memberId, "Priya Shah"),
+          currentCheckOutcomes: outcomes,
+          freshness: { state: "current", date: "2026-12-01" },
+          evidenced: true,
+        }],
+      ),
+    });
+  });
+
+  await page.goto("/");
+  const section = panel(page);
+  try {
+    await expect(section.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(section.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
+    await expect(section.getByRole("progressbar")).toHaveCount(0);
+    holdScopes.resolve();
+
+    await expect(section.getByRole("combobox", { name: /^Program scope/ })).toBeVisible();
+    await expect(section.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(section.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
+    await expect(section.getByRole("progressbar")).toHaveCount(0);
+  } finally {
+    holdScopes.resolve();
+    holdReadiness.resolve();
+  }
+
+  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+  const terms = section.getByRole("term");
+  expect(await terms.count()).toBeLessThanOrEqual(5);
+  await expect(terms).toHaveCount(5);
+
+  const row = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem").first();
+  await expect(row).toContainText("Priya Shah");
+  await expect(row).toContainText("Owner");
+  await expect(row).toContainText("Revision 2");
+  await expect(row).toContainText("Current");
+  await expect(row).toContainText("Checks passed");
+});
+
+test("keeps the last readiness on a failed manual refresh with a titled banner and recovers on Retry", async ({ page }) => {
+  await mockOverviewShell(page);
+  let scopeReads = 0;
+  let readinessReads = 0;
+  const refreshedAsOf = "2026-12-03T10:30:00Z";
+
+  await page.route(scopeCatalogPath, (route) => {
+    scopeReads += 1;
+    if (scopeReads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+    return route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } });
+  });
+  await page.route(readinessPath, (route) => {
+    readinessReads += 1;
+    if (readinessReads === 2) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+    if (readinessReads === 3) {
+      return route.fulfill({
+        json: readinessPayload(
+          primaryScope,
+          { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+          [controlCurrent, controlFourth],
+          null,
+          refreshedAsOf,
+        ),
+      });
+    }
+    return route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+        [controlCurrent],
+      ),
+    });
+  });
+
+  await page.goto("/");
+  const section = panel(page);
+  const scopeError = titledAlert(page, section, /could not load program scope/i);
+  await expect(scopeError).toBeVisible();
+  await section
+    .locator(".astryx-banner")
+    .filter({ has: page.getByRole("heading", { level: 3, name: /could not load program scope/i }) })
+    .getByRole("button", { name: "Retry", exact: true })
+    .click();
+
+  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
+
+  await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).click();
+  const refreshAlert = titledAlert(page, section, /could not refresh scoped control evidence/i);
+  await expect(refreshAlert).toBeVisible();
+  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
+
+  await section
+    .locator(".astryx-banner")
+    .filter({ has: page.getByRole("heading", { level: 3, name: /could not refresh scoped control evidence/i }) })
+    .getByRole("button", { name: "Retry", exact: true })
+    .click();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
+  await expect(section.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
 });
