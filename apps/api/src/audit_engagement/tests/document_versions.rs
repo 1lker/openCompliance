@@ -1098,8 +1098,8 @@ async fn adding_evidence_is_refused_whole_when_the_engagement_is_closed_full_or_
     };
     let held = |detail: &Value| {
         (
-            detail["policies"].as_array().unwrap().len(),
-            detail["documentVersions"].as_array().unwrap().len(),
+            detail["policies"].as_array().map_or(0, Vec::len),
+            detail["documentVersions"].as_array().map_or(0, Vec::len),
         )
     };
     let detail_path = format!("{ENGAGEMENTS}/{}", f.engagement);
