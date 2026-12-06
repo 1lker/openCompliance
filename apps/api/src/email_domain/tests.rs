@@ -2134,6 +2134,41 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
         activate(&test, &format!("{framework}/{edition}")).await;
     }
     let direct = crate::test_catalog::direct::shipped().unwrap_or_else(|_| panic!("mappings"));
+
+    // The configuration management starter control names every email domain test. Mapped to CC1.1
+    // as well, it puts those tests on a requirement their research does not name, as a starter
+    // control once put them on Essential Eight application control.
+    let library = crate::control_register::starter_controls::library::require_valid().unwrap();
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/starter-controls/adoptions",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya", "requestId": "adopt-configuration",
+            "libraryVersion": library.version,
+            "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
+            "entryIds": ["configuration-management"], "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let control = body["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/mappings",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya", "requestId": "map-cc1-1",
+            "requirementIdentifier": "CC1.1", "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     let coverage = |test: &Fixture| {
         let router = test.router.clone();
         let operator = test.operator.clone();
@@ -2230,6 +2265,31 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
         );
     }
     assert!(count(&after, "aicpa-soc2-security", "covered") > 0);
+
+    // CC1.1 is not covered, and its detail lists the email domain tests as tests of the mapped
+    // control, apart from its own.
+    let cc1_1 = ("aicpa-soc2-security".to_owned(), "CC1.1".to_owned());
+    assert!(!covering.contains(&cc1_1));
+    let (status, listed) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements/CC1.1/control-tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let checking: Vec<&str> = listed["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|listed| listed["controls"][0]["controlId"] == control.as_str())
+        .map(|listed| listed["ruleId"].as_str().unwrap())
+        .collect();
+    for listed in email["tests"].as_array().unwrap() {
+        let rule = listed["ruleId"].as_str().unwrap();
+        assert!(checking.contains(&rule), "{rule}");
+    }
 }
 
 /// Lists a parked domain: it never sends mail, so no selector signs for it.

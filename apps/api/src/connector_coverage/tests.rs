@@ -376,8 +376,8 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
 
 #[test]
 fn with_only_the_email_domain_connected_only_what_its_tests_map_to_directly_is_covered() {
-    // The email domain tests evidence the configuration management starter control, which maps
-    // to more requirements than their research names. Only the named ones count.
+    // With only the email domain connected, what its tests map to directly is covered, and nothing
+    // else: not what the other tests of the starter controls they evidence map to.
     let packs = [pack(SOC2), pack(ISO), pack(GDPR)];
     let email: Vec<&str> = SHIPPED
         .iter()
@@ -403,21 +403,23 @@ fn with_only_the_email_domain_connected_only_what_its_tests_map_to_directly_is_c
     assert_eq!(identifiers(&result.codes[1].covered), named(ISO.0));
     assert!(result.codes[2].covered.is_empty());
     assert!(!named(SOC2.0).is_empty() && !named(ISO.0).is_empty());
-    let configuration_management = library::require_valid()
-        .unwrap()
-        .entry("configuration-management")
-        .unwrap();
-    let inherited = configuration_management.codes(ISO.0, ISO.1);
-    assert!(
-        inherited
-            .iter()
-            .any(|code| !named(ISO.0).contains(code.as_str())),
-        "the starter control maps a code the email domain research does not name"
-    );
-    for code in inherited {
-        if !named(ISO.0).contains(code.as_str()) {
-            assert!(!result.codes[1].covered.contains(code), "{code}");
-        }
+    let library = library::require_valid().unwrap();
+    let neighbours: BTreeSet<&str> = ["configuration-management", "information-transfer"]
+        .into_iter()
+        .flat_map(|entry| library.entry(entry).unwrap().named_rules())
+        .filter_map(|version| version.split_once('@').map(|(rule, _)| rule))
+        .filter(|rule| !email.contains(rule))
+        .flat_map(|rule| shipped_direct().of(rule))
+        .filter(|supported| supported.framework == SOC2.0)
+        .map(|supported| supported.identifier)
+        .filter(|code| !named(SOC2.0).contains(code))
+        .collect();
+    assert!(!neighbours.is_empty());
+    for code in neighbours {
+        assert!(
+            !identifiers(&result.codes[0].covered).contains(code),
+            "{code}"
+        );
     }
 
     // Has an automated test and covered are two numbers: connecting changes only the second.
@@ -1742,7 +1744,13 @@ async fn deactivating_a_framework_removes_its_requirements_and_keeps_its_mapping
 
     activate(&app, &operator, &workspace, GDPR, true).await;
     let (_, back) = get(&app, ENDPOINT, &operator).await;
-    assert_eq!(framework(&back, GDPR.0)["withTest"], 1);
+    let gdpr_direct: BTreeSet<&str> = SHIPPED
+        .iter()
+        .flat_map(|rule| shipped_direct().of(rule.rule.id))
+        .filter(|supported| supported.framework == GDPR.0)
+        .map(|supported| supported.identifier)
+        .collect();
+    assert_eq!(framework(&back, GDPR.0)["withTest"], gdpr_direct.len());
     assert_eq!(
         codes(test_of(&back, "google_workspace", GOOGLE), GDPR.0),
         BTreeSet::from(["ART-32".to_owned()])
