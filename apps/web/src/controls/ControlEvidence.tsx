@@ -19,6 +19,7 @@ import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
 import { changesControl } from "../workspace-session/capabilities";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 const receiptPanelId = "control-pinned-receipt";
 
@@ -47,6 +48,8 @@ export default function ControlEvidence({
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
@@ -101,7 +104,7 @@ export default function ControlEvidence({
   return (
     <VStack as="section" id="control-evidence" aria-labelledby="linked-evidence-heading" gap={3} style={wrapAnywhere}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="linked-evidence-heading" level={3} tabIndex={-1} ref={sectionHeading}>
+        <Heading id="linked-evidence-heading" level={sectionLevel} tabIndex={-1} ref={sectionHeading}>
           Linked evidence
         </Heading>
         {vm.stage === "closed" && changesControl(access, control) && (
@@ -110,7 +113,7 @@ export default function ControlEvidence({
       </HStack>
       {vm.stage !== "closed" && (
         <VStack as="section" aria-labelledby="link-evidence-step" gap={3}>
-          <Heading id="link-evidence-step" level={4} tabIndex={-1} ref={actionHeading}>
+          <Heading id="link-evidence-step" level={subsectionLevel} tabIndex={-1} ref={actionHeading}>
             {vm.stage === "choose" ? "Choose a check"
               : vm.stage === "confirm" ? "Confirm linked evidence"
               : vm.stage === "stale-control" ? "Control revision changed"

@@ -354,7 +354,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await expect(link).toHaveAttribute("href", `/controls?control=${controlCurrent.id}&revision=2`);
   await link.press("Enter");
 
-  const detailHeading = page.getByRole("heading", { level: 2, name: detailControl.title, exact: true });
+  const detailHeading = page.getByRole("heading", { level: 1, name: detailControl.title, exact: true });
   await expect(detailHeading).toBeFocused();
   await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "The control revision changed." })).toHaveCount(0);
@@ -367,7 +367,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
 
   serverRevision = 4;
   await section.getByRole("link", { name: controlCurrent.title, exact: true }).press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: "Enforce production approvals v4", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Enforce production approvals v4", exact: true })).toBeFocused();
   const changedBanner = page.getByRole("alert").filter({ hasText: "The control revision changed." });
   await expect(changedBanner).toBeVisible();
   await expect(changedBanner).toContainText("Opened from revision 2. Showing current revision 4.");
@@ -736,7 +736,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await link32.focus();
   trackedReads = [];
   await link32.press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: control32.title, exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: control32.title, exact: true })).toBeFocused();
 
   await page.goBack();
   await expect(section).toContainText(`${duplicateScope.name} · Environment`);
@@ -748,7 +748,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   ]);
 
   await link32.press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: control32.title, exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: control32.title, exact: true })).toBeFocused();
   activeControls = controls32.slice(0, 31);
   await page.goBack();
   await expect(scopedLinks).toHaveCount(31);
@@ -757,7 +757,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
 
   const link31 = section.getByRole("link", { name: control31.title, exact: true });
   await link31.press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: control31.title, exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: control31.title, exact: true })).toBeFocused();
   duplicateUnavailable = true;
   await page.goBack();
   await expect(section.getByRole("alert").filter({ hasText: "Scoped control evidence is unavailable." })).toBeVisible();

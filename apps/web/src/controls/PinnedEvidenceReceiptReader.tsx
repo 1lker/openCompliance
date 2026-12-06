@@ -17,6 +17,7 @@ import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { useControlSubsectionLevel } from "./outline";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
 
 const touchTarget: CSSProperties = {
@@ -117,6 +118,7 @@ export default function PinnedEvidenceReceiptReader({
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const level = useControlSubsectionLevel();
   const { link } = state;
   const revisionContext = describeControlRevisionContext(
     link.controlRevision,
@@ -147,7 +149,7 @@ export default function PinnedEvidenceReceiptReader({
           <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
             <Heading
               id={`${id}-heading`}
-              level={4}
+              level={level}
               tabIndex={-1}
               ref={headingRef}
               style={{ scrollMarginBlockStart: "var(--spacing-10)", ...wrapAnywhere }}
@@ -186,9 +188,9 @@ export default function PinnedEvidenceReceiptReader({
           {state.kind === "ready" && (
             <VStack gap={3}>
               <VStack gap={1.5}>
-                <Heading level={5} style={wrapAnywhere}>
+                <Text as="p" type="label" weight="semibold" style={wrapAnywhere}>
                   {state.receipt.evidence.title}
-                </Heading>
+                </Text>
                 <HStack gap={2} wrap="wrap" vAlign="center">
                   <CheckResultBadge result={link.result} />
                   <Code color="secondary" style={wrapAnywhere}>
@@ -252,14 +254,14 @@ export default function PinnedEvidenceReceiptReader({
               <Divider />
 
               <VStack gap={1}>
-                <Heading level={5}>Rule</Heading>
+                <Text as="p" type="label" weight="semibold">Rule</Text>
                 <Text as="p" style={preserveLines}>
                   {state.receipt.evidence.rule}
                 </Text>
               </VStack>
 
               <VStack gap={2}>
-                <Heading level={5}>Observations</Heading>
+                <Text as="p" type="label" weight="semibold">Observations</Text>
                 {state.receipt.evidence.observations.length > 0 ? (
                   <List
                     density="compact"
@@ -305,7 +307,7 @@ export default function PinnedEvidenceReceiptReader({
 
               <ObservationIdentifiers
                 observations={state.receipt.evidence.observations}
-                title={<Heading level={5}>Details</Heading>}
+                title={<Text as="p" type="label" weight="semibold">Details</Text>}
               />
             </VStack>
           )}
