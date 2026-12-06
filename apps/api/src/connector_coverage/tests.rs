@@ -18,10 +18,8 @@ use crate::{
         health::{self, HealthChange, HealthState},
         store as checks,
     },
-    control_register::starter_controls::library::{
-        self, EntryMapping, EvidenceType, Library, LibraryEntry, ReviewInterval,
-    },
-    framework_packs::Origin,
+    control_register::starter_controls::library::{self, Library},
+    framework_packs::{Origin, catalogue},
     github_approval,
     github_tests::{
         self,
@@ -30,7 +28,7 @@ use crate::{
     google_routes,
     slack_connector::{rules as slack_rules, tests::contract::results_of_a_run},
     test_catalog::{
-        CatalogRule, RuleVersion, SHIPPED,
+        CatalogRule, DirectMappings, RuleVersion, SHIPPED, direct,
         tests::{
             app, configure_google, database, get, post, record_github, record_google,
             schedule_github, scheduled_run, sign_in,
@@ -88,25 +86,32 @@ fn catalog_rule(rule: RuleIdentity) -> CatalogRule {
     }
 }
 
-/// The shipped library plus an entry that names `NEW_RULE` for the given SOC 2 codes.
-fn library_with_new_rule(codes: &[&str]) -> Library {
-    let mut library = library::require_valid().unwrap().clone();
-    library.entries.push(LibraryEntry {
-        id: "inactive-account-review".to_owned(),
-        title: "Inactive account review".to_owned(),
-        objective: "Review accounts that have not signed in.".to_owned(),
-        scope: "Production systems".to_owned(),
-        evidence_type: EvidenceType::AutomatedRule,
-        review_interval: ReviewInterval::Quarterly,
-        automated_rule: Some(NEW_RULE.version.to_owned()),
-        connector_tests: Vec::new(),
-        mappings: vec![EntryMapping {
-            framework: SOC2.0.to_owned(),
-            edition: SOC2.1.to_owned(),
-            requirements: codes.iter().map(|code| (*code).to_owned()).collect(),
-        }],
-    });
-    library
+/// The shipped direct mappings.
+fn shipped_direct() -> &'static DirectMappings {
+    direct::shipped().unwrap_or_else(|_| panic!("direct mappings"))
+}
+
+/// The shipped direct mappings plus `rule`, mapped directly to the given SOC 2 codes.
+fn direct_with(rule: RuleIdentity, codes: &[&str]) -> DirectMappings {
+    let mut file: Value = serde_json::from_str(direct::SHIPPED_FILE).unwrap();
+    file["rules"].as_array_mut().unwrap().push(json!({
+        "rule": rule.id,
+        "source": {"file": "tests-google-workspace.json", "test": "google-workspace-inactive-users"},
+        "mappings": [{"framework": SOC2.0, "edition": SOC2.1, "requirements": codes}]
+    }));
+    let mut rules = SHIPPED.to_vec();
+    rules.push(catalog_rule(rule));
+    direct::resolve(
+        &direct::deserialize(&file.to_string()).unwrap(),
+        &rules,
+        catalogue::all(),
+    )
+    .unwrap()
+}
+
+/// The shipped direct mappings plus `NEW_RULE`, mapped directly to the given SOC 2 codes.
+fn direct_with_new_rule(codes: &[&str]) -> DirectMappings {
+    direct_with(NEW_RULE, codes)
 }
 
 fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Progress> {
@@ -126,18 +131,18 @@ fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Pro
 
 fn assembled(
     rules: &[CatalogRule],
-    library: &Library,
+    direct: &DirectMappings,
     packs: &[ActivePack],
     progress: &[Progress],
 ) -> Assembled {
-    assemble(rules, library, packs, progress, BTreeMap::new())
+    assemble(rules, direct, packs, progress, BTreeMap::new())
 }
 
 /// What the shipped catalog gives the SOC 2 framework, read without a database.
 fn shipped_soc2() -> Assembled {
     assembled(
         SHIPPED,
-        library::require_valid().unwrap(),
+        shipped_direct(),
         &[pack(SOC2)],
         &progress(SHIPPED, HealthState::NotConfigured, &[]),
     )
@@ -150,7 +155,7 @@ fn identifiers(codes: &[String]) -> BTreeSet<&str> {
 #[test]
 fn only_a_connected_connector_that_is_not_failing_counts_the_tests_that_have_run() {
     use HealthState::{Configured, Degraded, NotConfigured, Revoked, Verified};
-    let library = library::require_valid().unwrap();
+    let direct = shipped_direct();
     let github_rule = &SHIPPED[..1];
     let cases = [
         (NotConfigured, false, ConnectorState::NotSetUp, false),
@@ -169,7 +174,7 @@ fn only_a_connected_connector_that_is_not_failing_counts_the_tests_that_have_run
         let ran: &[&str] = if ran { &[GITHUB] } else { &[] };
         let result = assembled(
             github_rule,
-            library,
+            direct,
             &[pack(SOC2)],
             &progress(github_rule, health, ran),
         );
@@ -195,12 +200,12 @@ fn only_a_connected_connector_that_is_not_failing_counts_the_tests_that_have_run
 
 #[test]
 fn a_degraded_connector_counts_the_test_that_read_its_whole_scope_and_not_the_one_that_read_part() {
-    let library = library_with_new_rule(&["CC7.2"]);
+    let direct = direct_with_new_rule(&["CC7.2"]);
     let rules = [SHIPPED[1], catalog_rule(NEW_RULE)];
     let mut items = progress(&rules, HealthState::Degraded, &[GOOGLE, NEW_RULE.id]);
     // The second test ran, but its latest result read only part of its scope.
     items[1].read_whole_scope = false;
-    let result = assembled(&rules, &library, &[pack(SOC2)], &items);
+    let result = assembled(&rules, &direct, &[pack(SOC2)], &items);
     let connector = &result.connectors[0];
     assert_eq!(connector.state, ConnectorState::Degraded);
     assert!(connector.tests[0].covers && !connector.tests[1].covers);
@@ -219,12 +224,7 @@ fn a_healthy_connector_does_not_count_a_test_whose_latest_result_read_only_part_
     let rules = [SHIPPED[1]];
     let mut items = progress(&rules, HealthState::Verified, &[GOOGLE]);
     items[0].read_whole_scope = false;
-    let result = assembled(
-        &rules,
-        library::require_valid().unwrap(),
-        &[pack(SOC2)],
-        &items,
-    );
+    let result = assembled(&rules, shipped_direct(), &[pack(SOC2)], &items);
     assert_eq!(result.connectors[0].state, ConnectorState::Healthy);
     assert!(!result.connectors[0].tests[0].covers);
     assert!(result.codes[0].covered.is_empty());
@@ -232,11 +232,11 @@ fn a_healthy_connector_does_not_count_a_test_whose_latest_result_read_only_part_
 
 #[test]
 fn a_connected_test_that_has_not_run_does_not_cover_beside_one_that_has() {
-    let library = library_with_new_rule(&["CC7.2"]);
+    let direct = direct_with_new_rule(&["CC7.2"]);
     let rules = [SHIPPED[1], catalog_rule(NEW_RULE)];
     let result = assembled(
         &rules,
-        &library,
+        &direct,
         &[pack(SOC2)],
         &progress(&rules, HealthState::Verified, &[GOOGLE]),
     );
@@ -257,7 +257,7 @@ fn a_connected_test_that_has_not_run_does_not_cover_beside_one_that_has() {
 fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_counts() {
     let before = assembled(
         GOOGLE_WORKSPACE_RULES,
-        library::require_valid().unwrap(),
+        shipped_direct(),
         &[pack(SOC2)],
         &progress(GOOGLE_WORKSPACE_RULES, HealthState::NotConfigured, &[]),
     );
@@ -268,11 +268,11 @@ fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_co
         BTreeSet::from(["CC6.1"])
     );
 
-    let library = library_with_new_rule(&["CC7.2", "CC8.1"]);
+    let direct = direct_with_new_rule(&["CC7.2", "CC8.1"]);
     let rules = [SHIPPED[1], catalog_rule(NEW_RULE)];
     let after = assembled(
         &rules,
-        &library,
+        &direct,
         &[pack(SOC2)],
         &progress(&rules, HealthState::NotConfigured, &[]),
     );
@@ -296,10 +296,10 @@ fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_co
 
 #[test]
 fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
-    let library = library::require_valid().unwrap();
+    let direct = shipped_direct();
     let shipped = assembled(
         SHIPPED,
-        library,
+        direct,
         &[pack(SOC2)],
         &progress(SHIPPED, HealthState::NotConfigured, &[]),
     );
@@ -323,7 +323,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
     );
     let google_only = assembled(
         GOOGLE_WORKSPACE_RULES,
-        library,
+        direct,
         &[pack(SOC2)],
         &progress(GOOGLE_WORKSPACE_RULES, HealthState::NotConfigured, &[]),
     );
@@ -339,35 +339,26 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
 
 #[test]
 fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
-    // A planned connector exists only as a library entry that names a rule the catalog does not
-    // describe: it adds no connector and no requirement to any count. The planned entry maps
-    // every SOC 2 requirement the library maps, so a count it reached would differ.
-    let shipped = library::require_valid().unwrap();
-    let requirements: BTreeSet<String> = shipped
+    // A planned connector exists only as direct mappings for a rule the catalog does not
+    // describe: it adds no connector and no requirement to any count. The planned rule maps every
+    // SOC 2 requirement, so a count it reached would differ.
+    let planned = RuleIdentity {
+        id: "planned-cloud.logging",
+        version: "planned-cloud.logging@1",
+        ..NEW_RULE
+    };
+    let every_code: Vec<&str> = library::require_valid()
+        .unwrap()
         .entries
         .iter()
-        .flat_map(|entry| &entry.mappings)
-        .filter(|mapping| (mapping.framework.as_str(), mapping.edition.as_str()) == SOC2)
-        .flat_map(|mapping| mapping.requirements.iter().cloned())
+        .flat_map(|entry| entry.codes(SOC2.0, SOC2.1))
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect();
-    let mut with_planned = shipped.clone();
-    with_planned.entries.push(LibraryEntry {
-        id: "planned-cloud-logging".to_owned(),
-        title: "Cloud logging".to_owned(),
-        objective: "Logging is on.".to_owned(),
-        scope: "Cloud accounts".to_owned(),
-        evidence_type: EvidenceType::AutomatedRule,
-        review_interval: ReviewInterval::Quarterly,
-        automated_rule: Some("planned-cloud.logging@1".to_owned()),
-        connector_tests: Vec::new(),
-        mappings: vec![EntryMapping {
-            framework: SOC2.0.to_owned(),
-            edition: SOC2.1.to_owned(),
-            requirements: requirements.iter().cloned().collect(),
-        }],
-    });
+    let with_planned = direct_with(planned, &every_code);
     let progress = progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]);
-    let without = assembled(SHIPPED, shipped, &[pack(SOC2)], &progress);
+    let without = assembled(SHIPPED, shipped_direct(), &[pack(SOC2)], &progress);
     let with = assembled(SHIPPED, &with_planned, &[pack(SOC2)], &progress);
     assert_eq!(
         serde_json::to_value(&with.connectors).unwrap(),
@@ -375,20 +366,82 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
     );
     assert_eq!(with.codes[0].with_test, without.codes[0].with_test);
     assert_eq!(with.codes[0].covered, without.codes[0].covered);
-    // The comparison can tell: some requirement the planned entry maps has no shipped test.
+    // The comparison can tell: some requirement the planned rule maps has no shipped test.
     assert!(
-        requirements
+        every_code
             .iter()
-            .any(|code| !identifiers(&without.codes[0].with_test).contains(code.as_str()))
+            .any(|code| !identifiers(&without.codes[0].with_test).contains(code))
     );
 }
 
 #[test]
+fn with_only_the_email_domain_connected_only_what_its_tests_map_to_directly_is_covered() {
+    // The email domain tests evidence the configuration management starter control, which maps
+    // to more requirements than their research names. Only the named ones count.
+    let packs = [pack(SOC2), pack(ISO), pack(GDPR)];
+    let email: Vec<&str> = SHIPPED
+        .iter()
+        .filter(|rule| rule.rule.provider == Provider::EmailDomain)
+        .map(|rule| rule.rule.id)
+        .collect();
+    let mut items = progress(SHIPPED, HealthState::NotConfigured, &email);
+    for item in &mut items {
+        if item.provider == Provider::EmailDomain {
+            item.health = HealthState::Verified;
+        }
+    }
+    let result = assembled(SHIPPED, shipped_direct(), &packs, &items);
+    let named = |framework: &str| -> BTreeSet<&str> {
+        email
+            .iter()
+            .flat_map(|rule| shipped_direct().of(rule))
+            .filter(|supported| supported.framework == framework)
+            .map(|supported| supported.identifier)
+            .collect()
+    };
+    assert_eq!(identifiers(&result.codes[0].covered), named(SOC2.0));
+    assert_eq!(identifiers(&result.codes[1].covered), named(ISO.0));
+    assert!(result.codes[2].covered.is_empty());
+    assert!(!named(SOC2.0).is_empty() && !named(ISO.0).is_empty());
+    let configuration_management = library::require_valid()
+        .unwrap()
+        .entry("configuration-management")
+        .unwrap();
+    let inherited = configuration_management.codes(ISO.0, ISO.1);
+    assert!(
+        inherited
+            .iter()
+            .any(|code| !named(ISO.0).contains(code.as_str())),
+        "the starter control maps a code the email domain research does not name"
+    );
+    for code in inherited {
+        if !named(ISO.0).contains(code.as_str()) {
+            assert!(!result.codes[1].covered.contains(code), "{code}");
+        }
+    }
+
+    // Has an automated test and covered are two numbers: connecting changes only the second.
+    let unconnected = assembled(
+        SHIPPED,
+        shipped_direct(),
+        &packs,
+        &progress(SHIPPED, HealthState::NotConfigured, &[]),
+    );
+    for index in 0..packs.len() {
+        assert!(unconnected.codes[index].covered.is_empty());
+        assert_eq!(
+            unconnected.codes[index].with_test,
+            result.codes[index].with_test
+        );
+    }
+}
+
+#[test]
 fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
-    let library = library::require_valid().unwrap();
+    let direct = shipped_direct();
     let result = assembled(
         GITHUB_AND_GOOGLE_WORKSPACE_RULES,
-        library,
+        direct,
         &[pack(SOC2)],
         &progress(
             GITHUB_AND_GOOGLE_WORKSPACE_RULES,
@@ -407,12 +460,12 @@ fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
     assert_eq!(manual(1), BTreeSet::from(["CC6.1"]));
 
     // A second connector that also tests CC8.1 takes it off the first one's manual list.
-    let library = library_with_new_rule(&["CC8.1"]);
+    let direct = direct_with_new_rule(&["CC8.1"]);
     let mut rules = GITHUB_AND_GOOGLE_WORKSPACE_RULES.to_vec();
     rules.push(catalog_rule(NEW_RULE));
     let result = assembled(
         &rules,
-        &library,
+        &direct,
         &[pack(SOC2)],
         &progress(&rules, HealthState::NotConfigured, &[]),
     );
@@ -426,12 +479,12 @@ fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
 
 #[test]
 fn only_the_requirements_of_active_frameworks_are_listed() {
-    let library = library::require_valid().unwrap();
+    let direct = shipped_direct();
     let progress = progress(SHIPPED, HealthState::NotConfigured, &[]);
-    let soc2_only = assembled(SHIPPED, library, &[pack(SOC2)], &progress);
+    let soc2_only = assembled(SHIPPED, direct, &[pack(SOC2)], &progress);
     let all = assembled(
         SHIPPED,
-        library,
+        direct,
         &[pack(SOC2), pack(ISO), pack(GDPR)],
         &progress,
     );
@@ -2183,4 +2236,133 @@ async fn a_google_workspace_test_counts_only_the_customer_the_deployment_reads_n
     let test = test_of(&view, "google_workspace", GOOGLE);
     assert_eq!(test["covers"], false, "{test}");
     assert_eq!(test["partialReasons"], json!(["missing_permission"]));
+}
+
+fn control_tests_path(framework: (&str, &str), identifier: &str) -> String {
+    format!(
+        "/api/framework-packs/shipped/{}/{}/requirements/{identifier}/control-tests",
+        framework.0, framework.1
+    )
+}
+
+fn listed_rules(view: &Value) -> Vec<&str> {
+    view["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|test| test["ruleId"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_apart_from_its_own()
+{
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+
+    // Before any control is mapped, a requirement lists no test of a mapped control.
+    let (status, view) = get(&app, &control_tests_path(SOC2, "CC7.1"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["access"]["workspaceId"], workspace.as_str());
+    assert_eq!(view["tests"], json!([]));
+
+    // The vulnerability management starter control maps to CC7.1 and names three tests. Two of
+    // them map to CC7.1 directly and count there; the code scanning test does not, so it is the
+    // one listed, with the control it checks.
+    let library = library::require_valid().unwrap();
+    let (status, body) = post(
+        &app,
+        "/api/starter-controls/adoptions",
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "adopt-vulnerability",
+            "libraryVersion": library.version,
+            "packs": [{"framework": SOC2.0, "edition": SOC2.1}],
+            "entryIds": ["vulnerability-management"], "ownerMemberId": "operator"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, view) = get(&app, &control_tests_path(SOC2, "CC7.1"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(listed_rules(&view), ["github.code-scanning-enabled"]);
+    let entry = library.entry("vulnerability-management").unwrap();
+    assert_eq!(view["tests"][0]["provider"], "github");
+    assert_eq!(
+        view["tests"][0]["controls"][0]["title"],
+        entry.title.as_str()
+    );
+    let direct = shipped_direct();
+    for rule in [
+        "azure-defender-plans-enabled",
+        "github.dependabot-alerts-enabled",
+    ] {
+        assert!(direct.supports(rule, SOC2.0, SOC2.1, "CC7.1"), "{rule}");
+    }
+    assert!(!direct.supports("github.code-scanning-enabled", SOC2.0, SOC2.1, "CC7.1"));
+
+    // The test does not count for CC7.1: Connector coverage does not list CC7.1 under it.
+    let (_, coverage) = get(&app, ENDPOINT, &operator).await;
+    let code_scanning = test_of(&coverage, "github", "github.code-scanning-enabled");
+    assert!(!codes(code_scanning, SOC2.0).contains("CC7.1"));
+    assert!(
+        codes(
+            test_of(&coverage, "github", "github.dependabot-alerts-enabled"),
+            SOC2.0
+        )
+        .contains("CC7.1")
+    );
+
+    // A requirement no mapped control reaches lists none; an unknown one is not found; a pack that
+    // is not active is refused as on its requirement list.
+    let (status, view) = get(&app, &control_tests_path(SOC2, "CC1.1"), &operator).await;
+    assert_eq!((status, view["tests"].clone()), (StatusCode::OK, json!([])));
+    let (status, _) = get(&app, &control_tests_path(SOC2, "CC99.9"), &operator).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = get(&app, &control_tests_path(ISO, "A.8.8"), &operator).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn api_responses_are_compressed_for_a_client_that_accepts_gzip() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, header},
+    };
+    use tower::ServiceExt;
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    let read = |encoding: Option<&'static str>| {
+        let app = app.clone();
+        let operator = operator.clone();
+        async move {
+            let mut request = Request::get(ENDPOINT).header(header::COOKIE, operator);
+            if let Some(encoding) = encoding {
+                request = request.header(header::ACCEPT_ENCODING, encoding);
+            }
+            let response = app
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let encoded = response.headers().get(header::CONTENT_ENCODING).cloned();
+            let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+                .await
+                .unwrap();
+            (encoded, bytes.len())
+        }
+    };
+    let (plain_encoding, plain) = read(None).await;
+    let (encoding, compressed) = read(Some("gzip")).await;
+    assert_eq!(plain_encoding, None);
+    assert_eq!(encoding.unwrap(), "gzip");
+    assert!(compressed < plain, "{compressed} of {plain} bytes");
 }

@@ -195,12 +195,6 @@ fn loaded() -> &'static Result<DirectMappings, Vec<String>> {
     DIRECT.get_or_init(|| parse(SHIPPED_FILE, super::SHIPPED))
 }
 
-/// The shipped direct mappings, or why they are invalid. The API refuses to start when they are
-/// invalid ([`super::ensure_shipped_valid`]).
-pub fn shipped_result() -> Result<&'static DirectMappings, &'static [String]> {
-    loaded().as_ref().map_err(Vec::as_slice)
-}
-
 /// The shipped direct mappings. The server refuses to start when they are invalid, so this only
 /// fails in a process that skipped the startup check.
 pub fn shipped() -> Result<&'static DirectMappings, ApiFailure> {
@@ -208,4 +202,203 @@ pub fn shipped() -> Result<&'static DirectMappings, ApiFailure> {
         tracing::error!("Shipped test requirement mappings failed validation");
         api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use serde_json::Value;
+
+    use super::*;
+    use crate::{
+        control_register::starter_controls::library,
+        test_catalog::{LibraryRule, SHIPPED},
+    };
+
+    fn mappings() -> &'static DirectMappings {
+        loaded().as_ref().unwrap()
+    }
+
+    fn file_with(edit: impl FnOnce(&mut Value)) -> String {
+        let mut file: Value = serde_json::from_str(SHIPPED_FILE).unwrap();
+        edit(&mut file);
+        file.to_string()
+    }
+
+    fn refused(content: &str) -> String {
+        parse(content, SHIPPED).unwrap_err().join("; ")
+    }
+
+    /// The codes a rule's starter entries map to: what the rule used to support by inheritance.
+    fn inherited(rule: &CatalogRule) -> BTreeSet<(String, String)> {
+        let library = library::require_valid().unwrap();
+        rule.starter_entries(library)
+            .flat_map(|entry| &entry.mappings)
+            .flat_map(|mapping| {
+                mapping
+                    .requirements
+                    .iter()
+                    .map(|code| (mapping.framework.clone(), code.clone()))
+            })
+            .collect()
+    }
+
+    fn direct_codes(rule: &str) -> BTreeSet<(String, String)> {
+        mappings()
+            .of(rule)
+            .iter()
+            .map(|supported| {
+                (
+                    supported.framework.to_owned(),
+                    supported.identifier.to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_shipped_test_has_its_research_mapping_and_it_matches_the_packs() {
+        let direct = mappings();
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        for rule in SHIPPED {
+            let entry = file
+                .rules
+                .iter()
+                .find(|entry| entry.rule == rule.rule.id)
+                .unwrap_or_else(|| panic!("{} has no research mapping", rule.rule.id));
+            assert!(!entry.source.test.is_empty() && entry.source.file.starts_with("tests-"));
+            let written: Vec<(&str, &str)> = entry
+                .mappings
+                .iter()
+                .flat_map(|mapping| {
+                    mapping
+                        .requirements
+                        .iter()
+                        .map(|code| (mapping.framework.as_str(), code.as_str()))
+                })
+                .collect();
+            let listed: Vec<(&str, &str)> = direct
+                .of(rule.rule.id)
+                .iter()
+                .map(|supported| (supported.framework, supported.identifier))
+                .collect();
+            assert_eq!(listed, written, "{}", rule.rule.id);
+            assert!(direct.of(rule.rule.id).iter().all(
+                |supported| !supported.title.is_empty() && !supported.framework_name.is_empty()
+            ));
+        }
+        assert_eq!(file.rules.len(), SHIPPED.len());
+    }
+
+    #[test]
+    fn a_test_does_not_support_what_its_starter_controls_map_to() {
+        // The starter entries that name the code scanning test map ISO/IEC 27001 A.8.8; its
+        // research does not name A.8.8, so the test does not support it.
+        let rule = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "github.code-scanning-enabled")
+            .unwrap();
+        let a_8_8 = ("iso-iec-27001".to_owned(), "A.8.8".to_owned());
+        assert!(inherited(rule).contains(&a_8_8));
+        assert!(!direct_codes(rule.rule.id).contains(&a_8_8));
+        assert!(
+            direct_codes(rule.rule.id).contains(&("iso-iec-27001".to_owned(), "A.8.25".to_owned()))
+        );
+
+        // The email domain tests support exactly what their research names, whatever the
+        // configuration management control they evidence maps to.
+        let spf = direct_codes("email-domain-spf-record-published");
+        assert_eq!(
+            spf,
+            [
+                ("aicpa-soc2-security", "CC6.7"),
+                ("aicpa-soc2-security", "CC5.2"),
+                ("aicpa-soc2-security", "CC6.8"),
+                ("aicpa-soc2-security", "CC7.1"),
+                ("iso-iec-27001", "A.5.14"),
+                ("iso-iec-27001", "A.5.37"),
+                ("iso-iec-27001", "A.8.9"),
+                ("iso-iec-27001", "A.8.19"),
+            ]
+            .into_iter()
+            .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+            .collect()
+        );
+    }
+
+    #[test]
+    fn an_unknown_pack_requirement_section_or_rule_stops_the_start() {
+        assert!(parse(SHIPPED_FILE, SHIPPED).is_ok());
+        let unknown_code = refused(&file_with(|file| {
+            file["rules"][0]["mappings"][0]["requirements"]
+                .as_array_mut()
+                .unwrap()
+                .push("CC99.9".into());
+        }));
+        assert!(unknown_code.contains("CC99.9"), "{unknown_code}");
+        // A section groups requirements: a test cannot support one.
+        assert!(
+            refused(&file_with(|file| {
+                file["rules"][0]["mappings"][0]["requirements"][0] = "CC6".into();
+            }))
+            .contains("CC6")
+        );
+        let unknown_pack = refused(&file_with(|file| {
+            file["rules"][0]["mappings"][0]["edition"] = "1999".into();
+        }));
+        assert!(unknown_pack.contains("/1999"), "{unknown_pack}");
+        let unknown_rule = refused(&file_with(|file| {
+            file["rules"][0]["rule"] = "planned.rule".into();
+        }));
+        assert!(unknown_rule.contains("planned.rule"), "{unknown_rule}");
+        let twice = refused(&file_with(|file| {
+            let first = file["rules"][0].clone();
+            file["rules"].as_array_mut().unwrap().push(first);
+        }));
+        assert!(twice.contains("twice"), "{twice}");
+        let repeated = refused(&file_with(|file| {
+            let code = file["rules"][0]["mappings"][0]["requirements"][0].clone();
+            file["rules"][0]["mappings"][0]["requirements"]
+                .as_array_mut()
+                .unwrap()
+                .push(code);
+        }));
+        assert!(repeated.contains("twice"), "{repeated}");
+        assert!(
+            refused(&file_with(|file| {
+                file["rules"][0]["source"]["test"] = "".into();
+            }))
+            .contains("source")
+        );
+        assert!(parse("{}", SHIPPED).is_err());
+        assert!(
+            crate::test_catalog::ensure_direct_valid(
+                SHIPPED,
+                &file_with(|file| {
+                    file["rules"][0]["mappings"][0]["edition"] = "1999".into();
+                })
+            )
+            .is_err()
+        );
+        assert!(crate::test_catalog::ensure_direct_valid(SHIPPED, SHIPPED_FILE).is_ok());
+    }
+
+    #[test]
+    fn a_rule_the_file_does_not_list_supports_nothing() {
+        let direct = mappings();
+        assert!(direct.of("planned.rule").is_empty());
+        assert!(direct.supports(
+            "email-domain-spf-record-published",
+            "aicpa-soc2-security",
+            "2017",
+            "CC6.7"
+        ));
+        assert!(!direct.supports(
+            "email-domain-spf-record-published",
+            "aicpa-soc2-security",
+            "2017",
+            "CC6.1"
+        ));
+    }
 }

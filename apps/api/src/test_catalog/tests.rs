@@ -19,7 +19,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, LibraryRule, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid, validate,
+    CatalogProblem, RuleVersion, SHIPPED, direct, ensure_shipped_valid, ensure_valid, validate,
 };
 use crate::{
     AppState,
@@ -460,6 +460,22 @@ fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, Str
         .collect()
 }
 
+/// Every `(framework, edition, code)` the shipped direct mappings give `rule`.
+fn direct_codes(rule: &str) -> BTreeSet<(String, String, String)> {
+    direct::shipped()
+        .unwrap_or_else(|_| panic!("direct mappings"))
+        .of(rule)
+        .iter()
+        .map(|supported| {
+            (
+                supported.framework.to_owned(),
+                supported.edition.to_owned(),
+                supported.identifier.to_owned(),
+            )
+        })
+        .collect()
+}
+
 /// The `(framework, edition, code)` triples a catalog entry lists.
 fn listed_codes(entry: &Value) -> BTreeSet<(String, String, String)> {
     entry["requirements"]
@@ -522,44 +538,38 @@ fn shipped_catalog_is_valid() {
 }
 
 #[test]
-fn each_rule_supports_the_union_of_the_codes_of_the_library_entries_that_name_it() {
+fn each_rule_supports_its_direct_mappings_and_not_what_its_starter_entries_map_to() {
     let shipped = shipped_library();
     for rule in SHIPPED {
-        let derived: Vec<(String, String, String)> = rule
-            .requirements(shipped)
-            .iter()
-            .map(|requirement| {
-                (
-                    requirement.framework.to_owned(),
-                    requirement.edition.to_owned(),
-                    requirement.identifier.to_owned(),
-                )
-            })
-            .collect();
-        let unique: BTreeSet<_> = derived.iter().cloned().collect();
-        assert_eq!(unique.len(), derived.len(), "{}", rule.rule.id);
-        assert_eq!(unique, library_codes(shipped, rule.rule.version));
+        let listed = direct::shipped()
+            .unwrap_or_else(|_| panic!("direct mappings"))
+            .of(rule.rule.id);
+        let unique: BTreeSet<_> = listed.iter().collect();
+        assert_eq!(unique.len(), listed.len(), "{}", rule.rule.id);
+        assert!(!listed.is_empty(), "{}", rule.rule.id);
     }
-    let google = SHIPPED.iter().find(|rule| rule.rule.id == GOOGLE).unwrap();
-    assert!(google.requirements(shipped).iter().any(|requirement| {
-        (requirement.framework, requirement.edition) == GDPR && requirement.identifier == "ART-32"
-    }));
+    assert!(direct_codes(GOOGLE).contains(&(
+        GDPR.0.to_owned(),
+        GDPR.1.to_owned(),
+        "ART-32".to_owned()
+    )));
 
-    // A second entry naming the rule adds its codes once.
+    // A second entry naming the rule maps it to more codes: the rule supports no more than before.
     let mut library = shipped.clone();
     let mut second = naming_entry(&library, github::RULE.version).clone();
     second.id = "change-approval-second".into();
     second.mappings[0].requirements = vec!["CC8.1".into(), "CC3.1".into()];
     library.entries.push(second);
-    let github = SHIPPED.iter().find(|rule| rule.rule.id == GITHUB).unwrap();
-    let codes: Vec<&str> = github
-        .requirements(&library)
-        .iter()
-        .filter(|requirement| (requirement.framework, requirement.edition) == SOC2)
-        .map(|requirement| requirement.identifier)
-        .collect();
-    assert_eq!(codes.iter().filter(|code| **code == "CC8.1").count(), 1);
-    assert!(codes.contains(&"CC3.1"));
+    assert!(library_codes(&library, github::RULE.version).contains(&(
+        SOC2.0.to_owned(),
+        SOC2.1.to_owned(),
+        "CC3.1".to_owned()
+    )));
+    assert!(!direct_codes(GITHUB).contains(&(
+        SOC2.0.to_owned(),
+        SOC2.1.to_owned(),
+        "CC3.1".to_owned()
+    )));
     assert_eq!(validate(SHIPPED, &library), Ok(()));
 }
 
@@ -592,53 +602,6 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     assert_eq!(
         validate(SHIPPED, &library),
         Err(vec![CatalogProblem::UnnamedRule(GOOGLE)])
-    );
-
-    // A code the library gives a rule that no shipped pack has.
-    let mut library = shipped_library().clone();
-    let entry = naming_entry_mut(&mut library, google::ADMIN_RULE.version);
-    let gdpr = entry
-        .mappings
-        .iter_mut()
-        .find(|mapping| (mapping.framework.as_str(), mapping.edition.as_str()) == GDPR)
-        .unwrap();
-    gdpr.requirements.push("ART-99".into());
-    assert_eq!(
-        validate(SHIPPED, &library),
-        Err(vec![
-            CatalogProblem::UnknownRequirement {
-                rule: GOOGLE,
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "google-workspace.2sv-enforced-policy",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "slack.admins-2fa-or-sso",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "aws-root-mfa",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "aws-iam-console-users-mfa",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "aws-iam-admin-users-mfa",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "microsoft-entra-id-admin-mfa",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-            CatalogProblem::UnknownRequirement {
-                rule: "okta.admin-mfa",
-                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-            },
-        ])
     );
 
     let mut stale = SHIPPED.to_vec();
@@ -722,7 +685,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
                 .unwrap()
                 .push("ART-99".into());
         }),
-        &[google_entry, GOOGLE, "eu-gdpr/2016-679 ART-99"],
+        &[google_entry, "ART-99", "eu-gdpr/2016-679"],
     );
 
     // Both checks report in one error, and a file that is not a library is refused.
@@ -788,7 +751,7 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
             listed_codes(listed),
-            library_codes(shipped_library(), shipped.rule.version),
+            direct_codes(shipped.rule.id),
             "{}",
             shipped.rule.id
         );
@@ -1286,6 +1249,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         },
         &rules,
         shipped_library(),
+        direct::shipped().unwrap_or_else(|_| panic!("direct mappings")),
         GITHUB,
         None,
     )
@@ -1766,12 +1730,12 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
         );
     }
 
-    // Every catalog entry lists exactly the codes of the library entries that name it.
+    // Every catalog entry lists exactly the codes its direct mappings give it.
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
-    for (rule, version) in rules {
+    for (rule, _) in rules {
         assert_eq!(
             listed_codes(entry(&catalog, rule)),
-            library_codes(shipped, version),
+            direct_codes(rule),
             "{rule}"
         );
     }

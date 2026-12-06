@@ -396,16 +396,10 @@ pub fn validate(rules: &[CatalogRule], library: &Library) -> Result<(), Vec<Cata
 /// mappings are invalid, or they disagree. A refused pack is named first, so a library entry or
 /// a mapping that cites it does not hide why it is missing.
 pub fn ensure_shipped_valid() -> io::Result<()> {
-    let direct = direct::shipped_result().err().map(|problems| {
-        io::Error::other(format!(
-            "The shipped test requirement mappings are invalid: {}",
-            problems.join("; ")
-        ))
-    });
     let problems: Vec<String> = [
         catalogue::require_valid().err(),
         ensure_valid(SHIPPED, library::SHIPPED).err(),
-        direct,
+        ensure_direct_valid(SHIPPED, direct::SHIPPED_FILE).err(),
     ]
     .into_iter()
     .flatten()
@@ -416,6 +410,20 @@ pub fn ensure_shipped_valid() -> io::Result<()> {
     } else {
         Err(io::Error::other(problems.join("; ")))
     }
+}
+
+/// The check of the direct mapping file that runs before the API starts: every rule it names is
+/// a catalog rule and every code a mappable requirement of a shipped pack, so an unknown pack or
+/// requirement stops the start.
+pub fn ensure_direct_valid(rules: &[CatalogRule], direct_file: &str) -> io::Result<()> {
+    direct::parse(direct_file, rules)
+        .map(drop)
+        .map_err(|problems| {
+            io::Error::other(format!(
+                "The shipped test requirement mappings are invalid: {}",
+                problems.join("; ")
+            ))
+        })
 }
 
 /// The one check of the catalog and the library file that runs before the API starts. It
