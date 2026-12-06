@@ -24,11 +24,13 @@ export default function RiskExceptions({ exceptions }: { exceptions: RiskExcepti
             <ListItem key={exception.id}
               label={<Link href={evidenceHref(exception.checkId)} hasUnderline>{exception.checkTitle}</Link>}
               description={(
-                <HStack gap={3} wrap="wrap" vAlign="center">
-                  <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
-                  {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} />}
+                <VStack as="span" gap={1}>
+                  <HStack gap={3} wrap="wrap" vAlign="center">
+                    <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
+                    {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} />}
+                  </HStack>
                   {exception.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
-                </HStack>
+                </VStack>
               )} />
           );
         })}
