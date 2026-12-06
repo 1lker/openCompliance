@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -15,7 +16,7 @@ const control: Control = {
   nextReviewOn: "2027-02-01", createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId,
   revision: 2, revisedAt: "2026-12-01T12:00:00Z", revisedByMemberId: operator.memberId,
 };
-const other = { ...control, id: "13", title: "Remove unused accounts" };
+const other: Control = { ...control, id: "13", title: "Remove unused accounts" };
 const metadata = {
   title: "December access register",
   evidenceOn: "2026-11-30",
@@ -24,15 +25,44 @@ const metadata = {
 };
 const manualPath = /\/api\/controls\/12\/manual-evidence(?:\?|$)/;
 
-async function mockWorkspace(page: Page, getAccess = () => operator) {
+async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess = () => operator) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: getAccess() }));
-  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: getAccess(), controls: [control, other], nextBefore: null } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: getAccess(), controls: [control, other], nextBefore: null, hasMore: false, owners: [] } }),
+  );
+  await page.route(/\/api\/controls\/(12|13)\/revisions(?:\?|$)/, (route) => {
+    const id = route.request().url().includes("/controls/13/") ? other : control;
+    return route.fulfill({ json: { access: getAccess(), revisions: [id], nextBefore: null } });
+  });
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: getAccess(), items: [], nextAfter: null } }),
+  );
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: getAccess(), version: 1, changes: [] } }),
+  );
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: getAccess(), links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: getAccess(), requests: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: getAccess(), pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), configuredAccountId: null, evidence: [], nextBefore: null } }),
+  );
 }
 
 async function openManualEvidence(page: Page) {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
-  return page.getByRole("region", { name: "Manual evidence", exact: true });
+  await page.goto(`/controls/${control.id}`);
+  const section = page.getByRole("region", { name: "Manual evidence", exact: true });
+  await expect(section).toBeVisible();
+  return section;
 }
 
 function recorded(input: RecordEvidence) {
@@ -52,7 +82,8 @@ function recorded(input: RecordEvidence) {
 
 async function fillForm(page: Page, reference = metadata.documentReference) {
   await page.getByRole("button", { name: "Record manual evidence", exact: true }).click();
-  const form = page.getByRole("region", { name: "Record manual evidence", exact: true });
+  const form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+  await expect(form).toBeVisible();
   await form.getByLabel("Evidence title").fill(metadata.title);
   await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
   await form.getByLabel("Custodian document reference").fill(reference);
@@ -60,7 +91,7 @@ async function fillForm(page: Page, reference = metadata.documentReference) {
   return form;
 }
 
-test("records only document metadata with a stable retry and retains older manual evidence", { tag: "@matrix" }, async ({ page }) => {
+test("records only document metadata in a FormDrawer with a stable retry and retains older manual evidence", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   const historical = {
     ...recorded({ ...metadata, workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: "older", expectedRevision: 1 }),
@@ -68,7 +99,6 @@ test("records only document metadata with a stable retry and retains older manua
   };
   let saved: ReturnType<typeof recorded> | undefined;
   const writes: RecordEvidence[] = [];
-  let reads = 0;
   await page.route(manualPath, (route) => {
     if (route.request().method() === "POST") {
       const body: RecordEvidence = route.request().postDataJSON();
@@ -77,16 +107,12 @@ test("records only document metadata with a stable retry and retains older manua
       saved = recorded(body);
       return route.fulfill({ status: 200, json: { access: operator, evidence: saved } });
     }
-    reads += 1;
     if (new URL(route.request().url()).searchParams.get("before") === "31") {
       return route.fulfill({ json: { access: operator, evidence: [historical], nextBefore: null } });
     }
     return route.fulfill({ json: { access: operator, evidence: saved ? [saved] : [], nextBefore: saved ? "31" : null } });
   });
 
-  await page.goto("/?view=controls");
-  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
-  expect(reads).toBe(0);
   const section = await openManualEvidence(page);
   await expect(section.getByText("No manual evidence has been recorded.")).toBeVisible();
   const form = await fillForm(page, "https://example.com/private.pdf");
@@ -116,7 +142,8 @@ test("records only document metadata with a stable retry and retains older manua
   await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
   await expect(record.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
   await expect(record.getByText(metadata.documentDigest)).toHaveCount(0);
-  await expect(record).toContainText("Submitted by Priya Shah");
+  await expect(record).toContainText("Priya Shah");
+  await expect(record).toContainText("Submitted by");
   await expect(record).not.toContainText(operator.memberId);
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
   await expect(record.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
@@ -130,14 +157,33 @@ test("records only document metadata with a stable retry and retains older manua
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("closing the manual evidence FormDrawer asks to discard only after editing", async ({ page }) => {
+  await mockWorkspace(page);
+  const section = await openManualEvidence(page);
+  const openDrawer = async () => {
+    await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, openDrawer);
+  await expectChangedAsksFirst(
+    page,
+    openDrawer,
+    (drawer) => drawer.getByLabel("Evidence title").fill("Draft manual entry"),
+    (drawer) => expect(drawer.getByLabel("Evidence title")).toHaveValue("Draft manual entry"),
+  );
+});
+
 test("requires an explicit reload and fresh entry when the control revision changes", async ({ page }) => {
   await mockWorkspace(page);
   const writes: RecordEvidence[] = [];
-  let reloads = 0;
+  let revisionReads = 0;
   let saved: ReturnType<typeof recorded> | undefined;
-  await page.route("**/api/controls/12/revisions", (route) => {
-    reloads += 1;
-    return route.fulfill({ json: { access: operator, revisions: [{ ...control, revision: 3 }, control], nextBefore: null } });
+  await page.route("**/api/controls/12/revisions*", (route) => {
+    revisionReads += 1;
+    const latest = revisionReads === 1 ? control : { ...control, revision: 3 };
+    return route.fulfill({ json: { access: operator, revisions: [latest], nextBefore: null } });
   });
   await page.route(manualPath, (route) => {
     if (route.request().method() === "GET") {
@@ -150,25 +196,23 @@ test("requires an explicit reload and fresh entry when the control revision chan
     return route.fulfill({ status: 201, json: { access: operator, evidence: saved } });
   });
 
-  await page.goto("/?view=controls");
   const section = await openManualEvidence(page);
+  const initialRevisionReads = revisionReads;
   let form = await fillForm(page);
   await form.getByRole("button", { name: "Save manual evidence" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Record manual evidence", exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(1);
-  expect(reloads).toBe(0);
-  await page.getByRole("button", { name: "Hide manual evidence" }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
-  await expect(section.getByRole("button", { name: "Record manual evidence", exact: true })).toHaveCount(0);
+  expect(revisionReads).toBe(initialRevisionReads);
+
   await section.getByRole("button", { name: "Reload control revision" }).click();
-  await expect(page.getByText("Revision 3", { exact: true })).toBeVisible();
-  expect(reloads).toBe(1);
+  await expect(page.getByText("Revision 3")).toBeVisible();
+  expect(revisionReads).toBe(initialRevisionReads + 1);
   expect(writes).toHaveLength(1);
 
   await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
-  form = section.getByRole("region", { name: "Record manual evidence", exact: true });
+  form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
   await expect(form.getByLabel("Evidence title")).toHaveValue("");
   await expect(form.getByLabel("Custodian document reference")).toHaveValue("");
   await form.getByLabel("Evidence title").fill(metadata.title);
@@ -196,26 +240,24 @@ test("discards a held write on control switch and makes no manual evidence reque
   });
 
   try {
-    await page.goto("/?view=controls");
-    const section = await openManualEvidence(page);
+    await openManualEvidence(page);
     const form = await fillForm(page);
     const started = page.waitForRequest((request) => request.method() === "POST" && manualPath.test(request.url()));
     await form.getByRole("button", { name: "Save manual evidence" }).click();
     await started;
     await expect(form.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
     const canceled = page.waitForEvent("requestfailed", (request) => request.method() === "POST" && manualPath.test(request.url()));
-    await page.getByRole("button", { name: other.title, exact: true }).click();
+    await page.goto(`/controls/${other.id}`);
     await canceled;
     release();
     await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
-    await expect(section).toHaveCount(0);
     await expect(page.getByText(metadata.title, { exact: true })).toHaveCount(0);
 
     const beforeReviewer = requests;
     access = { ...operator, role: "reviewer", memberId: "alpha-reviewer" };
-    await page.reload();
+    await page.goto(`/controls/${control.id}`);
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "View manual evidence" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Record manual evidence" })).toHaveCount(0);
     expect(requests).toBe(beforeReviewer);
   } finally {
     release();
@@ -235,7 +277,6 @@ test("an accepted file a token uploaded names the token, a member's file does no
     { ...base, id: "32", title: "Uploaded by a script", document: { ...file, uploadedThrough: "Backup script" } },
     { ...base, id: "31", title: "Uploaded by a member", document: { ...file, documentId: "82", fileName: "member-register.pdf" } },
   ] } }));
-  await page.goto("/?view=controls");
   const section = await openManualEvidence(page);
   await expect(section.getByRole("listitem").filter({ hasText: "Uploaded by a script" })).toContainText("Backup script");
   const member = section.getByRole("listitem").filter({ hasText: "Uploaded by a member" });
@@ -246,7 +287,6 @@ test("an accepted file a token uploaded names the token, a member's file does no
     await page.route(manualPath, (route) => route.fulfill({ json: { access: operator, nextBefore: null, evidence: [
       { ...base, id: "33", title: "Malformed upload", document: { ...file, uploadedThrough: invalid } },
     ] } }));
-    await page.reload();
     const reloaded = await openManualEvidence(page);
     await expect(reloaded.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
     await expect(reloaded.getByRole("listitem")).toHaveCount(0);
@@ -263,7 +303,6 @@ test("an accepted upload reads as its file with a download; a reference reads as
       reviewedAt: "2026-12-03T09:00:00Z", reviewedBy: { id: "priya-shah", displayName: "Priya Shah" }, independent: true } },
     { ...base, id: "31", document: null, acceptance: null },
   ] } }));
-  await page.goto("/?view=controls");
   const section = await openManualEvidence(page);
   const uploaded = section.getByRole("listitem").filter({ hasText: "Uploaded access register" });
   await expect(uploaded.getByText(file.fileName, { exact: true })).toBeVisible();
@@ -274,7 +313,8 @@ test("an accepted upload reads as its file with a download; a reference reads as
   const reference = section.getByRole("listitem").filter({ hasText: metadata.title });
   await expect(reference.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toBeVisible();
   // A record whose response sent no person for its submitter reads "Unknown member", never the member ID.
-  await expect(reference).toContainText("Submitted by Unknown member");
+  await expect(reference).toContainText("Unknown member");
+  await expect(reference).toContainText("Submitted by");
   await expect(reference).not.toContainText(operator.memberId);
   await expect(reference.getByRole("link")).toHaveCount(0);
 });

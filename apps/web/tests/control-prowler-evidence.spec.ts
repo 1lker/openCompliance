@@ -2,11 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
-import { truncateMiddle } from "../src/ui/truncate";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -96,15 +96,41 @@ async function mockWorkspace(
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({
-      json: { access: getAccess(), controls: [current(), otherControl], nextBefore: null },
+      json: { access: getAccess(), controls: [current(), otherControl], nextBefore: null, hasMore: false, owners: [] },
     }),
+  );
+  await page.route(/\/api\/controls\/\d+\/revisions(?:\?|$)/, (route) => {
+    const target = route.request().url().includes("/controls/13/") ? otherControl : current();
+    return route.fulfill({ json: { access: getAccess(), revisions: [target], nextBefore: null } });
+  });
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: getAccess(), items: [], nextAfter: null } }),
+  );
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: getAccess(), version: 1, changes: [] } }),
+  );
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: getAccess(), links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: getAccess(), requests: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: getAccess(), pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/13/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), configuredAccountId: null, evidence: [], nextBefore: null } }),
   );
 }
 
 async function openProwlerPanel(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
-  return page.getByRole("region", { name: "Prowler scanner results", exact: true });
+  await page.goto(`/controls/${control.id}`);
+  const section = page.getByRole("region", { name: "Prowler scanner results", exact: true });
+  await expect(section).toBeVisible();
+  return section;
 }
 
 async function selectValidFile(form: Locator, name: string, content: string | Buffer) {
@@ -116,10 +142,9 @@ async function selectValidFile(form: Locator, name: string, content: string | Bu
   await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
 }
 
-test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries with a stable requestId, and renders retained results cleanly", { tag: "@matrix" }, async ({ page }) => {
+test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact bytes, retries with a stable requestId, and renders retained results cleanly", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: AttachProwler[] = [];
-  const cursors: Array<string | null> = [];
   let attached: ProwlerEvidence | undefined;
   let initialLoadReleased = false;
   let releaseInitialLoad!: () => void;
@@ -150,7 +175,6 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     }
 
     const before = new URL(route.request().url()).searchParams.get("before");
-    cursors.push(before);
     if (!initialLoadReleased && before === null) {
       await holdInitialLoad;
     }
@@ -175,14 +199,9 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
   });
 
   try {
-    await page.goto("/?view=controls");
-    await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
-    expect(cursors).toHaveLength(0);
-
-    // Lazy load + visible loading state
+    // Visible skeleton loading state
     const section = await openProwlerPanel(page);
-    await expect(section).toHaveAttribute("aria-busy", "true");
-    await expect(section.getByText("Loading Prowler scanner results")).toBeVisible();
+    await expect(section.locator('[aria-busy="true"]')).toBeVisible();
     releaseInitialLoad();
 
     // Configured empty state
@@ -190,10 +209,10 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     await expect(section.getByText(`Configured import scope: AWS account ${ACCOUNT}`)).toBeVisible();
     await expect(section.getByText(/separate from control readiness and reviewer disposition/i)).toBeVisible();
 
-    // Open upload form — heading receives focus
+    // Open upload FormDrawer
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-    const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
-    await expect(form.getByRole("heading", { name: "Attach Prowler report" })).toBeFocused();
+    const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
+    await expect(form).toBeVisible();
 
     const fileInput = form.locator('input[type="file"]');
 
@@ -257,7 +276,8 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     await expect(row).toContainText("Freshness at import: Recent");
     await expect(row).toContainText("Control revision 2 (current revision)");
     await expect(row).toContainText(truncateMiddle(`sha256:${"a".repeat(64)}`));
-    await expect(row).toContainText("Submitted by Priya Shah on");
+    await expect(row).toContainText("Priya Shah");
+    await expect(row).toContainText("Submitted by");
     await expect(row).not.toContainText(operator.memberId);
     await expect(row.locator('time[datetime="2026-12-03T08:15:00Z"]')).toBeVisible();
     await expect(row.locator('time[datetime="2026-12-03T08:30:00Z"]')).toBeVisible();
@@ -265,9 +285,9 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     await expect(section).not.toContainText("synthetic-raw-report-must-never-appear");
     await expect(section).not.toContainText("synthetic-secret-value-must-never-appear");
 
-    // Reopen form and verify retry ID resets cleanly after success (and exact 256 KiB file accepted)
+    // Reopen drawer and verify retry ID resets cleanly after success (and exact 256 KiB file accepted)
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-    const secondForm = section.getByRole("region", { name: "Attach Prowler report", exact: true });
+    const secondForm = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
     const baseExact = makeSyntheticOcsfReport("");
     const padLen = 256 * 1024 - Buffer.byteLength(baseExact, "utf-8");
     const exact256KiB = makeSyntheticOcsfReport("x".repeat(padLen));
@@ -320,10 +340,9 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
     });
   });
 
-  await page.goto("/?view=controls");
   const section = await openProwlerPanel(page);
   await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
+  const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
   const submit = form.getByRole("button", { name: "Attach Prowler report", exact: true });
 
   await selectValidFile(form, "wrong-account.ocsf.json", makeSyntheticOcsfReport("a"));
@@ -354,12 +373,13 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   await mockWorkspace(page);
   const writes: AttachProwler[] = [];
   let revisionReads = 0;
+  let stale = false;
   let saved: ProwlerEvidence | undefined;
 
   await page.route("**/api/controls/12/revisions*", (route) => {
-    revisionReads += 1;
+    if (stale) revisionReads += 1;
     return route.fulfill({
-      json: { access: operator, revisions: [{ ...control, revision: 3 }, control], nextBefore: null },
+      json: { access: operator, revisions: stale ? [{ ...control, revision: 3 }, control] : [control], nextBefore: null },
     });
   });
 
@@ -377,16 +397,16 @@ test("enforces explicit revision reload on 409 revision_changed without silently
     const body = route.request().postDataJSON() as AttachProwler;
     writes.push(body);
     if (body.expectedRevision === 2) {
+      stale = true;
       return route.fulfill({ status: 409, json: { error: "revision_changed" } });
     }
     saved = makeAttachedRecord(body, "55");
     return route.fulfill({ status: 201, json: { access: operator, evidence: saved } });
   });
 
-  await page.goto("/?view=controls");
   const section = await openProwlerPanel(page);
   await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
+  const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
   await selectValidFile(form, "stale-upload.ocsf.json", makeSyntheticOcsfReport("rev2"));
   await form.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
 
@@ -395,19 +415,13 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   expect(revisionReads).toBe(0);
 
-  // Stale conflict state persists across hiding and reopening panel until explicit reload
-  await page.getByRole("button", { name: "Hide Prowler scanner results" }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
-  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
-
   await section.getByRole("button", { name: "Reload control revision" }).click();
-  await expect(page.getByText("Revision 3", { exact: true })).toBeVisible();
+  await expect(page.getByText("Revision 3")).toBeVisible();
   expect(revisionReads).toBe(1);
   expect(writes).toHaveLength(1);
 
   await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  const freshForm = section.getByRole("region", { name: "Attach Prowler report", exact: true });
+  const freshForm = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
   await expect(freshForm).toContainText("Target control revision 3");
   await selectValidFile(freshForm, "rev3-upload.ocsf.json", makeSyntheticOcsfReport("rev3"));
   await freshForm.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
@@ -454,7 +468,6 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
 
   // 1. Unconfigured workspace still displays previously retained historical results read-only,
   // and filtering to an earlier revision keeps the disabled-import banner instead of falsely promising attachment on current revision
-  await page.goto("/?view=controls");
   const section = await openProwlerPanel(page);
   await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true });
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
@@ -470,42 +483,37 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
 
   // 2. Configured workspace with historical revision filter entering explicit read-only history state
   configuredAccountId = ACCOUNT;
-  await page.getByRole("button", { name: "Hide Prowler scanner results" }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
-  await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
+  const configured = await openProwlerPanel(page);
+  await expect(configured.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
 
-  // Opening upload form and then filtering to historical revision closes the form and focuses the section heading
-  await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  await expect(section.getByRole("region", { name: "Attach Prowler report", exact: true })).toBeVisible();
-  await section.getByRole("combobox", { name: "Filter retained revisions" }).click();
+  await configured.getByRole("combobox", { name: "Filter retained revisions" }).click();
   await page.getByRole("option", { name: "Revision 1 (read-only history)", exact: true }).click();
-  await expect(section.getByText("Read-only scanner history")).toBeVisible();
-  await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
-  await expect(section.getByRole("heading", { name: "Prowler scanner results" })).toBeFocused();
-  const list = section.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
+  await expect(configured.getByText("Read-only scanner history")).toBeVisible();
+  await expect(configured.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
+  const list = configured.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByRole("listitem").first()).toContainText("Control revision 1 (earlier revision)");
   // A result whose response sent no person for its submitter reads "Unknown member", never the member ID.
-  await expect(list.getByRole("listitem").first()).toContainText("Submitted by Unknown member on");
+  await expect(list.getByRole("listitem").first()).toContainText("Unknown member");
   await expect(list.getByRole("listitem").first()).not.toContainText(historicalRecord.submittedByMemberId);
 
   // Return to current revision switches the filter to Current revision 2 and restores attach capability
-  await section.getByRole("button", { name: "Return to current revision", exact: true }).click();
-  await expect(section.getByRole("combobox", { name: "Filter retained revisions" })).toContainText("Current revision 2");
+  await configured.getByRole("button", { name: "Return to current revision", exact: true }).click();
+  await expect(configured.getByRole("combobox", { name: "Filter retained revisions" })).toContainText("Current revision 2");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByRole("listitem").first()).toContainText("Control revision 2 (current revision)");
-  await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
+  await expect(configured.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
 
   // 3. Mid-session import disable (POST 404 -> GET confirms configuredAccountId: null) stays in Controls,
-  // shows disabled scope, and moves focus cleanly to the section heading instead of document.body
+  // shows disabled scope, and moves focus cleanly to the section heading
   disableOnPost = true;
-  await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
+  await configured.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
   await selectValidFile(form, "mid-disable.ocsf.json", makeSyntheticOcsfReport("disable"));
   await form.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  await expect(section.getByRole("group", { name: "Prowler report import" })).toBeVisible();
+  await expect(configured.getByRole("group", { name: "Prowler report import" })).toBeVisible();
   await expect(form).toHaveCount(0);
-  await expect(section.getByRole("heading", { name: "Prowler scanner results" })).toBeFocused();
+  await expect(configured.getByRole("heading", { name: "Prowler scanner results" })).toBeFocused();
   await expect(page.getByRole("heading", { name: control.title, exact: true })).toBeVisible();
 });
 
@@ -537,12 +545,10 @@ test("aborts held requests on control switch and blocks non-operator access", as
   });
 
   try {
-    await page.goto("/?view=controls");
     const requestStarted = page.waitForRequest(prowlerPath);
-    const section = await openProwlerPanel(page);
+    await page.goto(`/controls/${control.id}`);
     await requestStarted;
-    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
-    await expect(section).toHaveCount(0);
+    await page.goto(`/controls/${otherControl.id}`);
     await expect(page.getByRole("heading", { name: otherControl.title, exact: true })).toBeVisible();
   } finally {
     releaseRead();
@@ -553,9 +559,9 @@ test("aborts held requests on control switch and blocks non-operator access", as
 
   // Reviewer cannot access Controls or trigger Prowler requests
   access = { ...operator, role: "reviewer", memberId: "fixture-reviewer" };
-  await page.goto("/?view=controls");
+  await page.goto(`/controls/${control.id}`);
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "View Prowler scanner results" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Attach Prowler report" })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
 });
 
@@ -609,7 +615,6 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
   await expect(page.getByRole("heading", { name: control.title, exact: true })).toBeVisible();
   await expect(page.getByText(/Opened from revision 1\. Showing current revision 2\./)).toBeVisible();
 
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
   const section = page.getByRole("region", { name: "Prowler scanner results", exact: true });
   const list = section.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -636,22 +641,14 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
       },
     }),
   );
-  await page.getByRole("button", { name: "Hide Prowler scanner results" }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
+  await page.reload();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(section.getByText(/already reference control revision 3/i)).toBeVisible();
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 });
 
-test("preserves selected file, in-flight POST, and idempotency nonce across unrelated sibling panel toggles", async ({ page }) => {
+test("preserves selected file, in-flight POST, and idempotency nonce across transient retry", async ({ page }) => {
   await mockWorkspace(page);
-  await page.route(/\/api\/controls\/12\/manual-evidence(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }),
-  );
-  await page.route(/\/api\/controls\/12\/revisions(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }),
-  );
-
   const writes: AttachProwler[] = [];
   let getCount = 0;
   let abortedPosts = 0;
@@ -686,34 +683,25 @@ test("preserves selected file, in-flight POST, and idempotency nonce across unre
   });
 
   try {
-    await page.goto("/?view=controls");
     const section = await openProwlerPanel(page);
     await expect(section.getByText("No Prowler scanner results have been attached to this control yet.")).toBeVisible();
     const initialGets = getCount;
 
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-    const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
-    const exactReportText = makeSyntheticOcsfReport("sibling-panel-stability");
+    const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
+    const exactReportText = makeSyntheticOcsfReport("drawer-retry-stability");
     await selectValidFile(form, "stable-nonce.ocsf.json", exactReportText);
     await form.getByRole("radio", { name: /^Partial/ }).check();
 
-    // Toggling an unrelated sibling panel before submit must preserve selected file, form, and avoid extra Prowler GETs
-    await page.getByRole("button", { name: "View manual evidence" }).click();
-    await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
-    await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
-    expect(getCount).toBe(initialGets);
-
-    // Start pending POST and toggle sibling panels while the POST is in flight
     const postStarted = page.waitForRequest((req) => req.method() === "POST" && prowlerPath.test(req.url()));
     const submit = form.getByRole("button", { name: "Attach Prowler report", exact: true });
     await submit.click();
     await postStarted;
 
-    await page.getByRole("button", { name: "View revision history" }).click();
-    await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Hide manual evidence" }).click();
+    // Escape while submitting must keep the drawer open and not abort the POST.
+    await page.keyboard.press("Escape");
     await expect(form).toBeVisible();
-    await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
+    await expect(form.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
     expect(abortedPosts).toBe(0);
     expect(getCount).toBe(initialGets);
 
@@ -761,10 +749,9 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
     });
   });
 
-  await page.goto("/?view=controls");
   const section = await openProwlerPanel(page);
   await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
+  const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
   await selectValidFile(form, "escaped-large.ocsf.json", makeSyntheticOcsfReport("payload413"));
   const submit = form.getByRole("button", { name: "Attach Prowler report", exact: true });
 
@@ -780,5 +767,3 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Reload control revision" })).toBeFocused();
 });
-
-

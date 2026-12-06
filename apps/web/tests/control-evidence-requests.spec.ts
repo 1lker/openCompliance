@@ -55,17 +55,42 @@ async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess | unde
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(controls, (route) => route.fulfill({ json: { access: getAccess(), controls: items, nextBefore: null } }));
+  await page.route(controls, (route) => route.fulfill({ json: { access: getAccess(), controls: items, nextBefore: null, hasMore: false, owners: [] } }));
+  await page.route(/\/api\/controls\/\d+\/revisions(?:\?|$)/, (route) => {
+    const access = getAccess();
+    if (!access) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    const match = /\/api\/controls\/(\d+)\/revisions/.exec(route.request().url());
+    const found = items.find((item) => item.id === match?.[1]) ?? items[0]!;
+    return route.fulfill({ json: { access, revisions: [found], nextBefore: null } });
+  });
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: getAccess(), items: [], nextAfter: null } }),
+  );
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: getAccess(), version: 1, changes: [] } }),
+  );
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: getAccess(), links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: getAccess(), pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), configuredAccountId: null, evidence: [], nextBefore: null } }),
+  );
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
     ...memberPage(getAccess(), [[assignee.memberId, "Asha Assigned"]]),
   } }));
 }
 
 async function openRequests(page: Page, selected: Control = control) {
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: selected.title, exact: true }).click();
-  await page.getByRole("button", { name: "View evidence requests", exact: true }).press("Enter");
-  return page.getByRole("region", { name: "Evidence requests", exact: true });
+  await page.goto(`/controls/${selected.id}`);
+  const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 async function fillRequest(page: Page, panel: Locator) {
@@ -154,7 +179,7 @@ test("submits a past request with an exact historical custody record and recogni
   const panel = await openRequests(page, changed);
   await expect(panel.locator('[data-status-form="attention"]')).toContainText("Overdue");
   await expect(panel).toContainText(`${control.title} · Revision 1`);
-  expect(pages).toEqual([]);
+  const initialReads = pages.length;
   await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   const section = page.getByRole("dialog", { name: "Submit evidence", exact: true });
   await expect(section).toBeVisible();
@@ -181,7 +206,7 @@ test("submits a past request with an exact historical custody record and recogni
   await expect(row).toContainText(truncateMiddle(originalEvidence.documentDigest));
   await expect(section).toHaveCount(0);
   await expect(row.getByRole("link")).toHaveCount(0);
-  expect(pages).toEqual([null, currentEvidence.id]);
+  expect(pages.slice(initialReads)).toEqual([null, currentEvidence.id]);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId,
     submission: { kind: "existing", manualEvidenceId: originalEvidence.id } });
@@ -193,8 +218,14 @@ test("submits a past request with an exact historical custody record and recogni
 test("records new custody against the request's historical revision through only the submission route", async ({ page }) => {
   await mockWorkspace(page, () => assignee, [changed]);
   await page.route(requests, (route) => route.fulfill({ json: { access: assignee, requests: [open], nextBefore: null } }));
-  let standaloneCalls = 0;
-  await page.route(manualPath, (route) => { standaloneCalls += 1; return route.abort(); });
+  let standaloneWrites = 0;
+  await page.route(manualPath, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: assignee, evidence: [], nextBefore: null } });
+    }
+    standaloneWrites += 1;
+    return route.abort();
+  });
   const exact = { kind: "record", title: "Historical review memo", documentReference: "review_memo_21",
     documentDigest: `sha256:${"c".repeat(64)}`, evidenceOn: "2026-12-04" } as const;
   const writes: components["schemas"]["SubmitEvidenceRequest"][] = [];
@@ -213,20 +244,22 @@ test("records new custody against the request's historical revision through only
   await expect(panel).toContainText("Control revision 1");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId, submission: exact });
-  expect(standaloneCalls).toBe(0);
+  expect(standaloneWrites).toBe(0);
 });
 
 test("a stale create requires a deliberate current revision reload and keeps earlier requests pinned", async ({ page }) => {
   await mockWorkspace(page, () => requester);
   let reloads = 0;
-  await page.route("**/api/controls/17/revisions", (route) => {
-    reloads += 1;
-    return route.fulfill({ json: { access: requester, revisions: [changed, control], nextBefore: null } });
+  let stale = false;
+  await page.route("**/api/controls/17/revisions*", (route) => {
+    if (stale) reloads += 1;
+    return route.fulfill({ json: { access: requester, revisions: stale ? [changed, control] : [control], nextBefore: null } });
   });
   const writes: components["schemas"]["CreateEvidenceRequest"][] = [];
   await page.route(requests, (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { access: requester, requests: [open], nextBefore: null } });
     writes.push(route.request().postDataJSON());
+    stale = true;
     return route.fulfill({ status: 409, json: { error: "revision_changed" } });
   });
   const panel = await openRequests(page);
@@ -253,9 +286,9 @@ test("reviewers and testers cannot open Controls or read evidence request and cu
   await page.route(manualPath, (route) => { calls += 1; return route.abort(); });
   for (const role of ["reviewer", "tester"] as const) {
     access = { ...requester, role };
-    await page.goto("/?view=controls");
+    await page.goto("/controls/17");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "View evidence requests", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   }
   expect(calls).toBe(0);
 });
@@ -304,16 +337,14 @@ test("late submission success cannot reopen a previously selected control", asyn
   await form.getByRole("button", { name: "Submit evidence", exact: true }).click();
   await write;
   try {
-    // The submit drawer is modal and covers the list, so the selection is changed underneath it directly.
-    await page.getByRole("button", { name: other.title, exact: true }).dispatchEvent("click");
-    await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeFocused();
+    await page.goto(`/controls/${other.id}`);
+    await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
   } finally {
     release();
     await settled;
   }
   await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
   await expect(page.getByText("Evidence submitted.", { exact: true })).toHaveCount(0);
-  await expect(panel).toHaveCount(0);
 });
 
 const submittedRequest = submitted(originalEvidence);

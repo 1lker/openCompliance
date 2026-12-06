@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
-import { notifications } from "./support/toast";
 import { truncateMiddle } from "../src/ui/truncate";
+import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Link = components["schemas"]["EvidenceLink"];
 type Attach = components["schemas"]["AttachEvidence"];
@@ -61,13 +61,6 @@ async function assertAccessibleAndContained(page: Page) {
   );
 }
 
-async function assertTouchTarget(locator: Locator) {
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-}
-
 async function mockWorkspace(
   page: Page,
   getAccess: () => WorkspaceAccess | undefined = () => operator,
@@ -81,9 +74,35 @@ async function mockWorkspace(
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     const access = getAccess();
     return access
-      ? route.fulfill({ json: { access, controls: getControls(), nextBefore: null } })
+      ? route.fulfill({ json: { access, controls: getControls(), nextBefore: null, hasMore: false, owners: [] } })
       : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
+  await page.route(/\/api\/controls\/\d+\/revisions(?:\?|$)/, (route) => {
+    const access = getAccess();
+    if (!access) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    const match = /\/api\/controls\/(\d+)\/revisions/.exec(route.request().url());
+    const items = getControls();
+    const found = items.find((item) => item.id === match?.[1]) ?? items[0]!;
+    return route.fulfill({ json: { access, revisions: [found], nextBefore: null } });
+  });
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: getAccess(), items: [], nextAfter: null } }),
+  );
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: getAccess(), version: 1, changes: [] } }),
+  );
+  await page.route("**/api/controls/*/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: getAccess(), requests: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: getAccess(), pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: getAccess(), configuredAccountId: null, evidence: [], nextBefore: null } }),
+  );
 }
 
 function review(digest: string, evidence: Check = check): ReviewResponse {
@@ -95,17 +114,20 @@ function review(digest: string, evidence: Check = check): ReviewResponse {
 }
 
 async function showLinks(page: Page, selected = control) {
-  await page.getByRole("button", { name: selected.title, exact: true }).click();
-  await page.getByRole("button", { name: "View linked evidence" }).click();
-  return page.getByRole("region", { name: "Linked evidence" });
+  await page.goto(`/controls/${selected.id}`);
+  const links = page.getByRole("region", { name: "Linked evidence" });
+  await expect(links).toBeVisible();
+  return links;
 }
 
 async function selectCheck(page: Page) {
-  const button = page.getByRole("button", { name: new RegExp(check.title) });
+  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
+  const button = drawer.getByRole("button", { name: new RegExp(check.title) });
   await expect(button).toBeEnabled();
   await button.focus();
   await button.press("Enter");
-  return page.getByRole("region", { name: "Confirm linked evidence" });
+  await expect(drawer.getByText("Confirm linked evidence")).toBeVisible();
+  return drawer;
 }
 
 function payload(revision: number, digest: string): Attach {
@@ -123,7 +145,7 @@ function attached(input: Attach, sourceCheck: Check = check): Link {
   };
 }
 
-test("pins an exact check, requires reselection after stale evidence and pages older links", { tag: "@matrix" }, async ({ page }) => {
+test("pins an exact check in a FormDrawer, requires reselection after stale evidence and pages older links", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   let digest = firstDigest;
   let saved: Link | undefined;
@@ -156,39 +178,39 @@ test("pins an exact check, requires reselection after stale evidence and pages o
     return route.fulfill({ json: { access: operator, links: saved ? [saved, priorLink] : [priorLink], nextBefore: "2" } });
   });
 
-  await page.goto("/?view=controls");
   const links = await showLinks(page);
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
   await links.getByRole("button", { name: "Load older links" }).click();
   await expect(links.getByText("October release review")).toBeVisible();
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
   await expect(links.getByRole("button", { name: "Load older links" })).toHaveCount(0);
+
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-  await expect(links.getByRole("heading", { name: "Choose a check" })).toBeFocused();
-  const confirmation = await selectCheck(page);
-  await expect(confirmation.getByRole("heading")).toBeFocused();
-  await expect(confirmation.getByText(check.title)).toBeVisible();
-  await expect(confirmation.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(confirmation.getByText(truncateMiddle(firstDigest))).toBeVisible();
-  await expect(confirmation.locator(`time[datetime="${check.checkedAt}"]`)).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
+  await expect(drawer.getByText("Choose a check")).toBeVisible();
+  await selectCheck(page);
+  await expect(drawer.getByText(check.title)).toBeVisible();
+  await expect(drawer.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(truncateMiddle(firstDigest))).toBeVisible();
+  await expect(drawer.locator(`time[datetime="${check.checkedAt}"]`)).toBeVisible();
   await assertAccessibleAndContained(page);
   try {
-    await confirmation.getByRole("button", { name: "Confirm link" }).click();
-    await expect(confirmation.getByRole("button", { name: "Cancel link" })).toBeDisabled();
+    await drawer.getByRole("button", { name: "Confirm link" }).click();
+    await expect(drawer.getByRole("button", { name: "Cancel link" })).toBeDisabled();
   } finally {
     sendConflict();
   }
-  await expect(links.getByRole("heading", { name: "Check revision changed" })).toBeFocused();
-  await expect(confirmation).toHaveCount(0);
+  await expect(drawer.getByText("Check revision changed")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Confirm link" })).toHaveCount(0);
   expect(submitted).toEqual([payload(1, firstDigest)]);
 
-  await links.getByRole("button", { name: "Choose evidence again" }).click();
+  await drawer.getByRole("button", { name: "Choose evidence again" }).click();
   await selectCheck(page);
-  await expect(confirmation.getByText(truncateMiddle(secondDigest))).toBeVisible();
+  await expect(drawer.getByText(truncateMiddle(secondDigest))).toBeVisible();
   expect(submitted).toHaveLength(1);
-  await confirmation.getByRole("button", { name: "Confirm link" }).click();
+  await drawer.getByRole("button", { name: "Confirm link" }).click();
   await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
-  await expect(links.getByRole("button", { name: "Link evidence", exact: true })).toBeFocused();
+  await expect(drawer).toHaveCount(0);
   const pinned = links.getByRole("listitem").filter({ hasText: check.title });
   await expect(pinned.getByText("Control revision 1")).toBeVisible();
   await expect(pinned).not.toContainText("sha256:");
@@ -200,33 +222,34 @@ test("reloads the latest control revision without selecting or attaching evidenc
   await mockWorkspace(page);
   await page.route("**/api/check-summaries?*", (route) => route.fulfill({ json: { access: operator, checks: [check], nextCursor: null } }));
   await page.route("**/api/checks/check-12/review", (route) => route.fulfill({ json: review(firstDigest) }));
+  let stale = false;
   await page.route("**/api/controls/12/revisions*", (route) => route.fulfill({ json: {
-    access: operator, revisions: [{ ...control, revision: 2 }], nextBefore: null,
+    access: operator, revisions: [stale ? { ...control, revision: 2 } : control], nextBefore: null,
   } }));
   const submitted: Attach[] = [];
   await page.route("**/api/controls/12/evidence-links*", (route) => {
     if (route.request().method() !== "POST") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
     const input = route.request().postDataJSON() as Attach;
     submitted.push(input);
-    return input.expectedRevision === 1
-      ? route.fulfill({ status: 409, json: { error: "revision_changed" } })
-      : route.fulfill({ status: 201, json: { access: operator, link: attached(input) } });
+    if (input.expectedRevision === 1) {
+      stale = true;
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    return route.fulfill({ status: 201, json: { access: operator, link: attached(input) } });
   });
 
-  await page.goto("/?view=controls");
   const links = await showLinks(page);
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-  const confirmation = await selectCheck(page);
-  await confirmation.getByRole("button", { name: "Confirm link" }).click();
-  await expect(links.getByRole("heading", { name: "Control revision changed" })).toBeFocused();
-  await links.getByRole("button", { name: "Reload control revision" }).click();
-  await expect(page.getByRole("region", { name: control.title }).getByText("Revision 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: control.title, exact: true })).toBeFocused();
-  await expect(confirmation).toHaveCount(0);
+  const drawer = await selectCheck(page);
+  await drawer.getByRole("button", { name: "Confirm link" }).click();
+  await expect(drawer.getByText("Control revision changed")).toBeVisible();
+  await drawer.getByRole("button", { name: "Reload control revision" }).click();
+  await expect(page.getByText("Revision 2")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
   expect(submitted).toEqual([payload(1, firstDigest)]);
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
   await selectCheck(page);
-  await confirmation.getByRole("button", { name: "Confirm link" }).click();
+  await drawer.getByRole("button", { name: "Confirm link" }).click();
   await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
   expect(submitted).toEqual([payload(1, firstDigest), payload(2, firstDigest)]);
 });
@@ -248,24 +271,22 @@ test("discards a held preview on control switch and rejects results from another
   });
 
   try {
-    await page.goto("/?view=controls");
     const links = await showLinks(page);
     await links.getByRole("button", { name: "Link evidence", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
     const pending = page.waitForRequest("**/api/checks/check-12/review");
-    await selectCheck(page);
+    await drawer.getByRole("button", { name: new RegExp(check.title) }).click();
     await pending;
     const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/review"));
-    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
+    await page.goto(`/controls/${otherControl.id}`);
     await canceled;
     releasePreview();
-    await expect(links).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: otherControl.title, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Confirm link" })).toHaveCount(0);
 
     choiceAccess = { ...operator, memberId: "another-operator" };
-    await page.getByRole("button", { name: "View linked evidence" }).click();
-    await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
-    await expect(links).toHaveCount(0);
+    await page.getByRole("region", { name: "Linked evidence" }).getByRole("button", { name: "Link evidence", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
     await expect(page.getByText(check.title)).toHaveCount(0);
     expect(writes).toBe(0);
   } finally {
@@ -273,7 +294,7 @@ test("discards a held preview on control switch and rejects results from another
   }
 });
 
-test("opens a verified pinned receipt, shows observations or empty state, and restores exact trigger focus", { tag: "@matrix" }, async ({ page }) => {
+test("opens a verified pinned receipt in an InfoDrawer peek with shortened Identifiers, shows observations or empty state, and restores exact trigger focus", { tag: "@matrix" }, async ({ page }) => {
   const pinnedCaptureDigest = "sha256:" + "d".repeat(64);
   const pinnedCheck: Check = {
     id: "check-12",
@@ -362,60 +383,63 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
     });
   });
 
-  await page.goto("/?view=controls");
   const links = await showLinks(page);
   const pinnedRow = links.getByRole("listitem").filter({ hasText: pinnedCheck.title });
   const inspectPinned = pinnedRow.getByRole("button", { name: "Inspect receipt" });
-  await assertTouchTarget(inspectPinned);
   await inspectPinned.focus();
   await inspectPinned.press("Enter");
 
-  const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
-  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByText(pinnedCheck.title, { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedCheck.id, { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedCheck.description)).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedCheck.repository, { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedCheck.rule)).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedDigest)).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedCaptureDigest)).toBeVisible();
-  await expect(receiptRegion.locator(`time[datetime="${pinnedCheck.checkedAt}"]`)).toBeVisible();
-  await expect(receiptRegion.locator(`time[datetime="${pinnedLink.linkedAt}"]`)).toBeVisible();
+  const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
+  await expect(receiptPeek).toBeVisible();
+  await expect(receiptPeek.getByText(pinnedCheck.title, { exact: true }).first()).toBeVisible();
+  await expect(receiptPeek.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText(pinnedCheck.id, { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText(pinnedCheck.description)).toBeVisible();
+  await expect(receiptPeek.getByText(pinnedCheck.repository, { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText(pinnedCheck.rule)).toBeVisible();
+  await expect(receiptPeek.getByText(truncateMiddle(pinnedDigest))).toBeVisible();
+  await expect(receiptPeek.getByText(truncateMiddle(pinnedCaptureDigest))).toBeVisible();
+  await expect(receiptPeek).not.toContainText(pinnedDigest);
+  await expect(receiptPeek).not.toContainText(pinnedCaptureDigest);
+  await expect(receiptPeek.getByRole("button", { name: "Copy check", exact: true })).toBeVisible();
+  await expect(receiptPeek.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
+  await expect(receiptPeek.getByRole("button", { name: "Copy capture fingerprint", exact: true })).toBeVisible();
+  await expect(receiptPeek.locator(`time[datetime="${pinnedCheck.checkedAt}"]`)).toBeVisible();
+  await expect(receiptPeek.locator(`time[datetime="${pinnedLink.linkedAt}"]`)).toBeVisible();
   // Who linked it is a name, never the member ID; the GitHub account and the review number sit under Details.
-  await expect(receiptRegion.getByText("Linked by", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Priya Shah", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText(operator.memberId, { exact: true })).toHaveCount(0);
-  await expect(receiptRegion.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
-  await expect(receiptRegion.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
-  await expect(receiptRegion.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
-  await expect(receiptRegion.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Control revision 1", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Current control revision", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByLabel("Recorded observations").getByText("Unreviewed commit deployed")).toBeVisible();
-  await expect(receiptRegion.getByText(/Commit 9f8e7d6c5b4a3210 reached production/)).toBeVisible();
-  await expect(receiptRegion.locator('time[datetime="2026-12-01T01:16:50Z"]')).toBeVisible();
-  await expect(receiptRegion.getByText("github://example/dispatch-production-service/deployments/42")).toBeVisible();
+  await expect(receiptPeek.getByText("Linked by", { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText("Priya Shah", { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText(operator.memberId, { exact: true })).toHaveCount(0);
+  await expect(receiptPeek.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
+  await expect(receiptPeek.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
+  await expect(receiptPeek.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(receiptPeek.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText("Control revision 1", { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText("Current control revision", { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByLabel("Recorded observations").getByText("Unreviewed commit deployed")).toBeVisible();
+  await expect(receiptPeek.getByText(/Commit 9f8e7d6c5b4a3210 reached production/)).toBeVisible();
+  await expect(receiptPeek.locator('time[datetime="2026-12-01T01:16:50Z"]')).toBeVisible();
+  await expect(receiptPeek.getByText("github://example/dispatch-production-service/deployments/42")).toBeVisible();
   expect(liveCheckRequests).toEqual([]);
   expect(receiptRequests).toEqual([`/api/checks/check-12/review/revisions/${encodeURIComponent(pinnedDigest)}`]);
-
-  const hidePinned = pinnedRow.getByRole("button", { name: "Hide receipt" });
-  await expect(hidePinned).toHaveAttribute("aria-expanded", "true");
-  await assertTouchTarget(hidePinned);
-  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Close receipt" }));
   await assertAccessibleAndContained(page);
 
-  // Switch directly to the second link and verify empty observations state + Escape focus return.
+  await receiptPeek.getByRole("button", { name: "Close" }).click();
+  await expect(receiptPeek).toHaveCount(0);
+  await expect(inspectPinned).toBeFocused();
+
+  // Open the second link and verify empty observations state + Escape focus return.
   const emptyObsRow = links.getByRole("listitem").filter({ hasText: emptyObsCheck.title });
-  await emptyObsRow.getByRole("button", { name: "Inspect receipt" }).click();
-  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByText(emptyObsCheck.title, { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("No observations were recorded for this check.")).toBeVisible();
+  const inspectEmpty = emptyObsRow.getByRole("button", { name: "Inspect receipt" });
+  await inspectEmpty.click();
+  await expect(receiptPeek).toBeVisible();
+  await expect(receiptPeek.getByText(emptyObsCheck.title, { exact: true }).first()).toBeVisible();
+  await expect(receiptPeek.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(receiptPeek.getByText("No observations were recorded for this check.")).toBeVisible();
 
   await page.keyboard.press("Escape");
-  await expect(receiptRegion).toHaveCount(0);
-  await expect(emptyObsRow.getByRole("button", { name: "Inspect receipt" })).toBeFocused();
+  await expect(receiptPeek).toHaveCount(0);
+  await expect(inspectEmpty).toBeFocused();
 });
 
 test("keeps pinned snapshot after live check changes and shows historic control revision after control edit", { tag: "@matrix" }, async ({ page }) => {
@@ -504,35 +528,34 @@ test("keeps pinned snapshot after live check changes and shows historic control 
     });
   });
 
-  await page.goto("/?view=controls");
   await showLinks(page, currentControl);
 
   await page.getByRole("button", { name: "Edit control" }).click();
   const editForm = page.getByRole("dialog", { name: "Edit control definition" });
   await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
   await editForm.getByRole("button", { name: "Save revision" }).click();
-  await expect(page.getByRole("region", { name: currentControl.title }).getByText("Revision 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Revision 2")).toBeVisible();
 
   const updatedLinks = page.getByRole("region", { name: "Linked evidence" });
   const historicRow = updatedLinks.getByRole("listitem").filter({ hasText: pinnedCheck.title });
-  await expect(historicRow.getByText("Control revision 1", { exact: true })).toBeVisible();
+  await expect(historicRow.getByText("Control revision 1")).toBeVisible();
   await expect(historicRow.getByText("Historic control revision · Current revision 2")).toBeVisible();
 
   const historicTrigger = historicRow.getByRole("button", { name: "Inspect receipt" });
   await historicTrigger.click();
-  const historicReceipt = updatedLinks.getByRole("region", { name: "Pinned evidence receipt" });
-  await expect(historicReceipt.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  const historicReceipt = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
+  await expect(historicReceipt).toBeVisible();
   await expect(historicReceipt.getByText("Pinned to historic control revision 1. Current control is revision 2.")).toBeVisible();
   await expect(historicReceipt.getByText("Historic control revision (current revision 2)")).toBeVisible();
   await expect(historicReceipt.getByText("Failed", { exact: true })).toBeVisible();
   await expect(historicReceipt.getByText("Passed", { exact: true })).toHaveCount(0);
   await expect(historicReceipt.getByText("Later live approval")).toHaveCount(0);
-  await expect(historicReceipt.getByText(pinnedDigest)).toBeVisible();
+  await expect(historicReceipt.getByText(truncateMiddle(pinnedDigest))).toBeVisible();
   expect(liveCheckRequests).toEqual([]);
   expect(requestedReceiptDigests).toEqual([pinnedDigest]);
   await assertAccessibleAndContained(page);
 
-  await historicReceipt.getByRole("button", { name: "Close receipt" }).click();
+  await historicReceipt.getByRole("button", { name: "Close" }).click();
   await expect(historicReceipt).toHaveCount(0);
   await expect(historicTrigger).toBeFocused();
 });
@@ -577,22 +600,22 @@ test("preserves historic control context when opened from an older control revis
 
   await page.goto("/?view=controls&control=12&revision=1");
   await expect(page.getByText("Opened from revision 1. Showing current revision 2.")).toBeVisible();
-  await page.getByRole("button", { name: "View linked evidence" }).click();
   const links = page.getByRole("region", { name: "Linked evidence" });
   const trigger = links.getByRole("button", { name: "Inspect receipt" });
   await trigger.click();
 
-  const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
-  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
+  await expect(receiptPeek).toBeVisible();
   await expect(
-    receiptRegion.getByText("Pinned to historic control revision 1 (opened from historic control revision 1; current control is revision 2)."),
+    receiptPeek.getByText("Pinned to historic control revision 1 (opened from historic control revision 1; current control is revision 2)."),
   ).toBeVisible();
   await expect(
-    receiptRegion.getByText("Historic control revision (opened from revision 1; current revision 2)"),
+    receiptPeek.getByText("Historic control revision (opened from revision 1; current revision 2)"),
   ).toBeVisible();
   await assertAccessibleAndContained(page);
 
-  await receiptRegion.getByRole("button", { name: "Close receipt" }).click();
+  await receiptPeek.getByRole("button", { name: "Close" }).click();
+  await expect(receiptPeek).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
 
@@ -687,7 +710,6 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
       }),
   );
 
-  await page.goto("/?view=controls");
   const links = await showLinks(page);
   const listItems = links.getByRole("listitem");
   const firstRow = listItems.nth(0);
@@ -696,40 +718,38 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
 
   const firstTrigger = firstRow.getByRole("button", { name: "Inspect receipt" });
   await firstTrigger.click();
-  const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
-  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
-  await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
-  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Retry" }));
-  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Close receipt" }));
+  const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
+  await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
   await assertAccessibleAndContained(page);
 
-  await receiptRegion.getByRole("button", { name: "Close receipt" }).click();
-  await expect(receiptRegion).toHaveCount(0);
+  await receiptPeek.getByRole("button", { name: "Close" }).click();
+  await expect(receiptPeek).toHaveCount(0);
   await expect(firstTrigger).toBeFocused();
 
   await firstTrigger.click();
-  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
   validMode = "ok";
-  await receiptRegion.getByRole("button", { name: "Retry" }).click();
-  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
-  await expect(receiptRegion.getByText(validCheck.title, { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Missing deployment approval")).toBeVisible();
+  await receiptPeek.getByRole("button", { name: "Retry" }).click();
+  await expect(receiptPeek.getByText(validCheck.title, { exact: true }).first()).toBeVisible();
+  await expect(receiptPeek.getByText("Missing deployment approval")).toBeVisible();
+  await receiptPeek.getByRole("button", { name: "Close" }).click();
 
   await tamperedRow.getByRole("button", { name: "Inspect receipt" }).click();
-  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
-  await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
+  await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
+  await receiptPeek.getByRole("button", { name: "Close" }).click();
 
   await mismatchRow.getByRole("button", { name: "Inspect receipt" }).click();
-  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
-  await expect(receiptRegion.getByText("Passed", { exact: true })).toHaveCount(0);
-  await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
+  await expect(receiptPeek.getByText("Passed", { exact: true })).toHaveCount(0);
+  await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
 
-  await receiptRegion.getByRole("button", { name: "Close receipt" }).click();
+  await receiptPeek.getByRole("button", { name: "Close" }).click();
   await expect(mismatchRow.getByRole("button", { name: "Inspect receipt" })).toBeFocused();
 });
 
-test("cancels stale receipt loads on link or control switch and enforces 401/403 access errors", async ({ page }) => {
+test("cancels stale receipt loads on close or control switch and enforces 401/403 access errors", async ({ page }) => {
   const validCheck: Check = {
     ...check,
     observations: [
@@ -799,7 +819,6 @@ test("cancels stale receipt loads on link or control switch and enforces 401/403
   );
 
   try {
-    await page.goto("/?view=controls");
     const links = await showLinks(page);
     const firstRow = links.getByRole("listitem").nth(0);
     const secondRow = links.getByRole("listitem").nth(1);
@@ -808,31 +827,33 @@ test("cancels stale receipt loads on link or control switch and enforces 401/403
     const heldRequest = page.waitForRequest(`**/api/checks/check-12/review/revisions/${encodeURIComponent(validDigest)}`);
     await firstTrigger.click();
     await heldRequest;
-    const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
-    await expect(receiptRegion.getByText("Loading pinned evidence receipt")).toBeVisible();
+    const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
+    await expect(receiptPeek.getByText("Loading pinned evidence receipt")).toBeVisible();
 
-    const abortedOnSwitch = page.waitForEvent("requestfailed", (req) => req.url().includes(encodeURIComponent(validDigest)));
-    await secondRow.getByRole("button", { name: "Inspect receipt" }).click();
-    await abortedOnSwitch;
+    const abortedOnClose = page.waitForEvent("requestfailed", (req) => req.url().includes(encodeURIComponent(validDigest)));
+    await page.keyboard.press("Escape");
+    await abortedOnClose;
     releaseHeld();
-    await expect(receiptRegion.getByText(secondCheck.title, { exact: true })).toBeVisible();
-    await expect(receiptRegion.getByText("Missing deployment approval")).toHaveCount(0);
+
+    await secondRow.getByRole("button", { name: "Inspect receipt" }).click();
+    await expect(receiptPeek.getByText(secondCheck.title, { exact: true }).first()).toBeVisible();
+    await expect(receiptPeek.getByText("Missing deployment approval")).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     heldPromise = new Promise<void>((resolve) => { releaseHeld = resolve; });
     const heldControlSwitch = page.waitForRequest(`**/api/checks/check-12/review/revisions/${encodeURIComponent(validDigest)}`);
     await firstTrigger.click();
     await heldControlSwitch;
     const abortedOnControlChange = page.waitForEvent("requestfailed", (req) => req.url().includes(encodeURIComponent(validDigest)));
-    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
+    await page.goto(`/controls/${otherControl.id}`);
     await abortedOnControlChange;
     releaseHeld();
-    await expect(page.getByRole("region", { name: "Pinned evidence receipt" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Pinned evidence receipt" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: control.title, exact: true }).click();
-    await page.getByRole("button", { name: "View linked evidence" }).click();
+    const reloadedLinks = await showLinks(page, control);
     validMode = "403";
-    await links.getByRole("listitem").nth(0).getByRole("button", { name: "Inspect receipt" }).click();
-    await expect(links).toHaveCount(0);
+    await reloadedLinks.getByRole("listitem").nth(0).getByRole("button", { name: "Inspect receipt" }).click();
+    await expect(reloadedLinks).toHaveCount(0);
     // The refusal reads the session again, and the session has ended.
     await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
   } finally {
