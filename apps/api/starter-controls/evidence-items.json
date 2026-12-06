@@ -1,6 +1,6 @@
 {
  "formatVersion": 1,
- "version": 21,
+ "version": 2,
  "name": "Open Compliance starter evidence items",
  "note": "Written by the Open Compliance project in its own words from its audited evidence research. No standard text is reproduced. No item sets a collection interval; the team sets one where evidence should go stale.",
  "items": [
