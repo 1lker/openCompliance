@@ -19,6 +19,9 @@ const EVERY_ACCOUNT: &str = "all";
 /// it and as the RDS API reports it.
 /// https://docs.aws.amazon.com/documentdb/latest/developerguide/API_DescribeDBClusters.html
 pub(crate) const DOCUMENTDB: &str = "docdb";
+/// The engine of Amazon Neptune clusters and their snapshots.
+/// https://docs.aws.amazon.com/neptune/latest/apiref/API_DescribeDBClusters.html
+pub(crate) const NEPTUNE: &str = "neptune";
 
 /// What one Region's reads found for one test: its failures, the reads that left a gap, and
 /// whether any read answered.
@@ -408,8 +411,8 @@ pub(crate) async fn snapshots_encrypted<S: Source>(source: &S, regions: &[String
     )
 }
 
-/// `aws-documentdb-cluster-encrypted-at-rest`: every DB cluster of one engine the RDS API
-/// lists, asked for with the engine filter. `product` names the engine in evidence text.
+/// `aws-documentdb-cluster-encrypted-at-rest` and `aws-neptune-encrypted-at-rest`: every DB
+/// cluster of one engine the RDS API lists, asked for with the engine filter. `product` names the engine in evidence text.
 pub(crate) async fn clusters_encrypted<S: Source>(
     source: &S,
     regions: &[String],
@@ -450,8 +453,9 @@ pub(crate) async fn clusters_encrypted<S: Source>(
     )
 }
 
-/// `aws-documentdb-manual-snapshot-not-public`: the account's manual DB cluster snapshots of
-/// one engine, kept from the listing of every engine, and the restore attribute of each.
+/// `aws-documentdb-manual-snapshot-not-public` and `aws-neptune-snapshots-not-public`: the
+/// account's manual DB cluster snapshots of one engine, kept from the listing of every
+/// engine, and the restore attribute of each.
 pub(crate) async fn cluster_snapshots_not_public<S: Source>(
     source: &S,
     regions: &[String],

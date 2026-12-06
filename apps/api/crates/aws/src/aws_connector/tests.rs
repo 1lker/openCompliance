@@ -223,12 +223,14 @@ const MANUAL_CLUSTER_SNAPSHOT: &str = "billing-archive";
 const PARTNER_ACCOUNT: &str = "444455556666";
 const DOCUMENTDB_CLUSTER: &str = "catalog-docs";
 const DOCUMENTDB_SNAPSHOT: &str = "catalog-docs-archive";
+const NEPTUNE_CLUSTER: &str = "knowledge-graph";
+const NEPTUNE_SNAPSHOT: &str = "knowledge-graph-archive";
 
 /// One Region's RDS resources in the healthy account: a private encrypted instance, an
 /// Aurora cluster encrypted with a customer key, a cluster encrypted with an AWS owned key
-/// (StorageEncrypted false, StorageEncryptionType sse-rds), an encrypted DocumentDB cluster,
-/// an automated and a manual snapshot of each kind, and manual snapshots shared with no
-/// account or with one partner account.
+/// (StorageEncrypted false, StorageEncryptionType sse-rds), an encrypted DocumentDB cluster
+/// and Neptune cluster, an automated and a manual snapshot of each kind, and manual snapshots
+/// shared with no account or with one partner account.
 fn healthy_rds(fake: &mut Fake, region: &str) {
     let region = region.to_owned();
     fake.db_instances.insert(
@@ -236,6 +238,7 @@ fn healthy_rds(fake: &mut Fake, region: &str) {
         page(vec![db_instance(ORDERS_DB, Some(false), kms())]),
     );
     let documentdb = db_resource(DOCUMENTDB_CLUSTER, "docdb", kms());
+    let neptune = db_resource(NEPTUNE_CLUSTER, "neptune", kms());
     fake.db_clusters.insert(
         (region.clone(), None, None),
         page(vec![
@@ -246,12 +249,15 @@ fn healthy_rds(fake: &mut Fake, region: &str) {
                 stored(Some("sse-rds"), Some(false)),
             ),
             documentdb.clone(),
+            neptune.clone(),
         ]),
     );
     fake.db_clusters.insert(
         (region.clone(), Some("docdb"), None),
         page(vec![documentdb]),
     );
+    fake.db_clusters
+        .insert((region.clone(), Some("neptune"), None), page(vec![neptune]));
     let manual = db_resource(MANUAL_SNAPSHOT, "postgres", kms());
     fake.db_snapshots.insert(
         (region.clone(), Snapshots::AutomatedAndManual, None),
@@ -270,17 +276,23 @@ fn healthy_rds(fake: &mut Fake, region: &str) {
         stored(None, Some(true)),
     );
     let manual_documentdb = db_resource(DOCUMENTDB_SNAPSHOT, "docdb", kms());
+    let manual_neptune = db_resource(NEPTUNE_SNAPSHOT, "neptune", kms());
     fake.db_cluster_snapshots.insert(
         (region.clone(), Snapshots::AutomatedAndManual, None),
         page(vec![
             db_resource("rds:billing-2026-12-05-03-10", "aurora-postgresql", kms()),
             manual_cluster.clone(),
             manual_documentdb.clone(),
+            manual_neptune.clone(),
         ]),
     );
     fake.db_cluster_snapshots.insert(
         (region.clone(), Snapshots::Manual, None),
-        page(vec![manual_cluster, manual_documentdb]),
+        page(vec![manual_cluster, manual_documentdb, manual_neptune]),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (region.clone(), NEPTUNE_SNAPSHOT.to_owned()),
+        Ok(Some(vec![PARTNER_ACCOUNT.to_owned()])),
     );
     fake.db_cluster_snapshot_restore.insert(
         (region.clone(), DOCUMENTDB_SNAPSHOT.to_owned()),
@@ -2465,6 +2477,70 @@ async fn a_public_documentdb_snapshot_fails_and_other_engines_are_not_read() {
     );
 }
 
+/// The Neptune tests judge Neptune clusters and manual Neptune snapshots only: an unencrypted
+/// Neptune cluster and a public Neptune snapshot fail and are named, and neither is a
+/// finding of the DocumentDB tests, nor a public DocumentDB snapshot one of theirs.
+#[tokio::test]
+async fn neptune_tests_judge_neptune_clusters_and_snapshots_only() {
+    let mut fake = healthy();
+    fake.db_clusters.insert(
+        (US.to_owned(), Some("neptune"), None),
+        page(vec![db_resource(
+            NEPTUNE_CLUSTER,
+            "neptune",
+            stored(Some("none"), Some(false)),
+        )]),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (EU.to_owned(), NEPTUNE_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
+    let encryption = evaluated(&fake, rules::NEPTUNE_ENCRYPTED).await;
+    assert_eq!(encryption.outcome, Outcome::Failed);
+    assert!(region_fact(&encryption, US).contains("DB cluster knowledge-graph (neptune)"));
+    let snapshots = evaluated(&fake, rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC).await;
+    assert_eq!(snapshots.outcome, Outcome::Failed);
+    assert!(
+        region_fact(&snapshots, EU)
+            .contains("DB cluster snapshot knowledge-graph-archive (neptune)")
+    );
+    for rule in [
+        rules::DOCUMENTDB_ENCRYPTED,
+        rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    ] {
+        assert_eq!(outcome(&fake, rule).await, Outcome::Passed, "{}", rule.id);
+    }
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshot_restore.insert(
+        (EU.to_owned(), DOCUMENTDB_SNAPSHOT.to_owned()),
+        Ok(Some(vec!["all".to_owned()])),
+    );
+    assert_eq!(
+        outcome(&fake, rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC).await,
+        Outcome::Passed
+    );
+
+    let mut fake = healthy();
+    fake.db_cluster_snapshot_restore
+        .insert((US.to_owned(), NEPTUNE_SNAPSHOT.to_owned()), Ok(None));
+    assert_eq!(
+        settled(&fake, rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        region_fact(
+            &evaluated(&fake, rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC).await,
+            US
+        )
+        .contains("returned no restore attribute for knowledge-graph-archive")
+    );
+}
+
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
 /// detector ID.
 #[tokio::test]
@@ -2592,6 +2668,18 @@ fn failing() -> Fake {
         (US.to_owned(), DOCUMENTDB_SNAPSHOT.to_owned()),
         Ok(Some(vec!["all".to_owned()])),
     );
+    fake.db_clusters.insert(
+        (EU.to_owned(), Some("neptune"), None),
+        page(vec![db_resource(
+            NEPTUNE_CLUSTER,
+            "neptune",
+            stored(None, Some(false)),
+        )]),
+    );
+    fake.db_cluster_snapshot_restore.insert(
+        (EU.to_owned(), NEPTUNE_SNAPSHOT.to_owned()),
+        Ok(Some(vec![PARTNER_ACCOUNT.to_owned(), "all".to_owned()])),
+    );
     fake
 }
 
@@ -2615,7 +2703,7 @@ fn denied() -> Fake {
             .insert(region.clone(), Err(CallError::Denied));
         fake.db_instances
             .insert((region.clone(), None), Err(CallError::Denied));
-        for engine in [None, Some("docdb")] {
+        for engine in [None, Some("docdb"), Some("neptune")] {
             fake.db_clusters
                 .insert((region.clone(), engine, None), Err(CallError::Denied));
         }
@@ -2671,6 +2759,8 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::RDS_SNAPSHOTS_ENCRYPTED,
         rules::DOCUMENTDB_ENCRYPTED,
         rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+        rules::NEPTUNE_ENCRYPTED,
+        rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
     ] {
         assert_eq!(
             recorded[rule.id],

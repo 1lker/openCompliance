@@ -166,7 +166,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB clusters, and no public DocumentDB snapshots. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, and no public DocumentDB or Neptune snapshots. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -253,6 +253,8 @@ The RDS tests read the RDS API of each selected Region, for every engine it list
 
 The DocumentDB tests read the same RDS actions, so they need no other permission. The encryption test asks `rds:DescribeDBClusters` for clusters of the engine `docdb` and reads their encryption the same way (Security Hub CSPM DocumentDB.1). The snapshot test lists the account's manual DB cluster snapshots, keeps those of the engine `docdb`, and reads the restore attribute of each (DocumentDB.3); the DocumentDB references say `DescribeDBClusterSnapshots` does not support filters, so it sends none. A cluster or snapshot of another engine is dropped, and one whose engine RDS does not report is insufficient evidence that names it. Elastic clusters, which have their own API, are not read.
 
+The Neptune tests read the same way, with the engine `neptune` (Security Hub CSPM Neptune.1 and Neptune.3), and need no other permission either.
+
 ### The tests and their starter controls
 
 | Test | Starter controls |
@@ -281,6 +283,8 @@ The DocumentDB tests read the same RDS actions, so they need no other permission
 | RDS and Aurora snapshots encrypted | Encryption in transit and at rest |
 | DocumentDB clusters encrypted at rest | Encryption in transit and at rest |
 | No public DocumentDB snapshots | Network security, Data masking and leakage prevention |
+| Neptune clusters encrypted at rest | Encryption in transit and at rest |
+| No public Neptune snapshots | Network security, Data masking and leakage prevention |
 
 ### Check it works
 

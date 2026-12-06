@@ -306,8 +306,30 @@ pub(crate) const DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
     "No manual Amazon DocumentDB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
 );
 
+pub(crate) const NEPTUNE_ENCRYPTED: RuleIdentity = identity(
+    "aws-neptune-encrypted-at-rest",
+    "aws-neptune-encrypted-at-rest@1",
+    "aws-neptune-encrypted-at-rest",
+    &["ec2:DescribeRegions", "rds:DescribeDBClusters"],
+    "Neptune clusters encrypted at rest",
+    "Every Amazon Neptune DB cluster is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const NEPTUNE_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-neptune-snapshots-not-public",
+    "aws-neptune-snapshots-not-public@1",
+    "aws-neptune-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+    ],
+    "No public Neptune snapshots",
+    "No manual Amazon Neptune DB cluster snapshot of the account can be restored by every AWS account in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 24] = [
+pub const ALL: [RuleIdentity; 26] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -332,6 +354,8 @@ pub const ALL: [RuleIdentity; 24] = [
     RDS_SNAPSHOTS_ENCRYPTED,
     DOCUMENTDB_ENCRYPTED,
     DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+    NEPTUNE_ENCRYPTED,
+    NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -646,6 +670,12 @@ pub const CATALOG_RDS_SNAPSHOTS_ENCRYPTED: CatalogRule = catalog(
     }],
 );
 
+/// When the clusters of one engine cannot settle a test.
+const ENGINE_CLUSTER_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report a cluster's engine or encryption state. The result names the call and every Region that could not be read.";
+
+/// When the manual cluster snapshots of one engine cannot settle a test.
+const ENGINE_SNAPSHOT_READ_FAILURE: &str = "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no engine or no restore attribute. The result names the call, the snapshots and every Region that could not be read.";
+
 pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
     DOCUMENTDB_ENCRYPTED,
     REGION_SCOPE,
@@ -655,7 +685,7 @@ pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
         checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter docdb in each selected Region; a cluster of another engine is dropped (Security Hub CSPM DocumentDB.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
         passes_when: "Every DocumentDB cluster is encrypted at rest, or there is none, in every selected Region.",
         fails_when: "A DocumentDB cluster is not encrypted at rest; the result names it.",
-        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or RDS did not report a cluster's engine or encryption state. The result names the call and every Region that could not be read.",
+        insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
     }],
 );
 
@@ -668,6 +698,32 @@ pub const CATALOG_DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
         checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is docdb, in each selected Region (Security Hub CSPM DocumentDB.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
         passes_when: "No manual DocumentDB cluster snapshot has the value all in its restore attribute, in every selected Region.",
         fails_when: "A manual DocumentDB cluster snapshot has the value all in its restore attribute; the result names it.",
-        insufficient_when: "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no engine or no restore attribute. The result names the call, the snapshots and every Region that could not be read.",
+        insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_NEPTUNE_ENCRYPTED: CatalogRule = catalog(
+    NEPTUNE_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption can only be set when a cluster is created: create an encrypted cluster and restore the data into it.",
+    &[RuleVersion {
+        version: "aws-neptune-encrypted-at-rest@1",
+        checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter neptune in each selected Region; a cluster of another engine is dropped (Security Hub CSPM Neptune.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
+        passes_when: "Every Neptune cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A Neptune cluster is not encrypted at rest; the result names it.",
+        insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_NEPTUNE_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
+    NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Remove the value all from the restore attribute of each listed snapshot.",
+    &[RuleVersion {
+        version: "aws-neptune-snapshots-not-public@1",
+        checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is neptune, in each selected Region (Security Hub CSPM Neptune.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
+        passes_when: "No manual Neptune cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        fails_when: "A manual Neptune cluster snapshot has the value all in its restore attribute; the result names it.",
+        insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
     }],
 );
