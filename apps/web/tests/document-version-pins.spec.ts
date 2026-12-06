@@ -354,8 +354,8 @@ test("the operator adds a policy and a document to a released engagement, and bo
   await page.getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const submit = drawer.getByRole("button", { name: "Add evidence", exact: true });
-  await submit.click();
-  expect(writes).toHaveLength(0);
+  // Nothing chosen, nothing to add.
+  await expect(submit).toHaveAttribute("aria-disabled", "true");
   await drawer.getByRole("combobox", { name: /^Policies/ }).click();
   await page.getByRole("option", { name: changePolicy.title }).click();
   await page.keyboard.press("Escape");
