@@ -213,7 +213,11 @@ function targetLines(named: ReturnType<typeof namedTargets>) {
   const lines: Array<typeof named> = [];
   for (const target of named) {
     const last = lines.at(-1);
-    if (last !== undefined && scriptLabels.has(target.label) && scriptLabels.has(last[0]!.label)) last.push(target);
+    const lastLabel = last?.[0]?.label ?? "";
+    const script = scriptLabels.has(target.label) && scriptLabels.has(lastLabel);
+    // A risk acceptance proposal's reason reads on the risk's line.
+    const proposal = target.label === "Reason" && lastLabel === "Risk";
+    if (last !== undefined && (script || proposal)) last.push(target);
     else lines.push([target]);
   }
   return lines;
@@ -330,10 +334,14 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
                 <CheckTimestamp value={event.recordedAt} /> · Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi>
                 {" · "}{exceptionDecisionRule(event.exceptionDecision)}
               </Text>
-            ) : event.riskAcceptance !== null && event.kind !== "risk_acceptance_proposed" ? (
+            ) : event.riskAcceptance !== null ? (
               <Text type="supporting" hasTabularNumbers>
-                <CheckTimestamp value={event.recordedAt} /> · Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi>
-                {" · "}{riskDecisionRule(event.kind, event.riskAcceptance.singleOperator)}
+                <CheckTimestamp value={event.recordedAt} />
+                {event.kind !== "risk_acceptance_proposed" && (
+                  <> · Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi>
+                    {" · "}{riskDecisionRule(event.kind, event.riskAcceptance.singleOperator)}</>
+                )}
+                {event.kind !== "risk_acceptance_rejected" && <> · Review on <DateText value={event.riskAcceptance.reviewOn} /></>}
               </Text>
             ) : <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>}
             {event.actorMemberId !== null && (
@@ -361,9 +369,6 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
                 ))}
               </Text>
             ))}
-          {event.riskAcceptance !== null && event.kind !== "risk_acceptance_rejected" && (
-            <Text type="supporting">Review on <DateText value={event.riskAcceptance.reviewOn} /></Text>
-          )}
           {event.githubRepositoryName !== null && (
             <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>
           )}
