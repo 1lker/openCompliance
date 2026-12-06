@@ -11,15 +11,14 @@ import { views } from "../workspace-nav";
 import { reviewFilterHref } from "../controls/reviewFilter";
 
 type Schemas = components["schemas"];
-/** The contract's kinds, with the two of risk acceptance until the generated schema carries them. */
-export type WorkKind = Schemas["WorkKind"] | "risk_acceptance_decision" | "risk_acceptance_review";
-export type WorkAction = Schemas["WorkAction"] | "decide_risk_acceptance" | "review_risk_acceptance";
-export type WorkItem = Omit<Schemas["WorkItem"], "kind" | "primaryAction"> & { kind: WorkKind; primaryAction: WorkAction };
-export type WorkGroup = Omit<Schemas["WorkGroup"], "items"> & { items: WorkItem[] };
-export type WorkGroups = Record<keyof Schemas["WorkGroups"], WorkGroup>;
+export type MyWork = Schemas["MyWork"];
+export type WorkItem = Schemas["WorkItem"];
+export type WorkKind = Schemas["WorkKind"];
+export type WorkAction = Schemas["WorkAction"];
+export type WorkGroup = Schemas["WorkGroup"];
+export type WorkGroups = Schemas["WorkGroups"];
 export type WorkGroupKey = keyof WorkGroups;
-export type MyWork = Omit<Schemas["MyWork"], "asked" | "groups"> & { asked: WorkKind[]; groups: WorkGroups };
-export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
+export type MyWorkPage = Schemas["MyWorkPage"];
 
 const myWorkPath = "/api/my-work";
 const workActions: readonly WorkAction[] = [
