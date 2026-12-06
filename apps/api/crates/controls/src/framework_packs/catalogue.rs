@@ -516,13 +516,13 @@ mod tests {
                 (
                     "uk-gdpr",
                     "2016-679-uk-2026-09-30",
-                    "a77c74d247e9ee25d8d74466de48ed2a7e3607a00910c628acc9a577dfa2090d",
+                    "62711f84db90388ac2c63d7a62decd2cfd5b30d4ca9b175755ff4c6c2601ceb1",
                     60
                 ),
                 (
                     "uk-cyber-essentials",
                     "v3.3",
-                    "a03c7b82cbe11943f657fd616f11cbaac53a5cd3bba2a4cf3b5c35cab5b4fda7",
+                    "a053a6ef539de5fcc21fe79bed030d799ea4d25c1eb75dc6a57e9d614e6d6a76",
                     40
                 ),
             ]
