@@ -3393,3 +3393,507 @@ async fn p1_281_20_negated_sink_exclusion_preserving_app_control_logs_passes() {
         "Windows-only sink whose negated exclusion preserves only Linux logs must fail"
     );
 }
+
+// =========================================================================
+// 6. Review r4 P1 regression tests (281-23)
+// =========================================================================
+
+#[tokio::test]
+async fn p1_281_23_missing_field_ne_inclusions_do_not_false_pass() {
+    let params = full_parameters();
+
+    // Scenario 1: audit-log `!=` inclusion on absent `protoPayload` / `protoPayload.*` evaluates
+    // to FALSE in Cloud Logging, so zero GCE VM application-control logs are routed -> MUST FAIL.
+    let audit_ne_inclusions: [(&str, &str); 3] = [
+        (
+            "protoPayload.methodName != storage.objects.get",
+            "protoPayload.methodName != \"storage.objects.get\"",
+        ),
+        (
+            "protoPayload.serviceName != k8s.io",
+            "protoPayload.serviceName != \"k8s.io\"",
+        ),
+        ("bare protoPayload != audit", "protoPayload != \"audit\""),
+    ];
+
+    for (label, filter) in audit_ne_inclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "audit-ne-siem", "disabled": false, "filter": filter }
+            ] })),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "audit-log != inclusion '{label}' must fail because missing protoPayload != evaluates to FALSE"
+        );
+    }
+
+    // Scenario 2: `jsonPayload.Channel != "System"` with active Windows exclusion drops Windows
+    // probes and evaluates FALSE on Linux/direct probes lacking `jsonPayload.Channel` -> MUST FAIL.
+    let mut channel_ne_win_excluded = e8_compliant();
+    channel_ne_win_excluded.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            { "name": "_Default", "disabled": true, "filter": "" },
+            {
+                "name": "win-channel-ne-siem",
+                "disabled": false,
+                "filter": "jsonPayload.Channel != \"System\"",
+                "exclusions": [{
+                    "name": "drop-windows",
+                    "disabled": false,
+                    "filter": "logName:\"windows\""
+                }]
+            }
+        ] })),
+    );
+    assert!(
+        failed(
+            &run_with(&channel_ne_win_excluded, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "jsonPayload.Channel != \"System\" with active logName:\"windows\" exclusion must fail (Linux probes lack jsonPayload.Channel)"
+    );
+
+    // Control check: without the Windows exclusion, Ops Agent Windows probes DO have
+    // `jsonPayload.Channel` != "System" -> MUST PASS.
+    let mut channel_ne_present = e8_compliant();
+    channel_ne_present.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            { "name": "_Default", "disabled": true, "filter": "" },
+            {
+                "name": "win-channel-ne-siem",
+                "disabled": false,
+                "filter": "jsonPayload.Channel != \"System\""
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&channel_ne_present, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "jsonPayload.Channel != \"System\" without Windows exclusion must pass on Ops Agent Windows probes"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_23_missing_proto_payload_ne_exclusion_on_default_passes() {
+    let params = full_parameters();
+
+    // Scenario 3: `_Default` with an audit-log `!=` exclusion leaves GCE VM app-control logs
+    // untouched because absent `protoPayload` / `protoPayload.*` evaluates to FALSE -> MUST PASS.
+    let audit_ne_exclusions: [(&str, &str); 3] = [
+        (
+            "protoPayload.serviceName != iam.googleapis.com",
+            "protoPayload.serviceName != \"iam.googleapis.com\"",
+        ),
+        (
+            "protoPayload.methodName != storage.objects.get",
+            "protoPayload.methodName != \"storage.objects.get\"",
+        ),
+        ("bare protoPayload != audit", "protoPayload != \"audit\""),
+    ];
+
+    for (label, exclusion) in audit_ne_exclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "drop-non-iam-audit",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "_Default with missing-field exclusion '{label}' must pass because missing protoPayload != evaluates to FALSE"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_281_23_boolean_not_vs_ne_and_all_comparison_operators_on_missing_fields() {
+    let params = full_parameters();
+
+    // Boolean NOT / `-` around a comparison on a missing field turns FALSE into TRUE.
+    let not_inclusion_cases: [(&str, &str); 4] = [
+        (
+            "NOT protoPayload.serviceName = iam.googleapis.com",
+            "NOT protoPayload.serviceName = \"iam.googleapis.com\"",
+        ),
+        (
+            "-protoPayload.methodName = storage.objects.get",
+            "-protoPayload.methodName = \"storage.objects.get\"",
+        ),
+        (
+            "NOT protoPayload.methodName != storage.objects.get",
+            "NOT protoPayload.methodName != \"storage.objects.get\"",
+        ),
+        (
+            "NOT protoPayload.methodName !~ \"storage\"",
+            "NOT protoPayload.methodName !~ \"storage\"",
+        ),
+    ];
+
+    for (label, filter) in not_inclusion_cases {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "not-missing-siem", "disabled": false, "filter": filter }
+            ] })),
+        );
+        assert!(
+            passed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "Boolean NOT inclusion '{label}' on missing field must evaluate to TRUE and pass"
+        );
+    }
+
+    // `NOT jsonPayload.Channel = "System"` with Windows exclusion still routes Linux probes
+    // where `jsonPayload.Channel` is missing -> MUST PASS.
+    let mut not_channel_linux = e8_compliant();
+    not_channel_linux.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            { "name": "_Default", "disabled": true, "filter": "" },
+            {
+                "name": "not-channel-siem",
+                "disabled": false,
+                "filter": "NOT jsonPayload.Channel = \"System\"",
+                "exclusions": [{
+                    "name": "drop-windows",
+                    "disabled": false,
+                    "filter": "logName:\"windows\""
+                }]
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&not_channel_linux, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "NOT jsonPayload.Channel = \"System\" must evaluate to TRUE on Linux probes lacking Channel"
+    );
+
+    // Boolean NOT on a missing field in an exclusion drops every probe -> MUST FAIL.
+    let mut not_exclusion_drops = e8_compliant();
+    not_exclusion_drops.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "_Default",
+            "disabled": false,
+            "filter": "",
+            "exclusions": [{
+                "name": "drop-non-audit",
+                "disabled": false,
+                "filter": "NOT protoPayload.methodName = \"storage.objects.get\""
+            }]
+        }] })),
+    );
+    assert!(
+        failed(
+            &run_with(&not_exclusion_drops, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "NOT missingField=foo in an exclusion evaluates to TRUE and must fail"
+    );
+
+    // Per Google's Missing fields spec, ALL comparisons (`=`, `!=`, `:`, `<`, `<=`, `>`, `>=`,
+    // `=~`, `!~`) on missing fields fail silently (FALSE), never TRUE and never UNKNOWN.
+    let missing_ops: [(&str, &str); 8] = [
+        ("missing <", "protoPayload.count < 10"),
+        ("missing <=", "protoPayload.count <= 10"),
+        ("missing >", "protoPayload.count > 0"),
+        ("missing >=", "protoPayload.count >= 0"),
+        ("missing =~", "protoPayload.methodName =~ \".*\""),
+        ("missing !~", "protoPayload.methodName !~ \"storage\""),
+        ("missing =", "protoPayload.methodName = \"storage\""),
+        ("missing :", "protoPayload.methodName : \"storage\""),
+    ];
+
+    for (label, expr) in missing_ops {
+        // As inclusion -> definitely FALSE -> MUST FAIL (not Pass, not InsufficientEvidence).
+        let mut inc_source = e8_compliant();
+        inc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": "missing-op-inc", "disabled": false, "filter": expr }
+            ] })),
+        );
+        assert!(
+            failed(
+                &run_with(&inc_source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "inclusion '{label}' on missing field must fail (FALSE, not undecided)"
+        );
+
+        // As exclusion on `_Default` -> definitely FALSE -> MUST PASS (not Fail, not InsufficientEvidence).
+        let mut exc_source = e8_compliant();
+        exc_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "missing-op-exc",
+                    "disabled": false,
+                    "filter": expr
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&exc_source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "exclusion '{label}' on missing field must evaluate to FALSE and pass"
+        );
+    }
+
+    // Ordering and regex-negation comparisons on absent `jsonPayload.Channel` (Linux fapolicyd probe)
+    // evaluate to FALSE -> exclusion does not drop fapolicyd -> MUST PASS.
+    for (label, exclusion) in [
+        ("missing Channel < Z", "jsonPayload.Channel < \"Z\""),
+        (
+            "missing Channel !~ System",
+            "jsonPayload.Channel !~ \"System\"",
+        ),
+    ] {
+        let mut linux_source = e8_compliant();
+        linux_source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "linux-siem",
+                "disabled": false,
+                "filter": "logName:\"fapolicyd\"",
+                "exclusions": [{
+                    "name": "drop-channel-cmp",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        assert!(
+            passed(
+                &run_with(&linux_source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "exclusion '{label}' on Linux fapolicyd probe lacking Channel must evaluate to FALSE and pass"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_281_23_unmodeled_defaulted_and_case_mismatched_fields_report_insufficient_evidence() {
+    let params = full_parameters();
+
+    // Unmodeled fields, Google LogEntry defaulted fields, protoPayload prefix/malformed boundaries,
+    // and case-mismatched jsonPayload struct keys stay undecided -> InsufficientEvidence naming the
+    // sink, never a pass.
+    let undecided_inclusions: [(&str, &str, &str); 10] = [
+        (
+            "defaulted httpRequest.remoteIp !=",
+            "defaulted-http-siem",
+            "httpRequest.remoteIp != \"1.2.3.4\"",
+        ),
+        (
+            "defaulted trace !=",
+            "defaulted-trace-siem",
+            "trace != \"projects/p/traces/1\"",
+        ),
+        (
+            "defaulted operation.producer !=",
+            "defaulted-op-siem",
+            "operation.producer != \"compute.googleapis.com\"",
+        ),
+        (
+            "unmodeled labels.env !=",
+            "unmodeled-label-siem",
+            "labels.env != \"dev\"",
+        ),
+        (
+            "unmodeled jsonPayload field !=",
+            "unmodeled-json-siem",
+            "jsonPayload.nearest_store != \"sydney\"",
+        ),
+        (
+            "protoPayload prefix boundary protoPayloadFoo !=",
+            "prefix-boundary-siem",
+            "protoPayloadFoo != \"bar\"",
+        ),
+        (
+            "malformed trailing-dot protoPayload. !=",
+            "trailing-dot-siem",
+            "protoPayload. != \"bar\"",
+        ),
+        (
+            "malformed empty-segment protoPayload..method !=",
+            "double-dot-siem",
+            "protoPayload..method != \"bar\"",
+        ),
+        (
+            "wildcard segment protoPayload.* !=",
+            "wildcard-proto-siem",
+            "protoPayload.* != \"bar\"",
+        ),
+        (
+            "lowercase jsonPayload.channel (struct key is case-sensitive)",
+            "lowercase-channel-siem",
+            "jsonPayload.channel = \"Microsoft-Windows-AppLocker/EXE and DLL\"",
+        ),
+    ];
+
+    for (label, sink_name, filter) in undecided_inclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [
+                { "name": "_Default", "disabled": true, "filter": "" },
+                { "name": sink_name, "disabled": false, "filter": filter }
+            ] })),
+        );
+        let results = run_with(&source, project(), &params).await;
+        assert!(
+            insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "inclusion case '{label}' must report InsufficientEvidence (never pass or silent fail), got: {:?}",
+            outcome_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS)
+        );
+        let result = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(sink_name)),
+            "InsufficientEvidence observation for '{label}' must name sink '{sink_name}', got: {:?}",
+            result.observations()
+        );
+    }
+
+    // Same fields inside active exclusions on `_Default` must also report InsufficientEvidence
+    // naming `_Default`, never a pass.
+    let undecided_exclusions: [(&str, &str); 5] = [
+        (
+            "defaulted httpRequest.remoteIp != exclusion",
+            "httpRequest.remoteIp != \"1.2.3.4\"",
+        ),
+        (
+            "defaulted operation.producer != exclusion",
+            "operation.producer != \"compute.googleapis.com\"",
+        ),
+        ("unmodeled labels.env != exclusion", "labels.env != \"dev\""),
+        (
+            "protoPayload prefix boundary exclusion",
+            "protoPayloadFoo != \"bar\"",
+        ),
+        (
+            "lowercase jsonPayload.channel != exclusion",
+            "jsonPayload.channel != \"System\"",
+        ),
+    ];
+
+    for (label, exclusion) in undecided_exclusions {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(json!({ "sinks": [{
+                "name": "_Default",
+                "disabled": false,
+                "filter": "",
+                "exclusions": [{
+                    "name": "undecided-exc",
+                    "disabled": false,
+                    "filter": exclusion
+                }]
+            }] })),
+        );
+        let results = run_with(&source, project(), &params).await;
+        assert!(
+            insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS),
+            "exclusion case '{label}' must report InsufficientEvidence, got: {:?}",
+            outcome_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS)
+        );
+        let result = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains("_Default")),
+            "InsufficientEvidence observation for '{label}' must name '_Default', got: {:?}",
+            result.observations()
+        );
+    }
+
+    // Undecidable inclusion paired with an active exclusion that definitely drops all GCE probes
+    // evaluates to FALSE on every probe -> MUST FAIL.
+    let mut undecidable_inc_dropped = e8_compliant();
+    undecidable_inc_dropped.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "dropped-undecided-siem",
+            "disabled": false,
+            "filter": "httpRequest.remoteIp != \"1.2.3.4\"",
+            "exclusions": [{
+                "name": "drop-gce",
+                "disabled": false,
+                "filter": "resource.type=\"gce_instance\""
+            }]
+        }] })),
+    );
+    assert!(
+        failed(
+            &run_with(&undecidable_inc_dropped, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "sink whose undecidable inclusion is overridden by an exclusion matching all probes must fail"
+    );
+
+    // If another enabled sink definitely routes app-control logs, an undecidable inclusion sink
+    // must not block passing.
+    let mut fallback_sink = e8_compliant();
+    fallback_sink.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            {
+                "name": "undecided-http-siem",
+                "disabled": false,
+                "filter": "httpRequest.remoteIp != \"1.2.3.4\""
+            },
+            {
+                "name": "dedicated-fapolicyd-siem",
+                "disabled": false,
+                "filter": "logName:\"fapolicyd\""
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&fallback_sink, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "another definitely routing sink must satisfy ISM-1660 alongside an undecidable inclusion sink"
+    );
+}
