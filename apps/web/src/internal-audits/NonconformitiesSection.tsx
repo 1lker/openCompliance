@@ -247,7 +247,7 @@ export default function NonconformitiesSection({
         {
           key: "title",
           header: "Nonconformity",
-          width: proportional(2.5),
+          width: proportional(2.5, { minWidth: 0 }),
           renderCell: (nc) => (
             <VStack gap={0.5}>
               <Link
@@ -271,19 +271,19 @@ export default function NonconformitiesSection({
         {
           key: "owner",
           header: "Owner",
-          width: proportional(1.3),
+          width: proportional(1.3, { minWidth: 0 }),
           renderCell: (nc) => <Person person={nc.owner} />,
         },
         {
           key: "status",
           header: "Status",
-          width: proportional(1.2),
+          width: proportional(1.2, { minWidth: 0 }),
           renderCell: (nc) => <NonconformityStatusText status={nc.status} />,
         },
         {
           key: "due",
           header: "Due date",
-          width: proportional(1.2),
+          width: proportional(1.2, { minWidth: 0 }),
           renderCell: (nc) => (
             nc.status === "closed"
               ? <DateText value={nc.dueOn} />

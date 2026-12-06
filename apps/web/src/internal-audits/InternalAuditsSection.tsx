@@ -248,7 +248,7 @@ export default function InternalAuditsSection({
         {
           key: "title",
           header: "Audit",
-          width: proportional(2.4),
+          width: proportional(2.4, { minWidth: 0 }),
           renderCell: (audit) => (
             <VStack gap={0.5}>
               <Link
@@ -264,6 +264,7 @@ export default function InternalAuditsSection({
               <Text type="supporting" color="secondary" className="oc-facts-line">
                 <Fact>IA-{audit.id}</Fact>
                 <Fact>Revision {audit.revision}</Fact>
+                <Fact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</Fact>
                 {audit.independenceConflictControlIds.length > 0 && <Fact>Independence acknowledged</Fact>}
               </Text>
             </VStack>
@@ -272,7 +273,7 @@ export default function InternalAuditsSection({
         {
           key: "auditor",
           header: "Auditor",
-          width: proportional(1.3),
+          width: proportional(1.3, { minWidth: 0 }),
           renderCell: (audit) => (
             audit.auditor
               ? <Person person={audit.auditor} />
@@ -282,13 +283,13 @@ export default function InternalAuditsSection({
         {
           key: "status",
           header: "Status",
-          width: proportional(1),
+          width: proportional(1.1, { minWidth: 0 }),
           renderCell: (audit) => <AuditStatusText status={audit.status} />,
         },
         {
           key: "date",
           header: "Planned / held",
-          width: proportional(1.2),
+          width: proportional(1.2, { minWidth: 0 }),
           renderCell: (audit) => (
             audit.auditDate
               ? <DateText value={audit.auditDate} />
@@ -299,13 +300,6 @@ export default function InternalAuditsSection({
                 />
               )
           ),
-        },
-        {
-          key: "findings",
-          header: "Findings",
-          width: proportional(0.7),
-          align: "end",
-          renderCell: (audit) => <Text hasTabularNumbers>{audit.findingCount}</Text>,
         },
       ];
 

@@ -236,7 +236,7 @@ export default function ManagementReviewsSection({
         {
           key: "title",
           header: "Review",
-          width: proportional(2.5),
+          width: proportional(2.5, { minWidth: 0 }),
           renderCell: (review) => (
             <VStack gap={0.5}>
               <Link
@@ -253,6 +253,7 @@ export default function ManagementReviewsSection({
                 <Fact>MR-{review.id}</Fact>
                 <Fact>Revision {review.revision}</Fact>
                 <Fact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</Fact>
+                <Fact>{review.decisions.length} {review.decisions.length === 1 ? "decision" : "decisions"}</Fact>
               </Text>
             </VStack>
           ),
@@ -260,13 +261,13 @@ export default function ManagementReviewsSection({
         {
           key: "status",
           header: "Status",
-          width: proportional(1),
+          width: proportional(1.1, { minWidth: 0 }),
           renderCell: (review) => <ReviewStatusText status={review.status} />,
         },
         {
           key: "inputs",
           header: "Inputs covered",
-          width: proportional(1.1),
+          width: proportional(1.2, { minWidth: 0 }),
           renderCell: (review) => (
             <Text hasTabularNumbers>
               {review.addressedCount + review.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length}
@@ -276,19 +277,12 @@ export default function ManagementReviewsSection({
         {
           key: "date",
           header: "Meeting date",
-          width: proportional(1.2),
+          width: proportional(1.2, { minWidth: 0 }),
           renderCell: (review) => (
             review.status === "completed"
               ? <DateText value={review.reviewDate} />
               : <DueText date={review.reviewDate} state={review.overdue ? "overdue" : "none"} />
           ),
-        },
-        {
-          key: "decisions",
-          header: "Decisions",
-          width: proportional(0.7),
-          align: "end",
-          renderCell: (review) => <Text hasTabularNumbers>{review.decisions.length}</Text>,
         },
       ];
 
