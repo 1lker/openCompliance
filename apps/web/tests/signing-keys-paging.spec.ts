@@ -239,3 +239,71 @@ test("keeps Pagination when a later page is empty and returns to page 1 after ro
   await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(pager.getByRole("button", { name: "Go to next page" })).toBeEnabled();
 });
+
+const outOfScopeSigningKeyReplies: ReadonlyArray<{
+  kind: string;
+  reply: { status?: number; contentType?: string; body?: string; json?: unknown };
+}> = [
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        configured: true,
+        keys: [keyNewest],
+        nextAfter: null,
+      },
+    },
+  },
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+];
+
+for (const { kind, reply } of outOfScopeSigningKeyReplies) {
+  test(`a signing keys reply with ${kind} hides the signing keys section without wiping out setup check probes or looping session checks`, async ({ page }) => {
+    let sessionReads = 0;
+    let setupCheckReads = 0;
+    let signingKeyReads = 0;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => {
+      setupCheckReads += 1;
+      return route.fulfill({
+        json: {
+          access: operator,
+          checkedAt: "2026-12-03T09:30:00Z",
+          ready: true,
+          nextStep: "open_evidence",
+          probes: [
+            { id: "oidc_discovery", status: "ok", code: "issuer_discovered" },
+            { id: "github_app", status: "ok", code: "repository_visible" },
+            { id: "active_operator", status: "ok", code: "operator_present" },
+          ],
+        },
+      });
+    });
+    await page.route(/\/api\/handoff-signing-keys(?:\?|$)/, (route) => {
+      signingKeyReads += 1;
+      return route.fulfill(reply);
+    });
+
+    await page.goto("/setup-check");
+    const signInProbes = page.getByRole("list", { name: "Sign-in items" });
+    await expect(signInProbes.getByText("Identity provider")).toBeVisible();
+    await expect.poll(() => signingKeyReads).toBeGreaterThanOrEqual(1);
+    const signing = page.getByRole("region", { name: "Audit handoff signing" });
+    await expect(signing).toHaveCount(0);
+
+    await page.waitForTimeout(300);
+    expect(sessionReads).toBe(1);
+    expect(setupCheckReads).toBe(1);
+    expect(signingKeyReads).toBe(1);
+    await expect(signInProbes.getByText("Identity provider")).toBeVisible();
+    await expect(signing).toHaveCount(0);
+  });
+}

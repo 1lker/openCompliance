@@ -447,6 +447,68 @@ for (const [refusal, status, heading] of [
   });
 }
 
+const outOfScopeReplies: ReadonlyArray<{
+  kind: string;
+  reply: { status?: number; contentType?: string; body?: string; json?: unknown };
+}> = [
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        tokens: [nightly],
+        nextAfter: null,
+        expiry,
+        requestsPerMinute: 60,
+      },
+    },
+  },
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+];
+
+for (const { kind, reply } of outOfScopeReplies) {
+  test(`an API token reply with ${kind} settles in the unavailable state without looping session checks`, async ({ page }) => {
+    let sessionReads = 0;
+    let tokenReads = 0;
+    let replyValid = false;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(tokensPath, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      tokenReads += 1;
+      if (replyValid) {
+        return route.fulfill({ json: { access: operator, tokens: [nightly], nextAfter: null, expiry, requestsPerMinute: 60 } });
+      }
+      return route.fulfill(reply);
+    });
+
+    await page.goto("/tokens");
+    const unavailable = page.getByRole("heading", { name: "API tokens unavailable", exact: true });
+    const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
+    await expect(unavailable).toBeVisible();
+    await expect(recheck).toBeVisible();
+    await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create API token", exact: true, disabled: false })).toHaveCount(0);
+
+    await page.waitForTimeout(300);
+    expect(sessionReads).toBe(1);
+    expect(tokenReads).toBe(1);
+    await expect(unavailable).toBeVisible();
+
+    replyValid = true;
+    await recheck.click();
+    await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
+    expect(sessionReads).toBe(2);
+    expect(tokenReads).toBe(2);
+  });
+}
+
 test("closing a changed create form asks first, and a token needs a scope", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];

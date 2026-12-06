@@ -554,3 +554,141 @@ test("an empty later members page keeps Pagination so the previous page stays in
   await pages.getByRole("button", { name: "Go to previous page" }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 });
+
+const outOfScopeMemberReplies: ReadonlyArray<{
+  kind: string;
+  reply: { status?: number; contentType?: string; body?: string; json?: unknown };
+}> = [
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        signInMethod: "accessCode",
+        members: [owner, tester],
+        nextAfter: null,
+      },
+    },
+  },
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+];
+
+for (const { kind, reply } of outOfScopeMemberReplies) {
+  test(`a member directory reply with ${kind} settles in the unavailable state without looping session checks`, async ({ page }) => {
+    let sessionReads = 0;
+    let memberReads = 0;
+    let replyValid = false;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(membersPath, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      memberReads += 1;
+      if (replyValid) {
+        return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [owner, tester], nextAfter: null } });
+      }
+      return route.fulfill(reply);
+    });
+
+    await page.goto("/members");
+    const unavailable = page.getByRole("heading", { name: "Members unavailable", exact: true });
+    const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
+    await expect(unavailable).toBeVisible();
+    await expect(recheck).toBeVisible();
+    await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+
+    await page.waitForTimeout(300);
+    expect(sessionReads).toBe(1);
+    expect(memberReads).toBe(1);
+    await expect(unavailable).toBeVisible();
+
+    replyValid = true;
+    await recheck.click();
+    await expect(page.getByRole("table", { name: "Workspace members" }).getByText("Tess Tester")).toBeVisible();
+    expect(sessionReads).toBe(2);
+    expect(memberReads).toBe(2);
+  });
+}
+
+test("adding a member whose ID sorts after page 1's cursor does not duplicate them across page 1 and page 2", async ({ page }) => {
+  await mockSession(page);
+  let allMembers: Row[] = [omar, owner, tester];
+  await page.route(membersPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Add = route.request().postDataJSON();
+      const created: Row = {
+        ...tester,
+        memberId: body.newMemberId,
+        displayName: body.displayName,
+        contactEmail: body.contactEmail ?? null,
+        role: body.role,
+        presets: body.presets ?? [],
+        codeExpiresAt: "2026-12-03T10:15:00Z",
+      };
+      allMembers = [...allMembers, created].sort((left, right) => (left.memberId < right.memberId ? -1 : 1));
+      return route.fulfill({
+        json: { access: operator, member: created, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } },
+      });
+    }
+    const after = new URL(route.request().url()).searchParams.get("after");
+    const pageRows = after === null
+      ? allMembers.slice(0, 2)
+      : allMembers.filter((row) => row.memberId > after).slice(0, 2);
+    const hasMore = after === null
+      ? allMembers.length > 2
+      : allMembers.some((row) => row.memberId > (pageRows.at(-1)?.memberId ?? after));
+    return route.fulfill({
+      json: {
+        access: operator,
+        signInMethod: "accessCode",
+        members: pageRows,
+        nextAfter: hasMore ? (pageRows.at(-1)?.memberId ?? null) : null,
+      },
+    });
+  });
+
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+
+  // Visit page 2 and return so page 2 is already in the cache before the add.
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Zoe Zimmerman");
+  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("zoe");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Zoe Zimmerman" });
+  await expect(codeDialog).toBeVisible();
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+
+  // "zoe" sorts after page 1's nextAfter ("owner"), so page 1 must not show Zoe.
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
+
+  // Page 2 shows both Tess and Zoe once.
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Zoe Zimmerman")).toBeVisible();
+
+  // Returning to page 1 still shows only page 1's rows without duplicating Zoe.
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
+});
