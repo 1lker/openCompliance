@@ -22,6 +22,7 @@ import type { Control } from "./transport";
 import { useControlFrameworkReferences } from "./useControlFrameworkReferences";
 import { useControlRequirements } from "./useControlRequirements";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { useControlSectionLevel } from "./outline";
 
 function MappedFacts({ controlRevision, mappedAt }: { controlRevision: number; mappedAt: string }) {
   return (
@@ -82,6 +83,7 @@ export default function ControlFrameworkReferences({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const vm = useControlFrameworkReferences(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
   const mapped = useControlRequirements(access, control.id, onAccessError);
   const requirements = mapped.state.status === "ready" ? mapped.state.requirements : [];
@@ -101,7 +103,7 @@ export default function ControlFrameworkReferences({
   return (
     <VStack as="section" id="control-framework-references" aria-labelledby="framework-references-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="framework-references-heading" level={3}>Framework references</Heading>
+        <Heading id="framework-references-heading" level={sectionLevel}>Framework references</Heading>
         {!needsReload && vm.page && !vm.formOpen && meets(access, MANAGE_CONTROL_REQUIRES) && (
           <Button ref={addButton} label="Add framework reference" isDisabled={listBusy} onClick={vm.openForm} />
         )}

@@ -10,6 +10,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ControlFields } from "./ControlFields";
 import { useControlHistory } from "./useControlHistory";
+import { useControlSectionLevel } from "./outline";
 
 export default function ControlHistory({
   access,
@@ -20,10 +21,11 @@ export default function ControlHistory({
   controlId: string;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const { state, paging, retry, loadOlder } = useControlHistory(access, controlId, onAccessError);
   return (
     <VStack as="section" id="control-history" aria-labelledby="control-history-heading" gap={3}>
-      <Heading id="control-history-heading" level={3}>Revision history</Heading>
+      <Heading id="control-history-heading" level={sectionLevel}>Revision history</Heading>
       {state.kind === "loading" && <Text as="p" role="status">Loading control revisions</Text>}
       {state.kind === "error" && (
         <Banner status="error" role="alert" title="Could not load revision history"

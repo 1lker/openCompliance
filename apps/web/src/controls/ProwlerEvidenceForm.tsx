@@ -14,6 +14,7 @@ import {
   type ReportedCoverage,
 } from "./prowlerEvidenceTransport";
 import type { PreparedProwlerPayload } from "./useControlProwlerEvidence";
+import { useControlSubsectionLevel } from "./outline";
 
 export default function ProwlerEvidenceForm({
   revision,
@@ -44,6 +45,7 @@ export default function ProwlerEvidenceForm({
   onSubmit: () => void;
   onCancel: () => void;
 }) {
+  const level = useControlSubsectionLevel();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useLayoutEffect(() => {
@@ -59,7 +61,7 @@ export default function ProwlerEvidenceForm({
   return (
     <VStack as="section" aria-labelledby="attach-prowler-report-heading" gap={3}>
       <Heading
-        level={4}
+        level={level}
         id="attach-prowler-report-heading"
         ref={headingRef}
         tabIndex={-1}

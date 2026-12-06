@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { documentSearch, selectedDocumentId } from "./route";
+import { isProgramRecordId } from "../program-scope/transport";
+import { documentSearch } from "./route";
 import {
   listDocuments,
   loadDocument,
@@ -29,7 +30,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   const [detail, setDetail] = useState<DetailState>({ kind: "none" });
   const [listRevision, setListRevision] = useState(0);
   const [detailRevision, setDetailRevision] = useState(0);
-  const selectedId = selectedDocumentId(search);
+  const requestedId = new URLSearchParams(search).get("document");
+  const selectedId = isProgramRecordId(requestedId) ? requestedId : null;
   const reportAccess = useRef(onAccessChange);
   reportAccess.current = onAccessChange;
 
@@ -49,8 +51,13 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   }, [filters, listRevision]);
 
   useEffect(() => {
-    if (selectedId === null) {
+    if (requestedId === null) {
       setDetail({ kind: "none" });
+      return;
+    }
+    // A link whose document ID cannot name a document reads as not found, never as the list alone.
+    if (selectedId === null) {
+      setDetail({ kind: "missing" });
       return;
     }
     const controller = new AbortController();
@@ -63,14 +70,15 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         reportAccess.current(error);
         return;
       }
-      if (error instanceof ApiError && error.status === 404) {
+      // A 400 refuses the ID as one that names no document: not found, never a failure to retry.
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
         setDetail({ kind: "missing" });
         return;
       }
       setDetail((current) => current.kind === "ready" ? { ...current, stale: true } : { kind: "error" });
     });
     return () => controller.abort();
-  }, [selectedId, detailRevision]);
+  }, [requestedId, selectedId, detailRevision]);
 
   const select = useCallback((id: string | null) => {
     onNavigateSearch(documentSearch(id));
@@ -126,7 +134,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   }, []);
 
   return {
-    filters, setFilters, list, detail, selectedId, select, reload, reloadDetail,
+    filters, setFilters, list, detail, selectedId: requestedId, select, reload, reloadDetail,
     loadMore, loadingMore, loadMoreVersions, loadingMoreVersions,
   };
 }
