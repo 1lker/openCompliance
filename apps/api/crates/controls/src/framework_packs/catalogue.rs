@@ -278,7 +278,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 8] = [
+const SHIPPED: [(&str, &str); 9] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
@@ -287,6 +287,7 @@ const SHIPPED: [(&str, &str); 8] = [
     shipped_pack!("eu-ai-act-2024-1689-2026-07-27.json"),
     shipped_pack!("eu-cra-2024-2847.json"),
     shipped_pack!("uk-gdpr-2016-679-uk-2026-09-30.json"),
+    shipped_pack!("uk-cyber-essentials-v3.3.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -321,6 +322,10 @@ mod tests {
         text
     }
 
+    /// Packs whose source names no policy: the NCSC requirements describe what to do, not which
+    /// documents to hold, so the pack lists none.
+    const NAMES_NO_POLICY: [&str; 1] = ["uk-cyber-essentials"];
+
     #[test]
     fn every_listed_policy_names_requirements_of_its_pack_and_a_starter_control_mapped_to_it() {
         let library = library::deserialize(library::SHIPPED).unwrap();
@@ -341,7 +346,12 @@ mod tests {
         };
         for shipped in shipped() {
             let file = &shipped.pack.file;
-            assert!(!shipped.required_policies.is_empty(), "{}", file.framework);
+            assert_eq!(
+                shipped.required_policies.is_empty(),
+                NAMES_NO_POLICY.contains(&file.framework.as_str()),
+                "{}",
+                file.framework
+            );
             for item in &shipped.required_policies {
                 for code in &item.requirements {
                     assert!(
@@ -432,6 +442,12 @@ mod tests {
                     "2016-679-uk-2026-09-30",
                     "a64917ae6e27a62506e3487fe5903e8f8199888fe16ab45ac69589a5c8388ddc",
                     60
+                ),
+                (
+                    "uk-cyber-essentials",
+                    "v3.3",
+                    "41a613763e5a16fd305b7bf1ad7c29f8b0c18f341b7c743c48605c5f55dc20d7",
+                    40
                 ),
             ]
         );
