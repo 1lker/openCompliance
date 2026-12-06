@@ -129,7 +129,7 @@ test("tester attaches the report file and the record shows the server's fingerpr
   await expect(page.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
   await expectNoViolations(page);
 
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   const receipts = page.getByRole("region", { name: "Report receipts" });
   await expect(receipts.getByText("470.8 KiB · Uploaded 15 Oct 2026")).toBeVisible();
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
@@ -187,7 +187,7 @@ test("without private storage the tester sees why up front and records the custo
   await expect(history.getByText("NORTHWIND-RPT-2026-001.pdf", { exact: true })).toBeVisible();
   await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   const receipts = page.getByRole("region", { name: "Report receipts" });
   await expect(receipts.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toBeVisible();
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
@@ -209,7 +209,7 @@ test("an operator reads the recorded report file from the finding", { tag: "@mat
   await expect(history.getByRole("link", { name: storedFile.fileName })).toBeVisible();
   await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("region", { name: "Report receipts" }).getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
   await expectNoViolations(page);
 });

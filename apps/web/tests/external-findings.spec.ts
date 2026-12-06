@@ -916,9 +916,9 @@ test("clicking a finding opens a peek beside the list with a link to the full re
   await expect(page).toHaveURL(/finding=finding-101/);
   await expect(page.getByRole("navigation", { name: "Finding navigation" })).toBeVisible();
   await expect(page.getByRole("heading", { name: sampleFinding1.title, level: 1, exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Reports/ })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Remediation", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Details", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Reports\b/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remediation", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Details", exact: true })).toBeVisible();
 });
 
 test("New finding opens in a FormDrawer, keeps the toolbar button label, orders Cancel before Create finding, and guards unsaved edits", async ({ page }) => {
@@ -1024,7 +1024,7 @@ test("report history omits report IDs and fingerprints while Details holds recei
   await retestDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
 
   // Technical receipts (revision fingerprint and report ID) live in the Details tab.
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
   const receipts = page.getByRole("region", { name: "Report receipts", exact: true });
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
