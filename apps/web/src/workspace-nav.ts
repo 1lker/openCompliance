@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -39,6 +39,7 @@ export const views = {
   activity: { label: "Activity", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "setup-check": { label: "Setup check", href: workspaceHref("setup-check") },
+  migrations: { label: "Migrations", href: workspaceHref("migrations") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
@@ -77,6 +78,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
+  migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
 };
 
@@ -115,6 +117,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "frameworks",
     "notifications",
+    "migrations",
     "setup-check",
     "connectors",
     "connector-coverage",
@@ -157,7 +160,7 @@ export const workflowNavGroups = [
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "setup-check"],
+    items: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
   },
 ] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
 
@@ -182,6 +185,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   activity: "clock",
   frameworks: FrameworksIcon,
   "setup-check": SetupCheckIcon,
+  migrations: MigrationsIcon,
   connectors: ConnectorsIcon,
   notifications: NotificationsIcon,
   tests: TestsIcon,
