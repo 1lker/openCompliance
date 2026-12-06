@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use open_compliance_google_workspace::{SourceError, admins::Collection, oauth::RefreshError};
+use open_compliance_google_workspace::{
+    Reading, SourceError, admins::Collection, oauth::RefreshError,
+};
 use sqlx::{Postgres, Transaction};
 
 use crate::{
@@ -98,10 +100,22 @@ pub async fn run(state: AppState, config: Arc<Config>) {
     }
 }
 
-fn unread(error: SourceError) -> Collection {
-    Collection {
-        administrators: Err(error),
-        accounts: Err(error),
+fn unread(error: SourceError) -> (Collection, Reading) {
+    (
+        Collection {
+            administrators: Err(error),
+            accounts: Err(error),
+        },
+        Reading::unread(error),
+    )
+}
+
+fn record_failure(error: collect::RecordError) -> sqlx::Error {
+    match error {
+        collect::RecordError::Database(error) => error,
+        collect::RecordError::Check => {
+            sqlx::Error::Protocol("Google Workspace check could not be recorded".into())
+        }
     }
 }
 
@@ -140,7 +154,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
 
     let started_at = Utc::now();
     let mut refused = None;
-    let (collection, granted) = match &stored {
+    let ((collection, reading), granted) = match &stored {
         None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
             match stored.token(seal, workspace) {
@@ -172,15 +186,15 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
                             } else {
                                 scopes
                             };
-                            let collection = access
-                                .collect_admins(
+                            let collected = access
+                                .collect_all(
                                     config.directory(),
                                     config.customer(),
                                     &expected,
                                     &granted,
                                 )
                                 .await;
-                            (collection, granted)
+                            (collected, granted)
                         }
                     }
                 }
@@ -219,12 +233,18 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         started_at,
     )
     .await
-    .map_err(|error| match error {
-        collect::RecordError::Database(error) => error,
-        collect::RecordError::Check => {
-            sqlx::Error::Protocol("Google Workspace check could not be recorded".into())
-        }
-    })?;
+    .map_err(record_failure)?;
+    collect::record_tests(
+        &mut tx,
+        workspace,
+        config.customer(),
+        &reading,
+        config.parameters(),
+        &granted,
+        started_at,
+    )
+    .await
+    .map_err(record_failure)?;
     finish(&mut tx, &job).await?;
     tx.commit().await?;
     Ok(true)
