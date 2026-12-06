@@ -251,6 +251,26 @@ impl Fixture {
     }
 
     async fn create_released_engagement(&self, req: &str, reviewer_member_id: &str) -> String {
+        let (v_status, vendor) = call(
+            &self.app,
+            "/api/vendors",
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": "priya",
+                "requestId": format!("vendor-{req}"),
+                "name": format!("Audit scope vendor {req}"),
+                "service": "Hosted service",
+                "ownerMemberId": "priya",
+                "dataShared": "none",
+                "processingRole": "none",
+                "country": "Ireland"
+            })),
+        )
+        .await;
+        assert_eq!(v_status, StatusCode::CREATED, "{vendor}");
+        let vendor_id = vendor["vendor"]["id"].as_str().unwrap();
+
         let (status, created) = call(
             &self.app,
             "/api/audit-engagements",
@@ -264,7 +284,9 @@ impl Fixture {
                 "periodUntil": "2026-12-31",
                 "reviewerMemberId": reviewer_member_id,
                 "accessStartsOn": "2026-01-01",
-                "accessEndsOn": "2999-12-31"
+                "accessEndsOn": "2999-12-31",
+                "selections": [],
+                "vendorIds": [vendor_id]
             })),
         )
         .await;
@@ -1380,6 +1402,45 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     )
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Re-pin with redactRestrictedFields: false lets reviewer read unredacted breach details.
+    let (st, unredacted_pin) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/engagements"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "pin-unredacted",
+            "engagementId": eng_id,
+            "redactRestrictedFields": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{unredacted_pin}");
+
+    let (st, rev_unredacted) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_unredacted}");
+    assert_eq!(
+        rev_unredacted["incident"]["breachAssessment"]["restrictedFieldsRedacted"],
+        false
+    );
+    assert_eq!(
+        rev_unredacted["incident"]["breachAssessment"]["approximateDataSubjects"],
+        450
+    );
+    assert_eq!(
+        rev_unredacted["incident"]["rootCause"],
+        "Confidential root cause."
+    );
 }
 
 #[tokio::test]
@@ -1460,4 +1521,160 @@ async fn editable_severity_tiers_and_idempotency_replay_vs_conflict() {
     .await;
     assert_eq!(st3, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "request_id_conflict");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
+    let f = fixture().await;
+    let _sam = f
+        .add_member("sam", "Sam Patel", Role::Operator, &[Preset::ControlOwner])
+        .await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-create-1",
+            "title": "Firewall rule drift",
+            "description": "Unexpected egress rule added.",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-12-01T10:00:00Z",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+
+    // Flipping isExercise on update is refused.
+    let (st, flip_err) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-flip-1",
+            "title": "Firewall rule drift",
+            "description": "Unexpected egress rule added.",
+            "kind": "security",
+            "isExercise": true,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T10:00:00Z",
+            "reportedAt": "2026-12-01T10:05:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{flip_err}");
+    assert_eq!(flip_err["error"], "exercise_flag_immutable");
+
+    // Change owner and severity via single-fact endpoints.
+    let (st, owner_ok) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/owner"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-owner-1",
+            "ownerMemberId": "sam"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{owner_ok}");
+    assert_eq!(owner_ok["incident"]["owner"]["displayName"], "Sam Patel");
+
+    let (st, sev_ok) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/severity"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-sev-1",
+            "severity": "high",
+            "reason": "Rule exposed staging database port."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{sev_ok}");
+    assert_eq!(sev_ok["incident"]["severity"], "high");
+
+    // Close, verify closed refuses owner change, and verify reopen requires reason.
+    let (st, _) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/close"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-close-1",
+            "rootCause": "Manual console change.",
+            "correctiveActions": "Reverted via IaC."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, closed_err) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/owner"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-owner-closed",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{closed_err}");
+    assert_eq!(closed_err["error"], "incident_closed");
+
+    let (st, reopen_err) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-reopen-noreason",
+            "state": "investigating"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{reopen_err}");
+    assert_eq!(reopen_err["error"], "reason_required");
+
+    let (st, reopened) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{inc_id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "sf-reopen-ok",
+            "state": "investigating",
+            "reason": "Second egress rule found in audit log."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["incident"]["state"], "investigating");
+    assert!(reopened["incident"]["closedAt"].is_null());
 }
