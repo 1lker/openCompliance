@@ -26,7 +26,10 @@ function settle<T>(failure: unknown, previous: T | null, onAccessChange: (error?
  */
 export function useVendors(route: VendorRoute | null, onAccessChange: (error?: ApiError) => void) {
   const [page, setPage] = useState<Loaded<VendorPage>>({ status: "loading", data: null });
-  const [detail, setDetail] = useState<Loaded<VendorDetail>>({ status: "loading", data: null });
+  const [detail, setDetail] = useState<{ id: string | null; state: Loaded<VendorDetail> }>({
+    id: null,
+    state: { status: "loading", data: null },
+  });
   const [generation, setGeneration] = useState(0);
   const pageRef = useRef<VendorPage | null>(null);
   const detailRef = useRef<VendorDetail | null>(null);
@@ -61,26 +64,33 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
     if (!enabled || activeDetailId === null) return;
     // A link whose vendor ID cannot name a vendor reads as not found, and is never sent.
     if (!isProgramRecordId(activeDetailId)) {
-      setDetail({ status: "missing", data: null });
+      setDetail({ id: activeDetailId, state: { status: "missing", data: null } });
       return;
     }
     const controller = new AbortController();
     const previous = detailRef.current?.vendor.id === activeDetailId ? detailRef.current : null;
-    setDetail({ status: "loading", data: previous });
+    setDetail({ id: activeDetailId, state: { status: "loading", data: previous } });
     loadVendor(activeDetailId, controller.signal).then((data) => {
       detailRef.current = data;
-      setDetail({ status: "ready", data });
+      setDetail({ id: activeDetailId, state: { status: "ready", data } });
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
       // A link whose vendor ID the server refuses as malformed names no vendor: it reads as not found, not as a failure to retry.
-      setDetail(failure instanceof VendorApiError && failure.status === 400
+      const next: Loaded<VendorDetail> = failure instanceof VendorApiError && failure.status === 400
         ? { status: "missing", data: null }
-        : settle(failure, previous, onAccessChange));
+        : settle(failure, previous, onAccessChange);
+      if (next.status === "missing" && detailRef.current?.vendor.id === activeDetailId) {
+        detailRef.current = null;
+      }
+      setDetail({ id: activeDetailId, state: next });
     });
     return () => controller.abort();
-  }, [activeDetailId, generation, onAccessChange]);
+  }, [enabled, activeDetailId, generation, onAccessChange]);
 
   const reload = useCallback(() => setGeneration((value) => value + 1), []);
+  const currentDetail: Loaded<VendorDetail> = activeDetailId !== null && detail.id === activeDetailId
+    ? detail.state
+    : { status: "loading", data: null };
 
-  return { page, detail, reload };
+  return { page, detail: currentDetail, reload };
 }

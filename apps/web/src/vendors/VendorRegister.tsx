@@ -68,11 +68,13 @@ export default function VendorRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const router = useRouter();
-  // Wait for the initial session check before reading vendors, then keep the register mounted across in-view URL changes.
+  // Wait for the initial session check before reading vendors, and wait for session verification whenever
+  // entering a vendor record so only one page heading renders and the record read waits for the session check,
+  // while keeping VendorList mounted across settled in-view filter and tab updates.
   const verifiedRef = useRef(!verifyingNavigation);
   if (!verifyingNavigation) verifiedRef.current = true;
-  const verified = verifiedRef.current;
   const route = useMemo(() => parseVendorRoute(search), [search]);
+  const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
   const listSearch = useMemo(() => buildVendorSearch({ ...route, vendorId: null, peekId: null, item: null }), [route]);
   const prevRouteRef = useRef<{ vendorId: string | null; peekId: string | null; listSearch: string } | null>(null);
   const peekOriginRef = useRef<string | null>(
@@ -80,7 +82,7 @@ export default function VendorRegister({
   );
   const steppingPeekRef = useRef(false);
   const closingPeekRef = useRef(false);
-  const vm = useVendors(verified ? route : null, onAccessChange);
+  const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
   const toast = useActionToast();
   const touch = useMediaQuery(TOUCH_CONTROLS_QUERY);
@@ -129,7 +131,7 @@ export default function VendorRegister({
     navigate({ peekId }, true);
   }
 
-  if (!verified) return <WorkspacePending view="vendors" />;
+  if (waitingForSession) return <WorkspacePending view="vendors" />;
 
   const openId = route.vendorId ?? route.peekId;
   const detail = openId !== null && vm.detail.data?.vendor.id === openId ? vm.detail.data : null;
