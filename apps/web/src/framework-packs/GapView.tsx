@@ -77,16 +77,13 @@ function visibleIdentifiers(requirements: Requirement[], filter: GapFilter, quer
       current = current.parent ? byId.get(current.parent) : undefined;
     }
   }
-  return { keep, matched, matches: matched.size };
+  return { keep, matches: matched.size };
 }
 
 /** True when a currently selected requirement (or section) still belongs to the filtered requirement tree. */
 function requirementMatches(requirements: Requirement[], id: string | null, filter: GapFilter, query: string): boolean {
   if (!id) return false;
-  const target = requirements.find((item) => item.identifier === id);
-  if (!target) return false;
-  const { keep, matched } = visibleIdentifiers(requirements, filter, query);
-  return target.state === "section" ? keep.has(target.identifier) : matched.has(target.identifier);
+  return visibleIdentifiers(requirements, filter, query).keep.has(id);
 }
 
 /** Ancestor sections/requirements of `selected` from root down to its immediate parent, cycle-guarded. */
@@ -284,18 +281,14 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
 
-  const { keep, matched, matches: shown } = useMemo(
+  const { keep, matches: shown } = useMemo(
     () => visibleIdentifiers(requirements, filter, query),
     [requirements, filter, query],
   );
   const selected = useMemo(() => {
-    if (!requirement) return undefined;
-    const target = requirements.find((item) => item.identifier === requirement);
-    if (!target) return undefined;
-    return (target.state === "section" ? keep.has(target.identifier) : matched.has(target.identifier))
-      ? target
-      : undefined;
-  }, [requirements, requirement, keep, matched]);
+    if (!requirement || !keep.has(requirement)) return undefined;
+    return requirements.find((item) => item.identifier === requirement);
+  }, [requirements, requirement, keep]);
   const selectedId = selected?.identifier ?? null;
 
   const open = useCallback((id: string | null) => {
@@ -314,7 +307,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     );
   }, [onNavigateSearch, pack, period, requirement, requirements]);
 
-  // Drop a requirement from the URL once loaded data confirms it does not match the active filter or search.
+  // Drop a requirement from the URL once loaded data confirms it is not in the filtered requirement tree.
   useEffect(() => {
     if (gaps.status !== "ready" || !view || missing || !requirement || selected) return;
     onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
@@ -573,10 +566,13 @@ export default function GapView({ access, pack, requirement, missing, period, se
         onMapped={(identifier, title) => {
           setMapOpen(false);
           toast.done(`${title} mapped to ${identifier}.`);
-          const target = requirements.find((item) => item.identifier === identifier);
-          if (target && matchesFilter({ ...target, state: "mapped" }, filter, query)) {
+          const nextRequirements = requirements.map((item) =>
+            item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
+          );
+          const { keep: nextKeep } = visibleIdentifiers(nextRequirements, filter, query);
+          if (nextKeep.has(identifier)) {
             open(identifier);
-          } else if (requirement === identifier) {
+          } else if (requirement && !nextKeep.has(requirement)) {
             onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
           }
           void gaps.load();
