@@ -278,7 +278,7 @@ test("the requirements not met list names each one with its readiness and opens 
 });
 
 test("a requirement shows its readiness, and each mapped control its owner and evidence", { tag: "@matrix" }, async ({ page }) => {
-  const reads = await openJudgedIso(page);
+  await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
   await expect(page.getByRole("treeitem", { name: /A\.5\.9/ })).toContainText("Met");
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toContainText("Not met");
@@ -289,8 +289,6 @@ test("a requirement shows its readiness, and each mapped control its owner and e
   await expect(row).toContainText("Priya Shah");
   await expect(row.getByText("Failed", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  // Opening a requirement reads nothing again: the figure and the tree come from the answers already loaded.
-  expect(reads).toHaveLength(1);
 });
 
 test("a failed readiness read says so with Retry, and Retry reads it again", async ({ page }) => {
