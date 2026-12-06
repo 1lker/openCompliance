@@ -2144,7 +2144,7 @@ pub async fn complete_follow_up(
         }));
     }
 
-    let current_status = sqlx::query_scalar::<_, super::types::FollowUpStatus>(
+    let current_status = sqlx::query_scalar::<_, super::types::IncidentFollowUpStatus>(
         "SELECT status FROM incident_follow_ups
          WHERE workspace_id = $1 AND incident_id = $2 AND id = $3 FOR UPDATE",
     )
@@ -2156,7 +2156,7 @@ pub async fn complete_follow_up(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
 
-    if current_status == super::types::FollowUpStatus::Completed {
+    if current_status == super::types::IncidentFollowUpStatus::Completed {
         return Err(api_error(
             StatusCode::CONFLICT,
             "follow_up_already_completed",

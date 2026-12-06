@@ -8063,7 +8063,7 @@ export interface components {
             sourceReference?: string | null;
         };
         /** @enum {string} */
-        FollowUpStatus: "open" | "completed";
+        FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
         /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
@@ -9013,7 +9013,7 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
-            status: components["schemas"]["FollowUpStatus"];
+            status: components["schemas"]["IncidentFollowUpStatus"];
             title: string;
         };
         IncidentFollowUpPage: {
@@ -9027,6 +9027,8 @@ export interface components {
             access: components["schemas"]["Member"];
             followUp: components["schemas"]["IncidentFollowUp"];
         };
+        /** @enum {string} */
+        IncidentFollowUpStatus: "open" | "completed";
         /** @enum {string} */
         IncidentKind: "security" | "personal_data_breach" | "both";
         IncidentPage: {

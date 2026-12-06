@@ -22,9 +22,9 @@ use super::{
     },
     types::{
         Art34ExemptionBasis, BreachAssessment, BreachCiaType, BreachProcessingRole,
-        BreachRiskLevel, BreachStatusFilter, CsfFunction, ExerciseFilter, FollowUpStatus,
-        IncidentActivityEvent, IncidentBreachSummary, IncidentControlRef, IncidentDetail,
-        IncidentDocumentRef, IncidentEngagementPin, IncidentFollowUp, IncidentKind,
+        BreachRiskLevel, BreachStatusFilter, CsfFunction, ExerciseFilter, IncidentActivityEvent,
+        IncidentBreachSummary, IncidentControlRef, IncidentDetail, IncidentDocumentRef,
+        IncidentEngagementPin, IncidentFollowUp, IncidentFollowUpStatus, IncidentKind,
         IncidentRegisterSummary, IncidentRiskRef, IncidentScopeEntry, IncidentSeverity,
         IncidentState, IncidentSummary, IncidentTimelineEntry, IncidentWorkspaceSettings,
         NotificationDecision, SeverityTierSetting, TimelineEntryKind,
@@ -1054,7 +1054,7 @@ struct FollowUpRow {
     owner_active: bool,
     due_on: Option<NaiveDate>,
     overdue: bool,
-    status: FollowUpStatus,
+    status: IncidentFollowUpStatus,
     completed_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     completed_by: Option<PersonRef>,
@@ -1312,7 +1312,7 @@ pub async fn load_incident_detail(
 
     let open_follow_up_count = follow_up_items
         .iter()
-        .filter(|item| item.status == FollowUpStatus::Open)
+        .filter(|item| item.status == IncidentFollowUpStatus::Open)
         .count() as i64;
 
     let pinned_by_sql = person_json("pin.workspace_id", "pin.pinned_by_member_id");
@@ -1575,10 +1575,10 @@ pub async fn list_follow_ups(
     workspace_id: &str,
     before: Option<i64>,
     owner: Option<&str>,
-    status: Option<FollowUpStatus>,
+    status: Option<IncidentFollowUpStatus>,
     incident_id: Option<i64>,
 ) -> Result<(Vec<IncidentFollowUp>, i64, Option<String>), ApiFailure> {
-    let status_str = status.map(FollowUpStatus::as_str);
+    let status_str = status.map(IncidentFollowUpStatus::as_str);
     let total = sqlx::query_scalar::<_, i64>(
         "SELECT count(*) FROM incident_follow_ups f
          WHERE f.workspace_id = $1
@@ -1748,12 +1748,14 @@ pub async fn list_activity(
     Ok((events, next_before))
 }
 
-/// Helper for parsing a single optional `FollowUpStatus` query parameter.
-pub fn parse_follow_up_status(raw: Option<&str>) -> Result<Option<FollowUpStatus>, ApiFailure> {
+/// Helper for parsing a single optional `IncidentFollowUpStatus` query parameter.
+pub fn parse_follow_up_status(
+    raw: Option<&str>,
+) -> Result<Option<IncidentFollowUpStatus>, ApiFailure> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
-        Some("open") => Ok(Some(FollowUpStatus::Open)),
-        Some("completed") => Ok(Some(FollowUpStatus::Completed)),
+        Some("open") => Ok(Some(IncidentFollowUpStatus::Open)),
+        Some("completed") => Ok(Some(IncidentFollowUpStatus::Completed)),
         Some(_) => Err(invalid()),
     }
 }

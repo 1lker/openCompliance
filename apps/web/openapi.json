@@ -41991,7 +41991,9 @@
         "type": "string",
         "enum": [
           "open",
-          "completed"
+          "responded",
+          "resolved",
+          "superseded"
         ]
       },
       "Framework": {
@@ -45495,7 +45497,7 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/FollowUpStatus"
+            "$ref": "#/components/schemas/IncidentFollowUpStatus"
           },
           "title": {
             "type": "string"
@@ -45546,6 +45548,13 @@
             "$ref": "#/components/schemas/IncidentFollowUp"
           }
         }
+      },
+      "IncidentFollowUpStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "completed"
+        ]
       },
       "IncidentKind": {
         "type": "string",

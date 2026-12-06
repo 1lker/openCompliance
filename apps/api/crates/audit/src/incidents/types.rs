@@ -299,12 +299,12 @@ pub enum TimelineEntryKind {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "incident_follow_up_status", rename_all = "snake_case")]
-pub enum FollowUpStatus {
+pub enum IncidentFollowUpStatus {
     Open,
     Completed,
 }
 
-impl FollowUpStatus {
+impl IncidentFollowUpStatus {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
@@ -509,7 +509,7 @@ pub struct IncidentFollowUp {
     #[schema(required = true)]
     pub due_on: Option<NaiveDate>,
     pub overdue: bool,
-    pub status: FollowUpStatus,
+    pub status: IncidentFollowUpStatus,
     #[schema(required = true)]
     pub completed_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
