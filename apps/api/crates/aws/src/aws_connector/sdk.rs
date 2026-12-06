@@ -3,8 +3,11 @@
 
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_ec2::operation::{
+    describe_images::builders::DescribeImagesFluentBuilder,
     describe_network_interfaces::builders::DescribeNetworkInterfacesFluentBuilder,
     describe_security_group_rules::builders::DescribeSecurityGroupRulesFluentBuilder,
+    describe_snapshots::builders::DescribeSnapshotsFluentBuilder,
+    describe_volumes::builders::DescribeVolumesFluentBuilder,
 };
 use aws_sdk_sts::{config::Credentials, error::ProvideErrorMetadata};
 use aws_smithy_http_client::{
@@ -51,8 +54,10 @@ const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
 /// Maximum value of 1000").
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
 const NETWORK_INTERFACES_PAGE: i32 = 1000;
-/// What EC2 answers a DryRun request with when the caller holds the permission.
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/CommonParameters.html
+/// What EC2 answers a DryRun request with when the caller holds the permission; without it
+/// EC2 answers UnauthorizedOperation.
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/errors-overview.html
 const DRY_RUN_GRANTED: &str = "DryRunOperation";
 
 fn classify(error: &impl ProvideErrorMetadata) -> CallError {
@@ -266,44 +271,34 @@ impl Session {
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            Probe::SecurityGroupRules => aws_sdk_ec2::Client::new(&config)
-                .describe_security_group_rules()
-                .dry_run(true)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_by_dry_run(&error)),
-            Probe::NetworkInterfaces => aws_sdk_ec2::Client::new(&config)
-                .describe_network_interfaces()
-                .dry_run(true)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_by_dry_run(&error)),
-            Probe::Volumes => aws_sdk_ec2::Client::new(&config)
-                .describe_volumes()
-                .dry_run(true)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_by_dry_run(&error)),
-            Probe::Snapshots => aws_sdk_ec2::Client::new(&config)
-                .describe_snapshots()
-                .dry_run(true)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_by_dry_run(&error)),
+            Probe::SecurityGroupRules => granted_by_dry_run(
+                security_group_rules_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::NetworkInterfaces => granted_by_dry_run(
+                network_interfaces_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::Volumes => granted_by_dry_run(
+                volumes_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
+            Probe::Snapshots => granted_by_dry_run(
+                snapshots_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
             Probe::SnapshotBlockPublicAccess => {
                 self.snapshot_block_public_access(region).await.map(drop)
             }
-            Probe::Images => aws_sdk_ec2::Client::new(&config)
-                .describe_images()
-                .dry_run(true)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_by_dry_run(&error)),
+            Probe::Images => granted_by_dry_run(
+                images_dry_run(&aws_sdk_ec2::Client::new(&config))
+                    .send()
+                    .await,
+            ),
             Probe::ImageBlockPublicAccess => self.image_block_public_access(region).await.map(drop),
         };
         result.err()
@@ -381,13 +376,45 @@ impl Probe {
     }
 }
 
-/// An EC2 probe sent with DryRun: EC2 checks the permission without reading anything, and
-/// only DryRunOperation shows it is granted.
-fn granted_by_dry_run(error: &impl ProvideErrorMetadata) -> Result<(), CallError> {
-    match error.code() {
-        Some(DRY_RUN_GRANTED) => Ok(()),
-        _ => Err(classify(error)),
+/// The answer to an EC2 probe sent with DryRun: EC2 checks the permission without reading
+/// anything, and only DryRunOperation shows it is granted. A refusal names the missing
+/// permission; any other answer, a plain success included, does not prove the permission.
+fn granted_by_dry_run<T, E: ProvideErrorMetadata>(answer: Result<T, E>) -> Result<(), CallError> {
+    match answer {
+        Err(error) if error.code() == Some(DRY_RUN_GRANTED) => Ok(()),
+        Err(error) => Err(classify(&error)),
+        Ok(_) => Err(CallError::Unavailable),
     }
+}
+
+/// The DescribeSecurityGroupRules probe: DryRun only, so EC2 checks the permission and reads
+/// nothing.
+fn security_group_rules_dry_run(
+    client: &aws_sdk_ec2::Client,
+) -> DescribeSecurityGroupRulesFluentBuilder {
+    client.describe_security_group_rules().dry_run(true)
+}
+
+/// The DescribeNetworkInterfaces probe: DryRun only.
+fn network_interfaces_dry_run(
+    client: &aws_sdk_ec2::Client,
+) -> DescribeNetworkInterfacesFluentBuilder {
+    client.describe_network_interfaces().dry_run(true)
+}
+
+/// The DescribeVolumes probe: DryRun only.
+fn volumes_dry_run(client: &aws_sdk_ec2::Client) -> DescribeVolumesFluentBuilder {
+    client.describe_volumes().dry_run(true)
+}
+
+/// The DescribeSnapshots probe: DryRun only.
+fn snapshots_dry_run(client: &aws_sdk_ec2::Client) -> DescribeSnapshotsFluentBuilder {
+    client.describe_snapshots().dry_run(true)
+}
+
+/// The DescribeImages probe: DryRun only.
+fn images_dry_run(client: &aws_sdk_ec2::Client) -> DescribeImagesFluentBuilder {
+    client.describe_images().dry_run(true)
 }
 
 /// A probe whose request reached the service's authorization: only a refusal means the
@@ -1237,10 +1264,22 @@ mod tests {
     use super::{
         BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, Probe,
         RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
-        granted_by_dry_run, group_interfaces_page, group_rule, last_status, listed_trail,
-        listed_volume, parse_report, security_group_rules_page, trail_status, url_decoded,
+        granted_by_dry_run, group_interfaces_page, group_rule, images_dry_run, last_status,
+        listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
+        security_group_rules_dry_run, security_group_rules_page, snapshots_dry_run, trail_status,
+        url_decoded, volumes_dry_run,
     };
     use crate::aws_connector::{rules, source::Authorization};
+
+    /// A client that builds requests and never sends one.
+    fn ec2_client() -> aws_sdk_ec2::Client {
+        aws_sdk_ec2::Client::from_conf(
+            aws_sdk_ec2::Config::builder()
+                .behavior_version(aws_sdk_ec2::config::BehaviorVersion::latest())
+                .region(aws_sdk_ec2::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
 
     /// EC2 fields AWS may leave out are unreadable, never read as an outbound rule or a
     /// detached volume, and a block public access state EC2 does not document is unknown.
@@ -1306,12 +1345,7 @@ mod tests {
     /// large Region is read page by page instead of in one answer.
     #[test]
     fn ec2_listings_ask_for_the_page_size_ec2_documents() {
-        let client = aws_sdk_ec2::Client::from_conf(
-            aws_sdk_ec2::Config::builder()
-                .behavior_version(aws_sdk_ec2::config::BehaviorVersion::latest())
-                .region(aws_sdk_ec2::config::Region::new("us-east-1"))
-                .build(),
-        );
+        let client = ec2_client();
         let rules = security_group_rules_page(&client, Some("page-2".to_owned()));
         assert_eq!(
             *rules.as_input().get_max_results(),
@@ -1328,27 +1362,66 @@ mod tests {
     }
 
     /// An EC2 probe sent with DryRun is granted only on DryRunOperation: a refusal names the
-    /// missing permission, and any other answer does not prove the permission.
+    /// missing permission, and any other answer, an answer with no code and a plain success
+    /// included, does not prove the permission.
     #[test]
     fn an_ec2_probe_is_granted_only_by_dry_run_operation() {
         use aws_sdk_ec2::{
-            error::ErrorMetadata, operation::describe_volumes::DescribeVolumesError,
+            error::ErrorMetadata,
+            operation::describe_volumes::{DescribeVolumesError, DescribeVolumesOutput},
         };
-        let answer =
-            |code: &str| DescribeVolumesError::generic(ErrorMetadata::builder().code(code).build());
-        assert_eq!(granted_by_dry_run(&answer("DryRunOperation")), Ok(()));
+        let answer = |code: &str| {
+            Err::<DescribeVolumesOutput, _>(DescribeVolumesError::generic(
+                ErrorMetadata::builder().code(code).build(),
+            ))
+        };
+        assert_eq!(granted_by_dry_run(answer("DryRunOperation")), Ok(()));
         assert_eq!(
-            granted_by_dry_run(&answer("UnauthorizedOperation")),
+            granted_by_dry_run(answer("UnauthorizedOperation")),
             Err(CallError::Denied)
         );
         assert_eq!(
-            granted_by_dry_run(&answer("RequestLimitExceeded")),
+            granted_by_dry_run(answer("RequestLimitExceeded")),
             Err(CallError::Throttled)
         );
         assert_eq!(
-            granted_by_dry_run(&answer("InvalidParameterValue")),
+            granted_by_dry_run(answer("InvalidParameterValue")),
             Err(CallError::Unavailable)
         );
+        // An error with no code, as a timeout or a dispatch failure gives.
+        assert_eq!(
+            granted_by_dry_run(Err::<DescribeVolumesOutput, _>(
+                DescribeVolumesError::generic(ErrorMetadata::builder().build())
+            )),
+            Err(CallError::Unavailable)
+        );
+        // EC2 answers a DryRun request with an error either way; a success is not that answer.
+        assert_eq!(
+            granted_by_dry_run(Ok::<_, DescribeVolumesError>(
+                DescribeVolumesOutput::builder().build()
+            )),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// Every EC2 probe of Verify connection is a DryRun request with no filter, so EC2 checks
+    /// the permission and reads no Region.
+    #[test]
+    fn every_ec2_probe_sends_dry_run_and_no_filter() {
+        let client = ec2_client();
+        macro_rules! bare_dry_run {
+            ($request:expr) => {{
+                let request = $request;
+                let input = request.as_input();
+                assert_eq!(*input.get_dry_run(), Some(true), "{}", stringify!($request));
+                assert!(input.get_filters().is_none(), "{}", stringify!($request));
+            }};
+        }
+        bare_dry_run!(security_group_rules_dry_run(&client));
+        bare_dry_run!(network_interfaces_dry_run(&client));
+        bare_dry_run!(volumes_dry_run(&client));
+        bare_dry_run!(snapshots_dry_run(&client));
+        bare_dry_run!(images_dry_run(&client));
     }
 
     /// IAM leaving out a policy's attachment count leaves it unknown, never zero.
