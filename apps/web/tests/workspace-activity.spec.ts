@@ -60,24 +60,37 @@ async function workspaceNavigation(page: Page) {
   return navigation;
 }
 
-function activityList(page: Page) {
-  return page.getByRole("list", { name: "Activity events", exact: true });
+function activityTable(page: Page) {
+  return page.getByRole("table", { name: "Activity events", exact: true });
+}
+
+function activityRows(page: Page) {
+  return activityTable(page).getByRole("row").filter({ has: page.getByRole("cell") });
+}
+
+function nextActivityPage(page: Page) {
+  return page.getByRole("navigation", { name: "Activity pages", exact: true })
+    .getByRole("button", { name: "Go to next page" });
+}
+
+function activityAlert(page: Page) {
+  return page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
 }
 
 test("reads activity only after authorization and retries history by exact cursor", { tag: "@matrix" }, async ({ page }) => {
   const session = deferred();
   await mockSession(page, async () => { await session.promise; return operator; });
   let initialUnavailable = true;
-  let olderAttempts = 0;
+  let olderUnavailable = true;
   const cursors: Array<string | null> = [];
   await page.route(activityPath, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     cursors.push(before);
     if (before === null) {
-      if (initialUnavailable) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      if (initialUnavailable) return route.fulfill({ status: 500, json: { error: "unavailable" } });
       return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
     }
-    if (++olderAttempts === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (olderUnavailable) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fulfill({ json: { access: operator, events: [
       older,
       {
@@ -91,12 +104,12 @@ test("reads activity only after authorization and retries history by exact curso
   try {
     await page.goto("/?view=activity");
     await sessionRequest;
-    await expect(activityList(page)).toHaveCount(0);
+    await expect(activityTable(page)).toHaveCount(0);
     expect(cursors).toEqual([]);
   } finally {
     session.resolve();
   }
-  await expect(page.getByRole("alert")).toContainText("Could not load activity");
+  await expect(activityAlert(page)).toBeVisible();
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
@@ -108,20 +121,22 @@ test("reads activity only after authorization and retries history by exact curso
   initialUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
 
-  const list = activityList(page);
-  const row = list.getByRole("listitem").filter({ hasText: "Access revoked" });
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  const row = rows.filter({ hasText: "Access revoked" });
   await expect(row).toContainText("Unknown member");
   await expect(row).not.toContainText("former-reviewer");
   await expect(row).toContainText("01:23 UTC");
   await expect(row).not.toContainText("01:23:45");
   await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
-  await page.getByRole("button", { name: "Load older activity", exact: true }).press("Enter");
-  await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+  await nextActivityPage(page).press("Enter");
+  await expect(activityAlert(page)).toBeVisible();
   await expect(row).toBeVisible();
+  olderUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
 
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-  const pinned = list.getByRole("listitem").filter({ hasText: "Pinned check viewed" });
+  await expect(rows).toHaveCount(2);
+  const pinned = rows.filter({ hasText: "Pinned check viewed" });
   // The check is named by its title; an engagement the server could not name is an identifier, shortened with a copy button.
   await expect(pinned).toContainText("Check: Production change approval");
   await expect(pinned).not.toContainText(longCheckId);
@@ -129,13 +144,14 @@ test("reads activity only after authorization and retries history by exact curso
   await expect(pinned).toContainText(truncateMiddle("engagement-fixture"));
   await expect(pinned.getByRole("button", { name: "Copy audit engagement" })).toBeVisible();
   await expect(pinned).not.toContainText("sha256:");
-  const unnamed = list.getByRole("listitem").filter({ hasText: "Recorded activity" });
+  const unnamed = rows.filter({ hasText: "Recorded activity" });
   await expect(unnamed).toContainText("External finding");
   await expect(unnamed).toContainText("finding-fixture");
-  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(table.getByRole("link")).toHaveCount(0);
   await expect(page.getByText("internal_unrecognized_event")).toHaveCount(0);
   await expect(page.getByText("private event payload")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Load older activity", exact: true })).toHaveCount(0);
+  await expect(nextActivityPage(page)).toBeDisabled();
   expect(cursors.slice(failedInitialReads)).toEqual([null, first.id, first.id]);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
@@ -186,10 +202,11 @@ test("shows control and policy revision targets alongside legacy activity", { ta
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(14);
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(14);
   for (const [, label, revision] of kinds) {
-    const row = list.getByRole("listitem").filter({ hasText: label });
+    const row = rows.filter({ hasText: label });
     await expect(row).toContainText("Control");
     await expect(row).toContainText(controlId);
     await expect(row).toContainText(`Revision: ${revision}`);
@@ -198,17 +215,17 @@ test("shows control and policy revision targets alongside legacy activity", { ta
     for (const value of Object.values(privateFields)) await expect(row).not.toContainText(value);
   }
   for (const [, label] of policyKinds) {
-    const row = list.getByRole("listitem").filter({ hasText: label });
+    const row = rows.filter({ hasText: label });
     await expect(row).toContainText("Policy");
     await expect(row).toContainText(truncateMiddle(policyId));
     await expect(row).toContainText("Revision: 3");
     await expect(row).not.toContainText("Control:");
     await expect(row).not.toContainText("private policy");
   }
-  const legacy = list.getByRole("listitem").filter({ hasText: /Access revoked|Pinned check viewed/ });
+  const legacy = rows.filter({ hasText: /Access revoked|Pinned check viewed/ });
   await expect(legacy).toHaveCount(2);
   await expect(legacy.filter({ hasText: /Control:|Revision:/ })).toHaveCount(0);
-  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(table.getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -225,17 +242,17 @@ test("names the records an event is about by title, without their IDs", async ({
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(5);
-  await expect(list).toContainText("Control: Access reviews, revision 2");
-  await expect(list).toContainText("Policy: Access control policy, revision 3");
-  await expect(list).toContainText("Document: Pen test report, version 4");
-  await expect(list).toContainText("Check: Production change approval");
-  await expect(list).toContainText("External finding: TLS 1.1 on legacy ingress");
+  const table = activityTable(page);
+  await expect(activityRows(page)).toHaveCount(5);
+  await expect(table).toContainText("Control: Access reviews, revision 2");
+  await expect(table).toContainText("Policy: Access control policy, revision 3");
+  await expect(table).toContainText("Document: Pen test report, version 4");
+  await expect(table).toContainText("Check: Production change approval");
+  await expect(table).toContainText("External finding: TLS 1.1 on legacy ingress");
   for (const id of ["9007199254740993", policyId, "9007199254740992", longCheckId, "finding-with-a-long-identifier", "sha256:"]) {
-    await expect(list).not.toContainText(id);
+    await expect(table).not.toContainText(id);
   }
-  await expect(list.getByRole("button", { name: /^Copy (check|control|policy|document|external finding|audit item|audit engagement)/ })).toHaveCount(0);
+  await expect(table.getByRole("button", { name: /^Copy (check|control|policy|document|external finding|audit item|audit engagement)/ })).toHaveCount(0);
 });
 
 test("names the test, the setting and its value before and after a test setting changed", async ({ page }) => {
@@ -251,7 +268,7 @@ test("names the test, the setting and its value before and after a test setting 
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const items = activityList(page).getByRole("listitem");
+  const items = activityRows(page);
   await expect(items).toHaveCount(2);
   await expect(items.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(items.filter({ hasText: "Test setting changed" })).toHaveCount(2);
@@ -260,7 +277,7 @@ test("names the test, the setting and its value before and after a test setting 
   await expect(items.nth(0)).toContainText(/2 to 8.*3 to 5/);
   await expect(items.nth(1)).toContainText("Break-glass accounts");
   await expect(items.nth(1)).toContainText(/Not set.*None/);
-  await expect(activityList(page)).not.toContainText("super_admin_range");
+  await expect(activityTable(page)).not.toContainText("super_admin_range");
 });
 
 test("rejects a test setting change whose state before or after is malformed", async ({ page }) => {
@@ -287,16 +304,17 @@ test("rejects a test setting change whose state before or after is malformed", a
   });
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  for (const invalid of malformed) {
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(1);
+  for (const [index, invalid] of malformed.entries()) {
     detail = invalid;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert"), JSON.stringify(invalid)).toBeVisible();
-    await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(list).not.toContainText("invalid-event-member");
+    await expect(activityAlert(page), JSON.stringify(invalid)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-event-member");
   }
 });
 
@@ -311,7 +329,7 @@ test("names each control a policy was linked to or unlinked from", async ({ page
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(3);
   for (const [index, control] of [[0, "Access control rules, revision 2"], [1, "Access control rules, revision 1"], [2, "Change approval, revision 3"]] as const) {
     await expect(rows.nth(index)).toContainText(`Control: ${control}`);
@@ -336,21 +354,22 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [named, departed, unnamed, unknown], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  const added = list.getByRole("listitem").filter({ hasText: "Member added" });
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  const added = rows.filter({ hasText: "Member added" });
   await expect(added).toContainText("Priya Shah");
   await expect(added).toContainText("You");
   await expect(added).toContainText("Lena Fischer");
-  const revoked = list.getByRole("listitem").filter({ hasText: "Access revoked" });
+  const revoked = rows.filter({ hasText: "Access revoked" });
   await expect(revoked).toContainText("Marco Alvarez");
   await expect(revoked).toContainText("Left the workspace");
-  const signedIn = list.getByRole("listitem").filter({ hasText: "Signed in" });
+  const signedIn = rows.filter({ hasText: "Signed in" });
   await expect(signedIn).toContainText("Name not set");
   await expect(signedIn).toContainText("unnamed-member");
-  const exported = list.getByRole("listitem").filter({ hasText: "Evidence exported" });
+  const exported = rows.filter({ hasText: "Evidence exported" });
   await expect(exported).toContainText("Unknown member");
   for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez", unknown.memberId]) {
-    await expect(list).not.toContainText(memberId);
+    await expect(table).not.toContainText(memberId);
   }
 });
 
@@ -375,12 +394,13 @@ test("lists a report file download with its finding, report and file, and reject
   });
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  const downloads = list.getByRole("listitem").filter({ hasText: "External report file downloaded" });
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  const downloads = rows.filter({ hasText: "External report file downloaded" });
   await expect(downloads).toHaveCount(2);
 
-  await expect(list).not.toContainText("aisha-khan");
-  await expect(list).not.toContainText("marta-ruiz");
+  await expect(table).not.toContainText("aisha-khan");
+  await expect(table).not.toContainText("marta-ruiz");
   const finding = downloads.filter({ hasNotText: "eng-q4" });
   await expect(finding).toContainText("External finding");
   await expect(finding).toContainText("finding-101");
@@ -397,14 +417,14 @@ test("lists a report file download with its finding, report and file, and reject
   await expect(reviewer).toContainText("finding-101");
   await expect(reviewer).toContainText("report-1");
   await expect(reviewer.getByText("41", { exact: true })).toBeVisible();
-  for (const value of Object.values(privateFields)) await expect(list).not.toContainText(value);
-  await expect(list.getByRole("link")).toHaveCount(0);
+  for (const value of Object.values(privateFields)) await expect(table).not.toContainText(value);
+  await expect(table.getByRole("link")).toHaveCount(0);
 
   // The page is decoded as a whole: one download without its file refuses its valid neighbour too.
-  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
-  await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list.getByText("42", { exact: true })).toHaveCount(0);
+  await nextActivityPage(page).click();
+  await expect(activityAlert(page)).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await expect(table.getByText("42", { exact: true })).toHaveCount(0);
 });
 
 test("rejects incomplete, invalid and unexpected control, policy or report file targets", async ({ page }) => {
@@ -437,16 +457,17 @@ test("rejects incomplete, invalid and unexpected control, policy or report file 
   });
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list).toContainText("Access revoked");
-  for (const invalidTarget of invalidTargets) {
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidTarget] of invalidTargets.entries()) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
-    await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(list).not.toContainText(invalid.memberId);
+    await expect(activityAlert(page)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText(invalid.memberId);
   }
 });
 
@@ -468,7 +489,8 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const table = activityTable(page);
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(3);
   for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {
     await expect(rows.nth(index)).toContainText(label);
@@ -478,7 +500,7 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
     await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
     await expect(rows.nth(index)).not.toContainText("Audit item");
   }
-  await expect(activityList(page).getByRole("link")).toHaveCount(0);
+  await expect(table.getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -501,16 +523,17 @@ test("rejects a vendor read that does not name its engagement and vendor", async
   });
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list).toContainText("Access revoked");
-  for (const invalidTarget of invalidTargets) {
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidTarget] of invalidTargets.entries()) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
-    await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(list).not.toContainText("invalid-event-member");
+    await expect(activityAlert(page)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-event-member");
   }
 });
 
@@ -578,32 +601,32 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   });
 
   await page.goto("/?view=activity");
-  await expect(activityList(page)).toContainText("Access revoked");
+  await expect(activityTable(page)).toContainText("Access revoked");
   const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("before") === first.id);
-  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await nextActivityPage(page).click();
   await oldRequest;
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(activityList(page)).toContainText("Signed in");
-    await expect(activityList(page)).not.toContainText("Access revoked");
+    await expect(activityTable(page)).toContainText("Signed in");
+    await expect(activityTable(page)).not.toContainText("Access revoked");
   } finally {
     held.resolve();
     await settled.promise;
   }
   await expect(page.getByText("Pinned check viewed")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await nextActivityPage(page).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
-  await expect(activityList(page)).toHaveCount(0);
+  await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByText("mismatched-member", { exact: true })).toHaveCount(0);
 
   omitAccess = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
-  await expect(activityList(page)).toContainText("Signed in");
-  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(activityTable(page)).toContainText("Signed in");
+  await nextActivityPage(page).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
-  await expect(activityList(page)).toHaveCount(0);
+  await expect(activityTable(page)).toHaveCount(0);
 
   nextStartsEmpty = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
@@ -620,10 +643,10 @@ test("clears recorded activity when the next successful response is unreadable",
   });
 
   await page.goto("/?view=activity");
-  await expect(activityList(page)).toContainText("Access revoked");
-  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(activityTable(page)).toContainText("Access revoked");
+  await nextActivityPage(page).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
-  await expect(activityList(page)).toHaveCount(0);
+  await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByText("Access revoked")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
 });
@@ -659,9 +682,9 @@ test("opens Activity through workspace navigation and ignores an older page afte
   expect(activityReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL("/activity");
-  await expect(activityList(page)).toContainText("Access revoked");
+  await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
-  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await nextActivityPage(page).click();
   await olderRequest;
   try {
     await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
@@ -672,7 +695,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   }
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
-  await expect(activityList(page)).toHaveCount(0);
+  await expect(activityTable(page)).toHaveCount(0);
 });
 
 test("names the GitHub repository each repository decision is about", { tag: "@matrix" }, async ({ page }) => {
@@ -687,7 +710,7 @@ test("names the GitHub repository each repository decision is about", { tag: "@m
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
   await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
@@ -707,7 +730,7 @@ test("names the API token each token event is about, and why a token was refused
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("API token refused");
   await expect(rows.nth(0)).toContainText(/expired/i);
@@ -732,7 +755,7 @@ test("a defined custom rule and a pushed result name the rule and the token once
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).getByText(rule)).toHaveCount(1);
   await expect(rows.nth(0).getByText("Backup script")).toHaveCount(1);
@@ -754,7 +777,7 @@ test("a file, document or evidence event a token caused names the token, and a m
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(4);
   for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText("API token: Backup script");
   await expect(rows.nth(0)).toContainText("Document uploaded");
@@ -778,7 +801,7 @@ test("names the Google administrator, the roster decision and its reason", { tag
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("it-helpdesk@northwind.example");
   await expect(rows.nth(0).getByText("Break-glass account kept offline")).toBeVisible();
@@ -795,9 +818,9 @@ test("an Azure schedule change reads as its own event, not as unnamed activity",
   };
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [changed], nextBefore: null } }));
   await page.goto("/activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
 test("a Microsoft Entra ID schedule change reads as its own event, not as unnamed activity", async ({ page }) => {
@@ -808,10 +831,10 @@ test("a Microsoft Entra ID schedule change reads as its own event, not as unname
   };
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [changed], nextBefore: null } }));
   await page.goto("/activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("listitem")).toContainText("Microsoft Entra ID schedule updated");
-  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Microsoft Entra ID schedule updated");
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
 test("an Okta run, roster decision and schedule change read as their own events, not as unnamed activity", async ({ page }) => {
@@ -825,9 +848,9 @@ test("an Okta run, roster decision and schedule change read as their own events,
     okta("9007199254740995", "okta_schedule_configured"),
   ], nextBefore: null } }));
   await page.goto("/activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
 test("a due date change names the request, both due dates, the reason and who changed it", { tag: "@matrix" }, async ({ page }) => {
@@ -841,7 +864,7 @@ test("a due date change names the request, both due dates, the reason and who ch
   };
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [changed], nextBefore: null } }));
   await page.goto("/activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(1);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.getByText("Priya Shah")).toBeVisible();
@@ -879,7 +902,7 @@ test("a risk acceptance proposal and its decisions name the risk, the proposer a
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
 
   await page.goto("/activity");
-  const rows = activityList(page).getByRole("listitem");
+  const rows = activityRows(page);
   await expect(rows).toHaveCount(4);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   const proposal = rows.filter({ hasText: "Risk acceptance proposed" });
@@ -910,11 +933,11 @@ test("a risk acceptance proposal and its decisions name the risk, the proposer a
   await expect(rejected).not.toContainText(/No independent approver/);
   await expect(rejected.locator(`time[datetime="${riskProposed.riskAcceptance.reviewOn}"]`)).toHaveCount(0);
 
-  const list = activityList(page);
-  await expect(list).not.toContainText(proposer.id);
-  await expect(list).not.toContainText(approver.id);
-  await expect(list.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
-  await expect(list.getByText("Audit item")).toHaveCount(0);
+  const table = activityTable(page);
+  await expect(table).not.toContainText(proposer.id);
+  await expect(table).not.toContainText(approver.id);
+  await expect(table.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
+  await expect(table.getByText("Audit item")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -951,15 +974,16 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
   });
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list).toContainText("Access revoked");
-  for (const invalidEvent of invalidEvents) {
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidEvent] of invalidEvents.entries()) {
     target = invalidEvent;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
-    await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(list).not.toContainText("Unpatched edge routers");
+    await expect(activityAlert(page)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("Unpatched edge routers");
   }
 });
