@@ -16,6 +16,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+/// The most bytes the body of one change on a test's page holds. A value is accepted only when
+/// it would fit in such a body, so no stored value is larger than one change can carry.
+pub const BODY_LIMIT: usize = 16 * 1024;
+
 /// The type of a parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -34,13 +38,17 @@ pub enum Kind {
 /// A parameter's value. Its kind matches the parameter's.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[schema(as = TestParameterValue)]
-pub enum Value {
+pub enum TestParameterValue {
     Days { days: u16 },
     Names { names: Vec<String> },
     Range { min: u16, max: u16 },
     Label { label: String },
 }
+
+/// [`TestParameterValue`] by its short name. A field the published contract describes names
+/// the type itself: the contract generator reads any type named `Value` as an arbitrary JSON
+/// value.
+pub type Value = TestParameterValue;
 
 impl Value {
     pub fn kind(&self) -> Kind {
@@ -184,10 +192,10 @@ pub enum State {
     /// The operator confirmed the list is empty. A set value.
     None,
     /// The operator's value.
-    Operator { value: Value },
+    Operator { value: TestParameterValue },
     /// A default a published source states for this exact parameter.
     Default {
-        value: Value,
+        value: TestParameterValue,
         source: String,
         version: String,
     },
@@ -415,7 +423,7 @@ pub async fn resolve(
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 #[schema(as = TestSettingChange)]
 pub enum Change {
-    Operator { value: Value },
+    Operator { value: TestParameterValue },
     None,
     Cleared,
 }

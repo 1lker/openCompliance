@@ -32,7 +32,7 @@ pub const CHANGED: &str = "test_setting_changed";
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestSettingDefault)]
 pub struct DefaultView {
-    value: test_settings::Value,
+    value: test_settings::TestParameterValue,
     source: &'static str,
     version: &'static str,
 }

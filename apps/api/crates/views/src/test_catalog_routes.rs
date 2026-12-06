@@ -348,7 +348,7 @@ pub async fn list(
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page of runs")
     ),
     responses(
-        (status = 200, description = "The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings", body = RuleDetail),
+        (status = 200, description = "The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings; a reviewer gets no settings and reads the values recorded on each result", body = RuleDetail),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
@@ -398,10 +398,14 @@ pub async fn read(
         DetailError::InvalidCursor => access::invalid(),
         DetailError::Database(error) => access::unavailable(error),
     })?;
-    detail.settings =
-        crate::test_settings_routes::read(&mut tx, &member.workspace_id, &rule_id, member.role)
-            .await
-            .map_err(access::unavailable)?;
+    // A reviewer reads the values recorded on each result shared with them, never the
+    // workspace's live settings.
+    if !member.is_reviewer() {
+        detail.settings =
+            crate::test_settings_routes::read(&mut tx, &member.workspace_id, &rule_id, member.role)
+                .await
+                .map_err(access::unavailable)?;
+    }
     tx.commit().await.map_err(access::unavailable)?;
     detail.access = Some(member);
     Ok(Json(detail))
