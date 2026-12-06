@@ -636,7 +636,10 @@ mod tests {
         BACKUP_PAGE, ListBackupVaultsOutput, ListRecoveryPointsByBackupVaultOutput, RecoveryPoint,
         backup_vaults_listing, backup_vaults_page, recovery_points_listing, recovery_points_page,
     };
-    use super::{WORKGROUPS_PAGE, Workgroup, workgroups_listing, workgroups_page};
+    use super::{
+        ListWorkgroupsOutput, WORKGROUPS_PAGE, Workgroup, granted_or_not_found, missing,
+        workgroups_listing, workgroups_page,
+    };
 
     fn elasticache_client() -> aws_sdk_elasticache::Client {
         aws_sdk_elasticache::Client::from_conf(
@@ -1298,5 +1301,98 @@ mod tests {
             .build()
             .unwrap();
         assert_eq!(workgroups_listing(&unnamed), Err(CallError::Unavailable));
+    }
+
+    fn coded_error(
+        code: &str,
+    ) -> aws_sdk_efs::operation::describe_file_systems::DescribeFileSystemsError {
+        aws_sdk_efs::operation::describe_file_systems::DescribeFileSystemsError::generic(
+            aws_sdk_efs::error::ErrorMetadata::builder()
+                .code(code)
+                .build(),
+        )
+    }
+
+    /// A probe of one named resource is granted by the error its API documents for a resource
+    /// that is not there, and by nothing else: the not-found code of another of these services,
+    /// a service or validation error, or an expired session is not a grant, and a refusal or a
+    /// limit keeps its own meaning.
+    #[test]
+    fn a_storage_probe_is_granted_only_by_its_documented_not_found_error() {
+        let probes: [(&str, &[&str], &[&str]); 5] = [
+            (
+                "elasticache:DescribeReplicationGroups",
+                missing::REPLICATION_GROUP,
+                &["ReplicationGroupNotFoundFault"],
+            ),
+            (
+                "es:DescribeDomain",
+                missing::DOMAIN,
+                &["ResourceNotFoundException"],
+            ),
+            (
+                "redshift:DescribeClusters",
+                missing::REDSHIFT_CLUSTER,
+                &["ClusterNotFound"],
+            ),
+            (
+                "dax:DescribeClusters",
+                missing::DAX_CLUSTER,
+                &["ClusterNotFoundFault"],
+            ),
+            (
+                "backup:ListRecoveryPointsByBackupVault",
+                missing::BACKUP_VAULT,
+                &["ResourceNotFoundException"],
+            ),
+        ];
+        for (action, not_found, documented) in probes {
+            assert_eq!(not_found, documented, "{action}");
+            for code in documented {
+                assert_eq!(
+                    granted_or_not_found(&coded_error(code), not_found),
+                    Ok(()),
+                    "{action}: {code}"
+                );
+            }
+            for (_, _, others) in probes {
+                for code in others.iter().filter(|code| !documented.contains(code)) {
+                    assert_eq!(
+                        granted_or_not_found(&coded_error(code), not_found),
+                        Err(CallError::Unavailable),
+                        "{action}: {code}"
+                    );
+                }
+            }
+            for code in [
+                "ClusterNotFoundFault",
+                "ReplicationGroupNotFoundFault",
+                "InternalServerException",
+                "InvalidParameterValueException",
+                "ValidationException",
+                "ServiceUnavailableException",
+                "ExpiredToken",
+                "ExpiredTokenException",
+            ]
+            .iter()
+            .filter(|code| !documented.contains(code))
+            {
+                assert_eq!(
+                    granted_or_not_found(&coded_error(code), not_found),
+                    Err(CallError::Unavailable),
+                    "{action}: {code}"
+                );
+            }
+            assert_eq!(
+                granted_or_not_found(&coded_error("AccessDeniedException"), not_found),
+                Err(CallError::Denied),
+                "{action}"
+            );
+            assert_eq!(
+                granted_or_not_found(&coded_error("ThrottlingException"), not_found),
+                Err(CallError::Throttled),
+                "{action}"
+            );
+        }
     }
 }

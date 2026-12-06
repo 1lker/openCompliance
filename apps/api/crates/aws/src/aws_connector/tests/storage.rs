@@ -973,3 +973,39 @@ async fn a_publicly_accessible_workgroup_fails_and_an_unreported_one_is_a_gap() 
     let evaluation = evaluated(&fake, rules::REDSHIFT_SERVERLESS_NOT_PUBLIC).await;
     assert_eq!(region_fact(&evaluation, EU), "No workgroup.");
 }
+
+/// A listing that was refused leaves its Region unread and names the call, for every data at
+/// rest and Redshift exposure test; it is never a pass.
+#[tokio::test]
+async fn every_new_test_names_the_listing_it_could_not_read() {
+    let mut fake = healthy();
+    denied_region(&mut fake, US);
+    for (rule, call) in [
+        (rules::EFS_ENCRYPTED, "EFS DescribeFileSystems"),
+        (
+            rules::ELASTICACHE_ENCRYPTED,
+            "ElastiCache DescribeReplicationGroups",
+        ),
+        (rules::OPENSEARCH_ENCRYPTED, "OpenSearch ListDomainNames"),
+        (rules::REDSHIFT_ENCRYPTED, "Redshift DescribeClusters"),
+        (rules::DAX_ENCRYPTED, "DAX DescribeClusters"),
+        (rules::RECOVERY_POINTS_ENCRYPTED, "Backup ListBackupVaults"),
+        (rules::REDSHIFT_NOT_PUBLIC, "Redshift DescribeClusters"),
+        (rules::REDSHIFT_PORT_NOT_OPEN, "Redshift DescribeClusters"),
+        (
+            rules::REDSHIFT_SERVERLESS_NOT_PUBLIC,
+            "Redshift Serverless ListWorkgroups",
+        ),
+    ] {
+        assert_eq!(
+            settled(&fake, rule).await.0,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        let evaluation = evaluated(&fake, rule).await;
+        let us = region_fact(&evaluation, US);
+        assert!(us.contains(call), "{}: {us}", rule.id);
+        assert_eq!(evaluation.unread, vec![US.to_owned()], "{}", rule.id);
+    }
+}
