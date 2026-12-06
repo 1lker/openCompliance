@@ -33,6 +33,7 @@ const workActions: readonly WorkAction[] = [
   "review_policy",
   "assign_owner",
   "open_connection",
+  "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
 ];

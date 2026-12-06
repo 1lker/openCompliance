@@ -116,6 +116,8 @@ pub(crate) enum WorkAction {
     ReviewPolicy,
     AssignOwner,
     OpenConnection,
+    /// Verify the fix an assignee recorded on a remediation task, which closes it.
+    VerifyFix,
     DecideRiskAcceptance,
     ReviewRiskAcceptance,
 }
@@ -134,6 +136,7 @@ impl WorkAction {
             Self::ReviewPolicy => "review_policy",
             Self::AssignOwner => "assign_owner",
             Self::OpenConnection => "open_connection",
+            Self::VerifyFix => "verify_fix",
             Self::DecideRiskAcceptance => "decide_risk_acceptance",
             Self::ReviewRiskAcceptance => "review_risk_acceptance",
         }

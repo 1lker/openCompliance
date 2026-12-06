@@ -21,6 +21,7 @@ pub const SOURCES: &[&Source] = &[
     &control_reviews::SOURCE,
     &evidence_requests::SOURCE,
     &remediation_tasks::SOURCE,
+    &remediation_tasks::VERIFICATIONS,
     &exception_decisions::SOURCE,
     &expired_exceptions::SOURCE,
     &policy_acknowledgements::SOURCE,

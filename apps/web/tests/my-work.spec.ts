@@ -256,8 +256,10 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expect(upcoming.getByText("Due 17 Dec 2026")).toBeVisible();
 
   const undated = page.getByRole("region", { name: "No due date" });
-  await expect(rowLink(page, undated.getByRole("row").filter({ hasText: "Enable branch protection" }), /Enable branch protection/, "Open check"))
-    .toHaveAttribute("href", "/evidence?check=chk-failed-101");
+  // A check's remediation task opens in place: the drawer takes the fix, takes its verification and links to the check.
+  const taskRow = undated.getByRole("row").filter({ hasText: "Enable branch protection" });
+  await expect(taskRow.getByRole("button", { name: "Open task", exact: true })).toBeVisible();
+  await expect(taskRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
   await expect(undated.getByRole("row").getByText("No due date")).toHaveCount(0);
   await expect(undated.getByRole("columnheader")).toHaveText(wide ? ["Item", "Action"] : ["Item"]);
 

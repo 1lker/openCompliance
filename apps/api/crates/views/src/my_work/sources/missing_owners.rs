@@ -42,9 +42,10 @@ pub(super) const REQUESTS: Source = Source {
 /// Open remediation tasks without an owner who may still own one: the owner left, is no longer an
 /// operator, or holds no preset that does assigned work. Every member who manages the program,
 /// whom assigning a task admits, is asked, at the check where a task is reassigned, by its due date.
+/// The row asks for an owner, so it never reads as the member's own task.
 pub(super) const REMEDIATIONS: Source = Source {
     kind: WorkKind::RemediationTask,
-    action: WorkAction::OpenCheck,
+    action: WorkAction::AssignOwner,
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: remediations,
@@ -96,5 +97,9 @@ fn requests() -> String {
 }
 
 fn remediations() -> String {
-    remediation_tasks::open(&format!("NOT {}", member_admitted(REMEDIATION_OWNERS)))
+    // A recorded fix waits for its verification, not for an owner.
+    remediation_tasks::open(&format!(
+        "NOT {} AND task.fixed_at IS NULL",
+        member_admitted(REMEDIATION_OWNERS)
+    ))
 }

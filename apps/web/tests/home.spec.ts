@@ -911,3 +911,34 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   await expect(due.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
   await expect(queue(page).getByText(/^5 open/)).toBeVisible();
 });
+
+test("a fix waiting for verification opens its task in place from Home, and verifying it reads the queue again", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const waiting = item({ kind: "remediation_task", primaryAction: "verify_fix", id: "56", checkId: "chk-failed-101", title: "Rotate the deploy key" });
+  let verified = false;
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: { ...myWork, groups: { ...myWork.groups, noDate: group(verified ? [] : [waiting]) } },
+  }));
+  const assignee = person("tomas-reyes", "Tomás Reyes");
+  const fixed = {
+    id: waiting.id, title: waiting.title, sourceKind: "review_disposition", status: "fixed", checkId: waiting.checkId, owner: assignee,
+    dueOn: null, fixDocument: { id: "81", version: 1, title: "Deploy key rotation record" },
+    fixedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), fixedBy: assignee, checkDetail: null,
+  };
+  await page.route(/\/api\/remediations\/56(?:\?|$)/, (route) => route.fulfill({ json: fixed }));
+  const verifications: unknown[] = [];
+  await page.route("**/api/remediations/56/verify", (route) => {
+    verifications.push(route.request().postDataJSON());
+    verified = true;
+    return route.fulfill({ json: { ...fixed, status: "verified", verifiedAt: new Date().toISOString(), verifiedBy: person(operator.memberId, "Example operator") } });
+  });
+
+  await page.goto("/");
+  await queue(page).getByRole("row").filter({ hasText: waiting.title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: waiting.title });
+  await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
+  await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: waiting.title })).toHaveCount(0);
+  expect(verifications).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
+});
