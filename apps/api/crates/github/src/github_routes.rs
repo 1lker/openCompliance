@@ -28,8 +28,8 @@ use crate::{
     github_repositories::{self, SelectedRepository},
     github_store,
     github_transport::{
-        AppCredentials, CaptureError, GitHubTransport, InstalledRepository, Repository, SourceError,
-        WindowCaptures, WindowSource,
+        AppCredentials, CaptureError, GitHubTransport, InstalledRepository, Repository,
+        SourceError, WindowCaptures, WindowSource,
     },
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
 };

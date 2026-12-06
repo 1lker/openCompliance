@@ -779,8 +779,7 @@ async fn capture_nonexistent_pull_request_leaves_verified_connection_healthy() {
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn disconnected_connector_refuses_verify_endpoints_without_calling_github_or_writing_health()
- {
+async fn disconnected_connector_refuses_verify_without_calling_github_or_writing_health() {
     let (pool, router, source, workspace, member, operator, server) =
         setup_without_legacy_repository().await;
     select_repositories(&pool, &router, &operator, &workspace, &member, &[API_REPO]).await;
@@ -829,11 +828,7 @@ async fn disconnected_connector_refuses_verify_endpoints_without_calling_github_
         assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
         assert_eq!(body["error"], "connector_disconnected", "{path}: {body}");
         assert_eq!(source.requests(), requests_before, "{path}");
-        assert_eq!(
-            health_event_count(&pool, &workspace).await,
-            events_before,
-            "{path}"
-        );
+        assert_eq!(health_event_count(&pool, &workspace).await, events_before, "{path}");
     }
 
     server.abort();
@@ -873,11 +868,7 @@ async fn verify_connection_without_legacy_repository_enforces_exact_read_only_pe
         )
         .await;
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{permissions}: {body}");
-        assert_eq!(
-            body["error"],
-            "source_scope_unavailable",
-            "{permissions}: {body}"
-        );
+        assert_eq!(body["error"], "source_scope_unavailable", "{permissions}: {body}");
         assert_health(&router, &operator, "failing", Some("missing_permission")).await;
 
         source.reset();
