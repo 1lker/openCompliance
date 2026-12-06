@@ -194,14 +194,26 @@ async fn row(
     )
 }
 
+/// The expiry dates allowed at one instant of the database's clock, with that instant.
+#[derive(sqlx::FromRow)]
+struct ExpiryAt {
+    at: DateTime<Utc>,
+    #[sqlx(flatten)]
+    choice: ExpiryChoice,
+}
+
+/// The expiry dates allowed now, and the instant they were read at: a token created with them
+/// takes that instant as its creation time, so the date it was checked against is the date it is
+/// created on.
 async fn expiry_choice(
     connection: &mut PgConnection,
     settings: Settings,
-) -> Result<ExpiryChoice, sqlx::Error> {
+) -> Result<ExpiryAt, sqlx::Error> {
     sqlx::query_as(
-        "SELECT today + $1 AS default_expires_on, today + 1 AS earliest_expires_on,
+        "SELECT at, today + $1 AS default_expires_on, today + 1 AS earliest_expires_on,
                 today + $2 AS latest_expires_on
-         FROM (SELECT (now() AT TIME ZONE 'UTC')::date AS today) clock",
+         FROM (SELECT statement_timestamp() AS at,
+                      (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock",
     )
     .bind(settings.default_days)
     .bind(settings.max_days)
@@ -272,7 +284,8 @@ pub async fn list(
     };
     let expiry = expiry_choice(&mut tx, settings)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(access::unavailable)?
+        .choice;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ApiTokenRegister {
         access: actor,
@@ -339,7 +352,7 @@ pub async fn create(
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| access::invalid())?;
     let input = input.validate()?;
-    let expiry = expiry_choice(&mut tx, settings(extension))
+    let ExpiryAt { at, choice: expiry } = expiry_choice(&mut tx, settings(extension))
         .await
         .map_err(access::unavailable)?;
     if input.expires_on < expiry.earliest_expires_on {
@@ -394,8 +407,9 @@ pub async fn create(
             let minted = api_tokens::mint()?;
             let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
-                                         created_by_member_id, expires_at, request_id)
-                 VALUES ($1, $2, $3, $4, $5::text[], $6, ($7::date)::timestamp AT TIME ZONE 'UTC', $8)
+                                         created_by_member_id, expires_at, request_id, created_at)
+                 VALUES ($1, $2, $3, $4, $5::text[], $6, ($7::date)::timestamp AT TIME ZONE 'UTC', $8,
+                         $9)
                  RETURNING id",
             )
             .bind(&actor.workspace_id)
@@ -406,6 +420,7 @@ pub async fn create(
             .bind(&actor.member_id)
             .bind(input.expires_on)
             .bind(&input.request_id)
+            .bind(at)
             .fetch_one(&mut *tx)
             .await
             .map_err(access::unavailable)?;

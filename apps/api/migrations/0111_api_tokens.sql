@@ -33,9 +33,11 @@ CREATE TABLE api_tokens (
 CREATE INDEX api_tokens_newest ON api_tokens (workspace_id, id DESC);
 
 -- Activity names the token an event is about, and why a token was refused.
-ALTER TABLE access_events ADD COLUMN api_token_id bigint;
-ALTER TABLE access_events ADD COLUMN api_token_refusal text
-    CHECK (api_token_refusal IN ('expired', 'revoked', 'out_of_scope'));
+ALTER TABLE access_events
+    ADD COLUMN api_token_id bigint,
+    ADD COLUMN api_token_refusal text
+        CHECK (api_token_refusal IN ('expired', 'revoked', 'out_of_scope')),
+    ADD FOREIGN KEY (workspace_id, api_token_id) REFERENCES api_tokens (workspace_id, id);
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -72,3 +74,13 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
     'api_token_status_read'));
+
+-- Every token event names a token of its own workspace, and only a refusal says why.
+ALTER TABLE access_events ADD CONSTRAINT access_events_api_token_target_check CHECK (
+    (kind IN ('api_token_created', 'api_token_revoked', 'api_token_refused',
+              'api_token_status_read'))
+    = (api_token_id IS NOT NULL)
+);
+ALTER TABLE access_events ADD CONSTRAINT access_events_api_token_reason_check CHECK (
+    (kind = 'api_token_refused') = (api_token_refusal IS NOT NULL)
+);

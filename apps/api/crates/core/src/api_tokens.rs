@@ -11,20 +11,25 @@
 //! `ring::hmac::verify`, which compares in constant time. A slow password hash protects guessable
 //! secrets; against 256 random bits it adds nothing and would cost every request.
 
-use std::{fmt::Write as _, io};
+use std::{
+    fmt::Write as _,
+    io,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use axum::{
     Json,
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use chrono::{DateTime, Days, NaiveDate, Utc};
 use ring::hmac;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, ApiFailure, AppState, api_error,
     config::{Lookup, setting},
 };
 
@@ -124,7 +129,33 @@ pub fn configure_from(lookup: Lookup<'_>) -> io::Result<Settings> {
             "{DEFAULT_DAYS_SETTING} must not be more than {MAX_DAYS_SETTING}"
         )));
     }
+    if latest_expiry(today(), settings.max_days).is_none() {
+        return Err(io::Error::other(format!(
+            "{MAX_DAYS_SETTING} must keep the latest expiry on or before {LAST_EXPIRY}"
+        )));
+    }
     Ok(settings)
+}
+
+/// The last date an expiry can name: the API writes dates with a four-digit year (RFC 3339).
+pub const LAST_EXPIRY: NaiveDate = NaiveDate::from_ymd_opt(9999, 12, 31).expect("a valid date");
+
+/// Today's date, UTC, by the server's clock.
+fn today() -> NaiveDate {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    i64::try_from(seconds)
+        .ok()
+        .and_then(|seconds| DateTime::<Utc>::from_timestamp(seconds, 0))
+        .map_or(NaiveDate::MAX, |now| now.date_naive())
+}
+
+/// The latest expiry `max_days` allows from `today`, or `None` when no date can carry it.
+fn latest_expiry(today: NaiveDate, max_days: i32) -> Option<NaiveDate> {
+    today
+        .checked_add_days(Days::new(u64::try_from(max_days).ok()?))
+        .filter(|latest| *latest <= LAST_EXPIRY)
 }
 
 /// A new token: its value, shown once, and what the server keeps of it.
@@ -383,11 +414,6 @@ impl TokenRefusal {
     pub fn status(&self) -> StatusCode {
         self.status
     }
-
-    /// The refusal as the handler's error type, without its headers.
-    pub fn failure(self) -> ApiFailure {
-        api_error(self.status, self.error)
-    }
 }
 
 impl From<ApiFailure> for TokenRefusal {
@@ -432,14 +458,19 @@ struct Counted {
 }
 
 /// Counts the request in the token's current minute, which starts with the first request after
-/// the last one ended, and records the use of a token that is still current.
+/// the last one ended, and records the use of a token that is still current. Once the token is
+/// revoked or expired, a minute that began while it was current ends: the requests refused from
+/// then on are counted apart from the ones it made while it worked, so its first refusal is always
+/// within the limit and recorded.
 async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted, TokenRefusal> {
-    sqlx::query_as::<_, Counted>(
+    const SAME_WINDOW: &str = "window_started_at > statement_timestamp() - interval '1 minute'
+        AND (LEAST(revoked_at, expires_at) > statement_timestamp()
+             OR window_started_at >= LEAST(revoked_at, expires_at))";
+    sqlx::query_as::<_, Counted>(&format!(
         "UPDATE api_tokens SET
-             window_started_at = CASE WHEN window_started_at > statement_timestamp() - interval '1 minute'
-                                      THEN window_started_at ELSE statement_timestamp() END,
-             window_requests = CASE WHEN window_started_at > statement_timestamp() - interval '1 minute'
-                                    THEN window_requests + 1 ELSE 1 END,
+             window_started_at = CASE WHEN {SAME_WINDOW} THEN window_started_at
+                                      ELSE statement_timestamp() END,
+             window_requests = CASE WHEN {SAME_WINDOW} THEN window_requests + 1 ELSE 1 END,
              last_used_at = CASE WHEN revoked_at IS NULL AND expires_at > statement_timestamp()
                                  THEN statement_timestamp() ELSE last_used_at END
          WHERE workspace_id = $1 AND id = $2
@@ -448,8 +479,8 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
                        window_started_at + interval '1 minute' - statement_timestamp())))::integer
                        AS retry_after,
                    revoked_at IS NOT NULL AS revoked,
-                   expires_at <= statement_timestamp() AS expired",
-    )
+                   expires_at <= statement_timestamp() AS expired"
+    ))
     .bind(&stored.workspace_id)
     .bind(stored.id)
     .fetch_one(connection)
@@ -483,7 +514,8 @@ async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: 
 /// The check `route_guard` applies before a token route's handler runs: private mode, a token
 /// that proves itself, is current and within its rate limit, and holds the route's scope. A
 /// refusal of a token that proved itself is recorded in Activity while the token is within its
-/// rate limit, so a leaked token cannot fill Activity.
+/// rate limit, so a leaked token cannot fill Activity. A revoked or expired token's refusals are
+/// counted in a minute of their own (`count`), so the requests it made before cannot hide them.
 pub(crate) async fn admit(
     state: &AppState,
     headers: &HeaderMap,
@@ -525,26 +557,34 @@ fn undeclared() -> ApiFailure {
 /// The one guard of a token route's transaction. It reads the token again inside the
 /// transaction, applies the route's scope and, for a route that changes state, holds the token's
 /// row until the transaction ends, so a revocation cannot commit between this check and the
-/// route's writes.
+/// route's writes. A token revoked or expired since `admit` is refused as `admit` refuses it:
+/// with its `WWW-Authenticate` header, and recorded in Activity. `admit` counted the request, so
+/// this records at most one refusal for each request within the limit.
 pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, ApiToken), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, ApiToken), TokenRefusal> {
     let admission = ADMISSION
         .try_with(|admission| *admission)
         .map_err(|_| undeclared())?;
     state.access.require_private_mode()?;
-    let presented = presented(headers).map_err(TokenRefusal::failure)?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let stored = found(&mut tx, &presented, admission.write)
+    let presented = presented(headers)?;
+    let mut tx = state
+        .pool
+        .begin()
         .await
-        .map_err(TokenRefusal::failure)?;
-    if let Some(lapse) = stored.lapse() {
-        return Err(lapse.refusal().failure());
-    }
+        .map_err(TokenRefusal::unavailable)?;
+    let stored = found(&mut tx, &presented, admission.write).await?;
+    let lapse = stored.lapse();
     let token = stored.token();
-    if !token.scopes.contains(&admission.scope) {
-        return Err(Lapse::OutOfScope.refusal().failure());
+    let lapse =
+        lapse.or_else(|| (!token.scopes.contains(&admission.scope)).then_some(Lapse::OutOfScope));
+    if let Some(lapse) = lapse {
+        record_refusal(&mut tx, &token, lapse).await;
+        if tx.commit().await.is_err() {
+            tracing::error!("A refused API token could not be recorded in Activity");
+        }
+        return Err(lapse.refusal());
     }
     Ok((tx, token))
 }
@@ -641,7 +681,7 @@ mod tests {
         assert_eq!(configure_from(&unset).unwrap(), Settings::default());
         let set = |key: &str| (key == REQUESTS_PER_MINUTE_SETTING).then(|| "5".to_owned());
         assert_eq!(configure_from(&set).unwrap().requests_per_minute, 5);
-        for invalid in ["0", "-1", "ten", "2147483648"] {
+        for invalid in ["0", "-1", "ten", "2147483648", "2147483647", "100000000"] {
             let lookup = |key: &str| (key == MAX_DAYS_SETTING).then(|| invalid.to_owned());
             assert!(configure_from(&lookup).is_err(), "{invalid} was accepted");
         }
@@ -651,5 +691,10 @@ mod tests {
             _ => None,
         };
         assert!(configure_from(&longer_default).is_err());
+        let today = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
+        let to_the_end = i32::try_from((LAST_EXPIRY - today).num_days()).unwrap();
+        assert_eq!(latest_expiry(today, to_the_end), Some(LAST_EXPIRY));
+        assert_eq!(latest_expiry(today, to_the_end + 1), None);
+        assert_eq!(latest_expiry(today, i32::MAX), None);
     }
 }

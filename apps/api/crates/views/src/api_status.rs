@@ -6,7 +6,11 @@ use axum::{Json, extract::State, http::HeaderMap};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::{ApiError, ApiFailure, AppState, access, api_tokens, checks};
+use crate::{
+    ApiError, AppState, access,
+    api_tokens::{self, TokenRefusal},
+    checks,
+};
 
 /// Activity's record of a status read.
 const STATUS_READ: &str = "api_token_status_read";
@@ -29,7 +33,7 @@ pub struct WorkspaceStatus {
 pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<WorkspaceStatus>, ApiFailure> {
+) -> Result<Json<WorkspaceStatus>, TokenRefusal> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     let checks = checks::workspace_totals(&mut tx, &token.workspace_id)
         .await
