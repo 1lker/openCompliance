@@ -2884,6 +2884,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -2942,6 +2974,27 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via
+         *     `OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the
+         *     configured Bearer token and never accepts browser session cookies.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7029,6 +7082,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        /** @enum {string} */
+        DatabaseCheck: "ok" | "unavailable";
         DecideCheckDraft: components["schemas"]["DraftBinding"] & {
             decision: components["schemas"]["DraftDecision"];
             /** @description Required to edit; optional when approving with changes. */
@@ -7848,6 +7903,8 @@ export interface components {
              */
             validUntil?: string | null;
         };
+        /** @enum {string} */
+        EvidenceDirectoryCheck: "ok" | "not_configured" | "unavailable";
         /**
          * @description Calendar-aligned collection intervals: months, quarters, half years and years.
          * @enum {string}
@@ -9598,6 +9655,8 @@ export interface components {
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
+        /** @enum {string} */
+        MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
         /** @description Record counts shared by previews and persisted import reports. */
         MigrationCounts: {
             /** Format: int64 */
@@ -11037,6 +11096,11 @@ export interface components {
         Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
+        ReadinessChecks: {
+            database: components["schemas"]["DatabaseCheck"];
+            evidenceDirectory: components["schemas"]["EvidenceDirectoryCheck"];
+            migrations: components["schemas"]["MigrationCheck"];
+        };
         /** @description The one readiness figure of a framework: requirements met out of those that apply. */
         ReadinessFigure: {
             /**
@@ -11067,11 +11131,17 @@ export interface components {
              */
             percent: number | null;
         };
+        ReadinessResponse: {
+            checks: components["schemas"]["ReadinessChecks"];
+            status: components["schemas"]["ReadinessState"];
+        };
         ReadinessScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
         };
+        /** @enum {string} */
+        ReadinessState: "ok" | "not_ready";
         ReadinessView: {
             access: components["schemas"]["Member"];
             /**
@@ -12649,6 +12719,10 @@ export interface components {
         };
         SignIn: {
             code: string;
+            /** @description Optional member target for per-member sign-in throttling. */
+            memberId?: string | null;
+            /** @description Optional workspace target for per-member sign-in throttling. */
+            workspaceId?: string | null;
         };
         /** @enum {string} */
         SignInMethod: "accessCode" | "oidc";
@@ -28738,7 +28812,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Application and database are ready */
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    getHealthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application HTTP server is running */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -28747,13 +28850,33 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description Database is unavailable */
+        };
+    };
+    getHealthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ReadinessResponse"];
                 };
             };
         };
@@ -29138,6 +29261,53 @@ export interface operations {
             };
             /** @description Role could not be changed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operational metrics in Prometheus text exposition format when explicitly enabled on the public listener with a token file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A valid metrics bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics are disabled on the public listener */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics could not be collected */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34978,6 +35148,15 @@ export interface operations {
             };
             /** @description Access-code sign-in is unavailable in this mode */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

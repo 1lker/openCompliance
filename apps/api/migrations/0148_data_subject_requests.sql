@@ -387,6 +387,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed',
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
+    'sign_in_throttled', 'oidc_policy_invalidated',
     'dsr_created', 'dsr_updated', 'dsr_identity_updated', 'dsr_clock_paused',
     'dsr_clock_resumed', 'dsr_deadline_extended', 'dsr_closed', 'dsr_anonymised',
     'dsr_retention_run', 'dsr_exported', 'dsr_settings_updated', 'audit_dsr_read'));

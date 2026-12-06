@@ -1,7 +1,7 @@
 use std::{fmt::Write, io};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
@@ -16,6 +16,8 @@ use crate::{
     capabilities::{self, Capability, Grant, Preset, Reach},
     oidc_store,
     route_guard::{self, Admission},
+    signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle},
+    valid_id,
 };
 use ended::{AccessEndedRefusal, SessionRefusal};
 
@@ -325,8 +327,34 @@ impl Member {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct SignIn {
     code: String,
+    /// Optional workspace target for per-member sign-in throttling.
+    #[serde(default)]
+    #[schema(required = false)]
+    workspace_id: Option<String>,
+    /// Optional member target for per-member sign-in throttling.
+    #[serde(default)]
+    #[schema(required = false)]
+    member_id: Option<String>,
+}
+
+impl SignIn {
+    fn explicit_target(&self) -> Result<Option<MemberTarget>, ApiFailure> {
+        match (self.workspace_id.as_deref(), self.member_id.as_deref()) {
+            (None, None) => Ok(None),
+            (Some(workspace_id), Some(member_id))
+                if valid_id(workspace_id) && valid_id(member_id) =>
+            {
+                Ok(Some(MemberTarget {
+                    workspace_id: workspace_id.to_owned(),
+                    member_id: member_id.to_owned(),
+                }))
+            }
+            _ => Err(invalid()),
+        }
+    }
 }
 
 pub fn random_token() -> Result<String, getrandom::Error> {
@@ -720,11 +748,14 @@ async fn refuse_ended_access(
         (status = 401, description = "Code is invalid, expired, or already used, or the reviewer's audit access has ended: then the explanation is included and no session starts", body = AccessEndedRefusal),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Access-code sign-in is unavailable in this mode", body = ApiError),
+        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "Session could not be created", body = ApiError)
     )
 )]
 pub async fn sign_in(
     State(state): State<AppState>,
+    peer: PeerAddr,
+    throttle: Option<Extension<SignInThrottle>>,
     headers: HeaderMap,
     payload: Result<Json<SignIn>, JsonRejection>,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), SessionRefusal> {
@@ -733,9 +764,39 @@ pub async fn sign_in(
         return Err(api_error(StatusCode::NOT_FOUND, "not_found").into());
     }
     state.access.require_origin(&headers)?;
+
+    let throttle = throttle.map(|Extension(throttle)| throttle);
+    let source_ip = throttle
+        .as_ref()
+        .map(|throttle| throttle.source_ip(peer, &headers));
+    if let (Some(throttle), Some(source)) = (throttle.as_ref(), source_ip)
+        && let Some(retry_after) = throttle.check_source(source)
+    {
+        return Err(SessionRefusal::RateLimited { retry_after });
+    }
+
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    let code = digest_token(&payload.code).ok_or_else(unauthorized)?;
+    let explicit_target = payload.explicit_target()?;
+    if let (Some(throttle), Some(target)) = (throttle.as_ref(), explicit_target.as_ref())
+        && let Some(retry_after) = throttle.check_member(target)
+    {
+        return Err(SessionRefusal::RateLimited { retry_after });
+    }
+
+    let record_failure = |target: Option<&MemberTarget>| {
+        throttle
+            .as_ref()
+            .zip(source_ip)
+            .and_then(|(throttle, source)| throttle.record_failure(source, target))
+    };
+
+    let Some(code) = digest_token(&payload.code) else {
+        if let Some(summary) = record_failure(explicit_target.as_ref()) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized().into());
+    };
     let token = random_token()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
     let digest = digest_token(&token).expect("Generated token is valid");
@@ -748,17 +809,59 @@ pub async fn sign_in(
         return Err(api_error(StatusCode::NOT_FOUND, "not_found").into());
     }
     // Issuance and revocation lock the membership before the dependent rows.
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM access_codes c
+    let matched = sqlx::query_as::<_, (String, String, bool)>(
+        "SELECT c.workspace_id, c.member_id, c.expires_at > statement_timestamp()
+         FROM access_codes c
          JOIN workspace_members m USING (workspace_id, member_id)
-         WHERE c.digest = $1 AND c.expires_at > statement_timestamp()
+         WHERE c.digest = $1
          FOR SHARE OF m",
     )
     .bind(code.as_slice())
     .fetch_optional(&mut *transaction)
     .await
-    .map_err(unavailable)?
-    .ok_or_else(unauthorized)?;
+    .map_err(unavailable)?;
+
+    let Some((workspace_id, member_id, active)) = matched else {
+        transaction.rollback().await.map_err(unavailable)?;
+        if let Some(summary) = record_failure(explicit_target.as_ref()) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized().into());
+    };
+
+    let matched_target = MemberTarget {
+        workspace_id,
+        member_id,
+    };
+
+    // If the caller named a different member, refuse without consuming the code and attribute
+    // the failure to the claimed target.
+    if let Some(claimed) = explicit_target.as_ref()
+        && claimed != &matched_target
+    {
+        transaction.rollback().await.map_err(unavailable)?;
+        if let Some(summary) = record_failure(Some(claimed)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized().into());
+    }
+
+    // Check the per-member limit before consuming a valid code (or rejecting an expired one),
+    // so a legitimate code still works once the throttle window expires.
+    if let Some(throttle) = throttle.as_ref()
+        && let Some(retry_after) = throttle.check_member(&matched_target)
+    {
+        transaction.rollback().await.map_err(unavailable)?;
+        return Err(SessionRefusal::RateLimited { retry_after });
+    }
+
+    if !active {
+        transaction.rollback().await.map_err(unavailable)?;
+        if let Some(summary) = record_failure(Some(&matched_target)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized().into());
+    }
 
     let member = sqlx::query_as::<_, (String, String)>(
         "WITH consumed AS (
@@ -773,12 +876,24 @@ pub async fn sign_in(
     .bind(digest.as_slice())
     .fetch_optional(&mut *transaction)
     .await
-    .map_err(unavailable)?
-    .ok_or_else(unauthorized)?;
+    .map_err(unavailable)?;
+
+    let Some(member) = member else {
+        transaction.rollback().await.map_err(unavailable)?;
+        if let Some(summary) = record_failure(Some(&matched_target)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized().into());
+    };
+
     if let Some(explanation) = ended::explanation(&mut transaction, &member.0, &member.1)
         .await
         .map_err(unavailable)?
     {
+        transaction.rollback().await.map_err(unavailable)?;
+        if let Some(summary) = record_failure(Some(&matched_target)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
         return Err(SessionRefusal::AccessEnded(explanation));
     }
     if let Some(previous) = state.access.session_digest(&headers) {
@@ -795,6 +910,10 @@ pub async fn sign_in(
         .await
         .map_err(unavailable)?;
     transaction.commit().await.map_err(unavailable)?;
+
+    if let Some(throttle) = throttle.as_ref() {
+        throttle.clear_member(&matched_target);
+    }
 
     Ok((
         StatusCode::NO_CONTENT,

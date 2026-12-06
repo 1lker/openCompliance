@@ -70,6 +70,8 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     for (template, path) in schema["paths"].as_object().unwrap() {
         if template == "/api/session"
             || template == "/api/health"
+            || template == "/api/health/live"
+            || template == "/api/health/ready"
             || template == "/api/authentication"
             || template.starts_with("/api/oidc/")
             || template.starts_with(MINE)
