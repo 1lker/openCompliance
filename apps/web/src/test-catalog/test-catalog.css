@@ -6,21 +6,36 @@
   font-family: var(--font-family-code);
 }
 
-.test-catalog-filters > :first-child {
-  flex: 1 1 16rem;
-  max-width: 24rem;
+.test-catalog-filters {
+  align-items: center;
 }
 
 .test-catalog-count {
   margin-inline-start: auto;
-  padding-block-end: var(--spacing-2);
   font-variant-numeric: tabular-nums;
 }
 
-.test-catalog-strip {
-  box-sizing: border-box;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  background-color: var(--oc-card-bg, var(--color-background-card));
-  padding: var(--spacing-3) var(--spacing-4);
+.test-catalog-breadcrumbs,
+.test-catalog-breadcrumbs nav,
+.test-catalog-breadcrumbs ol {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.test-catalog-breadcrumbs ol {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.test-catalog-breadcrumbs li:not(:last-child) {
+  flex: none;
+}
+
+.test-catalog-breadcrumbs li:last-child {
+  min-inline-size: 0;
+}
+
+.test-catalog-breadcrumbs li:last-child :where(span, a) {
+  white-space: normal;
+  overflow-wrap: break-word;
 }

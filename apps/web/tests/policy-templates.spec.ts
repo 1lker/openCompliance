@@ -235,7 +235,7 @@ test("a row's template makes a linked draft, lists the controls it could not lin
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).not.toContainText("Incident response plan");
   expect(creates).toEqual([]);
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
   expect(creates).toHaveLength(1);
   expect(creates[0]).toMatchObject({ workspaceId: actor.workspaceId, memberId: actor.memberId, title: incident.title, content: incident.content });
   expect(links).toHaveLength(1);
@@ -259,7 +259,7 @@ test("a template none of whose controls are adopted still makes the draft and li
   await expect(dialog.getByRole("list", { name: "Controls the draft is linked to" })).toHaveCount(0);
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).toContainText("Risk management policy");
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Risk Management Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Risk Management Policy", level: 1 })).toBeVisible();
   expect(creates).toHaveLength(1);
   expect(links).toEqual([]);
   await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toContainText("Risk management policy");
@@ -285,7 +285,7 @@ test("a link that fails after the draft was saved is retried without a second dr
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
   expect(creates).toHaveLength(2);
   expect(creates[1]?.requestId).toBe(creates[0]?.requestId);
   expect(links).toHaveLength(2);
@@ -296,7 +296,7 @@ test("submitting a draft that still has placeholders is refused and the server's
   const { submits } = await fixture(page, { listed: ["[Policy Owner]", "[Security Contact]"] });
   await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
   await drawer(page).getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   const refusal = page.getByRole("list", { name: "Placeholders still in the draft" });
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
@@ -341,7 +341,7 @@ test("a catalog that leaves out a field the server always sends is refused as a 
 async function startIncidentDraft(page: Page) {
   await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
   await drawer(page).getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
 }
 
 /** As many as the shipped Incident Response Policy leaves to fill in. */
@@ -359,7 +359,7 @@ test("a refusal keeps its way forward in reach, and closing the revision form re
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeFocused();
 });
 
 test("a draft revised without its placeholders loses the template notice and can be submitted", async ({ page }) => {
@@ -393,8 +393,8 @@ test("approving a draft that still has placeholders is refused, the server's lis
   await form.getByLabel("Review reason").fill("Ready.");
   await form.getByLabel("Effective from").fill("4 Jan 2027");
   await form.getByLabel("Effective from").press("Enter");
-  await form.getByLabel("Approve without an independent approver").check();
   await form.getByRole("button", { name: "Record review", exact: true }).click();
+  await page.getByRole("alertdialog", { name: /Incident Response Policy/ }).getByRole("button", { name: "Approve revision", exact: true }).click();
   await expect.poll(() => reviews.length).toBe(1);
   await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await form.getByRole("button", { name: "Expand" }).click();
@@ -419,7 +419,7 @@ test("switching template after a link failure clears the error, and each templat
   await page.getByRole("option", { name: "Risk Management Policy" }).click();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Risk Management Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Risk Management Policy", level: 1 })).toBeVisible();
   expect(creates).toHaveLength(2);
   expect(creates[1]?.requestId).not.toBe(creates[0]?.requestId);
 });
@@ -436,7 +436,7 @@ test("a retried link after the controls changed finishes the same draft", async 
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect(linkedTo).toHaveCount(2);
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
   expect(new Set(creates.map(({ requestId }) => requestId)).size).toBe(1);
   expect(links.at(-1)).toMatchObject({ controlIds: ["18", "19"] });
 });
