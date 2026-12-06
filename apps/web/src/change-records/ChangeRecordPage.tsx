@@ -66,7 +66,10 @@ import {
 } from "./route";
 import type { ChangeEvidenceDocument, ChangeHistoryEvent, ChangeRecord } from "./types";
 
-function RecordColumn({ children }: { children: ReactNode }) {
+function RecordColumn({ narrow, children }: { narrow: boolean; children: ReactNode }) {
+  if (narrow) {
+    return <>{children}</>;
+  }
   return (
     <Layout
       height="auto"
@@ -236,7 +239,7 @@ function EvidenceDocumentsTable({
       {
         key: "title",
         header: "Document",
-        width: proportional(3),
+        width: proportional(2),
         renderCell: (doc) => (
           <VStack gap={0.5}>
             <Text>{doc.title}</Text>
@@ -247,25 +250,23 @@ function EvidenceDocumentsTable({
       {
         key: "classification",
         header: "Classification",
-        width: proportional(1.3),
         renderCell: (doc) => <Text color="secondary">{classificationLabel(doc.classification)}</Text>,
       },
       {
         key: "version",
         header: "Version",
-        width: proportional(0.8),
         renderCell: (doc) => <Text hasTabularNumbers>v{doc.version}</Text>,
       },
       {
         key: "linkedBy",
         header: "Linked by",
-        width: proportional(1.8),
+        width: proportional(1.5),
         renderCell: (doc) => <Person person={doc.linkedBy} emptyLabel="Unknown member" />,
       },
       {
         key: "linkedAt",
         header: "Linked",
-        width: proportional(1.8),
+        width: proportional(1.5),
         renderCell: (doc) => <Text><DateText value={doc.linkedAt} withTime /></Text>,
       },
     ];
@@ -365,7 +366,7 @@ export default function ChangeRecordPage({
 
   if (!validId || notFound) {
     return (
-      <RecordColumn>
+      <RecordColumn narrow={narrow}>
         <VStack gap={4}>
           {breadcrumbs}
           <EmptyState
@@ -381,7 +382,7 @@ export default function ChangeRecordPage({
 
   if (!detail && loading) {
     return (
-      <RecordColumn>
+      <RecordColumn narrow={narrow}>
         <VStack gap={6} role="status" aria-busy="true" aria-label="Loading change record">
           <VStack gap={3}>
             {breadcrumbs}
@@ -396,7 +397,7 @@ export default function ChangeRecordPage({
 
   if (!detail) {
     return (
-      <RecordColumn>
+      <RecordColumn narrow={narrow}>
         <VStack gap={6}>
           <VStack gap={3}>
             {breadcrumbs}

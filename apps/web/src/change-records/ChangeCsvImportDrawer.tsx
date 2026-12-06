@@ -202,17 +202,12 @@ export function ChangeCsvImportDrawer({
 
     return [
       {
-        key: "rowNumber",
-        header: "Row",
-        width: proportional(0.6),
-        renderCell: (row) => <Text type="supporting" hasTabularNumbers>{row.rowNumber}</Text>,
-      },
-      {
         key: "title",
         header: "Change",
-        width: proportional(3),
+        width: proportional(2),
         renderCell: (row) => {
           const meta = [
+            `Row ${row.rowNumber}`,
             row.externalRef,
             row.changeType ? CHANGE_TYPE_LABELS[row.changeType] : null,
             row.category ? CHANGE_CATEGORY_SHORT_LABELS[row.category] : null,
@@ -229,13 +224,11 @@ export function ChangeCsvImportDrawer({
       {
         key: "status",
         header: "Status",
-        width: proportional(1.1),
         renderCell: (row) => <PreviewRowStatus status={row.status} />,
       },
       {
         key: "detail",
         header: "Details",
-        width: proportional(2),
         renderCell: (row) => (
           <Text type="supporting" color="secondary" dir="auto">{detailText(row)}</Text>
         ),
