@@ -165,7 +165,7 @@ test("shows stale and due-soon evidence in readiness and on the Overview", { tag
 test("lists each evidence period of a quarterly control with the skipped quarter as a gap", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
-  await expect(page.getByRole("heading", { level: 2, name: accessReview.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: accessReview.title, exact: true })).toBeVisible();
   await expect(page.getByText("Recurring evidence · Every quarter · 14 days of grace")).toBeVisible();
   const table = page.getByRole("table", { name: "Evidence periods" });
   await expect(table).toBeVisible();
