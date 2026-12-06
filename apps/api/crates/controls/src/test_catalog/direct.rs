@@ -427,6 +427,19 @@ mod tests {
             let guide = ("tr-big-rehberi".to_owned(), code.to_owned());
             assert!(!direct_codes(rule).contains(&guide), "{rule}: {code}");
         }
+        // The same network reads no firewall rule either, which CC6.6 and A.8.20 are about and
+        // other checks read. It supports neither, and so no requirement at all.
+        for (framework, code) in [
+            ("aicpa-soc2-security", "CC6.6"),
+            ("iso-iec-27001", "A.8.20"),
+        ] {
+            let pair = (framework.to_owned(), code.to_owned());
+            assert!(
+                !direct_codes("google-cloud.no-default-network").contains(&pair),
+                "google-cloud.no-default-network: {framework} {code}"
+            );
+        }
+        assert!(mappings().of("google-cloud.no-default-network").is_empty());
     }
 
     #[test]
