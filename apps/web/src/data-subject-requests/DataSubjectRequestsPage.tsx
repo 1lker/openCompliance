@@ -14,8 +14,8 @@ import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -90,6 +90,25 @@ const OUTCOME_FILTER_OPTIONS = [
   { value: "", label: "All outcomes" },
   ...DSR_OUTCOMES.map((outcome) => ({ value: outcome, label: outcomeLabel(outcome) })),
 ];
+
+function latestCachedDsrPage(
+  queryClient: QueryClient,
+  access: WorkspaceAccess,
+): { page: DataSubjectRequestPage; loadedAt: string } | null {
+  let newest: { page: DataSubjectRequestPage; updatedAt: number } | null = null;
+  for (const entry of queryClient.getQueryCache().findAll({ queryKey: dsrKeys.lists(access) })) {
+    const data = entry.state.data as DataSubjectRequestPage | undefined;
+    if (!data) continue;
+    if (!newest || entry.state.dataUpdatedAt > newest.updatedAt) {
+      newest = { page: data, updatedAt: entry.state.dataUpdatedAt };
+    }
+  }
+  if (!newest) return null;
+  return {
+    page: newest.page,
+    loadedAt: newest.updatedAt > 0 ? new Date(newest.updatedAt).toISOString() : new Date().toISOString(),
+  };
+}
 
 function DsrRegisterSkeleton() {
   return (
@@ -218,7 +237,6 @@ export function DataSubjectRequestsPage({
     onNavigateSearch(buildDsrSearch({ ...route, openNew: false }), { replace: true });
   }, [access, onNavigateSearch, route]);
 
-  const lastGoodPageRef = useRef<{ page: DataSubjectRequestPage; loadedAt: string } | null>(null);
   const listQuery = useQuery({
     queryKey: dsrKeys.list(access, queryKey),
     queryFn: ({ signal }) => listDataSubjectRequests(filters, route.before, signal),
@@ -229,22 +247,16 @@ export function DataSubjectRequestsPage({
   const scopeError = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
   useEffect(() => {
     if (scopeError) {
-      lastGoodPageRef.current = null;
+      queryClient.removeQueries({ queryKey: dsrKeys.lists(access) });
       onAccessChange(failure);
     }
-  }, [failure, onAccessChange, scopeError]);
+  }, [access, failure, onAccessChange, queryClient, scopeError]);
 
-  if (listQuery.data && !listQuery.isPlaceholderData) {
-    lastGoodPageRef.current = {
-      page: listQuery.data,
-      loadedAt: listQuery.dataUpdatedAt > 0
-        ? new Date(listQuery.dataUpdatedAt).toISOString()
-        : new Date().toISOString(),
-    };
-  }
-
-  const page = scopeError ? undefined : (listQuery.data ?? lastGoodPageRef.current?.page);
-  const lastLoadedAt = lastGoodPageRef.current?.loadedAt;
+  const cachedFallback = !scopeError && !listQuery.data ? latestCachedDsrPage(queryClient, access) : null;
+  const page = scopeError ? undefined : (listQuery.data ?? cachedFallback?.page);
+  const lastLoadedAt = listQuery.data && listQuery.dataUpdatedAt > 0
+    ? new Date(listQuery.dataUpdatedAt).toISOString()
+    : cachedFallback?.loadedAt;
   const requests = page?.requests ?? [];
   const canManage = page ? page.canManage : hasPrivacyAccess(access);
   const canReadRequesterDetails = page ? page.canReadRequesterDetails : hasPrivacyAccess(access);
