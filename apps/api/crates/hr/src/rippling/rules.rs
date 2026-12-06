@@ -34,10 +34,13 @@ pub const SCOPES: [&str; 3] = [WORKERS_SCOPE, DEPARTMENTS_SCOPE, DEVICES_SCOPE];
 /// The scopes the disk encryption check itself needs.
 const RULE_SCOPES: [&str; 2] = [DEVICES_SCOPE, WORKERS_SCOPE];
 
-/// The disk encryption rule: the platforms in scope and device management sync window are test
-/// settings the record carries with what the rule judged, so replay judges the record again with
-/// the recorded settings, never the live ones.
-pub const RULE_VERSION: &str = "rippling.device-disk-encryption@1";
+/// The current version of the disk encryption rule: the platforms in scope and device management
+/// sync window are test settings the record carries with what the rule judged, so replay judges
+/// the record again with the recorded settings, never the live ones.
+pub const RULE_VERSION: &str = "rippling.device-disk-encryption@2";
+/// The first version of the disk encryption rule, whose records carry neither test settings nor
+/// judged inputs. Its records still replay and export as they were recorded.
+pub const RULE_V1_VERSION: &str = "rippling.device-disk-encryption@1";
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: "rippling.device-disk-encryption",
@@ -50,17 +53,33 @@ pub const RULE: RuleIdentity = RuleIdentity {
     statement: "Every device Rippling IT manages that is active and on a platform the operator put in scope must report its disk as encrypted (FileVault on macOS, BitLocker on Windows), with a device management sync no older than the operator's window.",
 };
 
+/// The first version of the disk encryption rule, kept for exporting and replaying earlier
+/// records.
+pub const RULE_V1: RuleIdentity = RuleIdentity {
+    version: RULE_V1_VERSION,
+    ..RULE
+};
+
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The devices of one Rippling company that Rippling IT manages.",
     how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). When evidence is insufficient, give the API token the devices.read and workers.read scopes, set Platforms in scope and Device management sync window in this test's Settings section, and run the check again.",
-    versions: &[RuleVersion {
-        version: RULE_VERSION,
-        checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management. The record carries the platforms in scope and sync window the run judged with.",
-        passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
-        fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
-        insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
-    }],
+    versions: &[
+        RuleVersion {
+            version: RULE_VERSION,
+            checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management. The record carries the platforms in scope and sync window the run judged with.",
+            passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
+            fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
+            insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+        },
+        RuleVersion {
+            version: RULE_V1_VERSION,
+            checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management.",
+            passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
+            fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
+            insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+        },
+    ],
 };
 
 pub(crate) const SOURCE: &str = "Rippling REST API";
@@ -109,7 +128,8 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
     parameters: &[PLATFORMS_IN_SCOPE, MAX_DAYS_SINCE_MDM_SYNC],
 };
 
-/// The rule version whose records replay judges again with their recorded settings.
+/// The rule version whose records replay judges again with their recorded settings. The first
+/// version has no judge: its records carry no settings and no judged inputs.
 pub const JUDGE: Judge = Judge {
     rule_id: RULE.id,
     rule_version: RULE.version,
@@ -995,6 +1015,7 @@ impl Receipt {
     /// Replays the receipt offline: the outcome its inputs give under the rule version it names.
     /// `None` for a version this release does not know.
     pub fn replay(&self) -> Option<Outcome> {
-        (self.rule_version == RULE_VERSION).then(|| assess(&self.inputs).outcome)
+        (self.rule_version == RULE_VERSION || self.rule_version == RULE_V1_VERSION)
+            .then(|| assess(&self.inputs).outcome)
     }
 }

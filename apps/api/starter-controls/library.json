@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 22,
+  "version": 23,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2050,7 +2050,7 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "rippling.device-disk-encryption@1"
+        "rippling.device-disk-encryption@2"
       ],
       "mappings": [
         {
@@ -2704,7 +2704,7 @@
         "aws-redshift-encrypted-at-rest@1",
         "aws-dax-encryption@1",
         "aws-backup-recovery-points-encrypted@1",
-        "rippling.device-disk-encryption@1"
+        "rippling.device-disk-encryption@2"
       ],
       "mappings": [
         {

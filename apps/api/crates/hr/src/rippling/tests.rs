@@ -361,6 +361,9 @@ async fn a_stored_receipt_replays_offline_to_the_outcome_it_recorded() {
         BTreeSet::from(["passed", "failed", "insufficient_evidence"])
     );
     let receipt = collect(&fake, parameters()).await.receipt;
+    let mut v1 = receipt.clone();
+    v1.rule_version = rules::RULE_V1_VERSION.to_owned();
+    assert_eq!(v1.replay(), Some(receipt.assessment.outcome));
     let mut unknown = receipt.clone();
     unknown.rule_version = "rippling.device-disk-encryption@0".to_owned();
     assert_eq!(unknown.replay(), None);
@@ -546,7 +549,7 @@ fn recorded_check_replays_from_its_recorded_settings_and_refuses_tampering() {
         .with(MAX_DAYS_SINCE_MDM_SYNC.key, SettingValue::Days { days: 30 });
     let unset = Settings::defaults(PARAMETERS.parameters);
 
-    let rules = [rules::RULE];
+    let rules = [rules::RULE, rules::RULE_V1];
     let judges = [rules::JUDGE];
 
     for (current, expected) in [
@@ -656,26 +659,22 @@ fn recorded_check_replays_from_its_recorded_settings_and_refuses_tampering() {
     );
 
     // An earlier @1 record without settings or judged inputs still replays; one with judged does not.
-    let legacy_v1 = crate::connector_contract::RuleIdentity {
-        version: "rippling.device-disk-encryption@1",
-        ..rules::RULE
-    };
-    let replay_rules = [rules::RULE, legacy_v1];
+    assert_eq!(rules::RULE.version, "rippling.device-disk-encryption@2");
     let mut v1_record = base_record.clone();
-    v1_record["rule"]["version"] = json!("rippling.device-disk-encryption@1");
+    v1_record["rule"]["version"] = json!(rules::RULE_V1_VERSION);
     v1_record.as_object_mut().unwrap().remove("settings");
     v1_record.as_object_mut().unwrap().remove("judged");
     assert_eq!(
-        exported_for(legacy_v1, v1_record.clone())
-            .replay_judged(replay_rules, &judges)
+        exported_for(rules::RULE_V1, v1_record.clone())
+            .replay_judged(rules, &judges)
             .unwrap()
             .outcome,
         Outcome::Failed.contract()
     );
     v1_record["judged"] = base_record["judged"].clone();
     assert!(
-        exported_for(legacy_v1, v1_record)
-            .replay_judged(replay_rules, &judges)
+        exported_for(rules::RULE_V1, v1_record)
+            .replay_judged(rules, &judges)
             .is_err()
     );
 }
@@ -1182,7 +1181,7 @@ fn a_company_with_many_devices_records_a_result_that_still_exports() {
     assert!(portable::fits(WORKSPACE, &check));
     let verified = portable::export(WORKSPACE, &check)
         .unwrap()
-        .replay_judged([rules::RULE], &[rules::JUDGE])
+        .replay_judged([rules::RULE, rules::RULE_V1], &[rules::JUDGE])
         .unwrap();
     assert_eq!(verified.outcome, Outcome::Failed.contract());
     let keys: Vec<&str> = check
