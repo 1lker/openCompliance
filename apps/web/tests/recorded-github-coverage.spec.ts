@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -39,6 +39,11 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
 
 function coveragePanel(page: Page) {
   return page.getByRole("region", { name: "Recorded GitHub coverage", exact: true });
+}
+
+/** The panel's alert banner, found by its role and the title it carries as a heading. */
+function titled(page: Page, panel: Locator, title: string) {
+  return panel.getByRole("alert").filter({ has: page.getByRole("heading", { name: title, level: 3, exact: true }) });
 }
 
 function deferred() {
@@ -181,14 +186,42 @@ test("retries a transport error and rejects a current successful response for an
   });
   await page.goto("/");
   const panel = coveragePanel(page);
-  await expect(panel.getByRole("alert").filter({ hasText: "Could not load recorded GitHub coverage." })).toBeVisible();
+  await expect(titled(page, panel, "Could not load recorded GitHub coverage")).toBeVisible();
   await panel.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeFocused();
   await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
-  await expect(panel.getByRole("alert").filter({ hasText: "Recorded GitHub coverage is unavailable." })).toBeVisible();
+  await expect(titled(page, panel, "Recorded GitHub coverage unavailable")).toBeVisible();
   await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
+});
+
+test("puts Retry in one titled load-failure banner and keeps Refresh in the section header", async ({ page }) => {
+  await workspace(page);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    if (reads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+    return route.fulfill({ json: recorded });
+  });
+  await page.goto("/");
+  const panel = coveragePanel(page);
+  const alerts = panel.getByRole("alert");
+  await expect(alerts).toHaveCount(1);
+  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(banner).toHaveCount(1);
+  const retry = banner.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  const header = panel.locator(".oc-region-header");
+  await expect(header.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
+  await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
+
+  await retry.click();
+  await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
+  await expect(alerts).toHaveCount(0);
+  expect(reads).toBe(2);
 });
 
 test("keeps the verified readout and keyboard focus during a routine refresh", async ({ page }) => {
