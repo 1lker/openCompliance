@@ -139,10 +139,11 @@ test("activates each new pack and opens its requirement tree with a no-control c
     await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${mappable.length} requirements`);
 
     for (const parent of parents.slice(0, 1)) {
-      const item = page.getByRole("treeitem", { name: new RegExp(`^${escape(parent.identifier)} `) });
+      const label = `${parent.identifier} ${parent.title}`;
+      const item = page.getByRole("treeitem", { name: new RegExp(`^${escape(label)}`) });
       await expect(item.getByText("No control").first()).toBeVisible();
-      await item.click();
-      await expect(page.getByRole("region", { name: new RegExp(`^${escape(parent.identifier)} `) })
+      await item.getByText(label, { exact: true }).click();
+      await expect(page.getByRole("region", { name: label, exact: true })
         .getByRole("button", { name: "Map control" })).toBeEnabled();
     }
   }
