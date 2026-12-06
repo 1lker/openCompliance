@@ -17,7 +17,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { bounded } from "../program-scope/useScopeRecords";
 import { starterKeys } from "../starter-controls/queries";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
-import { FrameworkCoverage } from "./FrameworkCoverage";
+import { FrameworkCoverage, FrameworkCoverageFacts } from "./FrameworkCoverage";
 import GapView from "./GapView";
 import { parseMissingPart, readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
@@ -26,6 +26,7 @@ import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } 
 import { isScopeFailure, useIsBelowWide, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
+import { Fact } from "../ui/Fact";
 import { Mark } from "../ui/marks/Mark";
 import { PageHeaderDescription } from "../ui/PageHeader";
 
@@ -160,33 +161,43 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
-    <Text type="supporting"><OriginLabel pack={pack} /> · {pack.edition} edition · {pack.requirementCount} requirements</Text>
+    <Text type="supporting" className="oc-facts-line">
+      <Fact><OriginLabel pack={pack} /></Fact>
+      <Fact>{pack.edition} edition</Fact>
+      <Fact>{pack.requirementCount} requirements</Fact>
+    </Text>
+  );
+  const actionButton = (pack: PackSummary, width?: "100%") => (
+    <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
+      variant="secondary" size="sm" width={width} isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
+      onClick={() => (pack.active ? deactivate(pack) : setActivating(pack))} />
   );
   /**
-   * Below 768 px a row is three layers (DESIGN.md 4.3): the name, one supporting line, then the status with the
-   * readiness at body size before the coverage it does not depend on.
+   * Below 768 px a row is one column of three layers (DESIGN.md 4.3): the name, one supporting line, then one line of
+   * the status, the readiness at body size and the coverage, wrapping as one line. The row's action sits under them
+   * at full width (pattern 4).
    */
   const nameCell = (pack: PackSummary) => (
     narrow ? (
-      <VStack gap={1}>
-        {name(pack)}
-        {supporting(pack)}
-        <HStack gap={3} wrap="wrap" vAlign="start">
-          <PackStatus pack={pack} />
-          {pack.active && pack.readiness && <Text hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text>}
-          <FrameworkCoverage pack={pack} />
-        </HStack>
+      <VStack gap={2}>
+        <VStack gap={1}>
+          {name(pack)}
+          {supporting(pack)}
+          <Text className="oc-facts-line">
+            <Fact><PackStatus pack={pack} /></Fact>
+            {pack.active && pack.readiness && (
+              <Fact><Text hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text></Fact>
+            )}
+            <FrameworkCoverageFacts pack={pack} />
+          </Text>
+        </VStack>
+        {actionButton(pack, "100%")}
       </VStack>
     ) : belowWide ? (
       <VStack gap={1}>{name(pack)}{supporting(pack)}</VStack>
     ) : (
       <VStack gap={1}>{name(pack)}<OriginLabel pack={pack} /></VStack>
     )
-  );
-  const actionCell = (pack: PackSummary) => (
-    <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
-      variant="secondary" size="sm" isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
-      onClick={() => (pack.active ? deactivate(pack) : setActivating(pack))} />
   );
   const status = {
     key: "active", header: "Status",
@@ -199,10 +210,10 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   };
   const readiness = { key: "readiness", header: "Readiness", renderCell: (pack: PackSummary) => <ReadinessCell pack={pack} /> };
   const coverage = { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> };
-  const action = { key: "action", header: "Action", renderCell: actionCell };
-  // From 768 to 1023 px the edition and size join the name's supporting line, so every column keeps its words whole.
+  const action = { key: "action", header: "Action", renderCell: (pack: PackSummary) => actionButton(pack) };
+  // Below 768 px the action sits in the name's cell. From 768 to 1023 px the edition and size join the name's supporting line.
   const columns = narrow
-    ? [{ key: "name", header: "Framework", renderCell: nameCell }, action]
+    ? [{ key: "name", header: "Framework", renderCell: nameCell }]
     : belowWide
       ? [{ key: "name", header: "Framework", renderCell: nameCell }, status, readiness, coverage, action]
       : [
