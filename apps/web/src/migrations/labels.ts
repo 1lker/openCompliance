@@ -218,6 +218,7 @@ const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([
   "requirement_node",
   "compliance_assessment",
   "requirement_assessment",
+  "audit",
 ]);
 
 const FILE_ENTITY_TYPES: ReadonlySet<string> = new Set([
@@ -232,7 +233,7 @@ const FILE_ENTITY_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Resolves a framework mark ID strictly from the API's `frameworkKey`, never by parsing names.
- * Unmatched framework, requirement-mapping, and framework-assessment rows receive the neutral fallback mark.
+ * Unmatched framework, requirement-mapping, framework-assessment, and audit rows receive the neutral fallback mark.
  */
 export function frameworkMarkId(entityType: string, frameworkKey: string | null | undefined): string | undefined {
   const key = frameworkKey?.trim();

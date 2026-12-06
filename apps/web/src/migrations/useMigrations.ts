@@ -412,7 +412,13 @@ export function useMigrationRehearsal(
   const stagedUploadRef = useRef<StagedUpload | null>(null);
   const settingsRef = useRef<MigrationLimitSettings | undefined>(settings);
   settingsRef.current = settings;
+  const uploadPhaseRef = useRef<MigrationUploadProgress["phase"] | null>(null);
   const [uploadProgress, setUploadProgress] = useState<MigrationUploadProgress | null>(null);
+
+  const updateUploadProgress = useCallback((next: MigrationUploadProgress | null) => {
+    uploadPhaseRef.current = next?.phase ?? null;
+    setUploadProgress(next);
+  }, []);
 
   const clearStagedUpload = useCallback(() => {
     const staged = stagedUploadRef.current;
@@ -425,16 +431,17 @@ export function useMigrationRehearsal(
     const controller = new AbortController();
     lifetime.current = controller;
     requestIdRef.current = newMigrationRequestId();
-    setUploadProgress(null);
+    updateUploadProgress(null);
     return () => {
       activeOperation.current?.abort();
       activeOperation.current = null;
+      uploadPhaseRef.current = null;
       controller.abort();
       const staged = stagedUploadRef.current;
       stagedUploadRef.current = null;
       if (staged) void deleteMigrationUpload(access, staged.uploadId);
     };
-  }, [access]);
+  }, [access, updateUploadProgress]);
 
   const startOperation = useCallback((): { controller: AbortController; signal: AbortSignal } => {
     activeOperation.current?.abort();
@@ -448,11 +455,11 @@ export function useMigrationRehearsal(
   const finishOperation = useCallback((controller: AbortController) => {
     if (activeOperation.current === controller) {
       activeOperation.current = null;
-      setUploadProgress(null);
+      updateUploadProgress(null);
     } else if (activeOperation.current === null) {
-      setUploadProgress(null);
+      updateUploadProgress(null);
     }
-  }, []);
+  }, [updateUploadProgress]);
 
   const resolveChunkLimits = useCallback(async (signal: AbortSignal): Promise<{
     maxChunkBytes: number;
@@ -496,7 +503,7 @@ export function useMigrationRehearsal(
     const totalChunks = Math.ceil(file.size / maxChunkBytes);
     const existing = stagedUploadRef.current;
     if (existing && existing.file === file && existing.sourcePlatform === sourcePlatform) {
-      setUploadProgress({
+      updateUploadProgress({
         phase: finalPhase,
         uploadedBytes: file.size,
         totalBytes: file.size,
@@ -516,7 +523,7 @@ export function useMigrationRehearsal(
       maxChunkBytes,
       signal,
       (progress) => {
-        if (!signal.aborted) setUploadProgress(progress);
+        if (!signal.aborted) updateUploadProgress(progress);
       },
     );
     if (signal.aborted) {
@@ -524,7 +531,7 @@ export function useMigrationRehearsal(
       throw new DOMException("Upload cancelled", "AbortError");
     }
     stagedUploadRef.current = { uploadId: session.uploadId, file, sourcePlatform };
-    setUploadProgress({
+    updateUploadProgress({
       phase: finalPhase,
       uploadedBytes: file.size,
       totalBytes: file.size,
@@ -535,7 +542,7 @@ export function useMigrationRehearsal(
       source: { kind: "upload", uploadId: session.uploadId, fileName: file.name },
       reusedStaged: false,
     };
-  }, [access, clearStagedUpload, resolveChunkLimits]);
+  }, [access, clearStagedUpload, resolveChunkLimits, updateUploadProgress]);
 
   const previewMutation = useMutation<MigrationPreviewResponse, unknown, { file: File; options: MigrationOptions }>({
     mutationFn: async ({ file, options }) => {
@@ -595,13 +602,14 @@ export function useMigrationRehearsal(
       const { controller, signal } = startOperation();
       try {
         const prepared = await prepareArchiveSource(file, options.sourcePlatform, "importing", signal);
+        const importSignal = lifetime.current?.signal ?? signal;
         return await runMigration(
           access,
           prepared.source,
           options,
           expectedArchiveDigest,
           requestIdRef.current,
-          signal,
+          importSignal,
         );
       } catch (failure) {
         if (controller.signal.aborted && !isAbortFailure(failure)) {
@@ -634,12 +642,14 @@ export function useMigrationRehearsal(
     },
   });
 
-  const cancelActiveUpload = useCallback(() => {
+  const cancelActiveUpload = useCallback((): boolean => {
+    if (uploadPhaseRef.current !== "uploading") return false;
     activeOperation.current?.abort();
     activeOperation.current = null;
-    setUploadProgress(null);
+    updateUploadProgress(null);
     clearStagedUpload();
-  }, [clearStagedUpload]);
+    return true;
+  }, [clearStagedUpload, updateUploadProgress]);
 
   const resetRequestId = useCallback(() => {
     requestIdRef.current = newMigrationRequestId();

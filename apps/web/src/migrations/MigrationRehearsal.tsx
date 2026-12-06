@@ -88,7 +88,9 @@ function UploadProgressBanner({
       collapsible={false}
       title={title}
       description={description}
-      endContent={<Button label="Cancel upload" variant="secondary" onClick={onCancel} />}
+      endContent={progress.phase === "uploading"
+        ? <Button label="Cancel upload" variant="secondary" onClick={onCancel} />
+        : undefined}
     />
   );
 }
@@ -296,8 +298,7 @@ export default function MigrationRehearsal({
           <UploadProgressBanner
             progress={uploadProgress}
             onCancel={() => {
-              cancelActiveUpload();
-              setServerError("");
+              if (cancelActiveUpload()) setServerError("");
             }}
           />
         ) : serverError ? (
@@ -524,7 +525,12 @@ export default function MigrationRehearsal({
       {stepper}
 
       {uploadProgress ? (
-        <UploadProgressBanner progress={uploadProgress} onCancel={cancelActiveUpload} />
+        <UploadProgressBanner
+          progress={uploadProgress}
+          onCancel={() => {
+            if (cancelActiveUpload()) setServerError("");
+          }}
+        />
       ) : serverError ? (
         <Banner
           status="error"
