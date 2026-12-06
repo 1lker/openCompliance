@@ -38,6 +38,7 @@ use super::{
         DEFAULT_LIST_PAGE_SIZE, DEFAULT_REPORT_PAGE_SIZE, FILE_NAME_MAX, MAX_ARCHIVE_UPLOAD_BYTES,
         MAX_LIST_PAGE_SIZE, MAX_REPORT_PAGE_SIZE,
     },
+    drata_snapshot::{parse_drata_snapshot, parse_drata_snapshot_reader},
     execute::{ParsedMigrationSource, execute_import, list_imports, read_report},
     plan::MigrationOptions,
     types::{
@@ -745,9 +746,9 @@ async fn receive_and_parse_source(
         MigrationSourcePlatform::CisoAssistant => {
             parse_ciso_backup_archive(&bytes).map(ParsedMigrationSource::CisoAssistant)
         }
-        MigrationSourcePlatform::Drata => Err(ArchiveError::Invalid(
-            "Drata migration parser is not yet wired",
-        )),
+        MigrationSourcePlatform::Drata => {
+            parse_drata_snapshot(&bytes).map(ParsedMigrationSource::Drata)
+        }
     })
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?
@@ -778,9 +779,11 @@ async fn parse_staged_source(
                     .map(ParsedMigrationSource::CisoAssistant)
                     .map_err(map_archive_error)
             }
-            MigrationSourcePlatform::Drata => Err(map_archive_error(ArchiveError::Invalid(
-                "Drata migration parser is not yet wired",
-            ))),
+            MigrationSourcePlatform::Drata => {
+                parse_drata_snapshot_reader(BufReader::new(file), expected_bytes)
+                    .map(ParsedMigrationSource::Drata)
+                    .map_err(map_archive_error)
+            }
         }
     })
     .await

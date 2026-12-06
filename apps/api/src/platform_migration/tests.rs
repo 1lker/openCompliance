@@ -2877,3 +2877,211 @@ async fn chunked_upload_enforces_roles_cross_workspace_404_limits_and_validation
     assert_eq!(s_exp, StatusCode::NOT_FOUND);
     assert_eq!(b_exp, b_miss_prev);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers_passes() {
+    use super::drata_snapshot::test_support::{
+        build_minimal_drata_update_bundle, recorded_drata_v2_bundle, recorded_drata_v2_json,
+    };
+
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app = app_with(pool.clone(), Some(store.clone()), false)
+        .layer(axum::Extension(upload_config));
+    let ws = access::random_token().unwrap();
+    let ws_other = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &ws, "priya", Role::Operator, &[]).await;
+    let other_operator = sign_in(&pool, &app, &ws_other, "elena", Role::Operator, &[]).await;
+    set_member_email(&pool, &ws, "priya", "priya@northwind.example").await;
+
+    let bundle = recorded_drata_v2_bundle();
+    let expected_digest = sha256_prefixed(&bundle);
+
+    // 1. Dry-run preview of recorded Drata v2 .tar.gz bundle with observation period [2026-07-01, 2026-10-01).
+    let preview_uri = format!(
+        "{MIGRATIONS_PREVIEW}?sourcePlatform=drata&fileName=drata-northwind.tar.gz\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
+         &defaultNextReviewOn=2027-01-15"
+    );
+    let (status, preview) =
+        post_archive(&app, &preview_uri, Some(&operator), "application/gzip", bundle.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview["sourcePlatform"], "drata");
+    assert_eq!(preview["sourceWorkspaceId"], "101");
+    assert_eq!(preview["sourceWorkspaceName"], "Northwind Security Program");
+    assert_eq!(preview["archiveDigest"], expected_digest);
+    assert_eq!(preview["alreadyImported"], false);
+    assert_eq!(preview["counts"]["controlsCreated"], 2);
+    assert_eq!(preview["counts"]["evidenceDocumentsCreated"], 1);
+    assert_eq!(preview["counts"]["evidenceVersionsCreated"], 1);
+    assert_eq!(preview["counts"]["controlDocumentPinsCreated"], 1);
+    assert_eq!(preview["counts"]["policiesCreated"], 1);
+    assert_eq!(preview["counts"]["policyControlLinksCreated"], 1);
+    assert!(preview["counts"]["requirementMappingsCreated"].as_i64().unwrap() >= 2);
+    assert!(preview["counts"]["missingLinks"].as_i64().unwrap() > 0);
+    assert!(preview["counts"]["unsupportedItems"].as_i64().unwrap() > 0);
+    assert_eq!(preview["counts"]["outsidePeriodEvidence"], 2);
+    assert!(preview["counts"]["provenanceOnlyItems"].as_i64().unwrap() > 0);
+
+    // Dry-run performs zero database writes.
+    let controls_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM program_controls WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(controls_before, 0);
+
+    // 2. Confirm import via chunked upload session (proving unified chunked path for Drata).
+    let (status, upload_created) =
+        create_upload_session(&app, &operator, "drata", Some("drata-northwind.tar.gz")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(upload_created["sourcePlatform"], "drata");
+    let upload_id = upload_created["uploadId"].as_str().unwrap().to_owned();
+
+    let mid = bundle.len() / 2;
+    let (s1, _) = put_upload_chunk(&app, &operator, &upload_id, 0, bundle[..mid].to_vec()).await;
+    assert_eq!(s1, StatusCode::OK);
+    let (s2, _) =
+        put_upload_chunk(&app, &operator, &upload_id, mid as u64, bundle[mid..].to_vec()).await;
+    assert_eq!(s2, StatusCode::OK);
+
+    let run_uri = format!(
+        "{MIGRATIONS}?workspaceId={ws}&memberId=priya&requestId=drata-run-1\
+         &sourcePlatform=drata&uploadId={upload_id}\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
+         &defaultNextReviewOn=2027-01-15&expectedArchiveDigest={expected_digest}"
+    );
+    let (status, run_bytes) =
+        send_raw(&app, Method::POST, &run_uri, Some(&operator), None, Vec::new()).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let report: Value = serde_json::from_slice(&run_bytes).unwrap();
+    assert_eq!(report["alreadyImported"], false);
+    assert_eq!(report["import"]["sourcePlatform"], "drata");
+    assert_eq!(report["import"]["archiveDigest"], expected_digest);
+    assert_eq!(report["import"]["counts"]["controlsCreated"], 2);
+    assert_eq!(report["import"]["counts"]["evidenceDocumentsCreated"], 1);
+    assert_eq!(report["import"]["counts"]["policiesCreated"], 1);
+    let import_id = report["import"]["id"].as_str().unwrap().to_owned();
+
+    // Verify external_code ('DCF-1002') preserved on program_controls and backdated filedAt on pin.
+    let ext_codes: Vec<String> = sqlx::query_scalar(
+        "SELECT external_code FROM program_controls
+         WHERE workspace_id = $1 AND external_code IS NOT NULL
+         ORDER BY external_code",
+    )
+    .bind(&ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(ext_codes.contains(&"DCF-1002".to_owned()));
+
+    let pin_dates: Vec<chrono::NaiveDate> = sqlx::query_scalar(
+        "SELECT evidence_on FROM control_document_pins WHERE workspace_id = $1",
+    )
+    .bind(&ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        pin_dates,
+        vec![chrono::NaiveDate::from_ymd_opt(2026, 8, 15).unwrap()]
+    );
+
+    // No-inferred-pass invariant: zero passing checks, connector checks, custom rule results,
+    // control evidence links, policy reviews, or policy publications created.
+    for table in [
+        "checks",
+        "connector_check_records",
+        "custom_rule_results",
+        "control_evidence_links",
+        "program_policy_reviews",
+        "program_policy_publications",
+    ] {
+        let count: i64 =
+            sqlx::query_scalar(&format!("SELECT count(*) FROM {table} WHERE workspace_id = $1"))
+                .bind(&ws)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(count, 0, "Drata migration must never insert into {table}");
+    }
+
+    // 3. Exact idempotent re-run returns 200 OK with alreadyImported=true and zero duplicates.
+    let rerun_uri = format!(
+        "{MIGRATIONS}?workspaceId={ws}&memberId=priya&requestId=drata-run-2\
+         &sourcePlatform=drata&uploadId={upload_id}\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
+         &defaultNextReviewOn=2027-01-15&expectedArchiveDigest={expected_digest}"
+    );
+    let (status, rerun_bytes) =
+        send_raw(&app, Method::POST, &rerun_uri, Some(&operator), None, Vec::new()).await;
+    assert_eq!(status, StatusCode::OK);
+    let rerun: Value = serde_json::from_slice(&rerun_bytes).unwrap();
+    assert_eq!(rerun["alreadyImported"], true);
+    assert_eq!(rerun["import"]["id"], import_id);
+
+    // Clean up upload session.
+    let (del_status, _) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(del_status, StatusCode::NO_CONTENT);
+
+    // 4. Cross-workspace GET /api/migrations/{id} returns 404 byte-identical to missing import.
+    let (s_other, b_other) = get_raw(&app, &format!("{MIGRATIONS}/{import_id}"), Some(&other_operator)).await;
+    let (s_missing, b_missing) = get_raw(&app, &format!("{MIGRATIONS}/999999999"), Some(&other_operator)).await;
+    assert_eq!(s_other, StatusCode::NOT_FOUND);
+    assert_eq!(s_missing, StatusCode::NOT_FOUND);
+    assert_eq!(b_other, b_missing);
+
+    // 5. Incremental Drata update reuses control/document/v1/policy and creates only v2 + v2 pin.
+    let update_bundle = build_minimal_drata_update_bundle(true);
+    let (status, update_report) = post_archive(
+        &app,
+        &format!(
+            "{MIGRATIONS}?workspaceId={ws}&memberId=priya&requestId=drata-update-1\
+             &sourcePlatform=drata&fileName=drata-update.tar.gz\
+             &periodFrom=2026-07-01&periodUntil=2026-10-01"
+        ),
+        Some(&operator),
+        "application/gzip",
+        update_bundle,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(update_report["import"]["counts"]["controlsCreated"], 0);
+    assert_eq!(update_report["import"]["counts"]["controlsReused"], 1);
+    assert_eq!(update_report["import"]["counts"]["evidenceDocumentsCreated"], 0);
+    assert_eq!(update_report["import"]["counts"]["evidenceDocumentsReused"], 1);
+    assert_eq!(update_report["import"]["counts"]["evidenceVersionsCreated"], 1);
+    assert_eq!(update_report["import"]["counts"]["evidenceVersionsReused"], 1);
+    assert_eq!(update_report["import"]["counts"]["controlDocumentPinsCreated"], 1);
+    assert_eq!(update_report["import"]["counts"]["controlDocumentPinsReused"], 1);
+    assert_eq!(update_report["import"]["counts"]["policiesCreated"], 0);
+    assert_eq!(update_report["import"]["counts"]["policiesReused"], 1);
+
+    // 6. Standalone Drata JSON snapshot previews cleanly via application/json in a fresh workspace.
+    let ws_json = access::random_token().unwrap();
+    let op_json = sign_in(&pool, &app, &ws_json, "priya", Role::Operator, &[]).await;
+    let (status, json_preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=drata&fileName=drata-snapshot.json"),
+        Some(&op_json),
+        "application/json",
+        recorded_drata_v2_json(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_preview["sourcePlatform"], "drata");
+    assert_eq!(json_preview["counts"]["controlsCreated"], 1);
+    assert_eq!(json_preview["counts"]["policiesCreated"], 1);
+    assert!(json_preview["counts"]["provenanceOnlyItems"].as_i64().unwrap() > 0);
+}

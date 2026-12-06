@@ -28,6 +28,8 @@ use super::{
         DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX,
         TEXT_MAX,
     },
+    drata_plan::build_drata_plan,
+    drata_snapshot::ParsedDrataSnapshot,
     plan::{MigrationOptions, MigrationPlan, PackKey, PackOriginKey, build_plan},
     types::{
         MigrationCounts, MigrationFindingCategory, MigrationImportStatus, MigrationImportSummary,
@@ -307,12 +309,14 @@ pub(crate) async fn read_report(
 /// Parsed migration archive/snapshot dispatched to the platform-specific planner.
 pub(crate) enum ParsedMigrationSource {
     CisoAssistant(ParsedArchive),
+    Drata(ParsedDrataSnapshot),
 }
 
 impl ParsedMigrationSource {
     pub(crate) fn archive_digest(&self) -> &str {
         match self {
             Self::CisoAssistant(archive) => &archive.archive_digest,
+            Self::Drata(snapshot) => &snapshot.archive_digest,
         }
     }
 
@@ -326,6 +330,9 @@ impl ParsedMigrationSource {
         match self {
             Self::CisoAssistant(archive) => {
                 build_plan(connection, member, limits, archive, options).await
+            }
+            Self::Drata(snapshot) => {
+                build_drata_plan(connection, member, limits, snapshot, options).await
             }
         }
     }

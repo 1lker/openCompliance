@@ -3,6 +3,9 @@
 
 pub mod archive;
 pub mod constants;
+pub mod drata_fetch;
+pub mod drata_plan;
+pub mod drata_snapshot;
 mod execute;
 pub mod html;
 pub mod plan;
@@ -73,5 +76,7 @@ pub mod test_support {
     }
 }
 
+#[cfg(test)]
+mod drata_tests;
 #[cfg(test)]
 mod tests;
