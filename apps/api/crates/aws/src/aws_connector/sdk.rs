@@ -51,6 +51,7 @@ const DENIED: &[&str] = &[
     "InvalidClientTokenId",
     "UnrecognizedClientException",
     "AuthorizationError",
+    "NotAuthorized",
 ];
 const THROTTLED: &[&str] = &[
     "Throttling",
@@ -74,9 +75,10 @@ const NETWORK_INTERFACES_PAGE: i32 = 1000;
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusterSnapshots.html
 const RDS_PAGE: i32 = 100;
-/// The identifier the RDS probes name. No resource of the account is expected to carry it,
-/// so a probe that is allowed reads nothing: RDS answers that it does not exist.
-const RDS_PROBE: &str = "open-compliance-permission-probe";
+/// The name a probe gives the one resource it asks for. No resource of the account is expected
+/// to carry it, so a probe that is allowed reads nothing: the service answers that it does not
+/// exist.
+const PROBE_NAME: &str = "open-compliance-permission-probe";
 /// The RDS filter that narrows a listing to one engine.
 const ENGINE_FILTER: &str = "engine";
 /// What EC2 answers a DryRun request with when the caller holds the permission; without it
@@ -217,7 +219,6 @@ impl Session {
 
     /// Probes one permission with a harmless read. `None` means granted.
     pub(crate) async fn probe(&self, action: &str, region: &str) -> Option<CallError> {
-        const PROBE_NAME: &str = "open-compliance-permission-probe";
         let Some(probe) = Probe::of(action) else {
             return Some(CallError::Unavailable);
         };
@@ -325,42 +326,42 @@ impl Session {
                     .await,
             ),
             Probe::ImageBlockPublicAccess => self.image_block_public_access(region).await.map(drop),
-            Probe::DbInstances => db_instances_probe(&aws_sdk_rds::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| allowed_unless_denied(&error)),
-            Probe::DbClusters => db_clusters_probe(&aws_sdk_rds::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| allowed_unless_denied(&error)),
-            Probe::DbSnapshots => db_snapshots_probe(&aws_sdk_rds::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| allowed_unless_denied(&error)),
-            Probe::DbSnapshotAttributes => {
+            Probe::DbInstances => granted_by_not_found(
+                db_instances_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbClusters => granted_by_not_found(
+                db_clusters_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbSnapshots => granted_by_not_found(
+                db_snapshots_probe(&aws_sdk_rds::Client::new(&config))
+                    .send()
+                    .await,
+                probe,
+            ),
+            Probe::DbSnapshotAttributes => granted_by_not_found(
                 db_snapshot_attributes_probe(&aws_sdk_rds::Client::new(&config))
                     .send()
-                    .await
-                    .map(drop)
-                    .or_else(|error| allowed_unless_denied(&error))
-            }
-            Probe::DbClusterSnapshots => {
+                    .await,
+                probe,
+            ),
+            Probe::DbClusterSnapshots => granted_by_not_found(
                 db_cluster_snapshots_probe(&aws_sdk_rds::Client::new(&config))
                     .send()
-                    .await
-                    .map(drop)
-                    .or_else(|error| allowed_unless_denied(&error))
-            }
-            Probe::DbClusterSnapshotAttributes => {
+                    .await,
+                probe,
+            ),
+            Probe::DbClusterSnapshotAttributes => granted_by_not_found(
                 db_cluster_snapshot_attributes_probe(&aws_sdk_rds::Client::new(&config))
                     .send()
-                    .await
-                    .map(drop)
-                    .or_else(|error| allowed_unless_denied(&error))
-            }
+                    .await,
+                probe,
+            ),
         };
         result.err()
     }
@@ -447,6 +448,27 @@ impl Probe {
             _ => return None,
         })
     }
+
+    /// The error the operation of an RDS probe documents for a resource that does not exist,
+    /// the one answer that shows its permission is granted. None for the probes of every other
+    /// service, which a not found answer never grants.
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshots.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshotAttributes.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusterSnapshots.html
+    /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusterSnapshotAttributes.html
+    fn not_found(self) -> Option<&'static str> {
+        match self {
+            Self::DbInstances => Some("DBInstanceNotFound"),
+            Self::DbClusters => Some("DBClusterNotFoundFault"),
+            Self::DbSnapshots | Self::DbSnapshotAttributes => Some("DBSnapshotNotFound"),
+            Self::DbClusterSnapshots | Self::DbClusterSnapshotAttributes => {
+                Some("DBClusterSnapshotNotFoundFault")
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The answer to an EC2 probe sent with DryRun: EC2 checks the permission without reading
@@ -490,26 +512,39 @@ fn images_dry_run(client: &aws_sdk_ec2::Client) -> DescribeImagesFluentBuilder {
     client.describe_images().dry_run(true)
 }
 
-/// The RDS probes name one resource by [`RDS_PROBE`] and set no filter or page, so a probe
-/// that is allowed reads nothing: RDS answers that no such resource exists (DBInstanceNotFound
-/// and the like). As for the other probes that name a resource, only a refusal means the
-/// permission is missing.
+/// The answer to an RDS probe: granted by the not found error its operation documents
+/// ([`Probe::not_found`]), or by a success, which an account that holds a resource named
+/// [`PROBE_NAME`] gets. A refusal names the missing permission and throttling stays throttling;
+/// any other answer, an answer with no code included, does not prove the permission.
+fn granted_by_not_found<T, E: ProvideErrorMetadata>(
+    answer: Result<T, E>,
+    probe: Probe,
+) -> Result<(), CallError> {
+    match answer {
+        Ok(_) => Ok(()),
+        Err(error) if probe.not_found().is_some_and(|found| error.code() == Some(found)) => Ok(()),
+        Err(error) => Err(classify(&error)),
+    }
+}
+
+/// The RDS probes name one resource by [`PROBE_NAME`] and set no filter or page, so a probe
+/// that is allowed reads nothing: RDS answers that no such resource exists.
 fn db_instances_probe(client: &aws_sdk_rds::Client) -> DescribeDBInstancesFluentBuilder {
     client
         .describe_db_instances()
-        .db_instance_identifier(RDS_PROBE)
+        .db_instance_identifier(PROBE_NAME)
 }
 
 fn db_clusters_probe(client: &aws_sdk_rds::Client) -> DescribeDBClustersFluentBuilder {
     client
         .describe_db_clusters()
-        .db_cluster_identifier(RDS_PROBE)
+        .db_cluster_identifier(PROBE_NAME)
 }
 
 fn db_snapshots_probe(client: &aws_sdk_rds::Client) -> DescribeDBSnapshotsFluentBuilder {
     client
         .describe_db_snapshots()
-        .db_snapshot_identifier(RDS_PROBE)
+        .db_snapshot_identifier(PROBE_NAME)
 }
 
 fn db_snapshot_attributes_probe(
@@ -517,7 +552,7 @@ fn db_snapshot_attributes_probe(
 ) -> DescribeDBSnapshotAttributesFluentBuilder {
     client
         .describe_db_snapshot_attributes()
-        .db_snapshot_identifier(RDS_PROBE)
+        .db_snapshot_identifier(PROBE_NAME)
 }
 
 fn db_cluster_snapshots_probe(
@@ -525,7 +560,7 @@ fn db_cluster_snapshots_probe(
 ) -> DescribeDBClusterSnapshotsFluentBuilder {
     client
         .describe_db_cluster_snapshots()
-        .db_cluster_snapshot_identifier(RDS_PROBE)
+        .db_cluster_snapshot_identifier(PROBE_NAME)
 }
 
 fn db_cluster_snapshot_attributes_probe(
@@ -533,7 +568,7 @@ fn db_cluster_snapshot_attributes_probe(
 ) -> DescribeDBClusterSnapshotAttributesFluentBuilder {
     client
         .describe_db_cluster_snapshot_attributes()
-        .db_cluster_snapshot_identifier(RDS_PROBE)
+        .db_cluster_snapshot_identifier(PROBE_NAME)
 }
 
 /// A probe whose request reached the service's authorization: only a refusal means the
@@ -1659,16 +1694,16 @@ mod tests {
     };
 
     use super::{
-        BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, Probe, RDS_PAGE,
-        RDS_PROBE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
+        BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, PROBE_NAME, Probe,
+        RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
         cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
         db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
         db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
-        granted_by_dry_run, group_interfaces_page, group_rule, images_dry_run, last_status,
-        listed_cluster_snapshot, listed_instance, listed_snapshot, listed_trail, listed_volume,
-        network_interfaces_dry_run, parse_report, security_group_rules_dry_run,
-        security_group_rules_page, snapshot_restore, snapshots_dry_run, trail_status, url_decoded,
-        volumes_dry_run,
+        granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
+        images_dry_run, last_status, listed_cluster_snapshot, listed_instance, listed_snapshot,
+        listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
+        security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
+        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
     };
     use crate::aws_connector::{
         rules,
@@ -1699,6 +1734,12 @@ mod tests {
         let clusters = db_clusters_page(&client, None, None);
         assert_eq!(*clusters.as_input().get_max_records(), Some(RDS_PAGE));
         assert!(clusters.as_input().get_filters().is_none());
+        assert!(clusters.as_input().get_marker().is_none());
+        let next_clusters = db_clusters_page(&client, None, Some("page-2".to_owned()));
+        assert_eq!(
+            next_clusters.as_input().get_marker().as_deref(),
+            Some("page-2")
+        );
         let docdb = db_clusters_page(&client, Some("docdb"), None);
         assert_eq!(
             *docdb.as_input().get_filters(),
@@ -1706,8 +1747,17 @@ mod tests {
                 Filter::builder().name("engine").values("docdb").build()
             ])
         );
-        let manual = db_snapshots_page(&client, Snapshots::Manual, None);
+        let mixed = db_snapshots_page(
+            &client,
+            Snapshots::AutomatedAndManual,
+            Some("page-4".to_owned()),
+        );
+        assert_eq!(*mixed.as_input().get_max_records(), Some(RDS_PAGE));
+        assert!(mixed.as_input().get_snapshot_type().is_none());
+        assert_eq!(mixed.as_input().get_marker().as_deref(), Some("page-4"));
+        let manual = db_snapshots_page(&client, Snapshots::Manual, Some("page-5".to_owned()));
         assert_eq!(*manual.as_input().get_max_records(), Some(RDS_PAGE));
+        assert_eq!(manual.as_input().get_marker().as_deref(), Some("page-5"));
         assert_eq!(
             manual.as_input().get_snapshot_type().as_deref(),
             Some("manual")
@@ -1741,28 +1791,30 @@ mod tests {
         let instances = db_instances_probe(&client);
         assert_eq!(
             instances.as_input().get_db_instance_identifier().as_deref(),
-            Some(RDS_PROBE)
+            Some(PROBE_NAME)
         );
         assert!(instances.as_input().get_filters().is_none());
         assert!(instances.as_input().get_max_records().is_none());
         let clusters = db_clusters_probe(&client);
         assert_eq!(
             clusters.as_input().get_db_cluster_identifier().as_deref(),
-            Some(RDS_PROBE)
+            Some(PROBE_NAME)
         );
         assert!(clusters.as_input().get_filters().is_none());
+        assert!(clusters.as_input().get_max_records().is_none());
         let snapshots = db_snapshots_probe(&client);
         assert_eq!(
             snapshots.as_input().get_db_snapshot_identifier().as_deref(),
-            Some(RDS_PROBE)
+            Some(PROBE_NAME)
         );
         assert!(snapshots.as_input().get_filters().is_none());
+        assert!(snapshots.as_input().get_max_records().is_none());
         assert_eq!(
             db_snapshot_attributes_probe(&client)
                 .as_input()
                 .get_db_snapshot_identifier()
                 .as_deref(),
-            Some(RDS_PROBE)
+            Some(PROBE_NAME)
         );
         let cluster_snapshots = db_cluster_snapshots_probe(&client);
         assert_eq!(
@@ -1770,16 +1822,145 @@ mod tests {
                 .as_input()
                 .get_db_cluster_snapshot_identifier()
                 .as_deref(),
-            Some(RDS_PROBE)
+            Some(PROBE_NAME)
         );
         assert!(cluster_snapshots.as_input().get_filters().is_none());
+        assert!(cluster_snapshots.as_input().get_max_records().is_none());
         assert_eq!(
             db_cluster_snapshot_attributes_probe(&client)
                 .as_input()
                 .get_db_cluster_snapshot_identifier()
                 .as_deref(),
-            Some(RDS_PROBE)
+            Some(PROBE_NAME)
         );
+    }
+
+    /// An RDS probe is granted only by the not found error its operation documents, or by a
+    /// success. A refusal, the one RDS documents as NotAuthorized included, names the missing
+    /// permission; throttling stays throttling; any other answer, an answer with no code
+    /// included, and the not found error of another operation do not prove the permission.
+    #[test]
+    fn an_rds_probe_is_granted_only_by_its_not_found_answer() {
+        use aws_sdk_rds::{
+            error::ErrorMetadata,
+            operation::describe_db_instances::{DescribeDBInstancesError, DescribeDbInstancesOutput},
+        };
+        let answer = |code: &str| {
+            Err::<DescribeDbInstancesOutput, _>(DescribeDBInstancesError::generic(
+                ErrorMetadata::builder().code(code).build(),
+            ))
+        };
+        let probe = Probe::DbInstances;
+        assert_eq!(
+            granted_by_not_found(answer("DBInstanceNotFound"), probe),
+            Ok(())
+        );
+        assert_eq!(
+            granted_by_not_found(
+                Ok::<_, DescribeDBInstancesError>(DescribeDbInstancesOutput::builder().build()),
+                probe
+            ),
+            Ok(())
+        );
+        for code in [
+            "AccessDenied",
+            "AccessDeniedException",
+            "NotAuthorized",
+            "UnrecognizedClientException",
+            "OptInRequired",
+        ] {
+            assert_eq!(
+                granted_by_not_found(answer(code), probe),
+                Err(CallError::Denied),
+                "{code}"
+            );
+        }
+        for code in ["Throttling", "ThrottlingException"] {
+            assert_eq!(
+                granted_by_not_found(answer(code), probe),
+                Err(CallError::Throttled),
+                "{code}"
+            );
+        }
+        for code in [
+            "ServiceUnavailable",
+            "InternalFailure",
+            "InvalidParameterValue",
+            "ValidationError",
+            "ExpiredTokenException",
+            "MissingAuthenticationToken",
+            "DBClusterNotFoundFault",
+            "DBSnapshotNotFound",
+            "DBClusterSnapshotNotFoundFault",
+        ] {
+            assert_eq!(
+                granted_by_not_found(answer(code), probe),
+                Err(CallError::Unavailable),
+                "{code}"
+            );
+        }
+        // An error with no code, as a timeout or a dispatch failure gives.
+        assert_eq!(
+            granted_by_not_found(
+                Err::<DescribeDbInstancesOutput, _>(DescribeDBInstancesError::generic(
+                    ErrorMetadata::builder().build()
+                )),
+                probe
+            ),
+            Err(CallError::Unavailable)
+        );
+        // The not found error of another service's probe grants nothing.
+        assert_eq!(
+            granted_by_not_found(answer("DBInstanceNotFound"), Probe::Volumes),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// Every RDS action a rule names is probed, and each probe knows the not found error its
+    /// own operation documents.
+    #[test]
+    fn each_rds_probe_names_the_not_found_error_its_operation_documents() {
+        for (action, code) in [
+            ("rds:DescribeDBInstances", "DBInstanceNotFound"),
+            ("rds:DescribeDBClusters", "DBClusterNotFoundFault"),
+            ("rds:DescribeDBSnapshots", "DBSnapshotNotFound"),
+            ("rds:DescribeDBSnapshotAttributes", "DBSnapshotNotFound"),
+            (
+                "rds:DescribeDBClusterSnapshots",
+                "DBClusterSnapshotNotFoundFault",
+            ),
+            (
+                "rds:DescribeDBClusterSnapshotAttributes",
+                "DBClusterSnapshotNotFoundFault",
+            ),
+        ] {
+            assert_eq!(
+                Probe::of(action).and_then(Probe::not_found),
+                Some(code),
+                "{action}"
+            );
+        }
+        for action in rules::ALL
+            .iter()
+            .flat_map(|rule| rule.permissions.iter().copied())
+            .filter(|action| action.starts_with("rds:"))
+        {
+            assert!(
+                Probe::of(action).and_then(Probe::not_found).is_some(),
+                "{action}"
+            );
+        }
+        for action in [
+            "ec2:DescribeVolumes",
+            "cloudtrail:GetTrailStatus",
+            "guardduty:GetDetector",
+        ] {
+            assert_eq!(
+                Probe::of(action).and_then(Probe::not_found),
+                None,
+                "{action}"
+            );
+        }
     }
 
     /// RDS fields AWS may leave out stay unknown, never public, private or unencrypted: a
