@@ -239,7 +239,6 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         workspace,
         config.customer(),
         &reading,
-        config.parameters(),
         &granted,
         started_at,
     )

@@ -1,0 +1,557 @@
+//! Operator settings of a test: the parameters its rule judges with, set on the test's own page.
+//!
+//! A parameter is typed: a number of days, a list of names, a range or a label. Its state is
+//! unset, none (a list the operator confirmed empty, which is a set value), set by the operator,
+//! or a default that a published source states for that exact parameter. A default is never
+//! presented as the operator's own policy, and an organisation-specific list never has one.
+//!
+//! A run reads the settings once, judges with them and records them in the result's record, so
+//! a change applies from the next run only and replay reads the recorded values, never the live
+//! ones.
+
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+/// The most bytes the body of one change on a test's page holds. A value is accepted only when
+/// it would fit in such a body, so no stored value is larger than one change can carry.
+pub const BODY_LIMIT: usize = 16 * 1024;
+
+/// The type of a parameter.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TestParameterKind)]
+pub enum Kind {
+    /// A whole number of days.
+    Days,
+    /// A list of names, such as accounts or repositories.
+    Names,
+    /// A range of whole numbers, both ends included.
+    Range,
+    /// One label, such as an issue label.
+    Label,
+}
+
+/// A parameter's value. Its kind matches the parameter's.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TestParameterValue {
+    Days { days: u16 },
+    Names { names: Vec<String> },
+    Range { min: u16, max: u16 },
+    Label { label: String },
+}
+
+/// [`TestParameterValue`] by its short name. A field the published contract describes names
+/// the type itself: the contract generator reads any type named `Value` as an arbitrary JSON
+/// value.
+pub type Value = TestParameterValue;
+
+impl Value {
+    pub fn kind(&self) -> Kind {
+        match self {
+            Self::Days { .. } => Kind::Days,
+            Self::Names { .. } => Kind::Names,
+            Self::Range { .. } => Kind::Range,
+            Self::Label { .. } => Kind::Label,
+        }
+    }
+
+    /// The same value with its names trimmed, sorted and without repeats, so one list has one
+    /// recorded form.
+    fn normalized(self) -> Self {
+        match self {
+            Self::Names { names } => Self::Names {
+                names: names
+                    .into_iter()
+                    .map(|name| name.trim().to_owned())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
+            },
+            Self::Label { label } => Self::Label {
+                label: label.trim().to_owned(),
+            },
+            other => other,
+        }
+    }
+}
+
+/// A value a default can hold: only numbers, because a list or a label is specific to the
+/// organisation and never has a default.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Fixed {
+    Days(u16),
+    Range(u16, u16),
+}
+
+impl Fixed {
+    fn value(self) -> Value {
+        match self {
+            Self::Days(days) => Value::Days { days },
+            Self::Range(min, max) => Value::Range { min, max },
+        }
+    }
+}
+
+/// A default and the published source that states it for this exact parameter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Sourced {
+    pub value: Fixed,
+    /// The source's name, such as "CISA SCuBA Google Workspace baseline".
+    pub source: &'static str,
+    /// The source's version or the identifier of its statement, such as
+    /// "GWS.COMMONCONTROLS.6.2v1".
+    pub version: &'static str,
+}
+
+impl Sourced {
+    /// The default as a value.
+    pub fn as_value(&self) -> Value {
+        self.value.value()
+    }
+}
+
+/// One parameter of a rule.
+#[derive(Clone, Copy, Debug)]
+pub struct Parameter {
+    /// Stable key, unique within the rule.
+    pub key: &'static str,
+    pub label: &'static str,
+    /// What the parameter decides, in one sentence.
+    pub description: &'static str,
+    pub kind: Kind,
+    pub default: Option<Sourced>,
+    /// Whether one name of a list can be one: a Directory user ID, a repository's full name.
+    pub valid_name: fn(&str) -> bool,
+    /// What one name is, for the refusal and the form: "Google Directory user ID".
+    pub name_hint: &'static str,
+    /// Whether the names of a list mean the same thing whatever their case, as GitHub's
+    /// repository names do. Such names are stored and compared in lower case.
+    pub ignore_case: bool,
+}
+
+impl Parameter {
+    /// `value` in the one form it is stored and recorded in: names trimmed, sorted and kept
+    /// once, in lower case when their case means nothing.
+    pub fn normalized(&self, value: Value) -> Value {
+        match value.normalized() {
+            Value::Names { names } if self.ignore_case => Value::Names {
+                names: names
+                    .into_iter()
+                    .map(|name| name.to_ascii_lowercase())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
+            },
+            value => value,
+        }
+    }
+
+    /// Whether `value` can be this parameter's: the same kind, each name valid, a range in
+    /// order, a label that is not blank. A list or a label is also no longer than the body of one
+    /// change holds ([`BODY_LIMIT`]): that bounds how many names a list has, and a label, which
+    /// names nothing with a documented length of its own. Each name is bounded by `valid_name`,
+    /// by the documented length of what it names.
+    pub fn accepts(&self, value: &Value) -> bool {
+        if value.kind() != self.kind
+            || !serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= BODY_LIMIT)
+        {
+            return false;
+        }
+        match value {
+            Value::Days { .. } => true,
+            Value::Names { names } => names
+                .iter()
+                .all(|name| !name.trim().is_empty() && (self.valid_name)(name.trim())),
+            Value::Range { min, max } => min <= max,
+            Value::Label { label } => {
+                !label.trim().is_empty() && !label.chars().any(char::is_control)
+            }
+        }
+    }
+}
+
+/// A rule's parameters.
+#[derive(Clone, Copy, Debug)]
+pub struct RuleParameters {
+    pub rule_id: &'static str,
+    pub parameters: &'static [Parameter],
+}
+
+/// A name check that admits any name without control characters.
+pub fn any_name(name: &str) -> bool {
+    !name.chars().any(char::is_control)
+}
+
+/// Where a parameter's value comes from, as a result records it and the test's page shows it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[schema(as = TestSettingState)]
+pub enum State {
+    /// No value: the operator has not decided and no published source states one.
+    Unset,
+    /// The operator confirmed the list is empty. A set value.
+    None,
+    /// The operator's value.
+    Operator { value: TestParameterValue },
+    /// A default a published source states for this exact parameter.
+    Default {
+        value: TestParameterValue,
+        source: String,
+        version: String,
+    },
+}
+
+impl State {
+    pub fn value(&self) -> Option<Value> {
+        match self {
+            Self::Unset => None,
+            Self::None => Some(Value::Names { names: Vec::new() }),
+            Self::Operator { value } | Self::Default { value, .. } => Some(value.clone()),
+        }
+    }
+
+    /// The state an operator's value takes: an empty list is "none".
+    fn of_operator(value: Value) -> Self {
+        match value {
+            Value::Names { names } if names.is_empty() => Self::None,
+            value => Self::Operator { value },
+        }
+    }
+
+    fn of_default(parameter: &Parameter) -> Self {
+        match parameter.default {
+            Some(default) => Self::Default {
+                value: default.value.value(),
+                source: default.source.to_owned(),
+                version: default.version.to_owned(),
+            },
+            None => Self::Unset,
+        }
+    }
+}
+
+/// One value a result was judged with.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestSetting)]
+pub struct Setting {
+    pub key: String,
+    pub label: String,
+    #[serde(flatten)]
+    #[schema(inline)]
+    pub state: State,
+}
+
+/// The values one run judges a rule with.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Settings(Vec<Setting>);
+
+impl Settings {
+    pub fn new(settings: Vec<Setting>) -> Self {
+        Self(settings)
+    }
+
+    /// Each parameter at its default, or unset: the values of a workspace that set nothing.
+    pub fn defaults(parameters: &[Parameter]) -> Self {
+        Self(
+            parameters
+                .iter()
+                .map(|parameter| Setting {
+                    key: parameter.key.to_owned(),
+                    label: parameter.label.to_owned(),
+                    state: State::of_default(parameter),
+                })
+                .collect(),
+        )
+    }
+
+    /// The same values with `key` set by the operator to `value`. For tests and fixtures.
+    pub fn with(mut self, key: &str, value: Value) -> Self {
+        if let Some(setting) = self.0.iter_mut().find(|setting| setting.key == key) {
+            setting.state = State::of_operator(value.normalized());
+        }
+        self
+    }
+
+    pub fn all(&self) -> &[Setting] {
+        &self.0
+    }
+
+    pub fn into_vec(self) -> Vec<Setting> {
+        self.0
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Setting> {
+        self.0.iter().find(|setting| setting.key == key)
+    }
+
+    /// Whether these are values of exactly `parameters`, as a run records them: each parameter
+    /// once under its own label, unset only when it has no default, "none" only for a list, an
+    /// operator's value one the parameter accepts, in the one form a change stores it
+    /// ([`Parameter::normalized`]) and never an empty list (which is "none"), and a default only
+    /// the parameter's own published one, with its source and version.
+    pub fn conforms(&self, parameters: &[Parameter]) -> bool {
+        self.0.len() == parameters.len()
+            && parameters.iter().all(|parameter| {
+                self.0
+                    .iter()
+                    .filter(|setting| setting.key == parameter.key)
+                    .count()
+                    == 1
+                    && self.get(parameter.key).is_some_and(|setting| {
+                        setting.label == parameter.label
+                            && match &setting.state {
+                                State::Unset => parameter.default.is_none(),
+                                State::None => parameter.kind == Kind::Names,
+                                State::Operator { value } => {
+                                    parameter.accepts(value)
+                                        && State::of_operator(parameter.normalized(value.clone()))
+                                            == setting.state
+                                }
+                                State::Default { .. } => {
+                                    State::of_default(parameter) == setting.state
+                                }
+                            }
+                    })
+            })
+    }
+
+    /// The number of days `key` holds, or `None` while it is unset.
+    pub fn days(&self, key: &str) -> Option<u16> {
+        match self.get(key)?.state.value()? {
+            Value::Days { days } => Some(days),
+            _ => None,
+        }
+    }
+
+    /// The names `key` holds (empty for "none"), or `None` while it is unset.
+    pub fn names(&self, key: &str) -> Option<Vec<String>> {
+        match self.get(key)?.state.value()? {
+            Value::Names { names } => Some(names),
+            _ => None,
+        }
+    }
+
+    /// The range `key` holds, or `None` while it is unset.
+    pub fn range(&self, key: &str) -> Option<(u16, u16)> {
+        match self.get(key)?.state.value()? {
+            Value::Range { min, max } => Some((min, max)),
+            _ => None,
+        }
+    }
+
+    /// The label `key` holds, or `None` while it is unset.
+    pub fn label(&self, key: &str) -> Option<String> {
+        match self.get(key)?.state.value()? {
+            Value::Label { label } => Some(label),
+            _ => None,
+        }
+    }
+}
+
+/// The text a page or a record shows for a value.
+pub fn value_text(value: &Value) -> String {
+    match value {
+        Value::Days { days: 1 } => "1 day".to_owned(),
+        Value::Days { days } => format!("{days} days"),
+        Value::Names { names } if names.is_empty() => "none".to_owned(),
+        Value::Names { names } => names.join(", "),
+        Value::Range { min, max } => format!("{min} to {max}"),
+        Value::Label { label } => label.clone(),
+    }
+}
+
+/// The text a record shows for one setting, with where its value comes from.
+pub fn setting_text(setting: &Setting) -> String {
+    match &setting.state {
+        State::Unset => "not set".to_owned(),
+        State::None => "none, set by operator".to_owned(),
+        State::Operator { value } => format!("{}, set by operator", value_text(value)),
+        State::Default {
+            value,
+            source,
+            version,
+        } => format!("{}, default ({source}, {version})", value_text(value)),
+    }
+}
+
+/// A stored value, with who set it and when.
+#[derive(Clone, Debug)]
+pub struct Stored {
+    pub key: String,
+    pub value: Value,
+    pub set_by: String,
+    pub set_at: DateTime<Utc>,
+}
+
+/// Every stored value of `rule_id` in `workspace`, in the one form a change stores it. A stored
+/// value whose shape no longer fits its parameter is left out, so the parameter reads as unset
+/// rather than as a value it cannot hold.
+pub async fn stored(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rule_id: &str,
+    parameters: &[Parameter],
+) -> Result<Vec<Stored>, sqlx::Error> {
+    let rows = sqlx::query_as::<
+        _,
+        (
+            String,
+            sqlx::types::Json<serde_json::Value>,
+            String,
+            DateTime<Utc>,
+        ),
+    >(
+        "SELECT parameter, value, set_by_member_id, set_at FROM test_settings
+         WHERE workspace_id = $1 AND rule_id = $2 ORDER BY parameter",
+    )
+    .bind(workspace)
+    .bind(rule_id)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(key, value, set_by, set_at)| {
+            let value: Value = serde_json::from_value(value.0).ok()?;
+            let parameter = parameters.iter().find(|parameter| parameter.key == key)?;
+            parameter.accepts(&value).then(|| Stored {
+                key,
+                value: parameter.normalized(value),
+                set_by,
+                set_at,
+            })
+        })
+        .collect())
+}
+
+/// The values a run of `rule` judges with in `workspace`: each stored value, otherwise the
+/// parameter's default, otherwise unset.
+pub async fn resolve(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rule: &RuleParameters,
+) -> Result<Settings, sqlx::Error> {
+    let stored = stored(connection, workspace, rule.rule_id, rule.parameters).await?;
+    Ok(Settings(
+        rule.parameters
+            .iter()
+            .map(|parameter| Setting {
+                key: parameter.key.to_owned(),
+                label: parameter.label.to_owned(),
+                state: stored
+                    .iter()
+                    .find(|row| row.key == parameter.key)
+                    .map_or_else(
+                        || State::of_default(parameter),
+                        |row| State::of_operator(row.value.clone()),
+                    ),
+            })
+            .collect(),
+    ))
+}
+
+/// What a change asks for: a value, "none" for a list, or back to the default (or unset).
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+#[schema(as = TestSettingChange)]
+pub enum Change {
+    Operator { value: TestParameterValue },
+    None,
+    Cleared,
+}
+
+/// Why a change was refused.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// The value does not fit the parameter.
+    Invalid,
+}
+
+/// Applies `change` to `parameter` of `rule_id` and returns the state before and after it.
+/// Writes nothing when the state does not change, except that clearing removes a stored value
+/// the parameter no longer accepts. The caller's transaction holds the workspace row, taken
+/// before the member's row as every workspace lock is (`access::guard_locking_workspace`), so
+/// changes of one workspace's settings run one at a time and the state read before is the one
+/// the change replaces.
+pub async fn change(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rule_id: &str,
+    parameter: &Parameter,
+    change: Change,
+    member: &str,
+) -> Result<Result<(State, State), Refusal>, sqlx::Error> {
+    let stored = sqlx::query_scalar::<_, sqlx::types::Json<serde_json::Value>>(
+        "SELECT value FROM test_settings
+         WHERE workspace_id = $1 AND rule_id = $2 AND parameter = $3 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(rule_id)
+    .bind(parameter.key)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let had_row = stored.is_some();
+    let before = stored
+        .and_then(|value| serde_json::from_value::<Value>(value.0).ok())
+        .filter(|value| parameter.accepts(value))
+        .map_or_else(
+            || State::of_default(parameter),
+            |value| State::of_operator(parameter.normalized(value)),
+        );
+    let value = match change {
+        Change::Operator { value } => Some(value),
+        Change::None => Some(Value::Names { names: Vec::new() }),
+        Change::Cleared => None,
+    };
+    if let Some(value) = &value
+        && !parameter.accepts(value)
+    {
+        return Ok(Err(Refusal::Invalid));
+    }
+    let value = value.map(|value| parameter.normalized(value));
+    let after = value
+        .clone()
+        .map_or_else(|| State::of_default(parameter), State::of_operator);
+    // A stored value the parameter no longer accepts reads as the default; clearing still
+    // removes it, and records nothing, because the state does not change.
+    if after == before && (value.is_some() || !had_row) {
+        return Ok(Ok((before, after)));
+    }
+    match value {
+        Some(value) => {
+            sqlx::query(
+                "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (workspace_id, rule_id, parameter) DO UPDATE
+                 SET value = EXCLUDED.value, set_by_member_id = EXCLUDED.set_by_member_id,
+                     set_at = statement_timestamp()",
+            )
+            .bind(workspace)
+            .bind(rule_id)
+            .bind(parameter.key)
+            .bind(sqlx::types::Json(&value))
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+        }
+        None => {
+            sqlx::query(
+                "DELETE FROM test_settings WHERE workspace_id = $1 AND rule_id = $2 AND parameter = $3",
+            )
+            .bind(workspace)
+            .bind(rule_id)
+            .bind(parameter.key)
+            .execute(&mut *connection)
+            .await?;
+        }
+    }
+    Ok(Ok((before, after)))
+}
+
+#[cfg(test)]
+mod tests;

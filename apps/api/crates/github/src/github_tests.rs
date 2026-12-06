@@ -8,6 +8,7 @@
 //! the installation's permissions do not allow is insufficient evidence that names the
 //! permission, never a failure.
 
+pub mod alerts;
 pub mod collect;
 pub mod evaluate;
 pub mod manifest;
@@ -15,3 +16,4 @@ pub mod report;
 pub mod routes;
 pub mod rules;
 pub mod run;
+pub mod visibility;

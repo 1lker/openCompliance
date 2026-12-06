@@ -256,6 +256,7 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
   await expect(notifications(page).getByText("Collection window sample attached.")).toBeVisible();
   await expect(pinned.getByText("Collection window sample attached.")).toHaveCount(0);
+  await expect(pinned.getByRole("heading", { name: "Pinned GitHub collection window" })).toBeFocused();
   expect(reviewReads).toBe(0);
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, collectionRunId: window.collectionRunId,

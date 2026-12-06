@@ -7,9 +7,9 @@ export function hoursText(hours: number): string {
 
 export function dnssecText(status: string): string {
   switch (status) {
-    case "validated": return "DNSSEC validated";
-    case "not_signed": return "DNSSEC not signed";
-    default: return "DNSSEC not determinable";
+    case "validated": return "Validated";
+    case "not_signed": return "Not signed";
+    default: return "Not determinable";
   }
 }
 

@@ -17,7 +17,7 @@ pub mod test_catalog;
 
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
-use open_compliance_connectors::{checks, connector_contract};
+use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, capabilities, config, evidence_store,
     limits, oidc_provider, page_cursor, people, route_guard, valid_id,
