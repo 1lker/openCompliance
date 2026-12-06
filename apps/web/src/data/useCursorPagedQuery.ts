@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../requestTimeout";
@@ -89,8 +89,10 @@ export function useCursorPagedQuery<T>({
   if (!activeUnavailable && query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { scope: familyId, cursor, data: query.data, at: query.dataUpdatedAt };
   }
+  const withdrawnScope = useRef<string | undefined>(undefined);
 
   const withdraw = useCallback(() => {
+    withdrawnScope.current = familyIdRef.current;
     onWithdrawRef.current?.();
     kept.current = undefined;
     setState((current) =>
@@ -103,7 +105,10 @@ export function useCursorPagedQuery<T>({
         },
     );
     void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
+    // Remove inactive pages immediately; the active page is removed in the passive effect below
+    // once useQuery's own effect has applied `enabled: false` to its observer, so removing it does
+    // not kick off a second fetch.
+    queryClient.removeQueries({ queryKey: familyRef.current, type: "inactive" });
   }, [queryClient]);
 
   const failure = query.error;
@@ -112,6 +117,20 @@ export function useCursorPagedQuery<T>({
     if (activeUnavailable || !failureOutOfScope) return;
     withdraw();
   }, [activeUnavailable, failureOutOfScope, withdraw]);
+
+  // Runs after useQuery's passive effect has disabled the observer (`enabled: false`), safely
+  // purging the active page as well without triggering another read.
+  useEffect(() => {
+    if (!activeUnavailable) return;
+    void queryClient.cancelQueries({ queryKey: familyRef.current });
+    queryClient.removeQueries({ queryKey: familyRef.current });
+  }, [activeUnavailable, queryClient]);
+
+  useEffect(() => () => {
+    if (withdrawnScope.current === familyIdRef.current) {
+      queryClient.removeQueries({ queryKey: familyRef.current });
+    }
+  }, [queryClient]);
 
   const outOfScope = activeUnavailable || failureOutOfScope;
   const keptForScope = kept.current?.scope === familyId ? kept.current : undefined;
