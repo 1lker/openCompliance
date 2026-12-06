@@ -433,7 +433,7 @@ test("a missing list's address waits for its readiness in the list's own place",
   await expect(page.getByRole("tree")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Search requirements" })).toHaveCount(0);
   answer();
-  await expect(list.getByRole("link", { name: "Console users sign in with MFA" })).toBeVisible();
+  await expect(list.getByRole("link", { name: control.title })).toBeVisible();
   await expect(page.getByRole("tree")).toHaveCount(0);
 });
 
@@ -492,11 +492,15 @@ test("a part that counts nothing says so instead of listing nothing missing", as
   await expect(page.getByRole("region", { name: "Checks not passing" }).getByRole("heading", { name: "Nothing to count yet" })).toBeVisible();
 });
 
-test("each missing control and check shows its state", async ({ page }) => {
+test("each control without current evidence shows its evidence state", async ({ page }) => {
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=controls");
   const controls = page.getByRole("region", { name: "Controls without current evidence" });
   await expect(controls.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) })).toContainText("Never provided");
+});
+
+test("each check not passing shows its result", async ({ page }) => {
+  await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
   const checks = page.getByRole("region", { name: "Checks not passing" });
   await expect(checks.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) }).getByText("Failed", { exact: true })).toBeVisible();
