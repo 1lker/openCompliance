@@ -1,35 +1,56 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ExactControlPicker from "../controls/ExactControlPicker";
 import type { Control } from "../controls/transport";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+
+/** Bridges ExactControlPicker's render-prop selection into FormDrawer's footer submit state. */
+function PickerBridge({ selected, locked, onSync }: {
+  selected: Control | undefined;
+  locked: boolean;
+  onSync: (selected: Control | undefined, locked: boolean) => void;
+}) {
+  useEffect(() => {
+    onSync(selected, locked);
+  }, [selected, locked, onSync]);
+  return null;
+}
 
 export default function TreatmentControlForm({ access, riskRevision, busy, error, onAccessError, save, cancel }: {
-  access: WorkspaceAccess; riskRevision: number; busy: boolean; error: string;
-  onAccessError: (failure: unknown) => void; save: (control: Control) => void; cancel: () => void;
+  access: WorkspaceAccess;
+  riskRevision: number;
+  busy: boolean;
+  error: string;
+  onAccessError: (failure: unknown) => void;
+  save: (control: Control) => void;
+  cancel: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => { heading.current?.focus(); }, []);
+  const [choice, setChoice] = useState<{ selected?: Control; locked: boolean }>({ locked: false });
+  const syncChoice = useCallback((nextSelected: Control | undefined, nextLocked: boolean) => {
+    setChoice((current) => (current.selected === nextSelected && current.locked === nextLocked
+      ? current : { selected: nextSelected, locked: nextLocked }));
+  }, []);
 
   return (
-    <VStack as="section" aria-labelledby="add-treatment-control-heading" gap={3} maxWidth="42rem">
-      <Heading id="add-treatment-control-heading" level={4} ref={heading} tabIndex={-1}>Add treatment control</Heading>
-      <Text as="p" color="secondary">Risk revision {riskRevision}</Text>
-      <ExactControlPicker access={access} disabled={busy} onAccessError={onAccessError} actions={(selected, locked, describedBy) => (
-        <>
-          {error && <Banner status="error" role="alert" title={error} />}
-          <HStack gap={2} wrap="wrap">
-            <Button label="Link treatment control" isDisabled={locked || !selected} isLoading={busy}
-              aria-describedby={describedBy} onClick={() => { if (selected && !locked) save(selected); }} />
-            <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />
-          </HStack>
-        </>
-      )} />
-    </VStack>
+    <FormDrawer
+      title="Add treatment control"
+      subtitle={`Links a control to risk revision ${riskRevision}`}
+      size="wide"
+      submitLabel="Link treatment control"
+      isSubmitting={busy}
+      isSubmitDisabled={choice.locked || !choice.selected}
+      disabledReason={!choice.selected ? "Choose a control to link." : undefined}
+      isDirty={choice.selected !== undefined}
+      error={error || undefined}
+      onSubmit={() => { if (choice.selected && !choice.locked) save(choice.selected); }}
+      onClose={cancel}
+    >
+      <ExactControlPicker
+        access={access}
+        disabled={busy}
+        onAccessError={onAccessError}
+        actions={(selected, locked) => <PickerBridge selected={selected} locked={locked} onSync={syncChoice} />}
+      />
+    </FormDrawer>
   );
 }

@@ -451,6 +451,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             binding("op", "names-exception"),
             json!({
                 "evidenceRevisionDigest": digest, "ownerMemberId": "owner", "expiresAt": expires,
+                "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
                 "reason": "Hardware keys ship next month."
             }),
         )),

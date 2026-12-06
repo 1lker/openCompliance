@@ -480,10 +480,13 @@ pub struct Verification {
 }
 
 /// Whether an Azure RBAC action pattern (`*` matches any run of characters, case ignored)
-/// matches the permission.
+/// matches the permission. Blank patterns never grant any permission.
 pub fn action_matches(pattern: &str, permission: &str) -> bool {
-    let pattern = pattern.to_ascii_lowercase();
-    let permission = permission.to_ascii_lowercase();
+    let pattern = pattern.trim().to_ascii_lowercase();
+    let permission = permission.trim().to_ascii_lowercase();
+    if pattern.is_empty() || permission.is_empty() {
+        return false;
+    }
     let parts: Vec<&str> = pattern.split('*').collect();
     let (first, rest) = parts.split_first().unwrap_or((&"", &[]));
     let Some(mut remainder) = permission.strip_prefix(first) else {

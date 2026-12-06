@@ -79,37 +79,6 @@ struct Member {
     kind: String,
 }
 
-#[derive(Deserialize)]
-struct ErrorBody {
-    error: ErrorDetail,
-}
-
-#[derive(Deserialize)]
-struct ErrorDetail {
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    errors: Vec<ErrorReason>,
-}
-
-#[derive(Deserialize)]
-struct ErrorReason {
-    reason: Option<String>,
-}
-
-/// Whether a 403 body names a quota or rate limit rather than a missing permission.
-pub(super) fn quota_error(body: &[u8]) -> bool {
-    serde_json::from_slice::<ErrorBody>(body).is_ok_and(|body| {
-        body.error.status.as_deref() == Some("RESOURCE_EXHAUSTED")
-            || body.error.errors.iter().any(|error| {
-                matches!(
-                    error.reason.as_deref(),
-                    Some("rateLimitExceeded" | "userRateLimitExceeded" | "quotaExceeded")
-                )
-            })
-    })
-}
-
 impl Directory {
     /// Discovers the administrators of `customer_id`, then reads the settings of every
     /// discovered and every `expected` account. A part whose scope was not granted is not read

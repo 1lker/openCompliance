@@ -136,11 +136,26 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     return true;
   };
   const notFound = (route: Route) => route.fulfill({ status: 404, json: { error: "not_found" } });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: session }));
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
     (route) => route.fulfill({ json: { access: session, checks: [], nextCursor: null } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: session, controls: [control], nextBefore: null } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: session, controls: [control], nextBefore: null, hasMore: false, owners: [] },
+  }));
+  await page.route(/\/api\/controls\/12\/revisions(?:\?|$)/, (route) =>
+    gone ? notFound(route) : route.fulfill({ json: { access: session, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({ json: { access: session, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: session, requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: session, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/document-pins*", (route) =>
+    route.fulfill({ json: { access: session, pins: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: session, configuredAccountId: null, evidence: [], nextBefore: null } }));
   await page.route("**/api/controls/12/policies*", (route) => route.fulfill({ json: { access: session, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-items/library-changes", async (route) => {
     if (route.request().method() === "POST") {
@@ -226,8 +241,7 @@ function definitionFields(body: Record<string, unknown>) {
 }
 
 export async function openControl(page: Page) {
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
+  await page.goto(`/controls/${control.id}`);
   return page.getByRole("region", { name: "Evidence items", exact: true });
 }
 

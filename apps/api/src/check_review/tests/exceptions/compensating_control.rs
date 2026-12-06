@@ -72,7 +72,8 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
     let (status, current) = call(&app, &revisions, &operator, Some(control.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{current}");
     let proposal = json!({"workspaceId":workspace,"memberId":"operator","requestId":"exception-with-control",
-        "evidenceRevisionDigest":digest,"ownerMemberId":"operator","reason":"Document response coverage.",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"operator",
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Document response coverage.",
         "expiresAt":(Utc::now()+Duration::days(1)).to_rfc3339(),
         "compensatingControl":{"controlId":control_id,"controlRevision":2}});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));

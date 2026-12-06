@@ -206,15 +206,18 @@ test.describe("each role starts on its own work", () => {
 
 test.describe("one shell for every role", { tag: "@matrix" }, () => {
   for (const access of [operator, ...externalRoles]) {
-    test(`a ${access.role} gets the rail with the role, Appearance, About and Sign out`, async ({ page }) => {
+    test(`a ${access.role} gets the rail with the account menu holding Appearance, About and Sign out`, async ({ page }) => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const nav = await openNavigation(page);
-      await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
-      await expect(nav.getByRole("button", { name: /Appearance/ })).toBeVisible();
-      await expect(nav.getByRole("button", { name: "About" })).toBeVisible();
-      await expect(nav.getByRole("button", { name: "Sign out" })).toBeVisible();
+      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role], exact: true });
+      await expect(accountTrigger).toBeVisible();
+      await accountTrigger.click();
+      await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "About", exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       await expect(nav.getByRole("link", { name: "My work", exact: true })).toHaveAttribute("href", "/my-work");
     });
   }
@@ -229,10 +232,10 @@ test.describe("one shell for every role", { tag: "@matrix" }, () => {
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
       if (isCompact(page)) return;
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-      const monogram = nav.locator(".workspace-collapsed-monogram");
-      await expect(monogram).toBeVisible();
-      await expect(monogram).toHaveAccessibleName(new RegExp(`^${roleLabels[access.role]}`));
-      await expect(monogram).not.toHaveAccessibleName(new RegExp(access.workspaceId));
+      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(`^${roleLabels[access.role]}`) });
+      await expect(collapsedTrigger).toBeVisible();
+      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(`^${roleLabels[access.role]}`));
+      await expect(collapsedTrigger).not.toHaveAccessibleName(new RegExp(access.workspaceId));
     });
   }
 
