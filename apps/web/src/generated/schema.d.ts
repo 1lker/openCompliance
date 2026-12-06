@@ -516,6 +516,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listChangeRecords"];
+        put?: never;
+        post: operations["createChangeRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["commitChangeCsvImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewChangeCsvImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getChangeSettings"];
+        put: operations["updateChangeSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/systems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listChangeSystemChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getChangeRecord"];
+        put: operations["updateChangeRecord"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveChangeRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["closeChangeRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/{id}/implement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["implementChangeRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rejectChangeRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitChangeForApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/check-summaries": {
         parameters: {
             query?: never;
@@ -3700,6 +3876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordAutomationChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/controls/{controlId}/files": {
         parameters: {
             query?: never;
@@ -4488,7 +4680,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -4545,6 +4737,10 @@ export interface components {
              *     recorded as declined and not offered again.
              */
             requirements: components["schemas"]["RequirementRef"][];
+        };
+        ApproveChangeRequest: {
+            note?: string | null;
+            requestId: string;
         };
         ApproveVendor: components["schemas"]["VendorRevisionBinding"] & {
             /** Format: date */
@@ -5273,6 +5469,117 @@ export interface components {
          * @enum {string}
          */
         CertificationBasis: "stated_by_vendor";
+        /** @enum {string} */
+        ChangeCategory: "cloud-console-and-iam" | "idp-and-sso-policies" | "saas-security-configuration" | "dns-tls-and-email-auth" | "production-database-manual" | "endpoint-mdm-and-edr-policies";
+        ChangeEvidenceDocument: {
+            classification: string;
+            digest: string;
+            documentId: string;
+            fileName: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
+            title: string;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @enum {string} */
+        ChangeHistoryAction: "created" | "edited" | "submitted" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "imported" | "api_recorded";
+        ChangeHistoryEvent: {
+            action: components["schemas"]["ChangeHistoryAction"];
+            actor: components["schemas"]["PersonRef"];
+            fromState: null | components["schemas"]["ChangeState"];
+            id: string;
+            note: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            toState: components["schemas"]["ChangeState"];
+        };
+        ChangeImplementationResponse: {
+            access: components["schemas"]["Member"];
+            change: components["schemas"]["ChangeRecord"];
+            evidenceDocuments: components["schemas"]["ChangeEvidenceDocument"][];
+        };
+        /** @enum {string} */
+        ChangeOutcome: "successful" | "rolled_back" | "failed";
+        ChangeRecord: {
+            /** Format: date-time */
+            actualAt: string | null;
+            approvalNote: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedBy: null | components["schemas"]["PersonRef"];
+            category: components["schemas"]["ChangeCategory"];
+            changeType: components["schemas"]["ChangeType"];
+            checklist: boolean[];
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: null | components["schemas"]["PersonRef"];
+            closureNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            description: string;
+            /** Format: date-time */
+            emergencyApprovalDueAt: string | null;
+            emergencyApprovalStatus: components["schemas"]["EmergencyApprovalStatus"];
+            /** Format: int32 */
+            emergencyApprovalWindowHours: number | null;
+            /** Format: int64 */
+            evidenceDocumentCount: number;
+            externalRef: string | null;
+            id: string;
+            implementationNotes: string | null;
+            /** Format: date-time */
+            implementedAt: string | null;
+            implementedBy: null | components["schemas"]["PersonRef"];
+            implementedWithoutApproval: boolean;
+            /** Format: date-time */
+            importedAt: string | null;
+            linkedTicketRef: string | null;
+            outcome: null | components["schemas"]["ChangeOutcome"];
+            /** Format: date-time */
+            plannedAt: string | null;
+            /** Format: date-time */
+            rejectedAt: string | null;
+            rejectedBy: null | components["schemas"]["PersonRef"];
+            rejectionReason: string | null;
+            requester: components["schemas"]["PersonRef"];
+            requesterMemberId: string;
+            riskImpactNote: string;
+            rollbackPlan: string;
+            source: components["schemas"]["ChangeSource"];
+            sourceName: string | null;
+            state: components["schemas"]["ChangeState"];
+            /** Format: date-time */
+            submittedAt: string | null;
+            submittedBy: null | components["schemas"]["PersonRef"];
+            systemKind: null | components["schemas"]["ChangeSystemKind"];
+            systemName: string | null;
+            systemScopeEntryId: string | null;
+            testingNote: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ChangeRecordDetailResponse: {
+            access: components["schemas"]["Member"];
+            change: components["schemas"]["ChangeRecord"];
+            evidenceDocuments: components["schemas"]["ChangeEvidenceDocument"][];
+            history: components["schemas"]["ChangeHistoryEvent"][];
+            nextHistoryBefore: string | null;
+        };
+        ChangeRecordPage: {
+            access: components["schemas"]["Member"];
+            changes: components["schemas"]["ChangeRecord"][];
+            nextAfter: string | null;
+            settings: components["schemas"]["ChangeSettings"];
+            /** Format: int64 */
+            total: number;
+        };
+        ChangeRecordResponse: {
+            access: components["schemas"]["Member"];
+            change: components["schemas"]["ChangeRecord"];
+        };
         ChangeRole: {
             memberId: string;
             /**
@@ -5285,6 +5592,36 @@ export interface components {
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
+        ChangeSettings: {
+            /** Format: int32 */
+            emergencyApprovalWindowHours: number;
+            isDefault: boolean;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: null | components["schemas"]["PersonRef"];
+        };
+        ChangeSettingsResponse: {
+            access: components["schemas"]["Member"];
+            settings: components["schemas"]["ChangeSettings"];
+        };
+        /** @enum {string} */
+        ChangeSource: "manual" | "csv_import" | "automation_api";
+        /** @enum {string} */
+        ChangeState: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "rejected";
+        ChangeSystemChoice: {
+            id: string;
+            kind: components["schemas"]["ChangeSystemKind"];
+            name: string;
+        };
+        /** @enum {string} */
+        ChangeSystemKind: "system" | "entity" | "environment";
+        ChangeSystemsPage: {
+            access: components["schemas"]["Member"];
+            nextAfter: string | null;
+            systems: components["schemas"]["ChangeSystemChoice"][];
+        };
+        /** @enum {string} */
+        ChangeType: "standard" | "normal" | "emergency";
         /** @description How a channel is doing, judged from the newest message attempted on it in the whole log. */
         ChannelHealth: {
             /** @description `email` or `webhook`. */
@@ -5504,6 +5841,10 @@ export interface components {
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
+        CloseChangeRequest: {
+            note?: string | null;
+            requestId: string;
+        };
         CloseRemediationTask: {
             memberId: string;
             /** @description Why the task can close, up to 2,000 characters. */
@@ -5525,6 +5866,11 @@ export interface components {
              */
             checkpoint: string | null;
             lastWindow: null | components["schemas"]["CoverageWindow"];
+        };
+        CommitCsvImportRequest: {
+            csvText: string;
+            requestId: string;
+            sourceName: string;
         };
         CompensatingControl: {
             controlId: string;
@@ -6205,6 +6551,23 @@ export interface components {
             /** @description Vendors the reviewer may read, included in the shared 50-item limit. */
             vendorIds?: string[];
         };
+        CreateChangeRecord: {
+            category: components["schemas"]["ChangeCategory"];
+            changeType: components["schemas"]["ChangeType"];
+            checklist?: boolean[] | null;
+            description?: string;
+            linkedTicketRef?: string | null;
+            /** Format: date-time */
+            plannedAt?: string | null;
+            requestId: string;
+            riskImpactNote?: string | null;
+            rollbackPlan?: string | null;
+            /** @description When true, submit the change immediately after creating it. */
+            submit?: boolean;
+            systemScopeEntryId?: string | null;
+            testingNote?: string | null;
+            title: string;
+        };
         /** @description Body of a 409 from engagement creation or a change of its assurance. */
         CreateConflict: {
             error: string;
@@ -6323,6 +6686,50 @@ export interface components {
             /** @description The App's private key in PEM. Shown once; Open Compliance does not keep it. */
             privateKey: string;
             slug: string;
+        };
+        CsvImportCommitResponse: {
+            access: components["schemas"]["Member"];
+            createdChangeIds: string[];
+            /** Format: int32 */
+            createdCount: number;
+            /** Format: int32 */
+            duplicateCount: number;
+            importId: string;
+            /** Format: date-time */
+            importedAt: string;
+            sourceName: string;
+            /** Format: int32 */
+            totalRows: number;
+        };
+        CsvImportPreviewResponse: {
+            access: components["schemas"]["Member"];
+            rows: components["schemas"]["CsvPreviewRow"][];
+            sourceName: string;
+            summary: components["schemas"]["CsvPreviewSummary"];
+        };
+        CsvPreviewRow: {
+            category: null | components["schemas"]["ChangeCategory"];
+            changeType: null | components["schemas"]["ChangeType"];
+            error: string | null;
+            existingChangeId: string | null;
+            externalRef: string | null;
+            /** Format: int32 */
+            rowNumber: number;
+            status: components["schemas"]["CsvPreviewRowStatus"];
+            systemName: string | null;
+            title: string | null;
+        };
+        /** @enum {string} */
+        CsvPreviewRowStatus: "new" | "duplicate" | "invalid";
+        CsvPreviewSummary: {
+            /** Format: int32 */
+            duplicateCount: number;
+            /** Format: int32 */
+            invalidCount: number;
+            /** Format: int32 */
+            newCount: number;
+            /** Format: int32 */
+            totalRows: number;
         };
         /** @description A custom rule in the catalog. Its results are self-reported. */
         CustomCatalogEntry: {
@@ -6819,6 +7226,8 @@ export interface components {
             running: boolean;
             schedule?: null | components["schemas"]["EmailDomainSchedule"];
         };
+        /** @enum {string} */
+        EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved_on_time" | "approved_late";
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -8465,6 +8874,14 @@ export interface components {
             complete: boolean;
             people: components["schemas"]["HrPerson"][];
         };
+        ImplementChangeRequest: {
+            /** Format: date-time */
+            actualAt: string;
+            evidenceDocumentIds?: string[];
+            notes?: string | null;
+            outcome: components["schemas"]["ChangeOutcome"];
+            requestId: string;
+        };
         /** @enum {string} */
         ImplementationStatus: "not_implemented" | "in_progress" | "implemented";
         ImportControls: components["schemas"]["WriteBinding"] & components["schemas"]["ControlListSource"] & {
@@ -10000,6 +10417,10 @@ export interface components {
          * @enum {string}
          */
         Preset: "administrator" | "compliance_manager" | "control_owner" | "contributor";
+        PreviewCsvImportRequest: {
+            csvText: string;
+            sourceName: string;
+        };
         PreviewRequirement: {
             identifier: string;
             parent: string | null;
@@ -10279,6 +10700,27 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        RecordAutomationChange: {
+            /** Format: date-time */
+            actualAt?: string | null;
+            category: components["schemas"]["ChangeCategory"];
+            changeType: components["schemas"]["ChangeType"];
+            checklist?: boolean[] | null;
+            description?: string;
+            externalRef?: string | null;
+            implementationNotes?: string | null;
+            linkedTicketRef?: string | null;
+            outcome?: null | components["schemas"]["ChangeOutcome"];
+            /** Format: date-time */
+            plannedAt?: string | null;
+            riskImpactNote?: string | null;
+            rollbackPlan?: string | null;
+            /** @description When true (and no outcome is supplied), submits the change immediately. */
+            submit?: boolean;
+            systemScopeEntryId?: string | null;
+            testingNote?: string | null;
+            title: string;
+        };
         RecordControlReview: components["schemas"]["ControlReviewInput"] & {
             remediation?: null | components["schemas"]["ControlReviewRemediation"];
         };
@@ -10369,6 +10811,9 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             recordedByMemberId: string;
+        };
+        RecordedAutomationChange: {
+            change: components["schemas"]["ChangeRecord"];
         };
         RecordedCollectionCoverage: {
             /**
@@ -10498,6 +10943,10 @@ export interface components {
          * @enum {string}
          */
         RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
+        RejectChangeRequest: {
+            reason: string;
+            requestId: string;
+        };
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
             /** Format: date */
@@ -12040,6 +12489,9 @@ export interface components {
             /** @enum {string} */
             kind: "document";
         });
+        SubmitChangeRequest: {
+            requestId: string;
+        };
         SubmitEvidenceRequest: {
             memberId: string;
             requestId: string;
@@ -12474,6 +12926,24 @@ export interface components {
             referenceCode: string;
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
+        };
+        UpdateChangeRecord: {
+            category: components["schemas"]["ChangeCategory"];
+            changeType: components["schemas"]["ChangeType"];
+            checklist?: boolean[] | null;
+            description?: string;
+            linkedTicketRef?: string | null;
+            /** Format: date-time */
+            plannedAt?: string | null;
+            riskImpactNote?: string | null;
+            rollbackPlan?: string | null;
+            systemScopeEntryId?: string | null;
+            testingNote?: string | null;
+            title: string;
+        };
+        UpdateChangeSettings: {
+            /** Format: int32 */
+            emergencyApprovalWindowHours: number;
         };
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
@@ -15391,6 +15861,1104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthOptions"];
+                };
+            };
+        };
+    };
+    listChangeRecords: {
+        parameters: {
+            query?: {
+                /** @description Start UTC date of the period (inclusive, YYYY-MM-DD). */
+                from?: string;
+                /** @description End UTC date of the period (inclusive, YYYY-MM-DD). */
+                to?: string;
+                state?: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "rejected";
+                changeType?: "standard" | "normal" | "emergency";
+                category?: "cloud-console-and-iam" | "idp-and-sso-policies" | "saas-security-configuration" | "dns-tls-and-email-auth" | "production-database-manual" | "endpoint-mdm-and-edr-policies";
+                systemId?: string;
+                source?: "manual" | "csv_import" | "automation_api";
+                q?: string;
+                /** @description Copy nextAfter from the preceding page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordPage"];
+                };
+            };
+            /** @description Invalid period, filter or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change records could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createChangeRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChangeRecord"];
+            };
+        };
+        responses: {
+            /** @description Original change record for an identical replayed requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Change record created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid change record fields or requestId */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description unknown_system: systemScopeEntryId does not belong to this workspace */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    commitChangeCsvImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitCsvImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent re-import (0 new rows created) or exact requestId replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportCommitResponse"];
+                };
+            };
+            /** @description CSV imported with source and date recorded; duplicates were skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportCommitResponse"];
+                };
+            };
+            /** @description Invalid CSV, empty_csv, too_many_rows, missing_required_columns or csv_has_invalid_rows */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description CSV import failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewChangeCsvImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewCsvImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Validated CSV preview classifying each row as new, duplicate or invalid without writing to the database */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportPreviewResponse"];
+                };
+            };
+            /** @description Invalid CSV, empty_csv, too_many_rows or missing_required_columns */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description CSV preview failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getChangeSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace emergency post-implementation approval window setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeSettingsResponse"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateChangeSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChangeSettings"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace emergency post-implementation approval window setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeSettingsResponse"];
+                };
+            };
+            /** @description Window must be between 1 and 720 hours */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listChangeSystemChoices: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active Program Scope entries selectable as target systems for change records, by ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeSystemsPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Systems could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getChangeRecord: {
+        parameters: {
+            query?: {
+                /** @description Copy nextHistoryBefore from the preceding detail response to page older history events. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Change record detail with linked evidence documents and newest page of history events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordDetailResponse"];
+                };
+            };
+            /** @description Invalid history cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateChangeRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChangeRecord"];
+            };
+        };
+        responses: {
+            /** @description Change record updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description emergency_type_permanent or invalid_state_transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description unknown_system */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    approveChangeRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Change approved by an independent approver (normal -> approved; implemented emergency stays emergency + implemented with both times recorded) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId or note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused, role_not_allowed, or self_approval_not_allowed (requester cannot approve their own change); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Approval could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    closeChangeRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Change closed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId or note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description emergency_approval_required, invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be closed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    implementChangeRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImplementChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Implementation recorded. A normal change implemented before approval lands in implemented_without_approval; an unapproved emergency change starts its post-implementation approval window */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeImplementationResponse"];
+                };
+            };
+            /** @description Invalid fields or evidence document IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description unknown_evidence_document */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Implementation could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rejectChangeRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Change rejected with reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId or missing/invalid reason (reason_required) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Rejection could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    submitChangeForApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Change submitted (standard -> approved; normal/emergency -> awaiting_approval) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be submitted */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -32935,6 +34503,114 @@ export interface operations {
                 };
             };
             /** @description The setting could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordAutomationChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Lowercase letters, digits, hyphens and underscores, at most 64. Repeating the key with the same request returns the recorded change and creates nothing */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAutomationChange"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of a previously recorded change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordedAutomationChange"];
+                };
+            };
+            /** @description Non-code change recorded through the API token and logged in Activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordedAutomationChange"];
+                };
+            };
+            /** @description Missing, repeated or invalid Idempotency-Key, or invalid change payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token routes are unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description idempotency_key_reused: key was sent before with a different payload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description unknown_system */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
