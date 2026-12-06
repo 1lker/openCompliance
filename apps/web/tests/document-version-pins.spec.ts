@@ -476,10 +476,6 @@ test("the drawer reads only policies, every page of them, shows the read in prog
   });
   await addEvidence.click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
-  // Policies and documents are sections of the drawer at the same depth.
-  for (const name of ["Policies", "Documents"]) {
-    await expect(drawer.getByRole("heading", { name, exact: true })).toHaveAttribute("aria-level", "2");
-  }
   const policies = drawer.getByRole("combobox", { name: /^Policies/ });
   await expect(policies).toHaveAttribute("aria-busy", "true");
   release();

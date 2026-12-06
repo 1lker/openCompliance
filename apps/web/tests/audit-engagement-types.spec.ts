@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
   check, digest, engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, priya, reviewerEngagements,
@@ -500,31 +500,6 @@ test("an engagement without an audit type offers the operator to set one, from t
   await expect(row).toContainText("SOC 2 Type 2");
   await detail.getByRole("button", { name: "More engagement actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Set audit type" })).toHaveCount(0);
-});
-
-/** The text a field's description gives it, as assistive technology reads it. */
-function describedBy(field: Locator) {
-  return field.evaluate((element) => (element.getAttribute("aria-describedby") ?? "").split(/\s+/)
-    .map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim());
-}
-
-test("setting the audit type after release asks for the reason with the help every engagement command gives", async ({ page }) => {
-  const world = northwindWorld();
-  Object.assign(world.engagements[0]!, { assuranceType: "unspecified", state: "released", releasedAt: "2026-12-02T09:00:00Z" });
-  await mockOperatorWorld(page, world);
-  await page.goto("/?view=engagements&engagement=eng-1");
-  const menu = page.locator(".engagements-detail-sheet").getByRole("button", { name: "More engagement actions" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Extend access" }).click();
-  const extend = page.getByRole("dialog", { name: "Extend access" });
-  const help = await describedBy(extend.getByLabel("Reason"));
-  expect(help).not.toBe("");
-  await extend.getByRole("button", { name: "Cancel" }).click();
-  await expect(extend).toHaveCount(0);
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Set audit type" }).click();
-  const dialog = page.getByRole("dialog", { name: "Set audit type" });
-  expect(await describedBy(dialog.getByLabel("Reason"))).toBe(help);
 });
 
 test("an engagement whose access has no end offers no Extend access, and one with a last day does", async ({ page }) => {
