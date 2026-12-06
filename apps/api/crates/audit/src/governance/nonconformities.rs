@@ -812,7 +812,7 @@ async fn create_atomic(
         }
         (StatusCode::OK, id)
     } else {
-        validate_create_references(&mut **tx, &member.workspace_id, normalized).await?;
+        validate_create_references(tx, &member.workspace_id, normalized).await?;
         let nc_id = sqlx::query_scalar::<_, i64>(
             "INSERT INTO nonconformities (
                  workspace_id, source_kind, internal_audit_id, internal_audit_finding_id,
@@ -905,7 +905,7 @@ async fn create_atomic(
         .map_err(access::unavailable)?;
 
         record_event(
-            &mut **tx,
+            tx,
             &member.workspace_id,
             &member.member_id,
             "nonconformity_created",
@@ -915,7 +915,7 @@ async fn create_atomic(
         (StatusCode::CREATED, nc_id)
     };
 
-    let detail = load_detail(&mut **tx, &member.workspace_id, nc_id, None, None)
+    let detail = load_detail(tx, &member.workspace_id, nc_id, None, None)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     Ok((status, detail))
