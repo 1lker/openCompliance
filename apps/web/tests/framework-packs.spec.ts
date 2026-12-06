@@ -1,7 +1,11 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { packAttributions } from "../src/framework-packs/packAttributions";
 import { scanAccessibility } from "./support/accessibility";
 import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
@@ -807,6 +811,148 @@ test("a requirement names the connectors whose tests would provide its evidence,
   await expect(page.getByRole("region", { name: "Automated tests" }).getByText(NO_AUTOMATED_TEST, { exact: false })).toBeVisible();
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations).toEqual([]);
+});
+
+const levelledEssentialEight: Pack = { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" };
+const levelledGuide: Pack = { ...iso, framework: "tr-big-rehberi", edition: "1.1-2026-03", name: "Bilgi ve İletişim Güvenliği Rehberi" };
+const levelCases = [
+  { pack: levelledEssentialEight, details: { maturityLevels: ["ML1", "ML3"] }, label: "Maturity levels", value: "ML1, ML3" },
+  { pack: levelledGuide, details: { criticalityLevel: "1,2,3" }, label: "Criticality level", value: "1, 2, 3" },
+] satisfies { pack: Pack; details: NonNullable<Requirement["details"]>; label: string; value: string }[];
+
+/** Serves `pack` active with a section, a requirement whose source says `details` and one that says nothing. */
+async function mockLevelledPack(page: Page, pack: Pack, details: unknown) {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  await mockConnectorCoverage(page);
+  const section = requirement("S", "A section", null, "section");
+  const levelled = { ...requirement("R-1", "A levelled requirement", "S", "no_control"), details } as Requirement;
+  const plain = requirement("R-2", "A requirement without levels", "S", "no_control");
+  const requirements = [section, levelled, plain];
+  const noControl = requirements.filter((item) => item.state === "no_control").length;
+  await page.route(`**/api/framework-packs/shipped/${pack.framework}/${pack.edition}/requirements`, (route) => route.fulfill({ json: {
+    access: operator, pack: { ...pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt }, requirementCount: noControl },
+    counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [],
+  } satisfies Gaps }));
+  return (identifier: string) => page.goto(`/frameworks?pack=shipped%2F${pack.framework}%2F${pack.edition}&requirement=${identifier}`);
+}
+
+for (const { pack, details, label, value } of levelCases) {
+  test(`${pack.framework}: a requirement shows the levels its source gives it, and a section or a requirement without any shows none`, async ({ page }) => {
+    const open = await mockLevelledPack(page, pack, details);
+    const levels = page.getByLabel("Requirement levels");
+
+    await open("R-1");
+    await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
+    await expect(levels).toContainText(label);
+    await expect(levels).toContainText(value);
+
+    await open("R-2");
+    await expect(page.getByRole("heading", { name: /R-2 A requirement without levels/ })).toBeVisible();
+    await expect(levels).toHaveCount(0);
+
+    await open("S");
+    await expect(page.getByRole("heading", { name: /S A section/ })).toBeVisible();
+    await expect(levels).toHaveCount(0);
+  });
+}
+
+test("a level of another shape or an empty one shows no levels line, and the requirement still opens", async ({ page }) => {
+  const open = await mockLevelledPack(page, levelledGuide, { criticalityLevel: 1, maturityLevels: "ML1" });
+  await open("R-1");
+  await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
+  await expect(page.getByLabel("Requirement levels")).toHaveCount(0);
+
+  const blank = await mockLevelledPack(page, levelledEssentialEight, { criticalityLevel: " , ", maturityLevels: ["", 3] });
+  await blank("R-1");
+  await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
+  await expect(page.getByLabel("Requirement levels")).toHaveCount(0);
+});
+
+const shippedPacksDir = join(fileURLToPath(new URL("..", import.meta.url)), "../api/framework-packs");
+
+type ShippedPack = {
+  framework: string; edition: string; name: string; sourceEdition?: string; sourceNote: string; licenceNote: string;
+  requirements: (Record<string, unknown> & { identifier: string; title: string; parent?: string; section?: boolean })[];
+};
+
+/** A shipped pack file as the gap view would serve it right after activation: every requirement at `No control`. */
+function shippedGaps(file: string) {
+  const shipped = JSON.parse(readFileSync(join(shippedPacksDir, file), "utf8")) as ShippedPack;
+  const parents = new Set(shipped.requirements.map((item) => item.parent));
+  const requirements = shipped.requirements.map((item): Requirement => {
+    const section = item.section ?? parents.has(item.identifier);
+    const details: Record<string, unknown> = {};
+    if (item.criticalityLevel !== undefined) details.criticalityLevel = item.criticalityLevel;
+    if (item.maturityLevels !== undefined) details.maturityLevels = item.maturityLevels;
+    return {
+      ...requirement(item.identifier, item.title, item.parent ?? null, section ? "section" : "no_control"),
+      ...(Object.keys(details).length ? { details } : {}),
+    };
+  });
+  const noControl = requirements.filter((item) => item.state === "no_control").length;
+  const pack: Pack = {
+    origin: "shipped", framework: shipped.framework, edition: shipped.edition, sourceEdition: shipped.sourceEdition, name: shipped.name,
+    sourceNote: shipped.sourceNote, licenceNote: shipped.licenceNote, requirementCount: noControl, mappedRequirementCount: 0,
+    active: false, activation: null, recorded: null,
+  };
+  return { pack, requirements, noControl };
+}
+
+const newPacks = ["tr-kvkk-6698-2024.json", "tr-big-rehberi-1.1-2026-03.json", "au-essential-eight-2023-11-ism-2026.09.4.json"];
+
+for (const file of newPacks) {
+  test(`${file}: activating the shipped pack opens its requirement tree with every requirement at no control, and its licence note`, async ({ page }) => {
+    const { pack, requirements, noControl } = shippedGaps(file);
+    const state = { active: false };
+    const served = () => ({ ...pack, active: state.active,
+      activation: state.active ? { active: true, recordedByMemberId: operator.memberId, recordedAt } : null });
+    await mockSession(page);
+    await mockConnectorCoverage(page);
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [served()], nextBefore: null } }));
+    const path = `**/api/framework-packs/shipped/${pack.framework}/${pack.edition}`;
+    await page.route(`${path}/activation`, (route) => {
+      state.active = true;
+      return route.fulfill({ json: { access: operator, pack: served() } });
+    });
+    await page.route(`${path}/requirements`, (route) => route.fulfill({ json: {
+      access: operator, pack: served(), counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [],
+    } satisfies Gaps }));
+
+    await page.goto("/?view=frameworks");
+    await page.getByRole("button", { name: `Activate ${pack.name}` }).click();
+    await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
+    await notifications(page).getByRole("link", { name: "View" }).click();
+    await expect(page.getByRole("heading", { name: pack.name, level: 2 })).toBeVisible();
+
+    // The tree lists every entry, and every requirement in it has no control.
+    await expect(page.getByRole("treeitem")).toHaveCount(requirements.length);
+    await expect(page.getByRole("tree").getByText("No control", { exact: true })).toHaveCount(noControl);
+
+    // Opening a requirement shows its detail, with the levels its source gives it.
+    const first = requirements.find((item) => item.state === "no_control")!;
+    const named = new RegExp(`^${first.identifier.replace(/[.()]/g, "\\$&")} `);
+    await page.getByRole("treeitem", { name: named }).click();
+    await expect(page.getByRole("heading", { name: named })).toBeVisible();
+    await expect(page.getByLabel("Requirement levels")).toHaveCount(first.details ? 1 : 0);
+
+    // One line under the title says where the pack is adapted from, and its link opens the full notes.
+    const attribution = packAttributions[pack.framework]!;
+    const line = page.getByRole("button", { name: "Licence note" }).locator("..");
+    for (const part of [attribution.source, attribution.edition, attribution.licence]) await expect(line).toContainText(part);
+    await page.getByRole("button", { name: "Licence note" }).click();
+    const notes = page.getByRole("dialog", { name: "Licence note" });
+    await expect(notes.getByText(pack.licenceNote, { exact: true })).toBeVisible();
+    await expect(notes.getByText(pack.sourceNote, { exact: true })).toBeVisible();
+  });
+}
+
+test("every shipped pack has the short attribution its framework page shows under the title", () => {
+  const frameworks = readdirSync(shippedPacksDir).filter((name) => name.endsWith(".json"))
+    .map((name) => (JSON.parse(readFileSync(join(shippedPacksDir, name), "utf8")) as ShippedPack).framework);
+  expect(frameworks.length).toBeGreaterThan(0);
+  expect(frameworks.filter((framework) => !Object.hasOwn(packAttributions, framework))).toEqual([]);
+  expect(Object.keys(packAttributions).filter((framework) => !frameworks.includes(framework))).toEqual([]);
 });
 
 test("a requirement lists the tests of its mapped controls apart from its automated tests, read again whenever its mapped controls change", { tag: "@matrix" }, async ({ page }) => {

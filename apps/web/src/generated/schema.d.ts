@@ -3556,6 +3556,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog/{ruleId}/settings/{parameter}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeTestSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/custom-rules/{ruleId}/results": {
         parameters: {
             query?: never;
@@ -4045,6 +4061,15 @@ export interface components {
             role?: null | components["schemas"]["Role"];
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
+            /** @description The test whose setting changed, by its rule ID. */
+            testRuleId?: string | null;
+            /** @description The setting that changed, by its key, and its label. */
+            testSetting?: string | null;
+            testSettingAfter?: null | components["schemas"]["TestSettingState"];
+            testSettingBefore?: null | components["schemas"]["TestSettingState"];
+            testSettingLabel?: string | null;
+            /** @description The test's title, from the catalog. */
+            testTitle?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
         };
@@ -4914,7 +4939,7 @@ export interface components {
          * @description What a route requires of an internal member.
          * @enum {string}
          */
-        Capability: "workspace_administration" | "program_management" | "contribution" | "approval";
+        Capability: "workspace_administration" | "program_management" | "contribution" | "approval" | "test_settings";
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
@@ -11498,6 +11523,33 @@ export interface components {
             ruleVersion: string;
             title: string;
         };
+        /**
+         * @description The type of a parameter.
+         * @enum {string}
+         */
+        TestParameterKind: "days" | "names" | "range" | "label";
+        /** @description A parameter's value. Its kind matches the parameter's. */
+        TestParameterValue: {
+            /** Format: int32 */
+            days: number;
+            /** @enum {string} */
+            kind: "days";
+        } | {
+            /** @enum {string} */
+            kind: "names";
+            names: string[];
+        } | {
+            /** @enum {string} */
+            kind: "range";
+            /** Format: int32 */
+            max: number;
+            /** Format: int32 */
+            min: number;
+        } | {
+            /** @enum {string} */
+            kind: "label";
+            label: string;
+        };
         TestPinnedControl: {
             checkId: string;
             controlId: string;
@@ -11528,6 +11580,11 @@ export interface components {
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
             runs: components["schemas"]["TestRun"][];
+            /**
+             * @description The settings the rule judges with, each with where its value comes from. Empty for a rule
+             *     without settings, and for a reviewer, who reads the values recorded on each result.
+             */
+            settings: components["schemas"]["TestSettingView"][];
             /**
              * @description Starter library entries that name this rule and that the workspace has not adopted,
              *     which give intended controls once adopted.
@@ -11593,6 +11650,62 @@ export interface components {
             targetName: string;
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
+        };
+        /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
+        TestSettingChange: {
+            /** @enum {string} */
+            state: "operator";
+            value: components["schemas"]["TestParameterValue"];
+        } | {
+            /** @enum {string} */
+            state: "none";
+        } | {
+            /** @enum {string} */
+            state: "cleared";
+        };
+        /** @description A default and the published source that states it. */
+        TestSettingDefault: {
+            source: string;
+            value: components["schemas"]["TestParameterValue"];
+            version: string;
+        };
+        /** @description Where a parameter's value comes from, as a result records it and the test's page shows it. */
+        TestSettingState: {
+            /** @enum {string} */
+            state: "unset";
+        } | {
+            /** @enum {string} */
+            state: "none";
+        } | {
+            /** @enum {string} */
+            state: "operator";
+            value: components["schemas"]["TestParameterValue"];
+        } | {
+            source: string;
+            /** @enum {string} */
+            state: "default";
+            value: components["schemas"]["TestParameterValue"];
+            version: string;
+        };
+        /** @description One parameter of a test, with its current state. */
+        TestSettingView: {
+            /** @description The state runs judge with from now on. */
+            current: components["schemas"]["TestSettingState"];
+            default: null | components["schemas"]["TestSettingDefault"];
+            description: string;
+            key: string;
+            kind: components["schemas"]["TestParameterKind"];
+            label: string;
+            /** @description What one name of a list is, such as "Google Directory user ID"; empty for other kinds. */
+            nameHint: string;
+            /** Format: date-time */
+            setAt: string | null;
+            setBy: null | components["schemas"]["PersonRef"];
+        };
+        /** @description The settings of one test. */
+        TestSettings: {
+            ruleId: string;
+            settings: components["schemas"]["TestSettingView"][];
         };
         /**
          * @description A starter library entry that names the rule and that the workspace has not adopted:
@@ -31240,7 +31353,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it */
+            /** @description The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings; a reviewer gets no settings and reads the values recorded on each result */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31286,6 +31399,80 @@ export interface operations {
                 };
             };
             /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeTestSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule identifier, such as github.dependabot-critical-within-sla */
+                ruleId: string;
+                /** @description The parameter's key within the rule */
+                parameter: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSettingChange"];
+            };
+        };
+        responses: {
+            /** @description The test's settings after the change. A change that alters the state is recorded in Activity with the state before and after it, and applies from the next run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSettings"];
+                };
+            };
+            /** @description The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member's presets do not grant test_settings, or the request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such test, or the test has no such setting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The setting could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;
