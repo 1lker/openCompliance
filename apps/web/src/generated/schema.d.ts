@@ -2644,6 +2644,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/migrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPlatformMigrations"];
+        put?: never;
+        post: operations["runPlatformMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewPlatformMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPlatformMigration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/my-work": {
         parameters: {
             query?: never;
@@ -5537,6 +5585,8 @@ export interface components {
             createdAt: string;
             createdByMemberId: string;
             evidenceAssignee?: null | components["schemas"]["PersonRef"];
+            /** @description Optional external control code preserved from a platform migration. */
+            externalCode?: string | null;
             id: string;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
@@ -8491,6 +8541,203 @@ export interface components {
             /** @description The presets of an internal member; empty for an external or deactivated member. */
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
+        };
+        /** @description Record counts shared by previews and persisted import reports. */
+        MigrationCounts: {
+            /** Format: int64 */
+            controlDocumentPinsCreated: number;
+            /** Format: int64 */
+            controlDocumentPinsReused: number;
+            /** Format: int64 */
+            controlsCreated: number;
+            /** Format: int64 */
+            controlsReused: number;
+            /** Format: int64 */
+            evidenceDocumentsCreated: number;
+            /** Format: int64 */
+            evidenceDocumentsReused: number;
+            /** Format: int64 */
+            evidenceVersionsCreated: number;
+            /** Format: int64 */
+            evidenceVersionsReused: number;
+            /** Format: int64 */
+            missingLinks: number;
+            /** Format: int64 */
+            outsidePeriodEvidence: number;
+            /** Format: int64 */
+            policiesCreated: number;
+            /** Format: int64 */
+            policiesReused: number;
+            /** Format: int64 */
+            policyControlLinksCreated: number;
+            /** Format: int64 */
+            policyControlLinksReused: number;
+            /** Format: int64 */
+            provenanceOnlyItems: number;
+            /** Format: int64 */
+            requirementMappingsCreated: number;
+            /** Format: int64 */
+            requirementMappingsReused: number;
+            /** Format: int64 */
+            unsupportedItems: number;
+        };
+        /**
+         * @description Category of an unresolved or provenance-only migration finding.
+         * @enum {string}
+         */
+        MigrationFindingCategory: "missing_link" | "unsupported_field" | "unsupported_entity" | "outside_period" | "validation_rejected" | "no_inferred_pass";
+        /**
+         * @description One finding raised in preview (missing link, unsupported field/file/entity, outside period,
+         *     or no-inferred-pass provenance item).
+         */
+        MigrationFindingItem: {
+            category: components["schemas"]["MigrationFindingCategory"];
+            detail: string;
+            /** Format: date */
+            governingDate: string | null;
+            reasonCode: string;
+            sourceEntityType: string;
+            sourceId: string;
+            sourceLabel: string;
+        };
+        /** @description Paged list of past migrations in the workspace (`GET /api/migrations`). */
+        MigrationImportPage: {
+            access: components["schemas"]["Member"];
+            allowedEvidenceTypes: string[];
+            documentStorageAvailable: boolean;
+            imports: components["schemas"]["MigrationImportSummary"][];
+            maxArchiveBytes: number;
+            maxEvidenceFileBytes: number;
+            nextBefore: string | null;
+        };
+        /**
+         * @description Persisted import run status.
+         * @enum {string}
+         */
+        MigrationImportStatus: "completed";
+        /** @description Summary of one persisted platform migration run. */
+        MigrationImportSummary: {
+            /** @description SHA-256 of the imported archive prefixed with `sha256:`. */
+            archiveDigest: string;
+            archiveFileName: string | null;
+            counts: components["schemas"]["MigrationCounts"];
+            defaultClassification: components["schemas"]["Classification"];
+            /** Format: date */
+            defaultNextReviewOn: string;
+            id: string;
+            /** Format: date-time */
+            importedAt: string;
+            importedBy: components["schemas"]["PersonRef"];
+            importedByMemberId: string;
+            includeOutsidePeriodEvidence: boolean;
+            observationPeriod: null | components["schemas"]["MigrationObservationPeriod"];
+            sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+            sourceWorkspaceId: string;
+            sourceWorkspaceName: string | null;
+            status: components["schemas"]["MigrationImportStatus"];
+        };
+        /**
+         * @description Whether a persisted link in a migration report was created or reused by that import run.
+         * @enum {string}
+         */
+        MigrationLinkDisposition: "created" | "reused";
+        /** @description Selected observation period applied to migrated evidence dates using `EvidenceWindow` semantics. */
+        MigrationObservationPeriod: {
+            /** @enum {string} */
+            kind: "period";
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodUntil: string;
+        } | {
+            /** Format: date */
+            asOfOn: string;
+            /** @enum {string} */
+            kind: "as_of";
+        };
+        /** @description One record or link that will be preserved during migration preview. */
+        MigrationPreviewPreservedItem: {
+            action: components["schemas"]["MigrationRecordAction"];
+            contentDigest: string | null;
+            detail: string | null;
+            existingTargetId: string | null;
+            /** Format: date */
+            governingDate: string | null;
+            label: string;
+            sourceCode: string | null;
+            sourceEntityType: string;
+            sourceId: string;
+            sourceVersion: string | null;
+            targetEntityType: string;
+        };
+        /** @description Dry-run preview returned by `POST /api/migrations/preview`. */
+        MigrationPreviewResponse: {
+            access: components["schemas"]["Member"];
+            alreadyImported: boolean;
+            /** @description SHA-256 of the uploaded archive prefixed with `sha256:`. */
+            archiveDigest: string;
+            archiveFileName: string | null;
+            counts: components["schemas"]["MigrationCounts"];
+            defaultClassification: components["schemas"]["Classification"];
+            /** Format: date */
+            defaultNextReviewOn: string;
+            existingImportId: string | null;
+            includeOutsidePeriodEvidence: boolean;
+            missingLinks: components["schemas"]["MigrationFindingItem"][];
+            observationPeriod: null | components["schemas"]["MigrationObservationPeriod"];
+            outsidePeriodEvidence: components["schemas"]["MigrationFindingItem"][];
+            preservedRecords: components["schemas"]["MigrationPreviewPreservedItem"][];
+            provenanceOnlyItems: components["schemas"]["MigrationFindingItem"][];
+            sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+            sourceWorkspaceId: string;
+            sourceWorkspaceName: string | null;
+            unsupportedItems: components["schemas"]["MigrationFindingItem"][];
+        };
+        /**
+         * @description Whether a preserved item will be newly created or reused from an earlier import.
+         * @enum {string}
+         */
+        MigrationRecordAction: "create" | "reuse";
+        /** @description Persisted post-import report (`POST /api/migrations` and `GET /api/migrations/{id}`). */
+        MigrationReportResponse: {
+            access: components["schemas"]["Member"];
+            alreadyImported: boolean;
+            import: components["schemas"]["MigrationImportSummary"];
+            nextAfterLinkId: string | null;
+            nextAfterUnresolvedId: string | null;
+            sourceLinks: components["schemas"]["MigrationSourceLink"][];
+            unresolvedItems: components["schemas"]["MigrationUnresolvedItem"][];
+        };
+        /** @description One migrated record link in a persisted post-import report. */
+        MigrationSourceLink: {
+            contentDigest: string | null;
+            disposition: components["schemas"]["MigrationLinkDisposition"];
+            id: string;
+            sourceCode: string | null;
+            sourceEntityType: string;
+            sourceId: string;
+            sourceLabel: string;
+            sourceVersion: string | null;
+            targetEntityType: string;
+            targetId: string;
+            targetVersionOrRevision: string | null;
+        };
+        /**
+         * @description Supported source platform for migration imports.
+         * @enum {string}
+         */
+        MigrationSourcePlatform: "ciso_assistant";
+        /** @description One unresolved or provenance-only item in a persisted post-import report. */
+        MigrationUnresolvedItem: {
+            category: components["schemas"]["MigrationFindingCategory"];
+            detail: string;
+            /** Format: date */
+            governingDate: string | null;
+            id: string;
+            reasonCode: string;
+            sourceEntityType: string;
+            sourceId: string;
+            sourceLabel: string;
         };
         MyWork: {
             access: components["schemas"]["Member"];
@@ -25951,6 +26198,378 @@ export interface operations {
                 };
             };
             /** @description Role could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPlatformMigrations: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Page size from 1 to 100. Defaults to 30. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Past platform migrations in the workspace, newest first, with upload and evidence store limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationImportPage"];
+                };
+            };
+            /** @description Invalid page cursor or limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migrations unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migrations could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runPlatformMigration: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this migration request */
+                requestId: string;
+                /** @description Source compliance platform (ciso_assistant) */
+                sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+                /** @description Original archive file name for display */
+                fileName?: string;
+                /** @description First included UTC date of an operating observation period */
+                periodFrom?: string;
+                /** @description First excluded UTC date of an operating observation period */
+                periodUntil?: string;
+                /** @description Point-in-time UTC cutoff */
+                asOfOn?: string;
+                /** @description Classification assigned to imported evidence documents; defaults to confidential */
+                defaultClassification?: components["schemas"]["Classification"];
+                /** @description Next review date assigned to imported controls; defaults to today UTC */
+                defaultNextReviewOn?: string;
+                /** @description Whether evidence outside the observation period is still imported; defaults to false */
+                includeOutsidePeriodEvidence?: boolean;
+                /** @description Optional sha256:<64-hex> digest from preview; import is refused with 409 if the archive changed */
+                expectedArchiveDigest?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full */
+        requestBody: {
+            content: {
+                "application/gzip": number[];
+            };
+        };
+        responses: {
+            /** @description Identical archive and options (or exact requestId) were already imported; returns the persisted report with zero duplicate records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationReportResponse"];
+                };
+            };
+            /** @description Migration completed and persisted report recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationReportResponse"];
+                };
+            };
+            /** @description Invalid parameters, empty archive, or malformed/unsafe archive */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace or migrations unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different inputs, or archive digest differs from preview */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Archive exceeds the upload or bounded decompression size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migration could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is required for evidence files in this archive */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewPlatformMigration: {
+        parameters: {
+            query: {
+                /** @description Source compliance platform (ciso_assistant) */
+                sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+                /** @description Original archive file name for display */
+                fileName?: string;
+                /** @description First included UTC date of an operating observation period; requires periodUntil, not with asOfOn */
+                periodFrom?: string;
+                /** @description First excluded UTC date of an operating observation period; requires periodFrom, not with asOfOn */
+                periodUntil?: string;
+                /** @description Point-in-time UTC cutoff (evidence dated on or before this date); not with periodFrom/periodUntil */
+                asOfOn?: string;
+                /** @description Classification assigned to imported evidence documents; defaults to confidential */
+                defaultClassification?: components["schemas"]["Classification"];
+                /** @description Next review date assigned to imported controls; defaults to today UTC */
+                defaultNextReviewOn?: string;
+                /** @description Whether evidence dated outside the observation period would still be imported; defaults to false */
+                includeOutsidePeriodEvidence?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full */
+        requestBody: {
+            content: {
+                "application/gzip": number[];
+            };
+        };
+        responses: {
+            /** @description Dry-run preview naming preserved records, missing links, unsupported fields and files, outside-period evidence, and provenance-only items; zero mutations performed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationPreviewResponse"];
+                };
+            };
+            /** @description Invalid options, empty archive, or malformed/unsafe CISO Assistant archive */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migrations unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Archive exceeds the upload or bounded decompression size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Preview could not be computed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPlatformMigration: {
+        parameters: {
+            query?: {
+                /** @description Maximum sourceLinks and unresolvedItems per page (1 to 500, default 200) */
+                limit?: number;
+                /** @description Use nextAfterLinkId from the preceding page */
+                afterLinkId?: string;
+                /** @description Use nextAfterUnresolvedId from the preceding page */
+                afterUnresolvedId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Migration import ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persisted post-import report linking migrated records to source IDs and giving the reason for every unresolved item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationReportResponse"];
+                };
+            };
+            /** @description Invalid migration ID, limit, or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migration import not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migration report could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
