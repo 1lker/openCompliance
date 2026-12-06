@@ -3,7 +3,8 @@ import type { components } from "../generated/schema";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 
 export type Vendor = components["schemas"]["Vendor"];
-export type VendorPage = components["schemas"]["VendorPage"];
+export type VendorOwnerRef = components["schemas"]["PersonRef"];
+export type VendorPage = Omit<components["schemas"]["VendorPage"], "owners"> & { owners?: VendorOwnerRef[] };
 export type VendorDetail = components["schemas"]["VendorDetail"];
 export type VendorReview = components["schemas"]["VendorReview"];
 export type VendorFinding = components["schemas"]["VendorFinding"];
@@ -43,6 +44,13 @@ export const examinedKindNouns: Record<ExaminedKind, string> = {
   report: "a report",
   questionnaire: "a questionnaire",
   certificate: "a certificate with its document",
+};
+
+export const statusLabels: Record<VendorStatus, string> = {
+  proposed: "Proposed",
+  approved: "Approved",
+  in_use: "In use",
+  ended: "Ended",
 };
 
 export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };
@@ -95,6 +103,9 @@ function timed(signal: AbortSignal): AbortSignal {
 export interface VendorQuery {
   view: VendorView;
   search: string;
+  status?: readonly VendorStatus[];
+  tier?: readonly (VendorTier | "none")[];
+  owner?: readonly string[];
   catalogVendorId?: string;
 }
 
@@ -102,6 +113,9 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   const params = new URLSearchParams();
   if (query.view !== "all") params.set("view", query.view);
   if (query.search.trim()) params.set("search", query.search.trim());
+  if (query.status && query.status.length > 0) params.set("status", query.status.join(","));
+  if (query.tier && query.tier.length > 0) params.set("tier", query.tier.join(","));
+  if (query.owner && query.owner.length > 0) params.set("owner", query.owner.join(","));
   if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
   if (before) params.set("before", before);
   const suffix = params.size > 0 ? `?${params}` : "";
