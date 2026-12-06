@@ -1,4 +1,5 @@
 use axum::{Json, extract::State, http::HeaderMap};
+use sqlx::{Postgres, Transaction};
 
 use super::{
     Coverage,
@@ -6,7 +7,8 @@ use super::{
     store,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access,
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
     control_register::starter_controls::library,
     github_routes,
     test_catalog::{SHIPPED, direct},
@@ -40,25 +42,71 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let coverage = coverage(
+        &state,
+        &mut tx,
+        member,
+        Configs {
+            google_cloud,
+            azure,
+            aws,
+            okta,
+            google_workspace,
+            entra,
+            rippling,
+        },
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(coverage))
+}
+
+/// The deployment's connector settings a coverage read takes from the request.
+pub(crate) struct Configs {
+    pub(crate) google_cloud: GoogleCloudConfig,
+    pub(crate) azure: AzureConfig,
+    pub(crate) aws: AwsConfig,
+    pub(crate) okta: OktaConfig,
+    pub(crate) google_workspace: GoogleWorkspaceConfig,
+    pub(crate) entra: EntraConfig,
+    pub(crate) rippling: RipplingConfig,
+}
+
+/// The workspace's connector coverage, read in the guard's transaction: the route's answer, and
+/// each connector's state for the setup checklist.
+pub(crate) async fn coverage(
+    state: &AppState,
+    tx: &mut Transaction<'static, Postgres>,
+    member: Member,
+    Configs {
+        google_cloud,
+        azure,
+        aws,
+        okta,
+        google_workspace,
+        entra,
+        rippling,
+    }: Configs,
+) -> Result<Coverage, ApiFailure> {
     let library = library::shipped()?;
     let direct = direct::shipped()?;
     let sources = sources(
-        &state,
+        state,
         &google_cloud,
         azure.clone(),
         &aws,
         entra.clone(),
         &okta,
         &rippling,
-        &mut tx,
+        tx,
         &member.workspace_id,
     )
     .await?;
-    let github = github_routes::connection(&state)
+    let github = github_routes::connection(state)
         .filter(|connection| connection.workspace() == member.workspace_id)
         .map(|connection| connection.installation_id());
     let configured = Configured::read(
-        &mut tx,
+        tx,
         &member.workspace_id,
         github,
         &google_cloud,
@@ -71,17 +119,7 @@ pub async fn read(
     )
     .await
     .map_err(access::unavailable)?;
-    let coverage = store::read(
-        &mut tx,
-        member,
-        &sources,
-        &configured,
-        SHIPPED,
-        library,
-        direct,
-    )
-    .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(coverage))
+    store::read(tx, member, &sources, &configured, SHIPPED, library, direct)
+        .await
+        .map_err(access::unavailable)
 }

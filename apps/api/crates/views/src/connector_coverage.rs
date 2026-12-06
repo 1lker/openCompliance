@@ -29,6 +29,8 @@ pub mod routes;
 mod scopes;
 mod store;
 
+pub(crate) use scopes::GoogleWorkspaceConfig;
+
 /// Where a connector stands for the workspace. A connector that is not set up, has never run or is
 /// failing has no test that counts as coverage; a degraded one still counts each test whose own
 /// latest result read its whole scope.
@@ -46,6 +48,15 @@ pub enum ConnectorState {
     Degraded,
     /// Access was refused, the credential is invalid or the source is unreachable.
     Failing,
+}
+
+impl Coverage {
+    /// Each connector the release supports, with where it stands for the workspace.
+    pub(crate) fn connector_states(&self) -> impl Iterator<Item = (Provider, ConnectorState)> + '_ {
+        self.connectors
+            .iter()
+            .map(|connector| (connector.provider, connector.state))
+    }
 }
 
 impl ConnectorState {
