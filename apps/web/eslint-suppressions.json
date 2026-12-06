@@ -84,11 +84,6 @@
       "count": 1
     }
   },
-  "src/members/OneTimeCodeDialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/policies/PolicyRevisionView.tsx": {
     "no-restricted-syntax": {
       "count": 2
