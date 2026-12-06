@@ -686,3 +686,128 @@ async fn reassigning_three_requests_at_once_moves_them_to_the_new_owners_my_work
     let (status, _) = call(&app, REASSIGN, Some(&reviewer), Some(batch)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+/// A framework pack with one requirement mapped to `control`, active or deactivated after it was
+/// activated. Returns the pack ID.
+async fn mapped_pack(
+    pool: &PgPool,
+    workspace: &str,
+    edition: &str,
+    control: &str,
+    active: bool,
+) -> String {
+    let pack: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_packs (workspace_id,origin,framework,edition,name,source_note,
+             licence_note,content_digest,recorded_by_member_id,request_id)
+         VALUES ($1,'custom','soc2',$2,'SOC 2 ' || $2,'Northwind import','Internal use',
+             repeat('a',64),'operator','pack-' || $2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(edition)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let requirement: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+         VALUES ($1,$2,0,'CC6.1','Logical access') RETURNING id",
+    )
+    .bind(workspace)
+    .bind(pack)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+             control_revision,mapped_by_member_id,request_id)
+         VALUES ($1,$2,$3::bigint,1,'operator','map-' || $4)",
+    )
+    .bind(workspace)
+    .bind(requirement)
+    .bind(control)
+    .bind(edition)
+    .execute(pool)
+    .await
+    .unwrap();
+    for (index, state) in std::iter::once(true)
+        .chain((!active).then_some(false))
+        .enumerate()
+    {
+        sqlx::query(
+            "INSERT INTO framework_pack_activations (workspace_id,pack_id,active,recorded_by_member_id,request_id)
+             VALUES ($1,$2,$3,'operator','activation-' || $4 || '-' || $5)",
+        )
+        .bind(workspace)
+        .bind(pack)
+        .bind(state)
+        .bind(edition)
+        .bind(index.to_string())
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    pack.to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_framework_filter_and_requirements_follow_only_active_frameworks() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator,
+        today,
+    };
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let mapped_active = fixture.control("active-mapped", "Access reviews").await;
+    let mapped_retired = fixture.control("retired-mapped", "Backups").await;
+    let in_active = fixture
+        .request(&mapped_active, "in-active", "operator", due)
+        .await;
+    let in_retired = fixture
+        .request(&mapped_retired, "in-retired", "operator", due)
+        .await;
+    let active = mapped_pack(&pool, &workspace, "2017", &mapped_active, true).await;
+    let retired = mapped_pack(&pool, &workspace, "2022", &mapped_retired, false).await;
+
+    let all = fixture.register("").await;
+    assert_eq!(
+        all["frameworks"],
+        json!([{"id":active,"name":"SOC 2 2017"}]),
+        "{all}"
+    );
+    let requirements = |key: &(String, String)| {
+        all["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|request| request["id"] == key.1.as_str())
+            .map(|request| request["requirements"].clone())
+            .unwrap()
+    };
+    assert_eq!(
+        requirements(&in_active),
+        json!([{"packId":active,"framework":"SOC 2 2017","identifier":"CC6.1"}])
+    );
+    assert_eq!(requirements(&in_retired), json!([]));
+    let by_active = fixture.register(&format!("?framework={active}")).await;
+    assert_eq!(keys(&by_active), std::slice::from_ref(&in_active));
+    assert_eq!(by_active["counts"]["total"], 1);
+    // A deactivated framework matches nothing, as if it were not offered.
+    let by_retired = fixture.register(&format!("?framework={retired}")).await;
+    assert_eq!(keys(&by_retired), Vec::<(String, String)>::new());
+    assert_eq!(by_retired["counts"]["total"], 0);
+    let both = fixture
+        .register(&format!("?framework={active},{retired}"))
+        .await;
+    assert_eq!(keys(&both), std::slice::from_ref(&in_active));
+}

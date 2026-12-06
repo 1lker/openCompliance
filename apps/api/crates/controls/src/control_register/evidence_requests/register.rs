@@ -331,8 +331,9 @@ fn register_sql() -> String {
                     SELECT 1 FROM framework_requirement_mappings mapping
                     JOIN framework_pack_requirements requirement
                       ON (requirement.workspace_id,requirement.id)=(mapping.workspace_id,mapping.requirement_id)
+                    JOIN framework_packs pack ON (pack.workspace_id,pack.id)=(requirement.workspace_id,requirement.pack_id)
                     WHERE (mapping.workspace_id,mapping.control_id)=(classified.workspace_id,classified.control_id)
-                      AND requirement.pack_id=ANY($5)))
+                      AND pack.id=ANY($5) AND {PACK_ACTIVE}))
          ), matching AS MATERIALIZED (
             SELECT filtered.* FROM filtered WHERE $6::text[] IS NULL OR filtered.state=ANY($6)
          ), page AS MATERIALIZED (
@@ -398,7 +399,7 @@ fn register_sql() -> String {
     params(
         ("state"=Option<String>,Query,description="Comma-separated states: collected, due_soon, overdue, stale, never_provided"),
         ("owner"=Option<String>,Query,description="Comma-separated member IDs; none for requests whose assignee may no longer be asked"),
-        ("framework"=Option<String>,Query,description="Comma-separated framework pack IDs"),
+        ("framework"=Option<String>,Query,description="Comma-separated IDs of active framework packs"),
         ("control"=Option<String>,Query,description="Comma-separated control IDs"),
         ("afterDueOn"=Option<String>,Query,description="Due date from nextAfter"),
         ("afterControlId"=Option<String>,Query,description="Control ID from nextAfter"),
