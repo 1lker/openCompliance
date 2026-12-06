@@ -5200,3 +5200,367 @@ async fn p2_283_41_powershell_insufficient_negated_or_unrelated_xpath_still_fail
         );
     }
 }
+
+fn vm_less_defender_mock(now: DateTime<Utc>, pricings: Value) -> MockFetch {
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Network/networkInterfaces",
+        collect::NETWORK_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Network/publicIPAddresses",
+        collect::NETWORK_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        pricings,
+    );
+    mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([]),
+    );
+    mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+    mock
+}
+
+#[tokio::test]
+async fn p2_283_42_vm_less_cloudposture_disabled_container_va_fails_coverage_and_sla_insufficient()
+{
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    // Scenario 1: VM-less subscription with CloudPosture Standard disabling
+    // ContainerRegistriesVulnerabilityAssessments, VirtualMachines/Containers Free,
+    // no Update Manager records, and no Defender assessments.
+    let disabled_pricings = json!([
+        { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+        { "name": "Containers", "properties": { "pricingTier": "Free" } },
+        {
+            "name": "CloudPosture",
+            "properties": {
+                "pricingTier": "Standard",
+                "extensions": [{
+                    "name": "ContainerRegistriesVulnerabilityAssessments",
+                    "isEnabled": "False"
+                }]
+            }
+        }
+    ]);
+    let mock = vm_less_defender_mock(now, disabled_pricings.clone());
+    let res = evaluate_all(&mock, &params, now).await;
+
+    let coverage = find_rule(
+        &res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(
+        coverage.outcome(),
+        Outcome::Failed,
+        "VM-less CloudPosture Standard with disabled ContainerRegistriesVulnerabilityAssessments must fail scanning coverage"
+    );
+    assert_unique_observation_keys(coverage);
+    assert!(
+        coverage.observations().iter().any(|obs| {
+            obs.key == "extension-cloudposture-containerregistriesvulnerabilityassessments"
+                && obs.detail.contains("CloudPosture")
+                && obs
+                    .detail
+                    .contains("ContainerRegistriesVulnerabilityAssessments")
+        }),
+        "scanning coverage must record the disabled CloudPosture container VA extension; got: {:?}",
+        coverage.observations()
+    );
+
+    let sla = find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA);
+    assert_eq!(
+        sla.outcome(),
+        Outcome::InsufficientEvidence,
+        "VM-less subscription with only disabled CloudPosture container VA must return InsufficientEvidence for SLA"
+    );
+    assert!(
+        sla.observations()
+            .iter()
+            .any(|obs| obs.key == "scanner-inactive"),
+        "SLA must explain that no active scanner is enabled; got: {:?}",
+        sla.observations()
+    );
+
+    // Duplicate disabled CloudPosture container VA entries must deduplicate observation keys.
+    let duplicate_disabled = json!([
+        { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+        { "name": "Containers", "properties": { "pricingTier": "Free" } },
+        {
+            "name": "CloudPosture",
+            "properties": {
+                "pricingTier": "Standard",
+                "extensions": [
+                    { "name": "ContainerRegistriesVulnerabilityAssessments", "isEnabled": "False" },
+                    { "name": "containerregistriesvulnerabilityassessments", "isEnabled": "False" }
+                ]
+            }
+        }
+    ]);
+    let dup_mock = vm_less_defender_mock(now, duplicate_disabled);
+    let dup_res = evaluate_all(&dup_mock, &params, now).await;
+    let dup_cov = find_rule(
+        &dup_res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(dup_cov.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(dup_cov);
+    assert_eq!(
+        dup_cov
+            .observations()
+            .iter()
+            .filter(|obs| {
+                obs.key == "extension-cloudposture-containerregistriesvulnerabilityassessments"
+            })
+            .count(),
+        1,
+        "disabled CloudPosture container VA extension must be deduplicated"
+    );
+
+    // When a scan source has a read gap, disabled extensions must yield InsufficientEvidence rather
+    // than Failed or Passed.
+    let mut gapped = vm_less_defender_mock(now, disabled_pricings);
+    gapped.set_graph(
+        "patchassessmentresults'",
+        Err(SourceError::PermissionDenied),
+    );
+    let gapped_res = evaluate_all(&gapped, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &gapped_res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::InsufficientEvidence,
+        "scan read gap must keep VM-less scanning coverage at InsufficientEvidence"
+    );
+    assert_eq!(
+        find_rule(&gapped_res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::InsufficientEvidence,
+        "scan read gap must keep VM-less SLA at InsufficientEvidence"
+    );
+}
+
+#[tokio::test]
+async fn p2_283_42_vm_less_paid_plan_without_active_scanner_is_insufficient_not_passed() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    // Scenario 2: VM-less subscription with only VirtualMachines Standard P1 or CloudPosture
+    // Standard with no enabled VA extension, no Update Manager scans, and no Defender assessments.
+    let cases = [
+        (
+            "VirtualMachines Standard P1 only",
+            json!([
+                {
+                    "name": "VirtualMachines",
+                    "properties": { "pricingTier": "Standard", "subPlan": "P1" }
+                },
+                { "name": "Containers", "properties": { "pricingTier": "Free" } },
+                { "name": "CloudPosture", "properties": { "pricingTier": "Free" } }
+            ]),
+        ),
+        (
+            "CloudPosture Standard with no enabled VA extension",
+            json!([
+                { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+                { "name": "Containers", "properties": { "pricingTier": "Free" } },
+                {
+                    "name": "CloudPosture",
+                    "properties": { "pricingTier": "Standard", "extensions": [] }
+                }
+            ]),
+        ),
+    ];
+
+    for (label, pricings) in cases {
+        let mock = vm_less_defender_mock(now, pricings);
+        let res = evaluate_all(&mock, &params, now).await;
+
+        let coverage = find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+        );
+        assert_eq!(
+            coverage.outcome(),
+            Outcome::InsufficientEvidence,
+            "VM-less subscription ({label}) must return InsufficientEvidence, never Passed, for scanning coverage"
+        );
+        assert!(
+            coverage
+                .observations()
+                .iter()
+                .any(|obs| obs.key == "scanner-inactive"),
+            "VM-less scanning coverage ({label}) must include a clear observation; got: {:?}",
+            coverage.observations()
+        );
+
+        let sla = find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA);
+        assert_eq!(
+            sla.outcome(),
+            Outcome::InsufficientEvidence,
+            "VM-less subscription ({label}) must return InsufficientEvidence, never Passed, for SLA"
+        );
+        assert!(
+            sla.observations()
+                .iter()
+                .any(|obs| obs.key == "scanner-inactive"),
+            "VM-less SLA ({label}) must include a clear observation; got: {:?}",
+            sla.observations()
+        );
+    }
+
+    // An unhealthy assessment on a VM-less subscription with VirtualMachines P1 must keep Failed.
+    let mut unhealthy_mock = vm_less_defender_mock(
+        now,
+        json!([
+            {
+                "name": "VirtualMachines",
+                "properties": { "pricingTier": "Standard", "subPlan": "P1" }
+            },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } },
+            { "name": "CloudPosture", "properties": { "pricingTier": "Free" } }
+        ]),
+    );
+    unhealthy_mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([{
+            "name": "va-registry",
+            "properties": {
+                "displayName": "Container registries should have vulnerability assessment enabled",
+                "status": { "code": "Unhealthy" }
+            }
+        }]),
+    );
+    let unhealthy_res = evaluate_all(&unhealthy_mock, &params, now).await;
+    let unhealthy_cov = find_rule(
+        &unhealthy_res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(
+        unhealthy_cov.outcome(),
+        Outcome::Failed,
+        "existing unhealthy VA assessment failure must stand on VM-less subscriptions"
+    );
+    assert!(
+        !unhealthy_cov
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "scanner-inactive"),
+        "already-failed unhealthy assessment must not append scanner-inactive; got: {:?}",
+        unhealthy_cov.observations()
+    );
+}
+
+#[tokio::test]
+async fn p2_283_42_vm_less_cloudposture_enabled_container_va_activates_non_vm_coverage() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    // Scenario 3: VM-less subscription with CloudPosture Standard and
+    // ContainerRegistriesVulnerabilityAssessments="True" (no AgentlessVmScanning).
+    let enabled_pricings = json!([
+        { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+        { "name": "Containers", "properties": { "pricingTier": "Free" } },
+        {
+            "name": "CloudPosture",
+            "properties": {
+                "pricingTier": "Standard",
+                "extensions": [{
+                    "name": "ContainerRegistriesVulnerabilityAssessments",
+                    "isEnabled": "True"
+                }]
+            }
+        }
+    ]);
+    let mock = vm_less_defender_mock(now, enabled_pricings.clone());
+    let res = evaluate_all(&mock, &params, now).await;
+
+    let coverage = find_rule(
+        &res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(
+        coverage.outcome(),
+        Outcome::Passed,
+        "VM-less CloudPosture Standard with enabled ContainerRegistriesVulnerabilityAssessments must pass scanning coverage"
+    );
+    assert!(
+        coverage
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "scanner-active"),
+        "VM-less scanning coverage must explicitly record active Defender plan coverage; got: {:?}",
+        coverage.observations()
+    );
+
+    let sla = find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA);
+    assert_eq!(
+        sla.outcome(),
+        Outcome::Passed,
+        "VM-less CloudPosture Standard with enabled ContainerRegistriesVulnerabilityAssessments must not degrade SLA to InsufficientEvidence"
+    );
+    assert!(
+        !sla.observations()
+            .iter()
+            .any(|obs| obs.key == "scanner-inactive"),
+        "SLA must not report scanner-inactive when CloudPosture container VA is enabled; got: {:?}",
+        sla.observations()
+    );
+
+    // Guard: enabling ContainerRegistriesVulnerabilityAssessments on CloudPosture must NOT enable
+    // VM agentless coverage when VMs are present without AgentlessVmScanning or other VM scanners.
+    let mut with_vms = compliant_mock(now);
+    with_vms.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        enabled_pricings,
+    );
+    with_vms.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    with_vms.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([]),
+    );
+    with_vms.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    with_vms.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+    let vm_res = evaluate_all(&with_vms, &params, now).await;
+    assert_eq!(
+        find_rule(
+            &vm_res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE
+        )
+        .outcome(),
+        Outcome::Failed,
+        "CloudPosture ContainerRegistriesVulnerabilityAssessments must not satisfy VM scanning coverage"
+    );
+    assert_eq!(
+        find_rule(&vm_res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+        Outcome::InsufficientEvidence,
+        "CloudPosture ContainerRegistriesVulnerabilityAssessments must not satisfy VM SLA scanner coverage"
+    );
+}
