@@ -359,7 +359,8 @@ mod tests {
             direct_codes(rule.rule.id),
             codes(&[
                 ("aicpa-soc2-security", "CC8.1"),
-                ("iso-iec-27001", "A.8.29")
+                ("iso-iec-27001", "A.8.29"),
+                ("tr-big-rehberi", "3.2.6.7")
             ])
         );
 
@@ -369,7 +370,8 @@ mod tests {
             direct_codes("email-domain-spf-record-published"),
             codes(&[
                 ("aicpa-soc2-security", "CC6.7"),
-                ("iso-iec-27001", "A.5.14")
+                ("iso-iec-27001", "A.5.14"),
+                ("tr-big-rehberi", "3.1.4.8")
             ])
         );
     }
@@ -410,6 +412,21 @@ mod tests {
                 .of("azure-defender-alert-notifications")
                 .is_empty()
         );
+        // Checks next to a measure of the guide that do not read it: GuardDuty and the Defender
+        // plans detect threats but are no log analysis tool (3.1.8.7), a block volume snapshot, a
+        // machine image or a message queue is not a database or data store (3.2.7.3), and a
+        // network named "default" says nothing of what it exposes to the internet (3.1.6.8).
+        for (rule, code) in [
+            ("aws-guardduty-enabled", "3.1.8.7"),
+            ("azure-defender-plans-enabled", "3.1.8.7"),
+            ("aws-ec2-ebs-snapshots-not-public", "3.2.7.3"),
+            ("aws-ec2-no-public-amis", "3.2.7.3"),
+            ("aws-sqs-queue-policy-not-public", "3.2.7.3"),
+            ("google-cloud.no-default-network", "3.1.6.8"),
+        ] {
+            let guide = ("tr-big-rehberi".to_owned(), code.to_owned());
+            assert!(!direct_codes(rule).contains(&guide), "{rule}: {code}");
+        }
     }
 
     #[test]
@@ -432,6 +449,8 @@ mod tests {
                 ("iso-iec-27001", "A.5.17"),
                 ("iso-iec-27001", "A.8.12"),
                 ("eu-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("tr-big-rehberi", "3.2.1.7"),
             ]
             .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
         );
