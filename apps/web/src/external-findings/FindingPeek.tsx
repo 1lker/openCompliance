@@ -8,7 +8,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -17,8 +17,6 @@ import { WrittenText } from "../ui/WrittenText";
 import { FindingPeekSkeleton } from "./FindingsFeedback";
 import { findingStatus, type DetailState } from "./helpers";
 import type { Finding } from "./transport";
-
-const NARROW_QUERY = "(width < 40rem)";
 
 export interface FindingPeekProps {
   isOpen: boolean;
@@ -59,7 +57,7 @@ export function FindingPeek({
   onRetry,
   onOpenReportDrawer,
 }: FindingPeekProps) {
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const narrow = useIsNarrow();
   const people = useMemberPeople(viewer);
   const details = detailState.kind === "ready" ? detailState.details : undefined;
   const title = details?.title ?? summary?.title ?? "External finding";
@@ -82,12 +80,13 @@ export function FindingPeek({
     </>
   ) : undefined;
 
-  const reportCount = details?.reports.length ?? summary?.reportCount;
-  const reportCountText = reportCount === undefined
+  const reportCountText = !details
     ? undefined
-    : reportCount === 1
-      ? "1 revision"
-      : `${reportCount} revisions`;
+    : details.nextBeforeRevision != null
+      ? `Showing ${details.reports.length} newest`
+      : details.reports.length === 1
+        ? "1 revision"
+        : `${details.reports.length} revisions`;
 
   return (
     <InfoDrawer

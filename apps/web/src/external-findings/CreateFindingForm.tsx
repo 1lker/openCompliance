@@ -1,6 +1,6 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -51,6 +51,12 @@ export function CreateFindingForm({
   onCancel,
 }: CreateFindingFormProps) {
   const formRef = useRef<HTMLFormElement | null>(null);
+  const [touched, setTouched] = useState<{ title?: boolean; scope?: boolean }>({});
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setTouched({});
+  }
   const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
 
   function handleSubmit() {
@@ -80,19 +86,21 @@ export function CreateFindingForm({
         label="Title"
         value={title}
         onChange={onTitleChange}
+        onBlur={() => setTouched((current) => (current.title ? current : { ...current, title: true }))}
         isDisabled={busy}
         description="Concise finding title (1 to 160 characters)."
-        status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
+        status={(submitted || touched.title) && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
       />
       <TextArea
         label="Scope"
         value={scope}
         onChange={onScopeChange}
+        onBlur={() => setTouched((current) => (current.scope ? current : { ...current, scope: true }))}
         isDisabled={busy}
         rows={4}
         maxLength={2000}
         description="Assessment boundaries and systems in scope (1 to 2,000 characters)."
-        status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
+        status={(submitted || touched.scope) && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
       />
       <PersonPicker
         access={access}
