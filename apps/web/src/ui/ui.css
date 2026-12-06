@@ -196,6 +196,36 @@
   overflow-wrap: anywhere;
 }
 
+/* A list row with one trailing action (`RowWithAction`): the action never shrinks or wraps beside the summary. */
+.oc-row-with-action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1-5);
+  min-inline-size: 0;
+}
+
+.oc-row-summary {
+  min-inline-size: 0;
+}
+
+@media (width >= 40rem) {
+  .oc-row-with-action {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-3);
+  }
+
+  .oc-row-summary {
+    flex: 1 1 auto;
+  }
+
+  .oc-row-action {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
 /* A region whose heading row holds only its menu: the title takes the space the menu leaves and wraps inside it. */
 .oc-region-menu-only > .oc-region-header > .oc-region-title-row > :first-child {
   flex: 1 1 0;
@@ -471,6 +501,11 @@
  * DESIGN.md pattern 9: the selection tray sits in the drawer footer above the button, so it never covers the form.
  * The slot passes whatever a screen puts in it to the footer's own stack, and takes no room when it is empty.
  */
+.oc-drawer-content {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 .oc-drawer-footer-slot {
   display: contents;
 }

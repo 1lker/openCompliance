@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectMarked, manifestForm, setAppearance } from "./support/marks";
 import { person } from "./support/people";
-import { emptyReadiness } from "./support/readiness";
+import { emptyReadiness, TODAY_READING } from "./support/readiness";
 
 type OverdueRow = components["schemas"]["OverdueEvidenceRequest"];
 type Pack = components["schemas"]["PackSummary"];
@@ -324,7 +324,7 @@ test("Home, the frameworks list and the framework page show the same readiness f
     json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },
   }));
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/readiness", (route) => route.fulfill({
-    json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness } },
+    json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness }, ...TODAY_READING },
   }));
   await page.goto("/");
   const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByRole("link", { name: /^SOC 2 Security readiness/ });
@@ -878,4 +878,35 @@ test("reads in the dark appearance with every text readable", { tag: "@matrix" }
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("a fix waiting for verification opens its task in place from Home, and verifying it reads the queue again", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const waiting = item({ kind: "remediation_task", primaryAction: "verify_fix", id: "56", checkId: "chk-failed-101", title: "Rotate the deploy key" });
+  let verified = false;
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: { ...myWork, groups: { ...myWork.groups, noDate: group(verified ? [] : [waiting]) } },
+  }));
+  const assignee = person("tomas-reyes", "Tomás Reyes");
+  const fixed = {
+    id: waiting.id, title: waiting.title, sourceKind: "review_disposition", status: "fixed", checkId: waiting.checkId, owner: assignee,
+    dueOn: null, fixDocument: { id: "81", version: 1, title: "Deploy key rotation record" },
+    fixedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), fixedBy: assignee, checkDetail: null,
+  };
+  await page.route(/\/api\/remediations\/56(?:\?|$)/, (route) => route.fulfill({ json: fixed }));
+  const verifications: unknown[] = [];
+  await page.route("**/api/remediations/56/verify", (route) => {
+    verifications.push(route.request().postDataJSON());
+    verified = true;
+    return route.fulfill({ json: { ...fixed, status: "verified", verifiedAt: new Date().toISOString(), verifiedBy: person(operator.memberId, "Example operator") } });
+  });
+
+  await page.goto("/");
+  await queue(page).getByRole("row").filter({ hasText: waiting.title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: waiting.title });
+  await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
+  await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: waiting.title })).toHaveCount(0);
+  expect(verifications).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });

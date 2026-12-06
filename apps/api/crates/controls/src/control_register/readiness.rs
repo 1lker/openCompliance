@@ -20,6 +20,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    custom_rules::check_not_reported,
 };
 
 #[derive(Deserialize)]
@@ -65,7 +66,8 @@ struct ScopeEvidenceControl {
     current_check_outcomes: ScopeCheckOutcomes,
     /// How recent the evidence on the current revision is under the control's schedule.
     freshness: Freshness,
-    /// Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence.
+    /// Fresh (current or due soon) and no pinned check on the current revision failed, lacked
+    /// evidence or passed for a custom rule that is not reported.
     evidenced: bool,
 }
 
@@ -77,6 +79,10 @@ struct ScopeCheckOutcomes {
     insufficient_evidence: i64,
     /// Pinned checks that were not applicable: listed, but never evidence and never a failure.
     not_applicable: i64,
+    /// Pinned checks that passed, but whose custom rule is not reported within its cadence: not
+    /// counted as passed, and they hold their control back from evidenced, as in a framework's
+    /// readiness.
+    not_reported: i64,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -105,9 +111,11 @@ struct FreshnessCounts {
     due_soon: i64,
     stale: i64,
     never_provided: i64,
-    /// Controls counted as evidenced: fresh, with no failed or incomplete pinned check.
+    /// Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned
+    /// check.
     evidenced: i64,
-    /// Fresh controls held back from evidenced by a failed or incomplete pinned check.
+    /// Fresh controls held back from evidenced by a failed, incomplete or not reported pinned
+    /// check.
     check_not_passing: i64,
 }
 
@@ -186,18 +194,22 @@ pub async fn list(
                    linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
                    pinned.passed,pinned.failed,pinned.insufficient_evidence,pinned.not_applicable,
+                   pinned.not_reported,
                    freshness.freshness,freshness.freshness_on,
                    freshness.freshness IN ('current','due_soon')
-                       AND pinned.failed=0 AND pinned.insufficient_evidence=0 AS evidenced
+                       AND pinned.failed=0 AND pinned.insufficient_evidence=0
+                       AND pinned.not_reported=0 AS evidenced
             FROM applicable control
             {freshness}
             CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE link.result<>'not_applicable') AS total,
-                       count(*) FILTER (WHERE link.result='passed') AS passed,
+                       count(*) FILTER (WHERE link.result='passed' AND NOT unreported.value) AS passed,
                        count(*) FILTER (WHERE link.result='failed') AS failed,
                        count(*) FILTER (WHERE link.result='insufficient_evidence') AS insufficient_evidence,
-                       count(*) FILTER (WHERE link.result='not_applicable') AS not_applicable
+                       count(*) FILTER (WHERE link.result='not_applicable') AS not_applicable,
+                       count(*) FILTER (WHERE link.result='passed' AND unreported.value) AS not_reported
                 FROM control_evidence_links link
+                CROSS JOIN LATERAL (SELECT {not_reported} AS value) unreported
                 WHERE control.linked_current AND (link.workspace_id,link.control_id,link.control_revision)=
                     (control.workspace_id,control.id,control.revision)
             ) pinned
@@ -232,7 +244,8 @@ pub async fn list(
                         'passed',COALESCE(sum(passed),0),
                         'failed',COALESCE(sum(failed),0),
                         'insufficientEvidence',COALESCE(sum(insufficient_evidence),0),
-                        'notApplicable',COALESCE(sum(not_applicable),0)
+                        'notApplicable',COALESCE(sum(not_applicable),0),
+                        'notReported',COALESCE(sum(not_reported),0)
                     ),
                     'freshness',jsonb_build_object(
                         'current',count(*) FILTER (WHERE linked_current AND freshness='current'),
@@ -256,7 +269,7 @@ pub async fn list(
                     'hasCurrentCheckEvidence',page.has_check,
                     'currentCheckOutcomes',jsonb_build_object(
                         'passed',page.passed,'failed',page.failed,'insufficientEvidence',page.insufficient_evidence,
-                        'notApplicable',page.not_applicable
+                        'notApplicable',page.not_applicable,'notReported',page.not_reported
                     ),
                     'freshness',jsonb_build_object('state',page.freshness,'date',page.freshness_on),
                     'evidenced',page.evidenced
@@ -270,6 +283,12 @@ pub async fn list(
             "control.id",
             "control.revision",
             "control.definition"
+        ),
+        not_reported = check_not_reported(
+            "link.workspace_id",
+            "link.check_id",
+            "statement_timestamp()",
+            None
         ),
         earlier_evidence = evidence_on(
             "earlier.workspace_id",

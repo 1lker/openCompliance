@@ -11,10 +11,11 @@ import { reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
+import SetupChecklist from "./SetupChecklist";
 
 /**
- * The operator's Home (DESIGN pattern 4): what needs them, most urgent first, then coverage as counts
- * with their totals, then the recent record. The parts that read on their own share one banner under the
+ * The operator's Home (DESIGN pattern 4): the setup checklist while a step of a first audit is still to do, then what
+ * needs them, most urgent first, then coverage as counts with their totals, then the recent record. The parts that read on their own share one banner under the
  * page header, which names the ones that could not be read.
  */
 export default function OperatorHome({
@@ -36,6 +37,9 @@ export default function OperatorHome({
     <HomeReads>
     <VStack gap={6} className="operator-overview-root">
       <HomeReadsBanner />
+      {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
+        <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+      )}
       {!isDemoWorkspace && (
         <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
       )}
