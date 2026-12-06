@@ -64,7 +64,6 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   const [addError, setAddError] = useState("");
   const [task, setTask] = useState<Task>();
   const [roleError, setRoleError] = useState("");
-  const [error, setError] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const seenRequest = useRef(addRequest);
   const members = vm.directory?.members;
@@ -90,7 +89,6 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   }
 
   function act(member: MemberRow, action: MemberAction) {
-    setError("");
     if (action !== "code") toast.clearFailures();
     if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role } });
     else if (action === "presets") setTask({ kind: "presets", member });
@@ -113,10 +111,15 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function reissue(member: MemberRow) {
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => setFocusTarget({ kind: "heading" }))) setError(result.message);
+      if (memberChanged(result, () => setFocusTarget({ kind: "heading" }))) return;
+      if (result.message) {
+        const message = result.code ? result.message : "Could not issue a sign-in code. Try again.";
+        toast.failed(message, result.code ? undefined : { retry: () => void reissue(member) });
+      }
       return;
     }
     if (result.accessCode) {
+      toast.clearFailures();
       setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "menu", memberId: member.memberId } });
     }
   }
@@ -188,16 +191,13 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   return (
     <VStack gap={4}>
-      {vm.status === "error" ? (
+      {vm.status === "error" && (
         <Banner status="error" role="alert"
           title={<Heading level={2}>{vm.current ? "Could not refresh members" : "Could not load that page of members"}</Heading>}
           description={vm.loadedAt
             ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
             : "Showing the last loaded list."}
-          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={() => { setError(""); vm.retry(); }} />} />
-      ) : error && (
-        <Banner status="error" role="alert" title={<Heading level={2}>Could not issue a sign-in code</Heading>}
-          description={error} />
+          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
       )}
       {count === 0 && vm.page === 1 ? (
         <EmptyState title="No members yet" headingLevel={2}
@@ -213,7 +213,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
           )}
           {(vm.page > 1 || vm.hasMore) && (
             <Pagination variant="none" page={vm.page} hasMore={vm.hasMore}
-              onChange={(target) => { setError(""); vm.goTo(target); }}
+              onChange={vm.goTo}
               isDisabled={!vm.settled} label="Member pages" />
           )}
         </VStack>
