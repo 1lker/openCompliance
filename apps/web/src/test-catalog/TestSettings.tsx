@@ -264,12 +264,19 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
       <Text type="supporting" color="secondary">{setting.description}</Text>
     </VStack>
   );
-  const settingCell = (setting: TestSetting) => narrow
-    ? <VStack gap={3}>{about(setting)}{valueCell(setting)}</VStack>
-    : about(setting);
-  const actionsCell = (setting: TestSetting) => (
-    <HStack justify="end"><MoreMenu label={`More actions for ${setting.label.toLowerCase()}`} items={items(setting)} /></HStack>
+  const menu = (setting: TestSetting) => (
+    <MoreMenu label={`More actions for ${setting.label.toLowerCase()}`} items={items(setting)} />
   );
+  // On a narrow screen the menu ends the label's line, so the value and who set it keep the row's whole width.
+  const settingCell = (setting: TestSetting) => narrow
+    ? (
+      <VStack gap={3}>
+        {changes ? <HStack gap={2} justify="between" vAlign="start">{about(setting)}{menu(setting)}</HStack> : about(setting)}
+        {valueCell(setting)}
+      </VStack>
+    )
+    : about(setting);
+  const actionsCell = (setting: TestSetting) => <HStack justify="end">{menu(setting)}</HStack>;
 
   return (
     <Region level={3} headingId="test-settings-heading" title="Settings"
@@ -287,7 +294,7 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
         columns={[
           { key: "label", header: "Setting", renderCell: settingCell },
           ...(narrow ? [] : [{ key: "value", header: "Value", renderCell: valueCell }]),
-          ...(changes ? [{ key: "actions", header: "Actions", width: pixel(72), renderCell: actionsCell }] : []),
+          ...(changes && !narrow ? [{ key: "actions", header: "Actions", width: pixel(72), renderCell: actionsCell }] : []),
         ]}
       />
       {editing && (
