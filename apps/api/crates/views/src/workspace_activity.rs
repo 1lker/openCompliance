@@ -131,6 +131,9 @@ struct ActivityEvent {
     /// Why a request with the API token was refused: expired, revoked or out_of_scope.
     #[serde(skip_serializing_if = "Option::is_none")]
     api_token_refusal: Option<String>,
+    /// Title of the custom rule the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_rule_title: Option<String>,
 }
 
 impl ActivityEvent {
@@ -230,7 +233,8 @@ pub async fn list(
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
                  LIMIT 1) AS github_repository_name,
-                api_token.name AS api_token_name, a.api_token_refusal
+                api_token.name AS api_token_name, a.api_token_refusal,
+                custom_rule.title AS custom_rule_title
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -273,6 +277,8 @@ pub async fn list(
             = (roster_decision.workspace_id, roster_decision.user_id)
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
+         LEFT JOIN custom_rules custom_rule
+           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),

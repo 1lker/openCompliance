@@ -66,7 +66,7 @@ impl Sources {
 }
 
 /// Records the viewer may read. Operators read every record of the workspace.
-const VISIBLE: &str = concat!(
+pub(crate) const VISIBLE: &str = concat!(
     "record.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
     SELECT 1 FROM audit_engagement_checks selection
     JOIN audit_engagements engagement
@@ -183,6 +183,8 @@ pub(crate) struct UnknownRule {
 pub struct Catalog {
     pub(crate) entries: Vec<CatalogEntry>,
     unknown: Vec<UnknownRule>,
+    /// The workspace's custom rules, whose results are self-reported.
+    pub(crate) custom: Vec<crate::custom_rule_view::CustomEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
 }
@@ -601,6 +603,7 @@ pub(crate) async fn catalog(
     Ok(Catalog {
         entries,
         unknown,
+        custom: Vec::new(),
         access: None,
     })
 }

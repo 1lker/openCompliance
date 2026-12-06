@@ -31,7 +31,7 @@ const TOKENS: &str = "/api/api-tokens";
 const STATUS: &str = "/api/v1/status";
 const ACTIVITY: &str = "/api/workspace/activity";
 
-async fn database() -> PgPool {
+pub(crate) async fn database() -> PgPool {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
@@ -54,7 +54,7 @@ fn state(pool: &PgPool, public_demo: bool) -> AppState {
     }
 }
 
-fn app(pool: &PgPool, settings: Option<Settings>) -> Router {
+pub(crate) fn app(pool: &PgPool, settings: Option<Settings>) -> Router {
     let app = crate::app(state(pool, false), Path::new("unused"));
     match settings {
         Some(settings) => app.layer(Extension(settings)),
@@ -96,7 +96,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str) -> 
 
 /// What a request carries to prove who sent it.
 #[derive(Clone, Copy)]
-enum Credentials<'a> {
+pub(crate) enum Credentials<'a> {
     None,
     /// A browser session's cookie, sent from the application's own pages.
     Session(&'a str),
@@ -104,20 +104,20 @@ enum Credentials<'a> {
     Token(&'a str),
 }
 
-struct Answer {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: Value,
-    text: String,
+pub(crate) struct Answer {
+    pub(crate) status: StatusCode,
+    pub(crate) headers: HeaderMap,
+    pub(crate) body: Value,
+    pub(crate) text: String,
 }
 
 impl Answer {
-    fn error(&self) -> &str {
+    pub(crate) fn error(&self) -> &str {
         self.body["error"].as_str().unwrap_or_default()
     }
 }
 
-async fn send(
+pub(crate) async fn send(
     app: &Router,
     method: Method,
     path: &str,
@@ -202,11 +202,11 @@ async fn create(app: &Router, cookie: &str, name: &str) -> (String, String) {
     )
 }
 
-fn secret(value: &str) -> &str {
+pub(crate) fn secret(value: &str) -> &str {
     value.rsplit_once('_').unwrap().1
 }
 
-async fn revoke(app: &Router, cookie: &str, id: &str) -> Answer {
+pub(crate) async fn revoke(app: &Router, cookie: &str, id: &str) -> Answer {
     send(
         app,
         Method::POST,
@@ -250,7 +250,7 @@ fn kinds(events: &[Value]) -> Vec<&str> {
 }
 
 /// Whether the workspace's stored tokens or Activity rows hold `text` anywhere.
-async fn stored(pool: &PgPool, workspace: &str, text: &str) -> bool {
+pub(crate) async fn stored(pool: &PgPool, workspace: &str, text: &str) -> bool {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM api_tokens t
                         WHERE t.workspace_id = $1 AND strpos(to_jsonb(t)::text, $2) > 0)

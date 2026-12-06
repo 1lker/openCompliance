@@ -46,6 +46,9 @@ pub struct ApiTokenRow {
     name: String,
     /// What the token may do, least first.
     scopes: Vec<Scope>,
+    /// The custom rules a token with the push scope may report results for, by identifier; empty
+    /// for a token without it.
+    custom_rules: Vec<TokenCustomRule>,
     /// The start of the token's value, which may be shown: `oct_` and its public part.
     hint: String,
     state: TokenState,
@@ -62,11 +65,22 @@ pub struct ApiTokenRow {
     revoked_by: Option<PersonRef>,
 }
 
+/// A custom rule a token may report results for.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenCustomRule)]
+pub struct TokenCustomRule {
+    id: String,
+    title: String,
+}
+
 #[derive(sqlx::FromRow)]
 struct StoredRow {
     id: String,
     name: String,
     scopes: Vec<String>,
+    #[sqlx(json)]
+    custom_rules: Vec<TokenCustomRule>,
     public_id: String,
     state: TokenState,
     #[sqlx(json)]
@@ -87,6 +101,7 @@ impl From<StoredRow> for ApiTokenRow {
             id: row.id,
             name: row.name,
             scopes,
+            custom_rules: row.custom_rules,
             hint: api_tokens::hint(&row.public_id),
             state: row.state,
             created_by: row.created_by,
@@ -140,6 +155,10 @@ pub struct CreateApiToken {
     name: String,
     /// At least one.
     scopes: Vec<Scope>,
+    /// With the push scope, the identifiers of the custom rules the token may report results for:
+    /// at least one. Without it, none.
+    #[serde(default)]
+    custom_rules: Vec<String>,
     /// The UTC date the token stops working, from its start: after today, and no later than the
     /// deployment allows.
     expires_on: NaiveDate,
@@ -167,6 +186,13 @@ pub struct RevokedApiToken {
 fn row_statement(filter: &str) -> String {
     format!(
         "SELECT t.id::text AS id, t.name, t.scopes, t.public_id,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rule.id, 'title', rule.title)
+                                           ORDER BY rule.id)
+                          FROM api_token_custom_rules granted
+                          JOIN custom_rules rule
+                            ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
+                         '[]'::jsonb) AS custom_rules,
                 CASE WHEN t.revoked_at IS NOT NULL THEN 'revoked'
                      WHEN t.expires_at <= statement_timestamp() THEN 'expired'
                      ELSE 'active' END AS state,
@@ -307,6 +333,8 @@ struct ValidCreate {
     request_id: String,
     name: String,
     scopes: Vec<Scope>,
+    /// Once each, in order.
+    custom_rules: Vec<String>,
     expires_on: NaiveDate,
 }
 
@@ -322,10 +350,18 @@ impl CreateApiToken {
         if scopes.is_empty() {
             return Err(access::invalid());
         }
+        let mut custom_rules = self.custom_rules;
+        custom_rules.sort();
+        custom_rules.dedup();
+        // A push token names the rules it may report for; any other token names none.
+        if scopes.contains(&Scope::PushResults) == custom_rules.is_empty() {
+            return Err(api_error(StatusCode::BAD_REQUEST, "invalid_custom_rules"));
+        }
         Ok(ValidCreate {
             request_id: self.request_id,
             name,
             scopes,
+            custom_rules,
             expires_on: self.expires_on,
         })
     }
@@ -340,11 +376,11 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
     request_body = CreateApiToken,
     responses(
         (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedApiToken),
-        (status = 400, description = "Invalid name, scopes, request ID or expiry: the expiry must be after today", body = ApiError),
+        (status = 400, description = "Invalid name, scopes, custom rules, request ID or expiry: the expiry must be after today, and a token names custom rules exactly when it has the push scope", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 409, description = "The request ID was used for a different request", body = ApiError),
-        (status = 422, description = "The expiry is later than the deployment allows", body = ApiError),
+        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule the token names does not exist in the workspace", body = ApiError),
         (status = 500, description = "The token could not be created", body = ApiError)
     )
 )]
@@ -370,14 +406,31 @@ pub async fn create(
         ));
     }
     let scopes = scope_names(&input.scopes);
+    let known_rules = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM custom_rules WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&input.custom_rules)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if usize::try_from(known_rules).ok() != Some(input.custom_rules.len()) {
+        return Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unknown_custom_rule",
+        ));
+    }
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
-        "SELECT id,
-                name = $4 AND scopes = $5::text[]
-                    AND expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC',
-                last_used_at IS NULL AND revoked_at IS NULL
-         FROM api_tokens
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3
-         FOR UPDATE",
+        "SELECT t.id,
+                t.name = $4 AND t.scopes = $5::text[]
+                    AND t.expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC'
+                    AND ARRAY(SELECT granted.rule_id FROM api_token_custom_rules granted
+                              WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
+                              ORDER BY granted.rule_id COLLATE \"C\") = $7::text[],
+                t.last_used_at IS NULL AND t.revoked_at IS NULL
+         FROM api_tokens t
+         WHERE t.workspace_id = $1 AND t.created_by_member_id = $2 AND t.request_id = $3
+         FOR UPDATE OF t",
     )
     .bind(&actor.workspace_id)
     .bind(&actor.member_id)
@@ -385,6 +438,7 @@ pub async fn create(
     .bind(&input.name)
     .bind(&scopes)
     .bind(input.expires_on)
+    .bind(&input.custom_rules)
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -427,6 +481,16 @@ pub async fn create(
             .bind(&input.request_id)
             .bind(at)
             .fetch_one(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            sqlx::query(
+                "INSERT INTO api_token_custom_rules (workspace_id, token_id, rule_id)
+                 SELECT $1, $2, rule FROM unnest($3::text[]) rule",
+            )
+            .bind(&actor.workspace_id)
+            .bind(id)
+            .bind(&input.custom_rules)
+            .execute(&mut *tx)
             .await
             .map_err(access::unavailable)?;
             record(&mut tx, &actor, id, "api_token_created")

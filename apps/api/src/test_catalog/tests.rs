@@ -305,7 +305,12 @@ fn entry<'a>(catalog: &'a Value, rule_id: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{rule_id} is missing"))
 }
 
-async fn select_for_reviewer(pool: &PgPool, workspace: &str, reviewer: &str, check_id: &str) {
+pub(crate) async fn select_for_reviewer(
+    pool: &PgPool,
+    workspace: &str,
+    reviewer: &str,
+    check_id: &str,
+) {
     let engagement = access::random_token().unwrap();
     for statement in [
         "INSERT INTO audit_engagements
@@ -376,7 +381,7 @@ async fn pin(pool: &PgPool, workspace: &str, control: i64, check_id: &str) {
     .unwrap();
 }
 
-async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+pub(crate) async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> String {
     let control: i64 = sqlx::query_scalar(
         "INSERT INTO program_controls
              (workspace_id, title, objective, scope, owner_member_id, applicability,

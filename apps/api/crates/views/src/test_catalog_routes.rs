@@ -301,7 +301,7 @@ pub(crate) async fn sources(
     operation_id = "listTestCatalog",
     tag = OPENAPI_TAG,
     responses(
-        (status = 200, description = "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules", body = Catalog),
+        (status = 200, description = "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, stored results of unknown rules, and the workspace's custom rules with their self-reported results", body = Catalog),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
@@ -331,6 +331,9 @@ pub async fn list(
     )
     .await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
+        .await
+        .map_err(access::unavailable)?;
+    catalog.custom = crate::custom_rule_view::entries(&mut tx, viewer(&member), None)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;

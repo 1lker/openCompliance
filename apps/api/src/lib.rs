@@ -147,6 +147,12 @@ mod okta_connector {
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
     #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_controls::custom_rules`, with the custom rule tests that drive the router.
+mod custom_rules {
+    pub(crate) use open_compliance_controls::custom_rules::*;
+    #[cfg(test)]
     mod tests;
 }
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
@@ -429,6 +435,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         api_tokens::create,
         api_tokens::revoke,
         open_compliance_views::api_status::read,
+        custom_rules::list,
+        custom_rules::create,
+        open_compliance_views::custom_rule_view::read,
+        custom_rules::push,
         workspace_activity::list,
         control_register::list,
         control_register::policies::list,
@@ -2399,6 +2409,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Token(Scope::ReadStatus),
                 open_compliance_views::api_status::read,
             ),
+        )
+        .route(
+            "/custom-rules",
+            route_guard::get(Members(ADMINISTER_OR_MANAGE_PROGRAM), custom_rules::list)
+                .post(Members(MANAGE_PROGRAM), custom_rules::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-rules/{ruleId}",
+            route_guard::get(
+                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                open_compliance_views::custom_rule_view::read,
+            ),
+        )
+        .route(
+            "/v1/custom-rules/{ruleId}/results",
+            route_guard::post(Token(Scope::PushResults), custom_rules::push)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/workspace/activity",

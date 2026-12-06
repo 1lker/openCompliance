@@ -1,0 +1,772 @@
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use chrono::{Duration, SecondsFormat, Utc};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    access::{self, Role},
+    api_tokens::tests::{Answer, Credentials, app, database, revoke, secret, send, stored},
+    capabilities::Preset,
+    test_catalog::tests::{pin_to_control, select_for_reviewer, sign_in},
+};
+
+const RULES: &str = "/api/custom-rules";
+const TOKENS: &str = "/api/api-tokens";
+const CATALOG: &str = "/api/test-catalog";
+const STATUS: &str = "/api/v1/status";
+const ACTIVITY: &str = "/api/workspace/activity";
+const RULE_A: &str = "backups.restore-tested";
+const RULE_B: &str = "endpoints.disk-encrypted";
+
+fn results_path(rule: &str) -> String {
+    format!("/api/v1/custom-rules/{rule}/results")
+}
+
+/// An operator who administers the workspace and manages its program.
+async fn operator(pool: &PgPool, app: &Router, workspace: &str) -> String {
+    let cookie = sign_in(pool, app, workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind("operator")
+    .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+    .execute(pool)
+    .await
+    .unwrap();
+    cookie
+}
+
+async fn define(app: &Router, cookie: &str, id: &str, cadence_hours: i32) -> Answer {
+    send(
+        app,
+        Method::POST,
+        RULES,
+        Credentials::Session(cookie),
+        Some(json!({
+            "requestId": format!("define-{}", id.replace('.', "-")),
+            "id": id,
+            "title": format!("Rule {id}"),
+            "description": "Restores the latest backup into a scratch environment.",
+            "passesWhen": "The restore finished and the restored data matched.",
+            "failsWhen": "The restore failed or the data did not match.",
+            "cadenceHours": cadence_hours,
+        })),
+    )
+    .await
+}
+
+/// Creates a token with `scopes` and, for the push scope, `rules`; its ID and value.
+async fn token(
+    app: &Router,
+    cookie: &str,
+    name: &str,
+    scopes: &[&str],
+    rules: &[&str],
+) -> (String, String) {
+    let answer = create_token(app, cookie, name, scopes, rules).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    (
+        answer.body["token"]["id"].as_str().unwrap().to_owned(),
+        answer.body["value"].as_str().unwrap().to_owned(),
+    )
+}
+
+async fn create_token(
+    app: &Router,
+    cookie: &str,
+    name: &str,
+    scopes: &[&str],
+    rules: &[&str],
+) -> Answer {
+    let register = send(app, Method::GET, TOKENS, Credentials::Session(cookie), None).await;
+    send(
+        app,
+        Method::POST,
+        TOKENS,
+        Credentials::Session(cookie),
+        Some(json!({
+            "requestId": format!("token-{}", name.to_lowercase().replace(' ', "-")),
+            "name": name,
+            "scopes": scopes,
+            "customRules": rules,
+            "expiresOn": register.body["expiry"]["defaultExpiresOn"],
+        })),
+    )
+    .await
+}
+
+fn timestamp(at: chrono::DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+/// A result observed `hours_ago` hours before now, with the coverage given.
+fn result(subject: &str, outcome: &str, coverage: Option<Value>, hours_ago: i64) -> Value {
+    let mut body = json!({
+        "subject": subject,
+        "observedAt": timestamp(Utc::now() - Duration::hours(hours_ago)),
+        "outcome": outcome,
+        "observations": [{ "label": "Restore", "detail": "Restored 1,204 tables." }],
+    });
+    if let Some(coverage) = coverage {
+        body["coverage"] = coverage;
+    }
+    body
+}
+
+fn complete() -> Option<Value> {
+    Some(json!({ "state": "complete" }))
+}
+
+async fn push(app: &Router, value: &str, rule: &str, key: Option<&str>, body: &str) -> Answer {
+    let mut request = Request::builder()
+        .method(Method::POST)
+        .uri(results_path(rule))
+        .header(header::AUTHORIZATION, format!("Bearer {value}"))
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(key) = key {
+        request = request.header("Idempotency-Key", key);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body.to_owned())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    Answer {
+        status,
+        headers,
+        body: serde_json::from_str(&text).unwrap_or(Value::Null),
+        text,
+    }
+}
+
+async fn push_value(app: &Router, value: &str, rule: &str, key: &str, body: &Value) -> Answer {
+    push(app, value, rule, Some(key), &body.to_string()).await
+}
+
+async fn get(app: &Router, cookie: &str, path: &str) -> Answer {
+    send(app, Method::GET, path, Credentials::Session(cookie), None).await
+}
+
+fn custom_entry<'a>(catalog: &'a Value, rule: &str) -> Option<&'a Value> {
+    catalog["custom"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["rule"]["id"] == rule)
+}
+
+async fn events(app: &Router, cookie: &str) -> Vec<Value> {
+    let answer = get(app, cookie, ACTIVITY).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    answer.body["events"].as_array().unwrap().clone()
+}
+
+fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+    events
+        .iter()
+        .filter(|event| event["kind"] == kind)
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_push_token_reports_only_for_its_rules_and_reads_no_status_or_evidence() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        let answer = define(&app, &cookie, rule, 24).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    }
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+
+    let pushed = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "first",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.text);
+    let check_id = pushed.body["resultId"].as_str().unwrap().to_owned();
+
+    // Rule B, and a rule that does not exist, are refused alike, whatever the body says.
+    let other = push_value(
+        &app,
+        &value,
+        RULE_B,
+        "second",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(other.status, StatusCode::FORBIDDEN, "{}", other.text);
+    assert_eq!(other.error(), "scope_not_granted");
+    let missing = push(&app, &value, "no.such-rule", None, "not json").await;
+    assert_eq!(missing.status, StatusCode::FORBIDDEN);
+    assert_eq!(missing.text, other.text);
+
+    // No read: status, the check, the rule's record, the catalog and documents.
+    let status = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+    assert_eq!(status.status, StatusCode::FORBIDDEN, "{}", status.text);
+    for path in [
+        format!("/api/checks/{check_id}"),
+        format!("{RULES}/{RULE_A}"),
+        CATALOG.to_owned(),
+        RULES.to_owned(),
+        "/api/documents".to_owned(),
+    ] {
+        let read = send(&app, Method::GET, &path, Credentials::Token(&value), None).await;
+        assert_eq!(
+            read.status,
+            StatusCode::UNAUTHORIZED,
+            "{path}: {}",
+            read.text
+        );
+    }
+    // A token without the push scope reports for no rule.
+    let (_, reader) = token(&app, &cookie, "Dashboard", &["read_status"], &[]).await;
+    let refused = push_value(
+        &app,
+        &reader,
+        RULE_A,
+        "third",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
+    let events = events(&app, &cookie).await;
+    let pushes = of_kind(&events, "api_token_result_pushed");
+    assert_eq!(pushes.len(), 1);
+    assert_eq!(pushes[0]["apiTokenName"], "Backup script");
+    assert_eq!(pushes[0]["customRuleTitle"], format!("Rule {RULE_A}"));
+    let refusals = of_kind(&events, "api_token_refused");
+    assert!(refusals.len() >= 3, "{refusals:?}");
+    assert!(
+        refusals
+            .iter()
+            .all(|event| event["apiTokenRefusal"] == "out_of_scope")
+    );
+    assert!(!stored(&pool, &workspace, secret(&value)).await);
+    assert!(
+        !serde_json::to_string(&events)
+            .unwrap()
+            .contains(secret(&value))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_push_token_names_its_rules_and_only_rules_of_its_workspace() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let no_rules = create_token(&app, &cookie, "No rules", &["push_results"], &[]).await;
+    assert_eq!(
+        no_rules.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        no_rules.text
+    );
+    let rules_without_scope =
+        create_token(&app, &cookie, "Reader", &["read_status"], &[RULE_A]).await;
+    assert_eq!(rules_without_scope.status, StatusCode::BAD_REQUEST);
+    let unknown = create_token(&app, &cookie, "Unknown", &["push_results"], &[RULE_B]).await;
+    assert_eq!(
+        unknown.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        unknown.text
+    );
+
+    // Another workspace's rule of the same identifier is not this workspace's.
+    let other = access::random_token().unwrap();
+    let other_cookie = operator(&pool, &app, &other).await;
+    assert_eq!(
+        define(&app, &other_cookie, RULE_B, 24).await.status,
+        StatusCode::OK
+    );
+    let foreign = create_token(&app, &cookie, "Foreign", &["push_results"], &[RULE_B]).await;
+    assert_eq!(foreign.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, other_value) = token(
+        &app,
+        &other_cookie,
+        "Other script",
+        &["push_results"],
+        &[RULE_B],
+    )
+    .await;
+    let crossing = push_value(
+        &app,
+        &other_value,
+        RULE_A,
+        "cross",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(crossing.status, StatusCode::FORBIDDEN);
+    let pushed = push_value(
+        &app,
+        &other_value,
+        RULE_B,
+        "own",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.text);
+    // The first workspace neither reads the other's rule nor sees its result.
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_B}")).await;
+    let none = get(&app, &cookie, &format!("{RULES}/no.such-rule")).await;
+    assert_eq!(record.status, StatusCode::NOT_FOUND);
+    assert_eq!(record.text, none.text);
+    let catalog = get(&app, &cookie, CATALOG).await;
+    assert!(custom_entry(&catalog.body, RULE_B).is_none());
+    let check = get(
+        &app,
+        &cookie,
+        &format!("/api/checks/{}", pushed.body["resultId"].as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(check.status, StatusCode::NOT_FOUND);
+
+    let register = get(&app, &other_cookie, TOKENS).await;
+    assert_eq!(register.body["tokens"][0]["customRules"][0]["id"], RULE_B);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revoked_or_expired_push_token_is_refused_with_401() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (revoked_id, revoked) = token(&app, &cookie, "Revoked", &["push_results"], &[RULE_A]).await;
+    let (expired_id, expired) = token(&app, &cookie, "Expired", &["push_results"], &[RULE_A]).await;
+    assert_eq!(
+        revoke(&app, &cookie, &revoked_id).await.status,
+        StatusCode::OK
+    );
+    sqlx::query(
+        "UPDATE api_tokens SET created_at = statement_timestamp() - interval '2 days',
+                               expires_at = statement_timestamp() - interval '1 day'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(expired_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (value, error) in [
+        (&revoked, "api_token_revoked"),
+        (&expired, "api_token_expired"),
+    ] {
+        let answer = push_value(
+            &app,
+            value,
+            RULE_A,
+            "late",
+            &result("db-1", "passed", complete(), 1),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{}", answer.text);
+        assert_eq!(answer.error(), error);
+    }
+    let results: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(results, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let incomplete =
+        Some(json!({ "state": "incomplete", "reason": "Two shards could not be read." }));
+    let cases = [
+        ("complete-pass", "passed", complete(), "passed"),
+        (
+            "incomplete-pass",
+            "passed",
+            incomplete.clone(),
+            "insufficient_evidence",
+        ),
+        ("unstated-pass", "passed", None, "insufficient_evidence"),
+        ("incomplete-fail", "failed", incomplete, "failed"),
+        ("unstated-fail", "failed", None, "insufficient_evidence"),
+    ];
+    let mut checks = Vec::new();
+    for (subject, outcome, coverage, stored_as) in cases {
+        let answer = push_value(
+            &app,
+            &value,
+            RULE_A,
+            subject,
+            &result(subject, outcome, coverage, 1),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+        assert_eq!(answer.body["outcome"], stored_as, "{subject}");
+        assert_eq!(answer.body["reportedOutcome"], outcome, "{subject}");
+        let check_id = answer.body["resultId"].as_str().unwrap().to_owned();
+        let check = get(&app, &cookie, &format!("/api/checks/{check_id}")).await;
+        assert_eq!(check.body["check"]["status"], stored_as, "{subject}");
+        checks.push((subject, stored_as));
+    }
+    let missing = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "reasonless",
+        &result("x", "passed", Some(json!({ "state": "incomplete" })), 1),
+    )
+    .await;
+    assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+
+    let catalog = get(&app, &cookie, CATALOG).await;
+    let entry = custom_entry(&catalog.body, RULE_A).unwrap();
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    for (subject, stored_as) in checks {
+        let shown = entry["subjects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["subject"] == subject)
+            .unwrap();
+        assert_eq!(shown["result"], stored_as, "{subject}");
+        let row = record.body["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["subject"] == subject)
+            .unwrap();
+        assert_eq!(row["result"], stored_as, "{subject}");
+    }
+    let (_, reader) = token(&app, &cookie, "Dashboard", &["read_status"], &[]).await;
+    let status = send(&app, Method::GET, STATUS, Credentials::Token(&reader), None).await;
+    assert_eq!(status.body["checks"]["passed"], 1, "{}", status.text);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_same_idempotency_key_sent_twice_creates_one_result() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let body = result("db-1", "passed", complete(), 1);
+    let first = push_value(&app, &value, RULE_A, "nightly-2026-12-06", &body).await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.text);
+    // The same request, its members in another order.
+    let reordered = format!(
+        r#"{{"outcome":"passed","observations":{},"coverage":{{"state":"complete"}},"observedAt":{},"subject":"db-1"}}"#,
+        body["observations"], body["observedAt"]
+    );
+    let again = push(&app, &value, RULE_A, Some("nightly-2026-12-06"), &reordered).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(again.body, first.body);
+
+    let changed = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "nightly-2026-12-06",
+        &result("db-1", "failed", complete(), 1),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::CONFLICT);
+    assert_eq!(changed.error(), "idempotency_key_reused");
+    for key in [None, Some("Not Valid")] {
+        let answer = push(&app, &value, RULE_A, key, &body.to_string()).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+        assert_eq!(answer.error(), "idempotency_key_required");
+    }
+    let counted: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1),
+                (SELECT count(*) FROM checks WHERE workspace_id = $1)",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counted, (1, 1));
+    assert_eq!(
+        of_kind(&events(&app, &cookie).await, "api_token_result_pushed").len(),
+        1
+    );
+
+    // Another token's key is its own.
+    let (_, second) = token(&app, &cookie, "Second script", &["push_results"], &[RULE_A]).await;
+    let other = push_value(&app, &second, RULE_A, "nightly-2026-12-06", &body).await;
+    assert_eq!(other.status, StatusCode::CREATED);
+    assert_ne!(other.body["resultId"], first.body["resultId"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rule_with_no_result_within_its_cadence_is_not_reported() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        assert_eq!(define(&app, &cookie, rule, 24).await.status, StatusCode::OK);
+    }
+    let state = |catalog: &Value, rule: &str| custom_entry(catalog, rule).unwrap()["state"].clone();
+    let catalog = get(&app, &cookie, CATALOG).await;
+    assert_eq!(state(&catalog.body, RULE_A), "not_reported");
+    assert_eq!(
+        custom_entry(&catalog.body, RULE_A).unwrap()["latestReportedAt"],
+        Value::Null
+    );
+
+    let (_, value) = token(
+        &app,
+        &cookie,
+        "Script",
+        &["push_results"],
+        &[RULE_A, RULE_B],
+    )
+    .await;
+    let recent = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "recent",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(recent.status, StatusCode::CREATED, "{}", recent.text);
+    let old = push_value(
+        &app,
+        &value,
+        RULE_B,
+        "old",
+        &result("laptop-7", "passed", complete(), 25),
+    )
+    .await;
+    assert_eq!(old.status, StatusCode::CREATED, "{}", old.text);
+
+    let catalog = get(&app, &cookie, CATALOG).await;
+    assert_eq!(state(&catalog.body, RULE_A), "reported");
+    assert_eq!(state(&catalog.body, RULE_B), "not_reported");
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_B}")).await;
+    assert_eq!(record.body["entry"]["state"], "not_reported");
+    assert_eq!(record.body["results"][0]["result"], "passed");
+
+    // An observation time in the future counts as the time the result arrived.
+    let future = push_value(
+        &app,
+        &value,
+        RULE_B,
+        "future",
+        &json!({
+            "subject": "laptop-8",
+            "observedAt": timestamp(Utc::now() + Duration::days(400)),
+            "outcome": "passed",
+            "coverage": { "state": "complete" },
+        }),
+    )
+    .await;
+    assert_eq!(future.status, StatusCode::CREATED, "{}", future.text);
+    let shown = get(&app, &cookie, &format!("{RULES}/{RULE_B}")).await;
+    let checked_at = chrono::DateTime::parse_from_rfc3339(
+        shown.body["results"][0]["checkedAt"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert!(
+        checked_at <= Utc::now() + Duration::minutes(1),
+        "{checked_at}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_reviewer_reads_only_selected_results_and_only_program_managers_define_rules() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        assert_eq!(define(&app, &cookie, rule, 24).await.status, StatusCode::OK);
+    }
+    let (_, value) = token(
+        &app,
+        &cookie,
+        "Script",
+        &["push_results"],
+        &[RULE_A, RULE_B],
+    )
+    .await;
+    let selected = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "selected",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    let hidden = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "hidden",
+        &result("db-2", "failed", complete(), 1),
+    )
+    .await;
+    assert_eq!(
+        push_value(
+            &app,
+            &value,
+            RULE_B,
+            "b",
+            &result("db-3", "passed", complete(), 1)
+        )
+        .await
+        .status,
+        StatusCode::CREATED
+    );
+    let selected_id = selected.body["resultId"].as_str().unwrap().to_owned();
+    assert_eq!(hidden.status, StatusCode::CREATED);
+
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let catalog = get(&app, &reviewer, CATALOG).await;
+    assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.text);
+    assert_eq!(catalog.body["custom"], json!([]));
+    assert_eq!(
+        get(&app, &reviewer, &format!("{RULES}/{RULE_A}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+
+    select_for_reviewer(&pool, &workspace, "reviewer", &selected_id).await;
+    let catalog = get(&app, &reviewer, CATALOG).await;
+    let custom = catalog.body["custom"].as_array().unwrap();
+    assert_eq!(custom.len(), 1);
+    assert_eq!(custom[0]["rule"]["id"], RULE_A);
+    assert_eq!(custom[0]["subjects"].as_array().unwrap().len(), 1);
+    assert_eq!(custom[0]["subjects"][0]["subject"], "db-1");
+    let record = get(&app, &reviewer, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["results"].as_array().unwrap().len(), 1);
+    assert_eq!(record.body["controls"], json!([]));
+    assert_eq!(
+        get(&app, &reviewer, &format!("{RULES}/{RULE_B}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+
+    // A pinned result shows on the rule's record for the operator.
+    let control = pin_to_control(&pool, &workspace, &selected_id).await;
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.body["controls"][0]["controlId"], control);
+
+    for (member, role) in [
+        ("reviewer-2", Role::Reviewer),
+        ("tester", Role::Tester),
+        ("participant", Role::Participant),
+    ] {
+        let session = sign_in(&pool, &app, &workspace, member, role).await;
+        let defined = define(&app, &session, "tests.by-another-role", 24).await;
+        assert_eq!(
+            defined.status,
+            StatusCode::FORBIDDEN,
+            "{member}: {}",
+            defined.text
+        );
+        let pushed = send(
+            &app,
+            Method::POST,
+            &results_path(RULE_A),
+            Credentials::Session(&session),
+            Some(result("db-1", "passed", complete(), 1)),
+        )
+        .await;
+        assert_eq!(
+            pushed.status,
+            StatusCode::UNAUTHORIZED,
+            "{member}: {}",
+            pushed.text
+        );
+    }
+    for (member, role) in [("tester", Role::Tester), ("participant", Role::Participant)] {
+        let session = sign_in(&pool, &app, &workspace, &format!("{member}-2"), role).await;
+        assert_eq!(
+            get(&app, &session, &format!("{RULES}/{RULE_A}"))
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rule_needs_a_free_identifier_and_a_repeated_request_defines_it_once() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    let first = define(&app, &cookie, RULE_A, 24).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    assert_eq!(first.body["rule"]["cadenceHours"], 24);
+    let again = define(&app, &cookie, RULE_A, 24).await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(again.body["rule"], first.body["rule"]);
+    let reused = define(&app, &cookie, RULE_A, 48).await;
+    assert_eq!(reused.status, StatusCode::CONFLICT);
+    let shipped = define(&app, &cookie, "github.change-approval", 24).await;
+    assert_eq!(shipped.status, StatusCode::CONFLICT);
+    assert_eq!(shipped.error(), "rule_id_taken");
+    for (id, cadence) in [("Backups", 24), ("backups..x", 24), (RULE_B, 0)] {
+        let invalid = define(&app, &cookie, id, cadence).await;
+        assert_eq!(invalid.status, StatusCode::BAD_REQUEST, "{id}");
+    }
+    let created = of_kind(&events(&app, &cookie).await, "custom_rule_created")
+        .into_iter()
+        .map(|event| event["customRuleTitle"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(created, vec![json!(format!("Rule {RULE_A}"))]);
+    let list = get(&app, &cookie, RULES).await;
+    assert_eq!(list.body["rules"].as_array().unwrap().len(), 1);
+}
