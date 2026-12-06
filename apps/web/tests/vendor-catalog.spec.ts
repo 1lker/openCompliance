@@ -179,6 +179,7 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
   await expect(field(drawer, "Country")).toHaveValue("Germany");
   await expect(field(drawer, "Website")).toHaveValue("https://paperlane.example");
   await expect(field(drawer, "Trust page")).toHaveValue("https://trust.paperlane.example/");
+  await expect(field(drawer, "Security page")).toHaveValue("https://paperlane.example/security");
   await expect(field(drawer, "Data processing agreement link")).toHaveValue("https://paperlane.example/legal/dpa");
   await expect(field(drawer, "Subprocessor list")).toHaveValue("https://paperlane.example/legal/subprocessors");
   // Data shared and the processing role are the operator's own answers: nothing saves until both are given.
@@ -203,7 +204,9 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
     dataShared: "personal", processingRole: "processor",
     contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null,
     legalEntity: "Paperlane Inc.", website: "https://paperlane.example", trustPageUrl: "https://paperlane.example/trust",
+    securityPageUrl: "https://paperlane.example/security",
     dpaUrl: "https://paperlane.example/legal/dpa", subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
+    catalogVendorId: "paperlane",
   });
 });
 
@@ -336,9 +339,10 @@ test("while the register is checked for the picked vendor, nothing can be typed 
   const { writes } = await openRegister(page);
   const drawer = await openAddDrawer(page);
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
-  // A form typed by hand can be saved as it stands: the default answers are given.
+  // A form typed by hand can be saved once its required answers are given.
   await field(drawer, "Name").fill("Hand typed");
   await field(drawer, "Service provided").fill("Typed by hand");
+  await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
   await expect(add).toBeEnabled();
 
@@ -386,9 +390,8 @@ test("the catalog's certifications are the vendor's own statements, each with it
     .toHaveAttribute("href", "https://trust.paperlane.example/soc2");
   await expect(reference.getByRole("link", { name: /^Source of ISO 27001, Signing platform/ }))
     .toHaveAttribute("href", "https://trust.paperlane.example/iso");
-  await expect(reference.getByRole("link", { name: /^Security page\s*\(opens in new tab\)$/ })).toHaveAttribute("href", paperlane.securityPageUrl!);
-  // The legal entity and the four links are the form's; one legal entity needs no list beside it.
-  for (const name of [/^Trust page/, /^Data processing agreement/, /^Subprocessor list/, /^Website/]) {
+  // The legal entity and the five links are the form's; one legal entity needs no list beside it.
+  for (const name of [/^Trust page/, /^Security page/, /^Data processing agreement/, /^Subprocessor list/, /^Website/]) {
     await expect(reference.getByRole("link", { name })).toHaveCount(0);
   }
   await expect(reference.getByRole("region", { name: "Legal entities" })).toHaveCount(0);
@@ -413,6 +416,7 @@ test("a catalog link that is not https is neither filled in nor offered", async 
   await expect(field(drawer, "Name")).toHaveValue("Plainhost");
   await expect(field(drawer, "Website")).toHaveValue("");
   await expect(field(drawer, "Trust page")).toHaveValue("");
+  await expect(field(drawer, "Security page")).toHaveValue("");
   const reference = drawer.getByRole("region", { name: "Plainhost", exact: true });
   await expect(reference.getByRole("listitem").filter({ hasText: "SOC 2 Type II" })).toBeVisible();
   await expect(reference.getByRole("link")).toHaveCount(1);
@@ -424,6 +428,7 @@ test("a link the operator types must be an https address before the vendor saves
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
   await field(drawer, "Name").fill("Hand typed");
   await field(drawer, "Service provided").fill("Typed by hand");
+  await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
   await field(drawer, "Website").fill("http://handtyped.example");
   await expect(field(drawer, "Website")).toHaveAttribute("aria-invalid", "true");
@@ -432,7 +437,7 @@ test("a link the operator types must be an https address before the vendor saves
   await expect(field(drawer, "Website")).not.toHaveAttribute("aria-invalid", "true");
   await add.click();
   await expect(page).toHaveURL(/vendor=31/);
-  expect(writes[0]).toMatchObject({ website: "https://handtyped.example", trustPageUrl: null, legalEntity: null });
+  expect(writes[0]).toMatchObject({ website: "https://handtyped.example", trustPageUrl: null, securityPageUrl: null, legalEntity: null });
 });
 
 test("a link written without https:// and a host is refused in each link field before the vendor saves", async ({ page }) => {
@@ -441,6 +446,7 @@ test("a link written without https:// and a host is refused in each link field b
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
   await field(drawer, "Name").fill("Hand typed");
   await field(drawer, "Service provided").fill("Typed by hand");
+  await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
   // Each of these is an https address to the URL parser, and a browser shows it as a page of the app the link is on.
   const refused = [
@@ -454,7 +460,7 @@ test("a link written without https:// and a host is refused in each link field b
     await expect(add, link).toBeDisabled();
   }
   await website.fill("");
-  for (const name of ["Trust page", "Data processing agreement link", "Subprocessor list"]) {
+  for (const name of ["Trust page", "Security page", "Data processing agreement link", "Subprocessor list"]) {
     await field(drawer, name).fill("https:handtyped.example");
     await expect(field(drawer, name), name).toHaveAttribute("aria-invalid", "true");
     await expect(add, name).toBeDisabled();
@@ -475,6 +481,7 @@ test("a link or a legal entity longer than the register keeps, or a link with a 
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
   await field(drawer, "Name").fill("Hand typed");
   await field(drawer, "Service provided").fill("Typed by hand");
+  await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
   const prefix = "https://handtyped.example/";
   const website = field(drawer, "Website");
@@ -507,6 +514,7 @@ test("a link that is only too long is named as too long where the drawer says wh
   const drawer = await openAddDrawer(page);
   await field(drawer, "Name").fill("Hand typed");
   await field(drawer, "Service provided").fill("Typed by hand");
+  await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
   const prefix = "https://handtyped.example/";
   const website = field(drawer, "Website");
@@ -712,6 +720,7 @@ test("without a catalog the form still adds a vendor by hand, and a catalog that
   await expect(drawer.getByRole("alert")).toHaveCount(0);
   await field(drawer, "Name").fill("Paperlane");
   await field(drawer, "Service provided").fill("Document signing");
+  await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
   await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
   await expect(page).toHaveURL(/vendor=31/);
