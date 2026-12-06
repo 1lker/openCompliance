@@ -4,7 +4,7 @@
 //! window burst without exposing access codes or secrets.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque, hash_map::Entry},
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
@@ -70,11 +70,6 @@ pub const THROTTLED_EVENT_KIND: &str = "sign_in_throttled";
 /// `access_events.member_id` used when no workspace member was identified by a per-source burst
 /// of unknown codes. Matches `^[a-z0-9_-]{1,64}$`.
 pub const SYSTEM_MEMBER_ID: &str = "system";
-
-/// Internal memory-safety cap on active in-process throttle buckets per map (sources and members)
-/// to bound RAM usage under high-cardinality IP or target floods. Expired entries are pruned
-/// first; only if still full is the oldest entry evicted.
-const MAX_TRACKED_BUCKETS: usize = 16_384;
 
 /// Canonicalizes IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to plain IPv4 so proxy allowlists
 /// and per-source buckets treat dual-stack loopback/peer addresses consistently.
@@ -350,10 +345,83 @@ impl Bucket {
     }
 }
 
+struct BucketTable<K> {
+    buckets: HashMap<K, Bucket>,
+    expiry: VecDeque<(Instant, K)>,
+}
+
+impl<K> Default for BucketTable<K> {
+    fn default() -> Self {
+        Self {
+            buckets: HashMap::new(),
+            expiry: VecDeque::new(),
+        }
+    }
+}
+
+impl<K> BucketTable<K>
+where
+    K: Eq + std::hash::Hash + Clone,
+{
+    fn prune_expired(&mut self, window: Duration, now: Instant) {
+        while let Some((started_at, _)) = self.expiry.front() {
+            if now.saturating_duration_since(*started_at) < window {
+                break;
+            }
+            let (_, key) = self.expiry.pop_front().expect("front entry exists");
+            if self
+                .buckets
+                .get(&key)
+                .is_some_and(|bucket| bucket.remaining_seconds(window, now).is_none())
+            {
+                self.buckets.remove(&key);
+            }
+        }
+    }
+
+    fn bump(&mut self, key: K, window: Duration, now: Instant) -> &mut Bucket {
+        self.prune_expired(window, now);
+        match self.buckets.entry(key) {
+            Entry::Occupied(mut entry) => {
+                if entry.get().remaining_seconds(window, now).is_none() {
+                    self.expiry.push_back((now, entry.key().clone()));
+                    *entry.get_mut() = Bucket {
+                        window_started_at: now,
+                        failures: 1,
+                        activity_recorded: false,
+                    };
+                } else {
+                    let bucket = entry.get_mut();
+                    bucket.failures = bucket.failures.saturating_add(1);
+                }
+                entry.into_mut()
+            }
+            Entry::Vacant(entry) => {
+                self.expiry.push_back((now, entry.key().clone()));
+                entry.insert(Bucket {
+                    window_started_at: now,
+                    failures: 1,
+                    activity_recorded: false,
+                })
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.buckets.len()
+    }
+
+    #[cfg(test)]
+    fn contains_key(&self, key: &K) -> bool {
+        self.buckets.contains_key(key)
+    }
+}
+
 #[derive(Default)]
 struct State {
-    sources: HashMap<IpAddr, Bucket>,
-    members: HashMap<MemberTarget, Bucket>,
+    sources: BucketTable<IpAddr>,
+    members: BucketTable<MemberTarget>,
 }
 
 /// Shared, thread-safe in-process sign-in throttle state carried by the router as an `Extension`.
@@ -362,7 +430,6 @@ pub struct SignInThrottle {
     settings: Arc<Settings>,
     state: Arc<Mutex<State>>,
     clock: Clock,
-    max_buckets: usize,
 }
 
 impl Default for SignInThrottle {
@@ -377,7 +444,6 @@ impl SignInThrottle {
             settings: Arc::new(settings),
             state: Arc::new(Mutex::new(State::default())),
             clock: Arc::new(Instant::now),
-            max_buckets: MAX_TRACKED_BUCKETS,
         }
     }
 
@@ -391,7 +457,6 @@ impl SignInThrottle {
             settings: Arc::new(settings),
             state: Arc::new(Mutex::new(State::default())),
             clock,
-            max_buckets: MAX_TRACKED_BUCKETS,
         }
     }
 
@@ -416,17 +481,11 @@ impl SignInThrottle {
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let bucket = *state.sources.get(&source)?;
-        match bucket.remaining_seconds(window, now) {
-            Some(retry_after) if bucket.failures >= self.settings.source_max_attempts => {
-                Some(retry_after)
-            }
-            Some(_) => None,
-            None => {
-                state.sources.remove(&source);
-                None
-            }
-        }
+        state.sources.prune_expired(window, now);
+        let bucket = *state.sources.buckets.get(&source)?;
+        bucket
+            .remaining_seconds(window, now)
+            .filter(|_| bucket.failures >= self.settings.source_max_attempts)
     }
 
     /// Returns `Some(retry_after_seconds)` when `target` has reached the per-member failed-attempt
@@ -438,17 +497,11 @@ impl SignInThrottle {
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let bucket = *state.members.get(target)?;
-        match bucket.remaining_seconds(window, now) {
-            Some(retry_after) if bucket.failures >= self.settings.member_max_attempts => {
-                Some(retry_after)
-            }
-            Some(_) => None,
-            None => {
-                state.members.remove(target);
-                None
-            }
-        }
+        state.members.prune_expired(window, now);
+        let bucket = *state.members.buckets.get(target)?;
+        bucket
+            .remaining_seconds(window, now)
+            .filter(|_| bucket.failures >= self.settings.member_max_attempts)
     }
 
     /// Records one failed sign-in attempt against `source` and, when identified, `target`.
@@ -469,40 +522,29 @@ impl SignInThrottle {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         let (source_failures, source_tripped) = {
-            let bucket = bump_bucket(
-                &mut state.sources,
-                source,
-                source_window,
-                now,
-                self.max_buckets,
-            );
+            let bucket = state.sources.bump(source, source_window, now);
             let tripped =
                 bucket.failures >= self.settings.source_max_attempts && !bucket.activity_recorded;
             (bucket.failures, tripped)
         };
 
         let (member_failures, member_tripped) = if let Some(member_target) = target {
-            let bucket = bump_bucket(
-                &mut state.members,
-                member_target.clone(),
-                member_window,
-                now,
-                self.max_buckets,
-            );
+            let bucket = state.members.bump(member_target.clone(), member_window, now);
             let tripped =
                 bucket.failures >= self.settings.member_max_attempts && !bucket.activity_recorded;
             (bucket.failures, tripped)
         } else {
+            state.members.prune_expired(member_window, now);
             (0, false)
         };
 
         if member_tripped {
             if let Some(member_target) = target
-                && let Some(bucket) = state.members.get_mut(member_target)
+                && let Some(bucket) = state.members.buckets.get_mut(member_target)
             {
                 bucket.activity_recorded = true;
             }
-            if source_tripped && let Some(bucket) = state.sources.get_mut(&source) {
+            if source_tripped && let Some(bucket) = state.sources.buckets.get_mut(&source) {
                 bucket.activity_recorded = true;
             }
             return Some(ThrottledSummary {
@@ -515,7 +557,7 @@ impl SignInThrottle {
         }
 
         if source_tripped {
-            if let Some(bucket) = state.sources.get_mut(&source) {
+            if let Some(bucket) = state.sources.buckets.get_mut(&source) {
                 bucket.activity_recorded = true;
             }
             return Some(ThrottledSummary {
@@ -534,49 +576,15 @@ impl SignInThrottle {
     /// IP counter is intentionally NOT cleared so an attacker holding one low-privilege code
     /// cannot reset the source limit while brute-forcing other members' codes.
     pub fn clear_member(&self, target: &MemberTarget) {
+        let now = (self.clock)();
+        let window = Duration::from_secs(self.settings.member_window_seconds);
         let mut state = self
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        state.members.remove(target);
+        state.members.prune_expired(window, now);
+        state.members.buckets.remove(target);
     }
-}
-
-fn bump_bucket<K>(
-    map: &mut HashMap<K, Bucket>,
-    key: K,
-    window: Duration,
-    now: Instant,
-    max_buckets: usize,
-) -> &mut Bucket
-where
-    K: Eq + std::hash::Hash + Clone,
-{
-    if !map.contains_key(&key) && map.len() >= max_buckets {
-        map.retain(|_, bucket| bucket.remaining_seconds(window, now).is_some());
-        if map.len() >= max_buckets
-            && let Some(oldest_key) = map
-                .iter()
-                .min_by_key(|(_, bucket)| bucket.window_started_at)
-                .map(|(k, _)| k.clone())
-        {
-            map.remove(&oldest_key);
-        }
-    }
-    let entry = map.entry(key).or_insert(Bucket {
-        window_started_at: now,
-        failures: 0,
-        activity_recorded: false,
-    });
-    if entry.remaining_seconds(window, now).is_none() {
-        *entry = Bucket {
-            window_started_at: now,
-            failures: 0,
-            activity_recorded: false,
-        };
-    }
-    entry.failures = entry.failures.saturating_add(1);
-    entry
 }
 
 fn resolve_source_ip(
@@ -1019,30 +1027,6 @@ mod tests {
     }
 
     #[test]
-    fn bucket_eviction_keeps_in_memory_table_bounded() {
-        let clock = ManualClock::new();
-        let mut throttle = SignInThrottle::with_clock(
-            Settings {
-                source_max_attempts: 5,
-                source_window_seconds: 60,
-                member_max_attempts: 5,
-                member_window_seconds: 60,
-                trusted_proxies: Vec::new(),
-            },
-            clock.clock(),
-        );
-        throttle.max_buckets = 4;
-
-        for octet in 1..=6u8 {
-            let ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, octet));
-            throttle.record_failure(ip, None);
-            clock.advance(Duration::from_secs(1));
-        }
-        let len = throttle.state.lock().unwrap().sources.len();
-        assert!(len <= 4, "map grew past cap: {len}");
-    }
-
-    #[test]
     fn expired_entries_are_pruned_on_check_and_record() {
         let clock = ManualClock::new();
         let throttle = SignInThrottle::with_clock(
@@ -1171,11 +1155,7 @@ mod tests {
                 workspace_id: "acme".to_owned(),
                 member_id: format!("flood-{index}"),
             };
-            assert!(
-                throttle
-                    .record_failure(flood_ip, Some(&flood_member))
-                    .is_none()
-            );
+            assert!(throttle.record_failure(flood_ip, Some(&flood_member)).is_none());
         }
 
         // Neither Alice's live failure count nor attacker_ip's live failure count was evicted.
