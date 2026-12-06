@@ -1357,3 +1357,518 @@ async fn malformed_empty_oversized_and_unsafe_archives_are_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "archive_invalid");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn uk_gdpr_archive_maps_to_uk_gdpr_pack_and_never_activates_eu_gdpr() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let app = app_with(pool.clone(), Some(store), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let objects = json!([
+        {
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000011",
+            "fields": { "name": "UK Privacy Program" }
+        },
+        {
+            "model": "core.framework",
+            "pk": "30000000-0000-4000-8000-000000000011",
+            "fields": {
+                "urn": "urn:intuitem:risk:framework:uk-gdpr",
+                "ref_id": "UK-GDPR",
+                "name": "UK GDPR"
+            }
+        },
+        {
+            "model": "core.requirementnode",
+            "pk": "31000000-0000-4000-8000-000000000011",
+            "fields": {
+                "framework": "30000000-0000-4000-8000-000000000011",
+                "urn": "urn:intuitem:risk:req_node:uk-gdpr:annex-1",
+                "ref_id": "ANNEX-1",
+                "name": "Recognised legitimate interests",
+                "assessable": true
+            }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "UK-01",
+                "name": "UK lawful basis assessment",
+                "description": "Review recognised legitimate interests annually.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000011"
+            }
+        },
+        {
+            "model": "core.requirementassessment",
+            "pk": "71000000-0000-4000-8000-000000000011",
+            "fields": {
+                "requirement": "31000000-0000-4000-8000-000000000011",
+                "applied_controls": [CTRL_ACCESS_ID],
+                "result": "not_assessed"
+            }
+        }
+    ]);
+    let backup_gz = gzip_bytes(&serde_json::to_vec(&objects).unwrap());
+    let archive = build_tar_gz(&[("backup.json.gz", backup_gz.as_slice())]);
+
+    let (status, preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        archive.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let preserved = preview["preservedRecords"].as_array().unwrap();
+    assert!(
+        has_finding(preserved, |item| {
+            item["targetEntityType"] == "framework_requirement_mapping"
+                && item["sourceCode"] == "ANNEX-1"
+        }),
+        "expected ANNEX-1 to map cleanly under uk-gdpr in preview: {preview:#?}"
+    );
+    let missing = preview["missingLinks"].as_array().unwrap();
+    assert!(
+        !has_finding(missing, |item| {
+            item["reasonCode"] == "unmapped_requirement_code"
+                || item["reasonCode"] == "unmapped_framework"
+        }),
+        "UK GDPR ANNEX-1 must not be unmapped: {missing:#?}"
+    );
+
+    let (status, created) = post_archive(
+        &app,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=mig-uk-gdpr\
+             &sourcePlatform=ciso_assistant"
+        ),
+        Some(&operator),
+        "application/gzip",
+        archive,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+
+    let activated_frameworks: Vec<String> = sqlx::query_scalar(
+        "SELECT framework FROM framework_packs WHERE workspace_id = $1 ORDER BY framework",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        activated_frameworks,
+        vec!["uk-gdpr".to_owned()],
+        "must activate uk-gdpr and NEVER eu-gdpr"
+    );
+    assert_eq!(
+        count_workspace_rows(&pool, "framework_requirement_mappings", &workspace).await,
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn duplicate_model_pk_imports_first_entry_and_records_duplicate_source_record() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let app = app_with(pool.clone(), Some(store), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let dup_policy_pk = "61000000-0000-4000-8000-000000000055";
+    let objects = json!([
+        {
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000001",
+            "fields": { "name": "Duplicate Check Program" }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "AC-01",
+                "name": "Primary access review",
+                "description": "First control entry must be kept.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000001"
+            }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "AC-01-DUP",
+                "name": "Duplicate access review",
+                "description": "Second control entry must be skipped as duplicate_source_record.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000001"
+            }
+        },
+        {
+            "model": "core.policy",
+            "pk": dup_policy_pk,
+            "fields": {
+                "name": "Primary access policy",
+                "description": "<p>First policy entry must be kept.</p>",
+                "status": "published"
+            }
+        },
+        {
+            "model": "core.policy",
+            "pk": dup_policy_pk,
+            "fields": {
+                "name": "Duplicate access policy",
+                "description": "<p>Second policy entry must be skipped.</p>",
+                "status": "published"
+            }
+        }
+    ]);
+    let backup_gz = gzip_bytes(&serde_json::to_vec(&objects).unwrap());
+    let archive = build_tar_gz(&[("backup.json.gz", backup_gz.as_slice())]);
+
+    let (status, preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        archive.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["counts"]["controlsCreated"], 1);
+    assert_eq!(preview["counts"]["policiesCreated"], 1);
+    let unsupported = preview["unsupportedItems"].as_array().unwrap();
+    assert!(
+        has_finding(unsupported, |item| {
+            item["reasonCode"] == "duplicate_source_record"
+                && item["sourceId"] == CTRL_ACCESS_ID
+                && item["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.contains("core.appliedcontrol") && d.contains(CTRL_ACCESS_ID))
+        }),
+        "expected duplicate_source_record for duplicate control: {unsupported:#?}"
+    );
+    assert!(
+        has_finding(unsupported, |item| {
+            item["reasonCode"] == "duplicate_source_record"
+                && item["sourceId"] == dup_policy_pk
+                && item["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.contains("core.policy") && d.contains(dup_policy_pk))
+        }),
+        "expected duplicate_source_record for duplicate policy: {unsupported:#?}"
+    );
+
+    let (status, created) = post_archive(
+        &app,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=mig-dup-pk\
+             &sourcePlatform=ciso_assistant"
+        ),
+        Some(&operator),
+        "application/gzip",
+        archive,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["import"]["counts"]["controlsCreated"], 1);
+    assert_eq!(created["import"]["counts"]["policiesCreated"], 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_controls", &workspace).await,
+        1,
+        "must not insert duplicate program_controls rows"
+    );
+    assert_eq!(
+        count_workspace_rows(&pool, "program_policies", &workspace).await,
+        1,
+        "must not insert duplicate program_policies rows"
+    );
+
+    let stored_title: String =
+        sqlx::query_scalar("SELECT title FROM program_controls WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_title, "Primary access review");
+
+    let links = created["sourceLinks"].as_array().unwrap();
+    let control_links = links
+        .iter()
+        .filter(|l| l["targetEntityType"] == "program_control")
+        .count();
+    let policy_links = links
+        .iter()
+        .filter(|l| l["targetEntityType"] == "program_policy")
+        .count();
+    assert_eq!(control_links, 1);
+    assert_eq!(policy_links, 1);
+
+    let unresolved = created["unresolvedItems"].as_array().unwrap();
+    assert!(
+        has_finding(unresolved, |item| {
+            item["reasonCode"] == "duplicate_source_record" && item["sourceId"] == CTRL_ACCESS_ID
+        }),
+        "persisted report must include duplicate_source_record for control: {unresolved:#?}"
+    );
+    assert!(
+        has_finding(unresolved, |item| {
+            item["reasonCode"] == "duplicate_source_record" && item["sourceId"] == dup_policy_pk
+        }),
+        "persisted report must include duplicate_source_record for policy: {unresolved:#?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn nul_and_control_characters_in_folder_name_and_metadata_succeed_in_preview_and_import() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let app = app_with(pool.clone(), Some(store), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let valid_pdf = b"%PDF-1.7\n% synthetic evidence\n";
+    let objects = json!([
+        {
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000001",
+            "fields": { "name": "Northwind\u{0000}Sec\u{0007}Ops" }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "AC-01",
+                "name": "Quarterly\u{0000} access review",
+                "description": "Line one.\nLine two\u{0000} kept.",
+                "status": "active\u{0000}",
+                "category": "technical\u{0000}",
+                "folder": "10000000-0000-4000-8000-000000000001",
+                "evidences": [EV_VALID_ID]
+            }
+        },
+        {
+            "model": "core.evidence",
+            "pk": EV_VALID_ID,
+            "fields": {
+                "name": "Access\u{0000} sign-off",
+                "ref_id": "EV-01",
+                "status": "approved\u{0000}",
+                "applied_controls": [CTRL_ACCESS_ID],
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        },
+        {
+            "model": "core.evidencerevision",
+            "pk": "51000000-0000-4000-8000-000000000001",
+            "fields": {
+                "evidence": EV_VALID_ID,
+                "version": 1,
+                "original_filename": "q3-access-review.pdf",
+                "review_status": "approved\u{0000}",
+                "attachment_hash": sha256_hex(valid_pdf),
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        }
+    ]);
+    let manifest_line = json!({
+        "id": "51000000-0000-4000-8000-000000000001",
+        "evidence_id": EV_VALID_ID,
+        "version": 1,
+        "filename": "q3-access-review.pdf\u{0000}",
+        "size": valid_pdf.len(),
+        "attachment_hash": sha256_hex(valid_pdf),
+        "created_at": "2026-08-15T14:30:00Z\u{0000}"
+    })
+    .to_string();
+    let backup_gz = gzip_bytes(&serde_json::to_vec(&objects).unwrap());
+    let ev_path = format!("attachments/evidence-revisions/{EV_VALID_ID}_v1_q3-access-review.pdf");
+    let archive = build_tar_gz(&[
+        ("backup.json.gz", backup_gz.as_slice()),
+        ("backup-manifest.jsonl", manifest_line.as_bytes()),
+        (ev_path.as_str(), valid_pdf.as_slice()),
+    ]);
+
+    let (status, preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        archive.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let ws_name = preview["sourceWorkspaceName"].as_str().unwrap();
+    assert!(!ws_name.contains('\0') && !ws_name.contains('\u{0007}'));
+
+    let (status, created) = post_archive(
+        &app,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=mig-nul-chars\
+             &sourcePlatform=ciso_assistant"
+        ),
+        Some(&operator),
+        "application/gzip",
+        archive,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "preview 200 must never lead to import 500: {created}"
+    );
+
+    let (title, objective, scope): (String, String, String) = sqlx::query_as(
+        "SELECT title, objective, scope FROM program_controls WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!title.contains('\0') && !title.chars().any(char::is_control));
+    assert!(!objective.contains('\0') && objective.contains('\n'));
+    assert!(!scope.contains('\0') && !scope.chars().any(char::is_control));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn zero_revision_evidence_orphan_doc_revision_and_rejected_core_policy_emit_unresolved_items()
+{
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let app = app_with(pool.clone(), Some(store), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let placeholder_ev_pk = "50000000-0000-4000-8000-000000000088";
+    let orphan_doc_rev_pk = "62000000-0000-4000-8000-000000000088";
+    let empty_core_pol_pk = "61000000-0000-4000-8000-000000000077";
+
+    let objects = json!([
+        {
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000001",
+            "fields": { "name": "No Silent Drop Program" }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "AC-01",
+                "name": "Quarterly production access review",
+                "description": "Review access every quarter.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000001"
+            }
+        },
+        {
+            "model": "core.evidence",
+            "pk": placeholder_ev_pk,
+            "fields": {
+                "name": "Pending audit screenshot",
+                "applied_controls": [CTRL_ACCESS_ID],
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        },
+        {
+            "model": "doc_management.documentrevision",
+            "pk": orphan_doc_rev_pk,
+            "fields": {
+                "document": "61000000-0000-4000-8000-999999999988",
+                "version_number": 1,
+                "title": "Orphan policy draft",
+                "content": "<p>Orphan policy text.</p>"
+            }
+        },
+        {
+            "model": "core.policy",
+            "pk": empty_core_pol_pk,
+            "fields": {
+                "name": "Empty standalone policy",
+                "description": "",
+                "applied_controls": [CTRL_ACCESS_ID]
+            }
+        }
+    ]);
+    let backup_gz = gzip_bytes(&serde_json::to_vec(&objects).unwrap());
+    let archive = build_tar_gz(&[("backup.json.gz", backup_gz.as_slice())]);
+
+    let (status, preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        archive.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+
+    let preview_all: Vec<&Value> = preview["missingLinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(preview["unsupportedItems"].as_array().unwrap())
+        .collect();
+    let expected_ev_link_id = format!("{CTRL_ACCESS_ID}:{placeholder_ev_pk}");
+    let expected_pol_link_id = format!("{empty_core_pol_pk}:{CTRL_ACCESS_ID}");
+
+    assert!(
+        preview_all
+            .iter()
+            .any(|item| item["sourceId"] == placeholder_ev_pk),
+        "zero-revision/no-link core.evidence must emit an unresolved item: {preview_all:#?}"
+    );
+    assert!(
+        preview_all
+            .iter()
+            .any(|item| item["sourceId"] == expected_ev_link_id),
+        "skipped control pin on zero-revision evidence must emit an unresolved item: {preview_all:#?}"
+    );
+    assert!(
+        preview_all.iter().any(|item| {
+            item["sourceId"] == orphan_doc_rev_pk
+                && item["reasonCode"] == "dangling_source_reference"
+        }),
+        "orphan documentrevision must emit dangling_source_reference: {preview_all:#?}"
+    );
+    assert!(
+        preview_all.iter().any(|item| {
+            item["sourceId"] == expected_pol_link_id
+                && item["reasonCode"] == "policy_not_imported_for_link"
+        }),
+        "rejected standalone core.policy must emit policy_not_imported_for_link: {preview_all:#?}"
+    );
+
+    let (status, created) = post_archive(
+        &app,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=mig-no-drops\
+             &sourcePlatform=ciso_assistant"
+        ),
+        Some(&operator),
+        "application/gzip",
+        archive,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let unresolved = created["unresolvedItems"].as_array().unwrap();
+    assert!(has_finding(unresolved, |item| item["sourceId"] == placeholder_ev_pk));
+    assert!(has_finding(unresolved, |item| item["sourceId"] == expected_ev_link_id));
+    assert!(has_finding(unresolved, |item| {
+        item["sourceId"] == orphan_doc_rev_pk
+            && item["reasonCode"] == "dangling_source_reference"
+    }));
+    assert!(has_finding(unresolved, |item| {
+        item["sourceId"] == expected_pol_link_id
+            && item["reasonCode"] == "policy_not_imported_for_link"
+    }));
+}

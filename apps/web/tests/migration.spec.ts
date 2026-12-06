@@ -598,6 +598,174 @@ test("shows the unavailable state when a migration report returns 404", async ({
   await expect(page.getByRole("link", { name: "Back to Migrations" })).toHaveAttribute("href", "/migrations");
 });
 
+test("does not automatically retry a migration report on 500 and recovers on manual Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  let reportRequests = 0;
+  let shouldSucceed = false;
+  const summary: MigrationImportSummary = {
+    id: "1",
+    sourcePlatform: "ciso_assistant",
+    sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+    sourceWorkspaceName: "Northwind Security Program",
+    archiveFileName: syntheticArchive.fileName,
+    archiveDigest: syntheticArchive.archiveDigest,
+    observationPeriod: null,
+    includeOutsidePeriodEvidence: false,
+    defaultClassification: "confidential",
+    defaultNextReviewOn: "2027-03-01",
+    status: "completed",
+    importedAt: "2026-12-06T12:00:00Z",
+    importedByMemberId: operator.memberId,
+    importedBy: priya,
+    counts: sampleCounts,
+  };
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [summary],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/1(?:\?|$)/, (route) => {
+    reportRequests += 1;
+    if (!shouldSucceed) {
+      return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+    }
+    const report: MigrationReportResponse = {
+      access: operator,
+      alreadyImported: false,
+      import: summary,
+      sourceLinks: sampleSourceLinks,
+      nextAfterLinkId: null,
+      unresolvedItems: sampleUnresolvedItems,
+      nextAfterUnresolvedId: null,
+    };
+    return route.fulfill({ status: 200, json: report });
+  });
+
+  await page.goto("/migrations?import=1");
+  const retry = page.getByRole("main").getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  expect(reportRequests).toBe(1);
+
+  shouldSucceed = true;
+  await retry.click();
+  await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+  expect(reportRequests).toBe(2);
+});
+
+test("does not automatically retry a migration report on 403", async ({ page }) => {
+  await mockSession(page, operator);
+  let reportRequests = 0;
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/migrations\/1(?:\?|$)/, (route) => {
+    reportRequests += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+
+  await page.goto("/migrations?import=1");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  expect(reportRequests).toBe(1);
+});
+
+test("shows a single error banner with Retry when loading older migrations fails and recovers on Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  let failOlderPage = true;
+  const pageRequests: Array<string | null> = [];
+  const baseSummary = (id: string, archiveFileName: string, importedAt: string): MigrationImportSummary => ({
+    id,
+    sourcePlatform: "ciso_assistant",
+    sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+    sourceWorkspaceName: "Northwind Security Program",
+    archiveFileName,
+    archiveDigest: syntheticArchive.archiveDigest,
+    observationPeriod: null,
+    includeOutsidePeriodEvidence: false,
+    defaultClassification: "confidential",
+    defaultNextReviewOn: "2027-03-01",
+    status: "completed",
+    importedAt,
+    importedByMemberId: operator.memberId,
+    importedBy: priya,
+    counts: sampleCounts,
+  });
+  const recentImport = baseSummary("11", "recent-backup.tar.gz", "2026-12-06T12:00:00Z");
+  const olderImport = baseSummary("10", "older-backup.tar.gz", "2026-12-05T12:00:00Z");
+
+  await page.route(/\/api\/migrations(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    pageRequests.push(before);
+    if (before === "11") {
+      if (failOlderPage) {
+        return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+      }
+      return route.fulfill({
+        status: 200,
+        json: {
+          access: operator,
+          documentStorageAvailable: true,
+          maxArchiveBytes: MAX_BYTES,
+          maxEvidenceFileBytes: MAX_BYTES,
+          allowedEvidenceTypes: ALLOWED_TYPES,
+          imports: [olderImport],
+          nextBefore: null,
+        },
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        maxArchiveBytes: MAX_BYTES,
+        maxEvidenceFileBytes: MAX_BYTES,
+        allowedEvidenceTypes: ALLOWED_TYPES,
+        imports: [recentImport],
+        nextBefore: "11",
+      },
+    });
+  });
+
+  await page.goto("/migrations");
+  const historyTable = page.getByRole("table", { name: "Past migrations" });
+  await expect(historyTable).toContainText("recent-backup.tar.gz");
+
+  await page.getByRole("button", { name: "Load older migrations", exact: true }).click();
+  const main = page.getByRole("main");
+  const retryButtons = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect(retryButtons).toHaveCount(1);
+  await expect(main.getByText(/Could not refresh/i)).toHaveCount(0);
+  await expect(historyTable).toContainText("recent-backup.tar.gz");
+
+  failOlderPage = false;
+  await retryButtons.click();
+  await expect(historyTable).toContainText("older-backup.tar.gz");
+  await expect(retryButtons).toHaveCount(0);
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  expect(pageRequests.filter((cursor) => cursor === "11")).toHaveLength(2);
+});
+
 test("blocks confirming an archive with evidence files when document storage is not set up", async ({ page }) => {
   await mockSession(page, operator);
   const api = installStatefulMigrationApi(page, { documentStorageAvailable: false });

@@ -334,3 +334,131 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
         None
     );
 }
+
+#[test]
+fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_substrings() {
+    // UK GDPR must match uk-gdpr and NEVER eu-gdpr.
+    assert_eq!(
+        match_shipped_framework(
+            Some("urn:intuitem:risk:framework:uk-gdpr"),
+            Some("UK-GDPR"),
+            Some("UK GDPR"),
+        ),
+        Some(("uk-gdpr", "2016-679-uk-2026-09-30"))
+    );
+    assert_eq!(
+        match_shipped_framework(
+            Some("urn:intuitem:risk:framework:uk-gdpr-2016-679-uk-2026-09-30"),
+            None,
+            None,
+        ),
+        Some(("uk-gdpr", "2016-679-uk-2026-09-30"))
+    );
+    assert_eq!(
+        match_shipped_framework(None, None, Some("UK GDPR")),
+        Some(("uk-gdpr", "2016-679-uk-2026-09-30"))
+    );
+
+    // Substring overlaps must NEVER match a shipped pack.
+    assert_eq!(
+        match_shipped_framework(
+            Some("urn:intuitem:risk:framework:custom-gdpr-addendum"),
+            Some("MY-GDPR"),
+            Some("Internal GDPR Checklist"),
+        ),
+        None
+    );
+    assert_eq!(
+        match_shipped_framework(
+            Some("urn:intuitem:risk:framework:soc2-custom-overlay"),
+            Some("CUSTOM-SOC2"),
+            Some("Custom SOC 2 Overlay"),
+        ),
+        None
+    );
+    assert_eq!(
+        match_shipped_framework(
+            Some("urn:intuitem:risk:framework:uk-gdpr-supplement"),
+            None,
+            None,
+        ),
+        None
+    );
+
+    // Every shipped pack in the catalogue must match by its own identifiers.
+    let shipped_cases: [(&str, &str, &str, Option<&str>); 12] = [
+        (
+            "aicpa-soc2-security",
+            "2017",
+            "SOC 2 Security (Common Criteria)",
+            Some("soc2"),
+        ),
+        ("iso-iec-27001", "2022", "ISO/IEC 27001", Some("iso27001")),
+        ("eu-gdpr", "2016-679", "GDPR", None),
+        ("tr-kvkk", "6698-2024", "KVKK (Law No. 6698)", None),
+        (
+            "tr-big-rehberi",
+            "1.1-2026-03",
+            "Bilgi ve İletişim Güvenliği Rehberi",
+            None,
+        ),
+        (
+            "au-essential-eight",
+            "2023-11-ism-2026.09.4",
+            "Essential Eight (ASD)",
+            None,
+        ),
+        (
+            "eu-nis2",
+            "2022-2555-2024-2690",
+            "NIS2 Directive and Implementing Regulation",
+            None,
+        ),
+        (
+            "eu-dora",
+            "2022-2554-l2-2024-2025",
+            "DORA and Level 2 technical standards",
+            None,
+        ),
+        ("eu-ai-act", "2024-1689-2026-07-27", "EU AI Act", None),
+        ("eu-cra", "2024-2847", "Cyber Resilience Act", None),
+        ("uk-gdpr", "2016-679-uk-2026-09-30", "UK GDPR", None),
+        (
+            "uk-cyber-essentials",
+            "v3.3",
+            "UK Cyber Essentials with Plus",
+            None,
+        ),
+    ];
+    assert_eq!(
+        shipped_cases.len(),
+        crate::framework_packs::catalogue::all().len()
+    );
+    for (framework, edition, name, legacy) in shipped_cases {
+        let urn = format!("urn:intuitem:risk:framework:{framework}");
+        let framework_edition = format!("{framework}-{edition}");
+        assert_eq!(
+            match_shipped_framework(Some(&urn), None, None),
+            Some((framework, edition)),
+            "expected URN for {framework} to match"
+        );
+        assert_eq!(
+            match_shipped_framework(None, Some(&framework_edition), None),
+            Some((framework, edition)),
+            "expected framework-edition for {framework} to match"
+        );
+        assert_eq!(
+            match_shipped_framework(None, None, Some(name)),
+            Some((framework, edition)),
+            "expected pack name for {framework} to match"
+        );
+        if let Some(legacy_fw) = legacy {
+            let legacy_urn = format!("urn:intuitem:risk:framework:{legacy_fw}-{edition}");
+            assert_eq!(
+                match_shipped_framework(Some(&legacy_urn), None, None),
+                Some((framework, edition)),
+                "expected legacy-edition URN for {framework} to match"
+            );
+        }
+    }
+}
