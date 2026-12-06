@@ -76,7 +76,7 @@ export interface ProcessingActivitySummary {
   allActiveReviewedWithinInterval: boolean;
 }
 
-export interface ProcessingActivity {
+export type ProcessingActivity = {
   id: string;
   revision: number;
   change: string;
@@ -116,7 +116,7 @@ export interface ProcessingActivity {
   revisedByMemberId: string;
   revisedBy: PersonRecord;
   revisedAt: string;
-}
+};
 
 export interface DpiaScreeningAnswers {
   systematicEvaluationOrProfiling: boolean;

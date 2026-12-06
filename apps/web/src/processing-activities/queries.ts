@@ -10,7 +10,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { bounded } from "../program-scope/useScopeRecords";
 import {
   changeActivityOwner,
   changeActivityReviewInterval,

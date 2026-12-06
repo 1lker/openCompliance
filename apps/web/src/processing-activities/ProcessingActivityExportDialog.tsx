@@ -121,7 +121,10 @@ export default function ProcessingActivityExportDialog({
   const selectForEngagement = useSelectEngagementExportMutation(access, onAccessChange);
 
   const openEngagements = (engagementsQuery.data?.engagements ?? []).filter(
-    (engagement) => engagement.revokedAt === null && engagement.status !== "completed",
+    (engagement) =>
+      !engagement.revokedAt
+      && engagement.state !== "completed"
+      && engagement.state !== "access_ended",
   );
 
   const asOf = buildAsOfParam(asOfDate, asOfTime);
