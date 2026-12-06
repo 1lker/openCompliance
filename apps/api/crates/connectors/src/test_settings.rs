@@ -301,13 +301,15 @@ impl Settings {
                     .filter(|setting| setting.key == parameter.key)
                     .count()
                     == 1
-                    && self.get(parameter.key).is_some_and(|setting| match &setting.state {
-                        State::Unset => parameter.default.is_none(),
-                        State::None => parameter.kind == Kind::Names,
-                        State::Operator { value } | State::Default { value, .. } => {
-                            parameter.accepts(value)
-                        }
-                    })
+                    && self
+                        .get(parameter.key)
+                        .is_some_and(|setting| match &setting.state {
+                            State::Unset => parameter.default.is_none(),
+                            State::None => parameter.kind == Kind::Names,
+                            State::Operator { value } | State::Default { value, .. } => {
+                                parameter.accepts(value)
+                            }
+                        })
             })
     }
 

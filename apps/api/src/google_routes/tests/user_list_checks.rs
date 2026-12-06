@@ -1251,7 +1251,13 @@ async fn whoever_may_change_a_setting_reads_every_test_and_a_reviewer_reads_no_l
     assert_eq!(status, StatusCode::OK, "{body}");
 
     // A control owner reads the settings and who set them, and changes none.
-    let owner = member(&setup, "control-owner", Role::Operator, &[Preset::ControlOwner]).await;
+    let owner = member(
+        &setup,
+        "control-owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
     let (status, page) = rule_page(&setup, &owner, ALL_USERS).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(page["settings"][0]["current"], json!({"state": "none"}));
@@ -1439,7 +1445,11 @@ async fn clearing_removes_a_stored_value_the_setting_no_longer_accepts_and_recor
     .await
     .unwrap();
     assert_eq!(stored, 0);
-    assert!(setting_events(&setup.pool, &setup.workspace).await.is_empty());
+    assert!(
+        setting_events(&setup.pool, &setup.workspace)
+            .await
+            .is_empty()
+    );
 
     // Only a test setting event names a test or a setting.
     let event = |columns: &str, values: &str| {
@@ -1482,7 +1492,9 @@ async fn the_longest_list_one_change_carries_is_saved_and_each_next_record_still
         let mut next = ids.clone();
         next.push(format!("u{n:04}"));
         let body = json!({"state": "operator", "value": {"kind": "names", "names": next}});
-        if serde_json::to_vec(&body).unwrap().len() > open_compliance_connectors::test_settings::BODY_LIMIT {
+        if serde_json::to_vec(&body).unwrap().len()
+            > open_compliance_connectors::test_settings::BODY_LIMIT
+        {
             break;
         }
         ids = next;

@@ -2603,10 +2603,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/test-catalog/{ruleId}/settings/{parameter}",
-            route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change)
-                .layer(DefaultBodyLimit::max(
-                    open_compliance_connectors::test_settings::BODY_LIMIT,
-                )),
+            route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change).layer(
+                DefaultBodyLimit::max(open_compliance_connectors::test_settings::BODY_LIMIT),
+            ),
         )
         .route(
             "/connector-coverage",

@@ -75,7 +75,12 @@ fn settings_of(parameters: &Parameters) -> UserTestSettings {
         names(parameters.break_glass_accounts()),
     );
     let range = (parameters.min_super_admins(), parameters.max_super_admins());
-    if range != (Parameters::DEFAULT_MIN_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS) {
+    if range
+        != (
+            Parameters::DEFAULT_MIN_SUPER_ADMINS,
+            Parameters::DEFAULT_MAX_SUPER_ADMINS,
+        )
+    {
         super_admins = super_admins.with(
             SUPER_ADMIN_RANGE.key,
             Value::Range {
@@ -1222,8 +1227,7 @@ fn the_largest_lists_an_operator_can_save_keep_each_record_within_one_export() {
             .with(EXCLUDED_ACCOUNTS.key, list.clone()),
         super_admins: Settings::defaults(PARAMETERS[1].parameters)
             .with(BREAK_GLASS_ACCOUNTS.key, list.clone()),
-        enforcement: Settings::defaults(PARAMETERS[2].parameters)
-            .with(EXCLUDED_ACCOUNTS.key, list),
+        enforcement: Settings::defaults(PARAMETERS[2].parameters).with(EXCLUDED_ACCOUNTS.key, list),
     };
     let granted = granted();
     let reading = Reading {

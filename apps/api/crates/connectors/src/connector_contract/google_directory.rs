@@ -352,7 +352,11 @@ fn outside<'a>(ids: &'a [String], excluded: &[String]) -> impl Iterator<Item = &
 /// for the setting.
 fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome {
     let excluded = listed(settings, EXCLUDED_ACCOUNTS.key);
-    let failing = outside(&inputs.not_enrolled, excluded.as_deref().unwrap_or_default()).count();
+    let failing = outside(
+        &inputs.not_enrolled,
+        excluded.as_deref().unwrap_or_default(),
+    )
+    .count();
     if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
         Outcome::InsufficientEvidence
     } else if failing > 0 {
@@ -394,10 +398,9 @@ fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option
 /// The enforcement verdict over its inputs with `excluded` left out, as
 /// `policy::evaluate_enforcement` gives it.
 fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcome {
-    let failing = inputs
-        .accounts
-        .as_ref()
-        .map_or(0, |accounts| outside(&accounts.not_enforced, excluded).count());
+    let failing = inputs.accounts.as_ref().map_or(0, |accounts| {
+        outside(&accounts.not_enforced, excluded).count()
+    });
     let judged = inputs
         .accounts
         .as_ref()
@@ -497,7 +500,11 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
         .observations
         .iter()
         .enumerate()
-        .filter(|(_, fact)| NAMED_ACCOUNTS.iter().any(|prefix| fact.key.starts_with(prefix)))
+        .filter(|(_, fact)| {
+            NAMED_ACCOUNTS
+                .iter()
+                .any(|prefix| fact.key.starts_with(prefix))
+        })
         .map(|(index, _)| index)
         .collect();
     let keeping = |kept: usize| {
