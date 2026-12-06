@@ -277,6 +277,7 @@ pub(crate) enum PolicyResource {
     Topic,
     Key,
     Function,
+    Repository,
 }
 
 impl PolicyResource {
@@ -287,6 +288,7 @@ impl PolicyResource {
             Self::Topic => "SNS ListTopics",
             Self::Key => "KMS ListKeys",
             Self::Function => "Lambda ListFunctions",
+            Self::Repository => "ECR DescribeRepositories",
         }
     }
 
@@ -297,6 +299,7 @@ impl PolicyResource {
             Self::Topic => "SNS GetTopicAttributes",
             Self::Key => "KMS GetKeyPolicy",
             Self::Function => "Lambda GetPolicy",
+            Self::Repository => "ECR GetRepositoryPolicy",
         }
     }
 }

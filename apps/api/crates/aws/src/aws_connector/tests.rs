@@ -2032,6 +2032,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::KEY_POLICY,
         rules::FUNCTION_POLICY,
         rules::FUNCTION_URL_AUTH,
+        rules::REPOSITORY_POLICY,
     ] {
         assert_eq!(
             recorded[rule.id],

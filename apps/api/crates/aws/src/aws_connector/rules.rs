@@ -300,8 +300,21 @@ pub(crate) const FUNCTION_URL_AUTH: RuleIdentity = identity(
     "Every Lambda function URL in every selected Region has the auth type AWS_IAM.",
 );
 
+pub(crate) const REPOSITORY_POLICY: RuleIdentity = identity(
+    "aws-ecr-no-public-repository-policy",
+    "aws-ecr-no-public-repository-policy@1",
+    "aws-ecr-no-public-repository-policy",
+    &[
+        "ec2:DescribeRegions",
+        "ecr:DescribeRepositories",
+        "ecr:GetRepositoryPolicy",
+    ],
+    "No public ECR repository policies",
+    "No ECR repository policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 23] = [
+pub const ALL: [RuleIdentity; 24] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -325,6 +338,7 @@ pub const ALL: [RuleIdentity; 23] = [
     KEY_POLICY,
     FUNCTION_POLICY,
     FUNCTION_URL_AUTH,
+    REPOSITORY_POLICY,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -672,5 +686,20 @@ pub const CATALOG_FUNCTION_URL_AUTH: CatalogRule = catalog(
         passes_when: "Every function URL has the auth type AWS_IAM, or no function has a URL.",
         fails_when: "A function URL has the auth type NONE, so anyone with the URL may call it; the result names the function and the alias.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or a URL has an auth type Lambda did not document when the test was written. The result names the call, the function and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_REPOSITORY_POLICY: CatalogRule = catalog(
+    REPOSITORY_POLICY,
+    REGION_SCOPE,
+    "Remove the statement that allows everyone from the repository policy, or limit it with a condition such as aws:PrincipalOrgID or aws:SourceAccount. Use a public registry for images meant for everyone.",
+    &[RuleVersion {
+        version: "aws-ecr-no-public-repository-policy@1",
+        checks: policy_checks!(
+            "The repository policy of every private ECR repository in each selected Region."
+        ),
+        passes_when: "No repository policy has such a statement, or a repository has no policy.",
+        fails_when: "A repository policy allows everyone without such a condition, so anyone may pull or push images as the statement allows; the result names the repository and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
     }],
 );

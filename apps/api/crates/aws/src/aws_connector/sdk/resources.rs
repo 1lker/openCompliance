@@ -2,6 +2,7 @@
 //! resource, and the permission probes of those calls.
 
 use aws_config::SdkConfig;
+use aws_sdk_ecr::operation::describe_repositories::builders::DescribeRepositoriesFluentBuilder;
 use aws_sdk_kms::{operation::list_keys::builders::ListKeysFluentBuilder, types::KeyManagerType};
 use aws_sdk_lambda::{
     operation::{
@@ -43,6 +44,13 @@ const FUNCTION_URLS_PAGE: i32 = 50;
 /// What GetPolicy answers for a function that has no resource-based policy.
 /// https://docs.aws.amazon.com/lambda/latest/api/API_GetPolicy.html
 const NO_FUNCTION_POLICY: &str = "ResourceNotFoundException";
+/// The largest page DescribeRepositories documents for maxResults ("Valid Range: Minimum
+/// value of 1. Maximum value of 1000").
+/// https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_DescribeRepositories.html
+const REPOSITORIES_PAGE: i32 = 1000;
+/// What GetRepositoryPolicy answers for a repository that has no policy.
+/// https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetRepositoryPolicy.html
+const NO_REPOSITORY_POLICY: &str = "RepositoryPolicyNotFoundException";
 /// The topic attribute that holds its access policy.
 /// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
 const TOPIC_POLICY: &str = "Policy";
@@ -60,6 +68,8 @@ pub(crate) enum ResourceProbe {
     Functions,
     FunctionPolicy,
     FunctionUrls,
+    Repositories,
+    RepositoryPolicy,
 }
 
 impl ResourceProbe {
@@ -75,6 +85,8 @@ impl ResourceProbe {
             "lambda:ListFunctions" => Self::Functions,
             "lambda:GetPolicy" => Self::FunctionPolicy,
             "lambda:ListFunctionUrlConfigs" => Self::FunctionUrls,
+            "ecr:DescribeRepositories" => Self::Repositories,
+            "ecr:GetRepositoryPolicy" => Self::RepositoryPolicy,
             _ => return None,
         })
     }
@@ -171,13 +183,34 @@ fn function_url(function: &str, arn: &str, auth: &FunctionUrlAuthType) -> Functi
     FunctionUrl { name, auth }
 }
 
-/// GetPolicy answers ResourceNotFoundException for a function without a policy.
-fn function_policy_error(call: &'static str, error: &impl ProvideErrorMetadata) -> PolicyRead {
-    if error.code() == Some(NO_FUNCTION_POLICY) {
+/// A policy read whose service answers the error `no_policy` for a resource without a policy.
+fn policy_error_unless(
+    no_policy: &str,
+    call: &'static str,
+    error: &impl ProvideErrorMetadata,
+) -> PolicyRead {
+    if error.code() == Some(no_policy) {
         PolicyRead::NoPolicy
     } else {
         policy_error(call, error)
     }
+}
+
+/// One page of DescribeRepositories.
+fn repositories_page(
+    client: &aws_sdk_ecr::Client,
+    token: Option<String>,
+) -> DescribeRepositoriesFluentBuilder {
+    client
+        .describe_repositories()
+        .max_results(REPOSITORIES_PAGE)
+        .set_next_token(token)
+}
+
+/// The DescribeRepositories probe: the probe name only. ECR takes no page size together with
+/// repository names.
+fn repositories_probe(client: &aws_sdk_ecr::Client) -> DescribeRepositoriesFluentBuilder {
+    client.describe_repositories().repository_names(PROBE_NAME)
 }
 
 /// One page of the URLs of one function in the Region of `config`.
@@ -300,6 +333,20 @@ pub(super) async fn listed(
                 next: next_page(output.next_marker()),
             })
         }
+        PolicyResource::Repository => {
+            let output = repositories_page(&aws_sdk_ecr::Client::new(config), token)
+                .send()
+                .await
+                .map_err(|error| classify(&error))?;
+            Ok(Page {
+                items: output
+                    .repositories()
+                    .iter()
+                    .map(|repository| identifier(repository.repository_name()))
+                    .collect::<Result<_, _>>()?,
+                next: next_page(output.next_token()),
+            })
+        }
     }
 }
 
@@ -374,8 +421,19 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
                 .send()
                 .await
             {
-                Err(error) => function_policy_error(call, &error),
+                Err(error) => policy_error_unless(NO_FUNCTION_POLICY, call, &error),
                 Ok(output) => policy_text(output.policy()),
+            }
+        }
+        PolicyResource::Repository => {
+            match aws_sdk_ecr::Client::new(config)
+                .get_repository_policy()
+                .repository_name(resource)
+                .send()
+                .await
+            {
+                Err(error) => policy_error_unless(NO_REPOSITORY_POLICY, call, &error),
+                Ok(output) => policy_text(output.policy_text()),
             }
         }
     }
@@ -462,17 +520,30 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::Repositories => repositories_probe(&aws_sdk_ecr::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::RepositoryPolicy => aws_sdk_ecr::Client::new(&config)
+            .get_repository_policy()
+            .repository_name(PROBE_NAME)
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CallError, FUNCTION_URLS_PAGE, FunctionUrlAuthType, KEYS_PAGE, KeyManagerType, PROBE_NAME,
-        PROBE_PAGE, PolicyRead, QUEUES_PAGE, UrlAuth, function_policy_error, function_url,
-        function_urls_page, function_urls_probe, functions_page, functions_probe, identifier,
-        key_scope, keys_page, keys_probe, partition, policy_error, policy_text, queues_page,
-        queues_probe,
+        CallError, FUNCTION_URLS_PAGE, FunctionUrlAuthType, KEYS_PAGE, KeyManagerType,
+        NO_FUNCTION_POLICY, NO_REPOSITORY_POLICY, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE,
+        REPOSITORIES_PAGE, UrlAuth, function_url, function_urls_page, function_urls_probe,
+        functions_page, functions_probe, identifier, key_scope, keys_page, keys_probe, partition,
+        policy_error, policy_error_unless, policy_text, queues_page, queues_probe,
+        repositories_page, repositories_probe,
     };
 
     fn kms_client() -> aws_sdk_kms::Client {
@@ -480,6 +551,15 @@ mod tests {
             aws_sdk_kms::Config::builder()
                 .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
                 .region(aws_sdk_kms::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    fn ecr_client() -> aws_sdk_ecr::Client {
+        aws_sdk_ecr::Client::from_conf(
+            aws_sdk_ecr::Config::builder()
+                .behavior_version(aws_sdk_ecr::config::BehaviorVersion::latest())
+                .region(aws_sdk_ecr::config::Region::new("us-east-1"))
                 .build(),
         )
     }
@@ -526,6 +606,15 @@ mod tests {
             functions.as_input().get_marker().as_deref(),
             Some("marker-4")
         );
+        let repositories = repositories_page(&ecr_client(), Some("token-5".to_owned()));
+        assert_eq!(
+            *repositories.as_input().get_max_results(),
+            Some(REPOSITORIES_PAGE)
+        );
+        assert_eq!(
+            repositories.as_input().get_next_token().as_deref(),
+            Some("token-5")
+        );
     }
 
     /// A listing probe reads at most one item, and only one named like the probe where the
@@ -552,6 +641,12 @@ mod tests {
             urls.as_input().get_function_name().as_deref(),
             Some(PROBE_NAME)
         );
+        let repositories = repositories_probe(&ecr_client());
+        assert_eq!(
+            repositories.as_input().get_repository_names().as_deref(),
+            Some(&[PROBE_NAME.to_owned()][..])
+        );
+        assert_eq!(*repositories.as_input().get_max_results(), None);
     }
 
     /// A refused, limited or unanswered policy read is a failed call; another error the
@@ -628,22 +723,50 @@ mod tests {
         }
     }
 
-    /// GetPolicy's ResourceNotFoundException means the function has no policy; any other
+    /// The error a service answers for a resource without a policy means no policy; any other
     /// error is still a failed or unreadable read.
     #[test]
-    fn a_function_without_a_policy_is_read_as_no_policy() {
+    fn a_resource_without_a_policy_is_read_as_no_policy() {
+        use aws_sdk_ecr::operation::get_repository_policy::GetRepositoryPolicyError;
         use aws_sdk_lambda::{error::ErrorMetadata, operation::get_policy::GetPolicyError};
-        let error =
+        let lambda =
             |code: &str| GetPolicyError::generic(ErrorMetadata::builder().code(code).build());
+        let ecr = |code: &str| {
+            GetRepositoryPolicyError::generic(
+                aws_sdk_ecr::error::ErrorMetadata::builder()
+                    .code(code)
+                    .build(),
+            )
+        };
         const CALL: &str = "Lambda GetPolicy";
         assert_eq!(
-            function_policy_error(CALL, &error("ResourceNotFoundException")),
+            policy_error_unless(
+                NO_FUNCTION_POLICY,
+                CALL,
+                &lambda("ResourceNotFoundException")
+            ),
             PolicyRead::NoPolicy
         );
         assert_eq!(
-            function_policy_error(CALL, &error("AccessDeniedException")),
+            policy_error_unless(NO_FUNCTION_POLICY, CALL, &lambda("AccessDeniedException")),
             PolicyRead::Failed(CALL, CallError::Denied)
         );
+        assert_eq!(
+            policy_error_unless(
+                NO_REPOSITORY_POLICY,
+                CALL,
+                &ecr("RepositoryPolicyNotFoundException")
+            ),
+            PolicyRead::NoPolicy
+        );
+        assert!(matches!(
+            policy_error_unless(
+                NO_REPOSITORY_POLICY,
+                CALL,
+                &ecr("RepositoryNotFoundException")
+            ),
+            PolicyRead::Unreadable(..)
+        ));
     }
 
     /// A function URL is named by the function and its alias, never by its ARN, and an auth

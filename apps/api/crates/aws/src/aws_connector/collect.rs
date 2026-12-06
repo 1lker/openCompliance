@@ -904,6 +904,7 @@ pub(crate) async fn run_all<S: Source>(
     let keys = test_by(deadline, public::keys(source, regions)).await;
     let functions = test_by(deadline, public::functions(source, regions)).await;
     let function_urls = test_by(deadline, public::function_urls(source, regions)).await;
+    let repositories = test_by(deadline, public::repositories(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -947,6 +948,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::KEY_POLICY, keys),
         (rules::FUNCTION_POLICY, functions),
         (rules::FUNCTION_URL_AUTH, function_urls),
+        (rules::REPOSITORY_POLICY, repositories),
     ]
 }
 

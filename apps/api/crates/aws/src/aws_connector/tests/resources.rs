@@ -7,11 +7,12 @@ use super::{
 use crate::aws_connector::source::{FunctionUrl, UrlAuth};
 
 /// Every kind of resource whose policy a test reads.
-const KINDS: [PolicyResource; 4] = [
+const KINDS: [PolicyResource; 5] = [
     PolicyResource::Queue,
     PolicyResource::Topic,
     PolicyResource::Key,
     PolicyResource::Function,
+    PolicyResource::Repository,
 ];
 /// A customer managed key with the default key policy, and an AWS managed key.
 const OWN_KEY: &str = "1234abcd-12ab-34cd-56ef-1234567890ab";
@@ -165,10 +166,32 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     );
     urls(fake, region, "api", vec![url("api", UrlAuth::Iam)]);
     urls(fake, region, "worker", Vec::new());
+    listed(
+        fake,
+        PolicyResource::Repository,
+        region,
+        &["web".to_owned(), "build-cache".to_owned()],
+    );
+    read(
+        fake,
+        PolicyResource::Repository,
+        region,
+        "web",
+        PolicyRead::NoPolicy,
+    );
+    read(
+        fake,
+        PolicyResource::Repository,
+        region,
+        "build-cache",
+        PolicyRead::Policy(
+            r#"{"Version":"2012-10-17","Statement":[{"Sid":"OrganizationPulls","Effect":"Allow","Principal":{"AWS":"*"},"Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],"Condition":{"StringEquals":{"aws:PrincipalOrgID":"o-a1b2c3d4e5"}}}]}"#.to_owned(),
+        ),
+    );
 }
 
-/// The healthy account, with a queue and a key in us-east-1 and a topic and a function in
-/// eu-west-1 that everyone may use; the function's URL needs no authentication.
+/// The healthy account, with a queue, a key and a repository in us-east-1 and a topic and a
+/// function in eu-west-1 that everyone may use; the function's URL needs no authentication.
 pub(super) fn failing_account(fake: &mut Fake) {
     let intake = queue(US, "public-intake");
     listed(
@@ -239,6 +262,21 @@ pub(super) fn failing_account(fake: &mut Fake) {
         EU,
         "public-web",
         vec![url("public-web", UrlAuth::Open)],
+    );
+    listed(
+        fake,
+        PolicyResource::Repository,
+        US,
+        &["web".to_owned(), "team/public-images".to_owned()],
+    );
+    read(
+        fake,
+        PolicyResource::Repository,
+        US,
+        "team/public-images",
+        PolicyRead::Policy(
+            r#"{"Version":"2012-10-17","Statement":[{"Sid":"AnyonePulls","Effect":"Allow","Principal":"*","Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"]}]}"#.to_owned(),
+        ),
     );
 }
 
@@ -583,4 +621,31 @@ async fn a_function_url_without_iam_auth_fails_and_an_unread_function_is_a_gap()
             .contains("Lambda ListFunctionUrlConfigs for function worker was denied")
     );
     assert!(region_fact(&evaluation, EU).contains("AWS_SIGV4A"));
+}
+
+/// A repository policy that allows everyone fails and names the repository and statement;
+/// one limited to the organization with aws:PrincipalOrgID passes; a repository without a
+/// policy passes.
+#[tokio::test]
+async fn a_repository_policy_open_to_everyone_fails_and_one_limited_to_the_organization_passes() {
+    let healthy_account = healthy();
+    assert_eq!(
+        outcome(&healthy_account, rules::REPOSITORY_POLICY).await,
+        Outcome::Passed
+    );
+    assert!(
+        region_fact(
+            &evaluated(&healthy_account, rules::REPOSITORY_POLICY).await,
+            EU
+        )
+        .contains("Read 2 repositories;")
+    );
+    let fake = super::failing();
+    assert_eq!(
+        settled(&fake, rules::REPOSITORY_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let us = region_fact(&evaluated(&fake, rules::REPOSITORY_POLICY).await, US).to_owned();
+    assert!(us.contains("repository team/public-images"), "{us}");
+    assert!(us.contains("statement 1 (AnyonePulls)"), "{us}");
 }

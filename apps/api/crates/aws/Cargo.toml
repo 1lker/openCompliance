@@ -24,6 +24,7 @@ aws-sdk-kms.workspace = true
 aws-sdk-lambda.workspace = true
 aws-sdk-guardduty.workspace = true
 aws-sdk-ec2.workspace = true
+aws-sdk-ecr.workspace = true
 aws-sdk-accessanalyzer.workspace = true
 aws-sdk-config.workspace = true
 aws-sdk-securityhub.workspace = true

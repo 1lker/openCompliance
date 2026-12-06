@@ -53,6 +53,7 @@ aws-sdk-kms = { version = "1.134.0", default-features = false, features = ["rt-t
 aws-sdk-lambda = { version = "1.163.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-guardduty = { version = "1.159.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-ec2 = { version = "1.286.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-ecr = { version = "1.144.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-accessanalyzer = { version = "1.132.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-config = { version = "1.136.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-securityhub = { version = "1.143.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }

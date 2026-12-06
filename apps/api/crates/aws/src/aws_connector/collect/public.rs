@@ -138,6 +138,24 @@ pub(crate) async fn functions<S: Source>(source: &S, regions: &[String]) -> Eval
     resource_policies(source, &FUNCTIONS, regions).await
 }
 
+/// DescribeRepositories lists repository names.
+fn repository_name(name: &str) -> String {
+    name.to_owned()
+}
+
+const REPOSITORIES: PolicyTest = PolicyTest {
+    kind: PolicyResource::Repository,
+    label: "ECR repository policies",
+    source: "Amazon ECR DescribeRepositories and GetRepositoryPolicy",
+    noun: ("repository", "repositories"),
+    name: repository_name,
+    judge: global_exposure,
+};
+
+pub(crate) async fn repositories<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    resource_policies(source, &REPOSITORIES, regions).await
+}
+
 const FUNCTION_URLS_CALL: &str = "Lambda ListFunctionUrlConfigs";
 
 /// Every URL of every Lambda function in each selected Region, for one whose auth type is
