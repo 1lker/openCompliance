@@ -5128,6 +5128,10 @@ export interface components {
         ConnectorValidation: {
             access: components["schemas"]["Member"];
             connector: components["schemas"]["ConnectorInventoryItem"];
+            /**
+             * @description Each selected resource the dry read reached or not. Empty while none is selected: the
+             *     dry read then reads the installation, and the connector's health says what it found.
+             */
             resources: components["schemas"]["ConnectorResourceCheck"][];
         };
         ContinuityInterval: {
@@ -16791,7 +16795,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleRun"];
                 };
             };
-            /** @description Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which */
+            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which */
             303: {
                 headers: {
                     [name: string]: unknown;

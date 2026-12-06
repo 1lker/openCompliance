@@ -7280,7 +7280,7 @@
             }
           },
           "303": {
-            "description": "Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"
+            "description": "Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which"
           },
           "400": {
             "description": "Expired or invalid consent"
@@ -29640,7 +29640,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConnectorResourceCheck"
-            }
+            },
+            "description": "Each selected resource the dry read reached or not. Empty while none is selected: the\ndry read then reads the installation, and the connector's health says what it found."
           }
         }
       },
