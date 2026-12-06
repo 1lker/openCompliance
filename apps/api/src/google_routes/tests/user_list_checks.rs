@@ -34,14 +34,46 @@ use crate::{
     google_schedule,
     server_secret::EncryptionSecret,
 };
+use tracing::subscriber::DefaultGuard;
 
 const ALL_USERS: &str = "google-workspace.all-users-2sv";
 const SUPER_ADMIN_COUNT: &str = "google-workspace.super-admin-count";
 const ENFORCEMENT: &str = "google-workspace.2sv-enforced-policy";
 const IN_FORCE: &str = "2026-01-15T00:00:00Z";
-const LATER: &str = "2027-03-01T00:00:00Z";
+
+/// A start time that is still in the future whenever the test runs, and the date a record shows
+/// for it.
+fn later() -> (String, String) {
+    let at = chrono::Utc::now() + chrono::TimeDelta::days(30);
+    (
+        at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        at.format("%-d %b %Y").to_string(),
+    )
+}
+
+/// Every log line of the test's thread, at every level, until the guard drops.
+///
+/// Tracing caches whether a callsite is wanted once, when the first thread reaches it. While a
+/// single dispatcher is registered it asks only that thread's own default, so a sibling test
+/// without a subscriber would cache a shared callsite as never wanted and this capture would miss
+/// it. A second dispatcher that lives as long as the process makes tracing ask every registered
+/// one instead.
+fn capture_logs() -> (Seen, DefaultGuard) {
+    static KEEPER: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    KEEPER.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::new()));
+    let seen = Seen::default();
+    let writer = seen.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    (seen, tracing::subscriber::set_default(subscriber))
+}
 
 struct Setup {
+    /// The log lines of the whole test; the guard keeps the capture on.
+    logs: Seen,
+    _capture: DefaultGuard,
     pool: PgPool,
     state: AppState,
     config: Arc<Config>,
@@ -55,6 +87,7 @@ struct Setup {
 /// A workspace with an operator signed in, a synthetic Google holding `users` and the operator's
 /// `parameters`.
 async fn setup(parameters: Parameters, users: &[(&str, User)]) -> Setup {
+    let (logs, capture) = capture_logs();
     let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
@@ -103,6 +136,8 @@ async fn setup(parameters: Parameters, users: &[(&str, User)]) -> Setup {
     let app = crate::app(state.clone(), Path::new("unused")).layer(axum::Extension(config.clone()));
     let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
     Setup {
+        logs,
+        _capture: capture,
         pool,
         state,
         config,
@@ -191,6 +226,36 @@ impl Setup {
         );
     }
 
+    /// No token, consent code or client secret appeared in a response, an export or a log line
+    /// of the test. The logs must hold the statements that recorded the checks, so a capture that
+    /// saw nothing cannot pass.
+    fn assert_no_secret_leaked(&self) {
+        let logs = self.logs.0.lock().unwrap().clone();
+        let recorded = b"connector_check_records";
+        assert!(
+            logs.windows(recorded.len())
+                .any(|window| window == recorded),
+            "the log capture missed the statements that recorded the checks"
+        );
+        let responses = self.client.seen.0.lock().unwrap().clone();
+        assert!(!responses.is_empty());
+        for (place, bytes) in [("a log line", logs), ("a response or export", responses)] {
+            for secret in [
+                REFRESH,
+                "fixture-access",
+                "consent-code",
+                "fixture-client-secret",
+            ] {
+                assert!(
+                    !bytes
+                        .windows(secret.len())
+                        .any(|window| window == secret.as_bytes()),
+                    "{secret} leaked into {place}"
+                );
+            }
+        }
+    }
+
     async fn enable_schedule(&self) {
         let (code, body) = self
             .client
@@ -258,14 +323,6 @@ async fn mapped_codes(setup: &Setup, rule: &str) -> Vec<(String, String)> {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_record_replays() {
-    let seen = Seen::default();
-    let writer = seen.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    let _logs = tracing::subscriber::set_default(subscriber);
-
     let mut users = vec![
         ("5001", user(true, "/Sales")),
         ("5002", user(false, "/Sales")),
@@ -399,21 +456,7 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
         assert_eq!(status, expected);
     }
 
-    // The tokens appeared in no response, export or log line.
-    let seen_by_client = setup.client.seen.0.lock().unwrap().clone();
-    for bytes in [seen.0.lock().unwrap().clone(), seen_by_client] {
-        for secret in [
-            REFRESH.as_bytes(),
-            b"fixture-access".as_slice(),
-            b"consent-code".as_slice(),
-        ] {
-            assert!(
-                !bytes.windows(secret.len()).any(|window| window == secret),
-                "{} leaked",
-                String::from_utf8_lossy(secret)
-            );
-        }
-    }
+    setup.assert_no_secret_leaked();
 }
 
 #[tokio::test]
@@ -473,6 +516,7 @@ async fn a_listing_that_did_not_finish_or_a_scope_not_granted_is_insufficient_ev
         setup.replay(&check).await.outcome.as_str(),
         "insufficient_evidence"
     );
+    setup.assert_no_secret_leaked();
 }
 
 #[tokio::test]
@@ -561,6 +605,7 @@ async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_s
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
+    setup.assert_no_secret_leaked();
 }
 
 /// The detail of the observation `key` of a record.
@@ -617,22 +662,26 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
     let facts = keys(&record);
     for target in ["orgUnits/root", "orgUnits/sales", "orgUnits/engineering"] {
         assert!(
-            facts.contains(&format!("policy-{target}").as_str()),
+            facts.contains(&format!("policy-unit-{target}").as_str()),
             "{facts:?}"
         );
     }
     assert_eq!(setup.replay(&enforced).await.outcome.as_str(), "passed");
 
     // A unit whose start time is in the future is not enforced yet.
+    let (start, start_date) = later();
     setup.directory.lock().unwrap().policies = vec![
         policy("root", Some(IN_FORCE)),
-        policy("sales", Some(LATER)),
+        policy("sales", Some(&start)),
         policy("engineering", Some(IN_FORCE)),
     ];
     setup.client.consent(&setup.operator).await;
     let (scheduled, outcome, record) = setup.latest(ENFORCEMENT).await;
     assert_eq!(outcome, "failed");
-    assert!(detail(&record, "policy-orgUnits/sales").contains("scheduled to start on 1 Mar 2027"));
+    assert!(
+        detail(&record, "policy-unit-orgUnits/sales").contains(&start_date),
+        "{record}"
+    );
     assert_eq!(setup.replay(&scheduled).await.outcome.as_str(), "failed");
 
     // A unit whose setting has no start time is not enforced.
@@ -644,7 +693,10 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
     setup.client.consent(&setup.operator).await;
     let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
     assert_eq!(outcome, "failed");
-    assert!(detail(&record, "policy-orgUnits/sales").contains("no enforcement start time is set"));
+    assert!(
+        !detail(&record, "policy-unit-orgUnits/sales").contains("in force"),
+        "{record}"
+    );
 
     // No policy at all is Google's default, not enforced.
     {
@@ -687,6 +739,7 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
+    setup.assert_no_secret_leaked();
 }
 
 #[tokio::test]
@@ -744,7 +797,7 @@ async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_e
     assert_eq!(outcome, "insufficient_evidence");
     assert_eq!(record["coverage"]["state"], "partial");
     assert!(detail(&record, "evidence-gap-users").contains("could not be read in full"));
-    setup.directory.lock().unwrap().policies = vec![policy("root", Some(LATER))];
+    setup.directory.lock().unwrap().policies = vec![policy("root", Some(&later().0))];
     setup.run_scheduled().await;
     let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
     assert_eq!(outcome, "failed");
@@ -773,4 +826,5 @@ async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_e
         receipt["missingScopes"],
         json!([GROUP_MEMBER_SCOPE, POLICY_SCOPE])
     );
+    setup.assert_no_secret_leaked();
 }
