@@ -59,6 +59,7 @@ open-compliance-views.workspace = true
 open-compliance-aws.workspace = true
 open-compliance-entra.workspace = true
 open-compliance-okta.workspace = true
+open-compliance-hr.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }
@@ -73,3 +74,4 @@ open-compliance-controls = { workspace = true, features = ["test-support"] }
 open-compliance-audit = { workspace = true, features = ["test-support"] }
 open-compliance-views = { workspace = true, features = ["test-support"] }
 open-compliance-okta = { workspace = true, features = ["test-support"] }
+open-compliance-hr = { workspace = true, features = ["test-support"] }

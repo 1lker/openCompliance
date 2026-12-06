@@ -230,6 +230,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("okta", () => import("./screens/OktaScreen")),
   });
+  const ripplingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.rippling,
+    validateSearch: searchParams(),
+    ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -296,6 +302,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       awsRoute,
       entraRoute,
       oktaRoute,
+      ripplingRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,

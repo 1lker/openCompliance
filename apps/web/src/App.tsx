@@ -114,6 +114,7 @@ function WorkspaceApp({
   const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
   const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
   const [oktaHeaderAction, setOktaHeaderAction] = useState<ReactNode>(null);
+  const [ripplingHeaderAction, setRipplingHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
@@ -141,6 +142,7 @@ function WorkspaceApp({
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
     onAwsHeaderAction: setAwsHeaderAction,
     onOktaHeaderAction: setOktaHeaderAction,
+    onRipplingHeaderAction: setRipplingHeaderAction,
     onOwnPageHeader: setScreenOwnsHeader,
   };
 
@@ -235,6 +237,8 @@ function WorkspaceApp({
           awsHeaderAction
         ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
           oktaHeaderAction
+        ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
+          ripplingHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
           && !lacksViewCapability(access, "overview") ? (
           <Link href={views.overview.href} hasUnderline>Program overview</Link>
