@@ -132,7 +132,8 @@ pub struct Overview {
     passed: i64,
     failed: i64,
     insufficient_evidence: i64,
-    /// Distinct repositories among checks whose source is not a Google Workspace tenant.
+    /// Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
+    /// custom rule's self-reported subject.
     repository_count: i64,
     /// Distinct Google Workspace tenants among checks.
     tenant_count: i64,
@@ -420,10 +421,14 @@ async fn overview_in(
         r#"
         WITH authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
-                   record.provider, {self_reported} AS self_reported
+                   record.provider, {self_reported} AS self_reported,
+                   custom_result.check_id IS NOT NULL AS custom_rule_result
             FROM checks
             LEFT JOIN connector_check_records record
               ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+            LEFT JOIN custom_rule_results custom_result
+              ON (custom_result.workspace_id, custom_result.check_id)
+               = (checks.workspace_id, checks.id)
             WHERE {CHECK_SCOPE}
         ), recent AS (
             SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
@@ -433,7 +438,8 @@ async fn overview_in(
                count(*) FILTER (WHERE status = 'failed') AS failed,
                count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
                count(DISTINCT repository COLLATE "C")
-                   FILTER (WHERE provider IS DISTINCT FROM 'google_workspace') AS repository_count,
+                   FILTER (WHERE provider IS DISTINCT FROM 'google_workspace'
+                                 AND NOT custom_rule_result) AS repository_count,
                count(DISTINCT repository COLLATE "C")
                    FILTER (WHERE provider = 'google_workspace') AS tenant_count,
                max(checked_at) AS latest_checked_at,

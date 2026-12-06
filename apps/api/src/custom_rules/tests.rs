@@ -1508,3 +1508,14 @@ async fn an_idempotency_key_sent_again_for_another_rule_is_refused() {
             .unwrap();
     assert_eq!(stored, 1);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_custom_rule_subject_is_not_counted_as_a_repository() {
+    let fixture = pushed_and_connector_checks().await;
+    let overview = get(&fixture.app, &fixture.cookie, "/api/overview").await;
+    assert_eq!(overview.status, StatusCode::OK, "{}", overview.text);
+    // The GitHub check's repository; the pushed result's subject is not one.
+    assert_eq!(overview.body["repositoryCount"], 1, "{}", overview.text);
+    assert_eq!(overview.body["total"], 2, "{}", overview.text);
+}
