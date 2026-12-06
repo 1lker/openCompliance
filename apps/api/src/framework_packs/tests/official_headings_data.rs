@@ -1,4 +1,4 @@
-//! Pre-migration shipped copies of the packs updated by `0145_official_pack_headings.sql`.
+//! Pre-migration shipped copies of the packs updated by `0148_official_pack_headings.sql`.
 
 pub(super) struct PreMigrationRequirement {
     pub(super) identifier: &'static str,
