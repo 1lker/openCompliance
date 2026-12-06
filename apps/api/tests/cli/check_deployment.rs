@@ -863,8 +863,7 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
 }
 
 #[test]
-fn rippling_entra_and_okta_are_checked_by_offline_and_live_deployment_checks_without_leaking_secrets()
-{
+fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secrets() {
     let provider = TcpListener::bind("127.0.0.1:0").unwrap();
     let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
     drop(provider);

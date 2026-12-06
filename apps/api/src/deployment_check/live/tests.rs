@@ -982,13 +982,11 @@ fn a_passing_azure_check_says_which_credential_source_signs_in() {
 
 // ---- Rippling, Microsoft Entra ID and Okta ----
 
-fn lookup<'a>(
-    values: &'a [(&'a str, &'a str)],
-) -> impl Fn(&str) -> Option<String> + 'a {
+fn lookup<'a>(values: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
     move |key| {
-        values
-            .iter()
-            .find_map(|(name, value)| (*name == key && !value.is_empty()).then(|| (*value).to_owned()))
+        values.iter().find_map(|(name, value)| {
+            (*name == key && !value.is_empty()).then(|| (*value).to_owned())
+        })
     }
 }
 
@@ -1681,6 +1679,31 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
         assert!(
             content.contains(&format!("${{{setting}:?")),
             "{overlay} does not mount host file from {setting}"
+        );
+    }
+
+    let guide = read("docs/connector-setup.md");
+    for expected in [
+        "compose.entra.yaml",
+        "compose.entra-certificate.yaml",
+        "compose.okta.yaml",
+        "compose.rippling.yaml",
+        "Microsoft Entra ID connection",
+        "Okta connection",
+        "Rippling connection",
+    ] {
+        assert!(
+            guide.contains(expected),
+            "docs/connector-setup.md does not document {expected}"
+        );
+    }
+    for retired in [
+        "OPEN_COMPLIANCE_RIPPLING_PLATFORMS",
+        "OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC",
+    ] {
+        assert!(
+            !guide.contains(retired),
+            "docs/connector-setup.md still mentions retired setting {retired}"
         );
     }
 }

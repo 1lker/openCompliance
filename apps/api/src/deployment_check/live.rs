@@ -23,14 +23,14 @@ use crate::{
 mod aws;
 mod azure;
 mod database;
-pub(super) mod entra;
+pub(crate) mod entra;
 mod evidence;
 mod github;
 mod google;
 mod google_cloud;
 mod oidc;
-pub(super) mod okta;
-pub(super) mod rippling;
+pub(crate) mod okta;
+pub(crate) mod rippling;
 mod tls;
 
 #[cfg(test)]
