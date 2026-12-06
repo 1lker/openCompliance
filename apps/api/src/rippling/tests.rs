@@ -206,19 +206,56 @@ async fn common_roster(pool: &PgPool, workspace: &str) -> Recorded {
     recorded
 }
 
-/// The outcomes of the end date checks recorded for the workspace, oldest first.
-async fn end_date_checks(pool: &PgPool, workspace: &str) -> Vec<String> {
-    sqlx::query_scalar(
-        "SELECT checks.status::text FROM connector_check_records record
+/// The outcome of each end date check recorded for the workspace, oldest first, as its exported
+/// record replays offline; the replay must agree with the recorded outcome.
+async fn end_date_checks(state: &AppState, operator: &HeaderMap, workspace: &str) -> Vec<String> {
+    let recorded: Vec<(String, String)> = sqlx::query_as(
+        "SELECT record.check_id, checks.status::text FROM connector_check_records record
          JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
          WHERE record.workspace_id = $1 AND record.rule_id = $2
          ORDER BY checks.checked_at, record.check_id",
     )
     .bind(workspace)
     .bind(crate::rippling::leavers::END_DATE_RULE.id)
-    .fetch_all(pool)
+    .fetch_all(&state.pool)
     .await
-    .unwrap()
+    .unwrap();
+    let mut outcomes = Vec::new();
+    for (check_id, outcome) in recorded {
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let replayed = crate::connector_contract::portable::verify(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
+        assert_eq!(replayed.outcome.as_str(), outcome);
+        outcomes.push(outcome);
+    }
+    outcomes
 }
 
 /// Waits, a bounded number of times, for the run Run now started to record.
@@ -342,7 +379,7 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     );
     // The same run records the end date check of its workers: the one who left has an end date.
     assert_eq!(
-        end_date_checks(&pool, &workspace).await,
+        end_date_checks(&state, &operator, &workspace).await,
         ["passed".to_owned()]
     );
 
@@ -417,7 +454,7 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     assert!(!common.roster.complete);
     assert!(common.roster.people.is_empty());
     assert_eq!(
-        end_date_checks(&pool, &workspace).await,
+        end_date_checks(&state, &operator, &workspace).await,
         ["insufficient_evidence".to_owned()]
     );
     assert_eq!(connection["health"], "degraded");

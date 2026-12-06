@@ -1,11 +1,8 @@
 use chrono::{Duration, NaiveDate, Utc};
 
-use super::{END_DATE_RULE, end_date_result};
+use super::end_date_result;
 use crate::{
-    connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome,
-        portable::{self, Bundle, FORMAT},
-    },
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, portable},
     rippling::rules::{Inputs, Parameters, SourceError, WORKERS_SCOPE, Worker},
 };
 
@@ -54,19 +51,6 @@ fn label<'a>(result: &'a CheckResult, key: &str) -> Option<&'a str> {
         .map(|fact| fact.label.as_str())
 }
 
-/// The exported record of `result`, replayed offline as a reader of the file would.
-fn replayed(result: &CheckResult) -> Outcome {
-    Bundle {
-        format: FORMAT.to_owned(),
-        workspace_id: WORKSPACE.to_owned(),
-        check_id: result.check_id().unwrap(),
-        record: result.document().unwrap(),
-    }
-    .replay([END_DATE_RULE])
-    .unwrap()
-    .outcome
-}
-
 #[test]
 fn a_terminated_worker_with_no_end_date_fails_and_every_one_with_an_end_date_passes() {
     let mut workers = vec![
@@ -86,7 +70,6 @@ fn a_terminated_worker_with_no_end_date_fails_and_every_one_with_an_end_date_pas
         None,
         "a worker still employed is not judged"
     );
-    assert_eq!(replayed(&passed), Outcome::Passed);
 
     // A second terminated worker has no end date; the last record of a worker listed twice counts.
     workers.push(worker("eve", "TERMINATED", left(3)));
@@ -95,14 +78,12 @@ fn a_terminated_worker_with_no_end_date_fails_and_every_one_with_an_end_date_pas
     assert_eq!(failed.outcome(), Outcome::Failed);
     assert_eq!(label(&failed, "worker-eve"), Some("No end date"));
     assert_eq!(label(&failed, "worker-cleo"), Some("End date recorded"));
-    assert_eq!(replayed(&failed), Outcome::Failed);
 }
 
 #[test]
 fn a_company_with_nobody_terminated_is_not_applicable() {
     let result = check(&read(vec![worker("ana", "ACTIVE", None)]));
     assert_eq!(result.outcome(), Outcome::NotApplicable);
-    assert_eq!(replayed(&result), Outcome::NotApplicable);
 }
 
 #[test]
@@ -156,7 +137,6 @@ fn a_workers_listing_not_read_in_full_is_insufficient_evidence_never_a_pass() {
             error == SourceError::ScopeDenied,
             "{error:?}"
         );
-        assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
     }
 }
 
@@ -171,5 +151,4 @@ fn a_company_with_many_leavers_records_a_result_that_still_exports() {
     assert!(portable::fits(WORKSPACE, &result));
     assert_eq!(label(&result, "worker-w-1400"), Some("No end date"));
     assert_eq!(label(&result, "workers-not-listed"), Some("Not listed"));
-    assert_eq!(replayed(&result), Outcome::Failed);
 }
