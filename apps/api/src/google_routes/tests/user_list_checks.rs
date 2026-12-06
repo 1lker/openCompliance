@@ -1376,15 +1376,14 @@ async fn settings_stay_in_their_workspace_and_an_unknown_test_or_setting_is_not_
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn changes_made_at_once_record_each_exact_transition_and_one_event_for_the_same_value() {
     let setup = setup(Vec::new(), &[("5001", user(true, "/Sales"))]).await;
-    let path = format!("/api/test-catalog/{ALL_USERS}/settings/excluded_accounts");
-    let (first, second) = tokio::join!(
-        setup
-            .client
-            .send("PUT", &path, &setup.operator, Some(names(&["5001"]))),
-        setup
-            .client
-            .send("PUT", &path, &setup.operator, Some(names(&["5002"]))),
-    );
+    let (first, second) = change_at_once(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        names(&["5001"]),
+        names(&["5002"]),
+    )
+    .await;
     assert_eq!(first.0, StatusCode::OK, "{}", first.1);
     assert_eq!(second.0, StatusCode::OK, "{}", second.1);
     let events = setting_events(&setup.pool, &setup.workspace).await;
@@ -1393,18 +1392,79 @@ async fn changes_made_at_once_record_each_exact_transition_and_one_event_for_the
     assert_eq!(events[0].2, json!({"state": "unset"}));
     assert_eq!(events[1].2, events[0].3);
 
-    // The same value sent twice at once is one change.
-    let (first, second) = tokio::join!(
-        setup
-            .client
-            .send("PUT", &path, &setup.operator, Some(names(&["5003"]))),
-        setup
-            .client
-            .send("PUT", &path, &setup.operator, Some(names(&["5003"]))),
-    );
+    // The same first value sent twice at once is one change.
+    let (first, second) = change_at_once(
+        &setup,
+        ENFORCEMENT,
+        "excluded_accounts",
+        names(&["5003"]),
+        names(&["5003"]),
+    )
+    .await;
     assert_eq!((first.0, second.0), (StatusCode::OK, StatusCode::OK));
     let events = setting_events(&setup.pool, &setup.workspace).await;
     assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(events[2].2, json!({"state": "unset"}));
+}
+
+/// Sends `first` and `second` to the `key` setting of `rule` at once. An uncommitted value of
+/// that setting makes both wait until each waits, so both start from the same stored state.
+async fn change_at_once(
+    setup: &Setup,
+    rule: &str,
+    key: &str,
+    first: Value,
+    second: Value,
+) -> ((StatusCode, Value), (StatusCode, Value)) {
+    let mut holder = setup.pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, $3, '{\"kind\": \"names\", \"names\": []}', 'owner')",
+    )
+    .bind(&setup.workspace)
+    .bind(rule)
+    .bind(key)
+    .execute(&mut *holder)
+    .await
+    .unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    let release = async move {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let waiting: i64 = sqlx::query_scalar(
+                    "WITH RECURSIVE waiting(pid) AS (
+                         SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+                         UNION
+                         SELECT activity.pid FROM pg_stat_activity activity
+                         JOIN waiting ON waiting.pid = ANY(pg_blocking_pids(activity.pid))
+                     )
+                     SELECT count(*) FROM waiting",
+                )
+                .bind(pid)
+                .fetch_one(&setup.pool)
+                .await
+                .unwrap();
+                if waiting >= 2 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("both changes should wait for the uncommitted value");
+        holder.rollback().await.unwrap();
+    };
+    let path = format!("/api/test-catalog/{rule}/settings/{key}");
+    let client = &setup.client;
+    let (first, second, ()) = tokio::join!(
+        client.send("PUT", &path, &setup.operator, Some(first)),
+        client.send("PUT", &path, &setup.operator, Some(second)),
+        release,
+    );
+    (first, second)
 }
 
 #[tokio::test]
