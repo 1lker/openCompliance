@@ -296,6 +296,18 @@ curl -X POST -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" -H "Idempoten
 
 The result is stored as a check labelled self-reported with the token's name. Only `"coverage": {"state": "complete"}` keeps the reported outcome; `{"state": "incomplete", "reason": "…"}` keeps a failure and turns anything else into insufficient evidence, and a result with no coverage statement is insufficient evidence. The same `Idempotency-Key` from the same token stores one result: a repeat answers `200` with it, and a different body under that key `409 idempotency_key_reused`. A coverage statement with any other member, an observation time outside the years 1 to 9999 and a request with more than one `Idempotency-Key` are refused with `400`. A rule outside the token's scope, or a path that names no rule, is refused with `403 scope_not_granted`, and a push token reads no status, evidence or record. A rule with no result within its interval shows as not reported. **Tests** lists custom rules from `GET /api/test-catalog/custom-rules`, a page at a time, with how many subjects' latest results passed, failed, lacked evidence or did not apply.
 
+### Evidence files uploaded through a token
+
+A token with the `upload_evidence` scope names the controls and the evidence requests it uploads files to, and sends the file's bytes to one of them:
+
+```sh
+curl -X POST -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" -H "Idempotency-Key: access-review-2026-12" \
+  -H "Content-Type: application/pdf" --data-binary @access-review.pdf \
+  "http://127.0.0.1:3000/api/v1/evidence-requests/42/files?title=Access%20review&classification=internal&fileName=access-review.pdf&sha256=sha256:$(shasum -a 256 access-review.pdf | cut -d' ' -f1)&evidenceOn=2026-12-01"
+```
+
+The file goes through the document library's own checks: the same allow-listed types, size limit, file name rules and declared SHA-256. It is stored as a document under the token's creator and names the token, and every screen that shows it says it came through the API token. A file sent to `/api/v1/controls/{controlId}/files` is pinned to the control's current revision; one sent to `/api/v1/evidence-requests/{evidenceRequestId}/files` is submitted to the request for review, with `coversFrom` and `coversTo` when the request names no period of its own, and a request that is not waiting for a submission is refused with `409 evidence_request_already_submitted`. The same `Idempotency-Key` from the same token stores one file: a repeat answers `200` with it, and a different upload under that key `409 idempotency_key_reused`. A control or request outside the token's scope is refused with `403 scope_not_granted`, and an upload token reads no status, evidence or record. Activity records the upload, the pin and the submission under the token's name.
+
 ## Connector credentials
 
 See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.
