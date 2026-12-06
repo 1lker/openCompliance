@@ -1,0 +1,801 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { parentName, searchCatalog } from "../src/vendors/catalog";
+import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+import { catalogResponse, catalogVendor, legalEntity, statedCertification, type CatalogVendor } from "./support/vendorCatalog";
+
+type Vendor = components["schemas"]["Vendor"];
+type Tiering = components["schemas"]["Tiering"];
+
+const manager = {
+  workspaceId: "vendor-fixture", memberId: "priya", role: "operator", presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+} satisfies WorkspaceAccess;
+
+const tiering: Tiering = {
+  formatVersion: 1,
+  note: "Proposed defaults awaiting product owner approval.",
+  dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+  questions: [],
+  tiers: [],
+};
+
+const paperlane = catalogVendor({
+  id: "paperlane",
+  name: "Paperlane",
+  service: "Document signing for contracts and approvals",
+  category: "e-signature-and-documents",
+  website: "https://paperlane.example",
+  legalEntities: [{ ...legalEntity("Paperlane GmbH", "DE"), role: "contracting entity" }],
+  trustPageUrl: "https://trust.paperlane.example/",
+  securityPageUrl: "https://paperlane.example/security",
+  dpaUrl: "https://paperlane.example/legal/dpa",
+  subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
+  typicalDataAccess: ["customer-content"],
+  certifications: [
+    statedCertification("SOC 2 Type II", "https://trust.paperlane.example/soc2", "2026-12-03"),
+    { ...statedCertification("ISO 27001", "https://trust.paperlane.example/iso", "2026-12-03"), scope: "Signing platform" },
+  ],
+});
+const ironhost = catalogVendor({
+  id: "ironhost",
+  name: "Ironhost",
+  service: "Managed hosting for production workloads",
+  category: "cloud-infrastructure",
+  legalEntities: [legalEntity("Ironhost Inc.", "US"), legalEntity("Ironhost Ltd", "IE")],
+});
+const catalog = [paperlane, ironhost];
+
+function registered(vendor: Partial<Vendor> & Pick<Vendor, "id" | "name">): Vendor {
+  return {
+    service: "Document signing", ownerMemberId: "priya", owner: person("priya", "Priya Shah"), status: "in_use",
+    dataShared: "personal", processingRole: "processor", country: "Germany", contractReference: null, contractSignedOn: null,
+    dpaReference: null, dpaSignedOn: null, dpaExemptionReason: null, tier: "high", tierAnswers: {}, tierAssessedOn: null,
+    lastReviewedOn: null, nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate",
+    certificateName: null, certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null,
+    approvalConditions: null, endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "created", revision: 1,
+    legalEntity: null, website: null, trustPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
+    createdAt: "2026-11-02T09:00:00Z", createdByMemberId: "priya", revisedAt: "2026-11-02T09:05:00Z", revisedByMemberId: "priya",
+    revisedBy: person("priya", "Priya Shah"),
+    ...vendor,
+  };
+}
+
+type Written = Record<string, unknown>;
+
+/** The register, the catalog and the session of a program manager; `registerPages` answers each register read. */
+async function openRegister(page: Page, options: {
+  registerPages?: (search: string | null, before: string | null) => { vendors: Vendor[]; nextBefore: string | null };
+  catalog?: Parameters<Page["route"]>[1];
+  vendors?: CatalogVendor[];
+  records?: Vendor[];
+} = {}) {
+  const reads: Array<{ search: string | null; before: string | null }> = [];
+  const writes: Written[] = [];
+  // A vendor the register has just created has no tier until its tier questions are answered.
+  const created = registered({ id: "31", name: "Paperlane", status: "proposed", change: "created", tier: null, tierAnswers: null });
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: manager }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({ json: memberPage(manager, [[manager.memberId, "Priya Shah"]]) }));
+  await page.route("**/api/vendors/catalog", options.catalog
+    ?? ((route) => route.fulfill({ json: catalogResponse(manager, options.vendors ?? catalog) })));
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      writes.push(request.postDataJSON() as Written);
+      return route.fulfill({ status: 201, json: { access: manager, vendor: created } });
+    }
+    const url = new URL(request.url());
+    const search = url.searchParams.get("search");
+    const before = url.searchParams.get("before");
+    reads.push({ search, before });
+    const result = options.registerPages?.(search, before) ?? { vendors: [], nextBefore: null };
+    return route.fulfill({ json: { access: manager, tiering, vendors: result.vendors, total: result.vendors.length, nextBefore: result.nextBefore } });
+  });
+  for (const vendor of [created, registered({ id: "3", name: "Paperlane" }), ...(options.records ?? [])]) {
+    await page.route(`**/api/vendors/${vendor.id}`, (route) =>
+      route.fulfill({ json: { access: manager, tiering, vendor, reviews: [], revisions: [vendor], revisionsNextBefore: null } }));
+  }
+  await page.goto("/?view=vendors");
+  await expect(page.getByRole("heading", { name: "Vendors", exact: true, level: 1 })).toBeVisible();
+  return { reads, writes };
+}
+
+async function openAddDrawer(page: Page) {
+  await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add vendor", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+function catalogPicker(drawer: Locator) {
+  return drawer.getByRole("combobox", { name: /^Start from a catalog vendor/ });
+}
+
+/** Picks a catalog vendor, as an operator would: a vendor picked before is opened for a new search first. */
+async function pickVendor(page: Page, drawer: Locator, name: string) {
+  const picked = drawer.getByRole("button", { name: /^Start from a catalog vendor/ });
+  if (await picked.isVisible()) await picked.click();
+  else await catalogPicker(drawer).click();
+  await catalogPicker(drawer).fill(name);
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+}
+
+function field(drawer: Locator, name: string) {
+  return drawer.getByRole("textbox", { name: new RegExp(`^${name}`) });
+}
+
+async function answerOwnUse(page: Page, drawer: Locator) {
+  await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Internal data", exact: true }).click();
+  await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
+  await page.getByRole("option", { name: "Not a processor", exact: true }).click();
+}
+
+/** Holds the register's answers to the duplicate check until `release` is called. */
+async function holdRegisterCheck(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/vendors\?/, async (route) => {
+    await held;
+    await route.fulfill({ json: { access: manager, tiering, vendors: [], total: 0, nextBefore: null } });
+  });
+  return () => release();
+}
+
+test("picking a catalog vendor fills what the catalog knows, leaves the operator's answers empty, and saves what the form shows", { tag: "@matrix" }, async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+
+  const search = catalogPicker(drawer);
+  await search.fill("signing");
+  await expect(page.getByRole("option", { name: /^Paperlane/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Ironhost/ })).toHaveCount(0);
+  await search.fill("");
+  await expect(page.getByRole("option")).toHaveCount(catalog.length);
+  await page.getByRole("option", { name: /^Paperlane/ }).click();
+
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(field(drawer, "Legal entity")).toHaveValue("Paperlane GmbH");
+  await expect(field(drawer, "Service provided")).toHaveValue(paperlane.service);
+  await expect(field(drawer, "Country")).toHaveValue("Germany");
+  await expect(field(drawer, "Website")).toHaveValue("https://paperlane.example");
+  await expect(field(drawer, "Trust page")).toHaveValue("https://trust.paperlane.example/");
+  await expect(field(drawer, "Data processing agreement link")).toHaveValue("https://paperlane.example/legal/dpa");
+  await expect(field(drawer, "Subprocessor list")).toHaveValue("https://paperlane.example/legal/subprocessors");
+  // Data shared and the processing role are the operator's own answers: nothing saves until both are given.
+  await expect(add).toBeDisabled();
+
+  await field(drawer, "Service provided").fill("Document signing for the sales team");
+  await field(drawer, "Legal entity").fill("Paperlane Inc.");
+  await field(drawer, "Trust page").fill("https://paperlane.example/trust");
+  await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Personal data", exact: true }).click();
+  await expect(add).toBeDisabled();
+  await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
+  await page.getByRole("option", { name: "Processor", exact: true }).click();
+  await expect(add).toBeEnabled();
+  await add.click();
+
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toEqual({
+    workspaceId: manager.workspaceId, memberId: manager.memberId, requestId: expect.any(String),
+    name: "Paperlane", service: "Document signing for the sales team", country: "Germany", ownerMemberId: "priya",
+    dataShared: "personal", processingRole: "processor",
+    contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null,
+    legalEntity: "Paperlane Inc.", website: "https://paperlane.example", trustPageUrl: "https://paperlane.example/trust",
+    dpaUrl: "https://paperlane.example/legal/dpa", subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
+  });
+});
+
+test("the country is filled only when every legal entity names the same one", async ({ page }) => {
+  const vendors = [
+    ...catalog,
+    catalogVendor({ id: "mixedhost", name: "Mixedhost", legalEntities: [legalEntity("Mixedhost LLC", "US"), legalEntity("Mixedhost EMEA", null)] }),
+    catalogVendor({ id: "nohost", name: "Nohost" }),
+    catalogVendor({ id: "casehost", name: "Casehost", legalEntities: [legalEntity("Casehost LLC", "US"), legalEntity("Casehost Labs", " us ")] }),
+  ];
+  await openRegister(page, { vendors });
+  const drawer = await openAddDrawer(page);
+  const country = field(drawer, "Country");
+
+  await pickVendor(page, drawer, "Casehost");
+  await expect(field(drawer, "Name")).toHaveValue("Casehost");
+  await expect(country).toHaveValue("United States");
+  // A later pick replaces the country with what that vendor's entities say, even when they say none.
+  for (const name of ["Ironhost", "Mixedhost", "Nohost"]) {
+    await pickVendor(page, drawer, name);
+    await expect(field(drawer, "Name")).toHaveValue(name);
+    await expect(country, name).toHaveValue("");
+  }
+  await country.fill("Ireland");
+  await expect(country).toHaveValue("Ireland");
+});
+
+test("picking a vendor that is already in the register opens that vendor and adds none", { tag: "@matrix" }, async ({ page }) => {
+  // The register's search matches part of a name, and its answer comes in pages: the same name decides, in any case and
+  // spacing, on any page.
+  const { reads, writes } = await openRegister(page, {
+    registerPages: (search, before) => {
+      if (search === null) return { vendors: [], nextBefore: null };
+      return before === null
+        ? { vendors: [registered({ id: "5", name: "Paperlane Labs" }), registered({ id: "6", name: "Old Paperlane Archive" })], nextBefore: "4" }
+        : { vendors: [registered({ id: "3", name: " PAPERLANE " })], nextBefore: null };
+    },
+  });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=3(?:&|$)/);
+  await expect(page.getByRole("heading", { name: "Paperlane", exact: true, level: 1 })).toBeVisible();
+  expect(reads.filter(({ search }) => search !== null)).toEqual([
+    { search: "Paperlane", before: null },
+    { search: "Paperlane", before: "4" },
+  ]);
+  expect(writes).toEqual([]);
+});
+
+test("a vendor already in the register asks before it discards what the operator entered", async ({ page }) => {
+  const { writes } = await openRegister(page, {
+    registerPages: (search) => ({ vendors: search === null ? [] : [registered({ id: "3", name: "Paperlane" })], nextBefore: null }),
+  });
+  const drawer = await openAddDrawer(page);
+  await field(drawer, "Name").fill("Paper signing");
+  await field(drawer, "Contract reference").fill("MSA-2026-14");
+
+  await pickVendor(page, drawer, "Paperlane");
+  const discard = discardDialog(page);
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await expect(page).not.toHaveURL(/vendor=/);
+  await expect(field(drawer, "Name")).toHaveValue("Paper signing");
+  await expect(field(drawer, "Contract reference")).toHaveValue("MSA-2026-14");
+
+  await pickVendor(page, drawer, "Paperlane");
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=3(?:&|$)/);
+  expect(writes).toEqual([]);
+});
+
+test("a catalog vendor stays chosen, with its reference, when the next pick is already registered or cannot be checked", async ({ page }) => {
+  let ironhost: "registered" | "unreadable" | "new" = "registered";
+  await openRegister(page, {
+    registerPages: (search) => ({
+      vendors: search === "Ironhost" && ironhost === "registered" ? [registered({ id: "7", name: "Ironhost" })] : [],
+      nextBefore: null,
+    }),
+  });
+  await page.route(/\/api\/vendors\?/, (route) => ironhost === "unreadable" && new URL(route.request().url()).searchParams.get("search") === "Ironhost"
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+    : route.fallback());
+  const drawer = await openAddDrawer(page);
+  const reference = (name: string) => drawer.getByRole("region", { name, exact: true });
+  const chosen = drawer.getByRole("button", { name: /^Start from a catalog vendor/ });
+
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(reference("Paperlane")).toBeVisible();
+  await field(drawer, "Service provided").fill("Document signing for the sales team");
+
+  // Ironhost is on the register: the operator is asked first, and Keep editing leaves Paperlane as it was.
+  await pickVendor(page, drawer, "Ironhost");
+  await discardDialog(page).getByRole("button", { name: "Keep editing" }).click();
+  await expect(drawer).toBeVisible();
+  await expect(chosen).toHaveAccessibleName(/Paperlane/);
+  await expect(reference("Paperlane")).toBeVisible();
+  await expect(reference("Ironhost")).toHaveCount(0);
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(field(drawer, "Service provided")).toHaveValue("Document signing for the sales team");
+
+  // The register cannot be checked for Ironhost: nothing is filled in, and Paperlane is still chosen.
+  ironhost = "unreadable";
+  const failed = page.waitForResponse((response) => /\/api\/vendors\?/.test(response.url()) && response.status() === 503);
+  await pickVendor(page, drawer, "Ironhost");
+  await failed;
+  await expect(catalogPicker(drawer)).toHaveAttribute("aria-invalid", "true");
+  await expect(chosen).toHaveAccessibleName(/Paperlane/);
+  await expect(reference("Paperlane")).toBeVisible();
+  await expect(reference("Ironhost")).toHaveCount(0);
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(field(drawer, "Service provided")).toHaveValue("Document signing for the sales team");
+
+  // A pick that passes the check takes Paperlane's place.
+  ironhost = "new";
+  await pickVendor(page, drawer, "Ironhost");
+  await expect(field(drawer, "Name")).toHaveValue("Ironhost");
+  await expect(chosen).toHaveAccessibleName(/Ironhost/);
+  await expect(reference("Ironhost")).toBeVisible();
+  await expect(reference("Paperlane")).toHaveCount(0);
+  await expect(catalogPicker(drawer)).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("while the register is checked for the picked vendor, nothing can be typed or saved", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  // A form typed by hand can be saved as it stands: the default answers are given.
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  await expect(add).toBeEnabled();
+
+  const release = await holdRegisterCheck(page);
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(add).toBeDisabled();
+  await expect(field(drawer, "Name")).toBeDisabled();
+  await expect(field(drawer, "Country")).toBeDisabled();
+  await add.click({ force: true });
+  expect(writes).toEqual([]);
+
+  release();
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(field(drawer, "Name")).toBeEnabled();
+  expect(writes).toEqual([]);
+});
+
+test("a session that ended or a refusal during the register check goes to sign-in or the refusal, not the field", async ({ page }) => {
+  const cases = [
+    { status: 401, error: "sign_in_required", ends: () => page.getByRole("heading", { name: "Sign in to view vendors" }) },
+    { status: 403, error: "role_not_allowed", ends: () => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
+  ];
+  for (const { status, error, ends } of cases) {
+    await page.unrouteAll();
+    await openRegister(page);
+    await page.route(/\/api\/vendors\?/, (route) => route.fulfill({ status, json: { error } }));
+    const drawer = await openAddDrawer(page);
+    await pickVendor(page, drawer, "Paperlane");
+    await expect(ends(), String(status)).toBeVisible();
+    await expect(drawer, String(status)).toBeHidden();
+  }
+});
+
+test("the catalog's certifications are the vendor's own statements, each with its named source, apart from the form", async ({ page }) => {
+  await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+  const reference = drawer.getByRole("region", { name: "Paperlane", exact: true });
+
+  const soc2 = reference.getByRole("listitem").filter({ hasText: "SOC 2 Type II" });
+  await expect(soc2).toContainText(/stated by the vendor on/i);
+  await expect(soc2.locator("time")).toHaveAttribute("datetime", "2026-12-03");
+  // Each source link names what it is the source of, and still says it opens a new tab.
+  await expect(reference.getByRole("link", { name: /^Source of SOC 2 Type II\s*\(opens in new tab\)$/ }))
+    .toHaveAttribute("href", "https://trust.paperlane.example/soc2");
+  await expect(reference.getByRole("link", { name: /^Source of ISO 27001, Signing platform/ }))
+    .toHaveAttribute("href", "https://trust.paperlane.example/iso");
+  await expect(reference.getByRole("link", { name: /^Security page\s*\(opens in new tab\)$/ })).toHaveAttribute("href", paperlane.securityPageUrl!);
+  // The legal entity and the four links are the form's; one legal entity needs no list beside it.
+  for (const name of [/^Trust page/, /^Data processing agreement/, /^Subprocessor list/, /^Website/]) {
+    await expect(reference.getByRole("link", { name })).toHaveCount(0);
+  }
+  await expect(reference.getByRole("region", { name: "Legal entities" })).toHaveCount(0);
+
+  await pickVendor(page, drawer, "Ironhost");
+  const entities = drawer.getByRole("region", { name: "Ironhost", exact: true }).getByRole("region", { name: "Legal entities" });
+  await expect(entities.getByRole("listitem")).toHaveCount(2);
+  await expect(entities.getByRole("link", { name: /^Source of Ironhost Ltd/ })).toHaveAttribute("href", /legal\.example\/Ironhost%20Ltd/);
+  await expect(field(drawer, "Legal entity")).toHaveValue("Ironhost Inc.");
+});
+
+test("a catalog link that is not https is neither filled in nor offered", async ({ page }) => {
+  const plainhost = catalogVendor({
+    id: "plainhost", name: "Plainhost", website: "http://plainhost.example",
+    trustPageUrl: "https://someone:secret@plainhost.example/trust", securityPageUrl: "data:text/html,<p>trust</p>",
+    legalEntities: [{ ...legalEntity("Plainhost Ltd", "GB"), sourceUrl: "javascript:alert(1)" }, legalEntity("Plainhost Inc.", "GB")],
+    certifications: [statedCertification("SOC 2 Type II", "http://plainhost.example/soc2", "2026-12-03")],
+  });
+  await openRegister(page, { vendors: [plainhost] });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Plainhost");
+  await expect(field(drawer, "Name")).toHaveValue("Plainhost");
+  await expect(field(drawer, "Website")).toHaveValue("");
+  await expect(field(drawer, "Trust page")).toHaveValue("");
+  const reference = drawer.getByRole("region", { name: "Plainhost", exact: true });
+  await expect(reference.getByRole("listitem").filter({ hasText: "SOC 2 Type II" })).toBeVisible();
+  await expect(reference.getByRole("link")).toHaveCount(1);
+});
+
+test("a link the operator types must be an https address before the vendor saves", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  await field(drawer, "Website").fill("http://handtyped.example");
+  await expect(field(drawer, "Website")).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  await field(drawer, "Website").fill("https://handtyped.example");
+  await expect(field(drawer, "Website")).not.toHaveAttribute("aria-invalid", "true");
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes[0]).toMatchObject({ website: "https://handtyped.example", trustPageUrl: null, legalEntity: null });
+});
+
+test("a link written without https:// and a host is refused in each link field before the vendor saves", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  // Each of these is an https address to the URL parser, and a browser shows it as a page of the app the link is on.
+  const refused = [
+    "https:handtyped.example", "https:/settings", "https:\\settings", "https:\\\\handtyped.example",
+    "https:///handtyped.example", "https://@handtyped.example", "https://:@handtyped.example",
+  ];
+  const website = field(drawer, "Website");
+  for (const link of refused) {
+    await website.fill(link);
+    await expect(website, link).toHaveAttribute("aria-invalid", "true");
+    await expect(add, link).toBeDisabled();
+  }
+  await website.fill("");
+  for (const name of ["Trust page", "Data processing agreement link", "Subprocessor list"]) {
+    await field(drawer, name).fill("https:handtyped.example");
+    await expect(field(drawer, name), name).toHaveAttribute("aria-invalid", "true");
+    await expect(add, name).toBeDisabled();
+    await field(drawer, name).fill("");
+  }
+  // A path, a query or a fragment may hold an "@"; only the part before them is the host.
+  await website.fill("HTTPS://handtyped.example/team@work?mail=a@b#c@d");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes[0]).toMatchObject({ website: "HTTPS://handtyped.example/team@work?mail=a@b#c@d" });
+});
+
+test("a link or a legal entity longer than the register keeps, or a link with a control character, is refused before the vendor saves", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  const prefix = "https://handtyped.example/";
+  const website = field(drawer, "Website");
+  const legalEntity = field(drawer, "Legal entity");
+
+  await website.fill(`${prefix}${"a".repeat(2000 - prefix.length + 1)}`);
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  await website.fill(`${prefix}a\u0007b`);
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  const longest = `${prefix}${"a".repeat(2000 - prefix.length)}`;
+  await website.fill(longest);
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+
+  await legalEntity.fill("a".repeat(161));
+  await expect(legalEntity).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  await legalEntity.fill("a".repeat(160));
+  await expect(legalEntity).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes[0]).toMatchObject({ website: longest, legalEntity: "a".repeat(160) });
+});
+
+test("a link that is only too long is named as too long where the drawer says why it cannot save", async ({ page }) => {
+  await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  const prefix = "https://handtyped.example/";
+  const website = field(drawer, "Website");
+  const tooLong = drawer.getByRole("status").filter({ hasText: /2,000 characters/ });
+  const notHttps = drawer.getByRole("status").filter({ hasText: /https address/ });
+
+  // An https address that is only too long: the reason names the limit, not the kind of address.
+  await website.fill(`${prefix}${"a".repeat(2000 - prefix.length + 1)}`);
+  await expect(tooLong).toBeVisible();
+  await expect(notHttps).toHaveCount(0);
+  // An address that is not https keeps its own reason.
+  await website.fill("http://handtyped.example");
+  await expect(notHttps).toBeVisible();
+  await expect(tooLong).toHaveCount(0);
+  await website.fill("");
+  await expect(drawer.getByRole("button", { name: "Add vendor", exact: true })).toBeEnabled();
+});
+
+test("the vendor record shows the legal entity and the links it was saved with", { tag: "@matrix" }, async ({ page }) => {
+  const saved = registered({
+    id: "40", name: "Paperlane", legalEntity: "Paperlane GmbH", website: "https://paperlane.example",
+    trustPageUrl: "https://trust.paperlane.example/", dpaUrl: null, subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
+  });
+  await openRegister(page, { records: [saved] });
+  await page.goto("/?view=vendors&vendor=40&tab=details");
+  await expect(page.getByRole("heading", { name: "Paperlane", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByText("Paperlane GmbH", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Website/ })).toHaveAttribute("href", "https://paperlane.example");
+  await expect(page.getByRole("link", { name: /^Trust page/ })).toHaveAttribute("href", "https://trust.paperlane.example/");
+  await expect(page.getByRole("link", { name: /^Subprocessor list/ })).toHaveAttribute("href", "https://paperlane.example/legal/subprocessors");
+  await expect(page.getByRole("link", { name: /^Data processing agreement/ })).toHaveCount(0);
+});
+
+test("the vendor record offers only the links that are https addresses", { tag: "@matrix" }, async ({ page }) => {
+  const saved = registered({
+    id: "41", name: "Paperlane", website: "https://paperlane.example", trustPageUrl: "http://trust.paperlane.example/",
+    dpaUrl: "https:paperlane.example/legal/dpa", subprocessorsUrl: "data:image/svg+xml,<svg/>",
+  });
+  const unsafe = registered({
+    id: "42", name: "Ironhost", website: "http://ironhost.example", trustPageUrl: "https://someone:secret@ironhost.example/trust",
+  });
+  await openRegister(page, { records: [saved, unsafe] });
+  await page.goto("/?view=vendors&vendor=41&tab=details");
+  await expect(page.getByRole("heading", { name: "Paperlane", exact: true, level: 1 })).toBeVisible();
+  const links = page.getByRole("region", { name: "Links", exact: true });
+  await expect(links.getByRole("link")).toHaveCount(1);
+  await expect(links.getByRole("link", { name: /^Website/ })).toHaveAttribute("href", "https://paperlane.example");
+
+  await page.goto("/?view=vendors&vendor=42&tab=details");
+  await expect(page.getByRole("heading", { name: "Ironhost", exact: true, level: 1 })).toBeVisible();
+  await expect(links).toBeVisible();
+  await expect(links.getByRole("link")).toHaveCount(0);
+});
+
+test("the history shows the legal entity and each link a revision changed under its own name", { tag: "@matrix" }, async ({ page }) => {
+  const first = registered({
+    id: "43", name: "Paperlane", status: "proposed", revision: 1, change: "created", legalEntity: "Paperlane GmbH",
+    website: "https://paperlane.example", revisedAt: "2026-11-02T09:05:00Z",
+  });
+  const second = registered({
+    ...first, revision: 2, change: "edited", legalEntity: "Paperlane Inc.", website: "https://paperlane.example/de",
+    trustPageUrl: "https://trust.paperlane.example/", dpaUrl: "https://paperlane.example/legal/dpa",
+    subprocessorsUrl: "https://paperlane.example/legal/subprocessors", revisedAt: "2026-11-03T09:05:00Z",
+  });
+  await openRegister(page);
+  await page.route("**/api/vendors/43", (route) => route.fulfill({
+    json: { access: manager, tiering, vendor: second, reviews: [], revisions: [second, first], revisionsNextBefore: null },
+  }));
+  await page.goto("/?view=vendors&vendor=43&tab=history");
+  const revisions = page.getByRole("list", { name: "Revisions" }).getByRole("listitem");
+  const edited = revisions.filter({ hasText: "Revision 2" });
+  const created = revisions.filter({ hasText: "Revision 1" });
+  await expect(edited).toBeVisible();
+
+  // Revision 2 changed all five: each shows under its own name, the old value beside the new one.
+  for (const name of ["Legal entity", "Website", "Trust page", "Data processing agreement link", "Subprocessor list"]) {
+    await expect(edited.getByText(name, { exact: true }), name).toHaveCount(1);
+  }
+  // The agreement the vendor holds is another fact, and it did not change.
+  await expect(edited.getByText("Data processing agreement", { exact: true })).toHaveCount(0);
+  await expect(edited.getByText("Paperlane GmbH")).toBeVisible();
+  await expect(edited.getByText("Paperlane Inc.")).toBeVisible();
+  await expect(edited.getByText("https://paperlane.example/legal/dpa")).toBeVisible();
+  await expect(edited.getByText("https://paperlane.example/de")).toBeVisible();
+
+  // The first revision lists, in full, only what it holds.
+  await created.getByRole("button", { name: "Show full revision" }).click();
+  await expect(created.getByText("Legal entity", { exact: true })).toHaveCount(1);
+  await expect(created.getByText("Website", { exact: true })).toHaveCount(1);
+  await expect(created.getByText("Trust page", { exact: true })).toHaveCount(0);
+  await expect(created.getByText("Data processing agreement link", { exact: true })).toHaveCount(0);
+});
+
+test("a long web address in the history wraps inside its revision at every width", { tag: "@matrix" }, async ({ page }) => {
+  const address = `https://trust.paperlane.example/legal/data-processing-addendum/${"7f3a9c2e1b4d4f6a".repeat(4)}/document?download=${"7f3a9c2e1b4d4f6a".repeat(2)}`;
+  const first = registered({
+    id: "44", name: "Paperlane", status: "proposed", revision: 1, change: "created", dpaUrl: "https://paperlane.example/legal/dpa",
+    revisedAt: "2026-11-02T09:05:00Z",
+  });
+  const second = registered({ ...first, revision: 2, change: "edited", dpaUrl: address, revisedAt: "2026-11-03T09:05:00Z" });
+  await openRegister(page);
+  await page.route("**/api/vendors/44", (route) => route.fulfill({
+    json: { access: manager, tiering, vendor: second, reviews: [], revisions: [second, first], revisionsNextBefore: null },
+  }));
+  await page.goto("/?view=vendors&vendor=44&tab=history");
+  const edited = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").filter({ hasText: "Revision 2" });
+  await expect(edited.getByText(address)).toBeVisible();
+  // Nothing in the revision is wider than the box that holds it, so no part of the address is cut off.
+  const widerThanItsBox = await edited.evaluate((revision) => [revision, ...revision.querySelectorAll("*")]
+    .some((element) => element.scrollWidth > element.clientWidth + 1));
+  expect(widerThanItsBox).toBe(false);
+});
+
+test("a vendor's parent company is named whether or not it is a catalog vendor itself", async ({ page }) => {
+  const vendors = [
+    catalogVendor({ id: "workhub", name: "Workhub" }),
+    catalogVendor({ id: "chathub", name: "Chathub", parent: "workhub" }),
+    catalogVendor({ id: "codehub", name: "Codehub", parent: "microsoft" }),
+  ];
+  await openRegister(page, { vendors });
+  const drawer = await openAddDrawer(page);
+  for (const [name, parent] of [["Chathub", "Workhub"], ["Codehub", "Microsoft"]] as const) {
+    await pickVendor(page, drawer, name);
+    await expect(drawer.getByRole("region", { name, exact: true }).getByText(parent, { exact: true }), name).toBeVisible();
+  }
+});
+
+test("every parent company in the shipped catalog has a name", () => {
+  const file = join(fileURLToPath(new URL("..", import.meta.url)), "../api/vendor-catalog/vendor-catalog.json");
+  const shipped = (JSON.parse(readFileSync(file, "utf8")) as { vendors: CatalogVendor[] }).vendors;
+  const unnamed = shipped.filter((vendor) => vendor.parent && !parentName(vendor.parent, shipped)).map((vendor) => vendor.id);
+  expect(unnamed).toEqual([]);
+});
+
+test("the catalog search lists names that start with it first, then names that contain it, then services", () => {
+  const vendors = [
+    catalogVendor({ id: "zapsign", name: "Zapsign", service: "Signatures" }),
+    catalogVendor({ id: "cosign", name: "Cosign", service: "Signatures" }),
+    catalogVendor({ id: "signly", name: "Signly", service: "Signatures" }),
+    catalogVendor({ id: "inkwell", name: "Inkwell", service: "Electronic signing" }),
+    catalogVendor({ id: "atlas", name: "Atlas", service: "Hosting" }),
+  ];
+  expect(searchCatalog(vendors, " SIGN ").map((vendor) => vendor.name)).toEqual(["Signly", "Cosign", "Zapsign", "Inkwell"]);
+  expect(searchCatalog(vendors, "").map((vendor) => vendor.name)).toEqual(["Atlas", "Cosign", "Inkwell", "Signly", "Zapsign"]);
+  expect(searchCatalog(vendors, "nothing like it")).toEqual([]);
+  // A category this console does not know yet is not a reason for the search to fail.
+  const unknown = catalogVendor({ id: "newhost", name: "Newhost", category: "quantum-hosting" as CatalogVendor["category"] });
+  expect(searchCatalog([unknown], "nothing like it")).toEqual([]);
+});
+
+test("a vendor that was offboarded does not stop the operator from adding it again", async ({ page }) => {
+  const { writes } = await openRegister(page, {
+    registerPages: (search) => ({
+      vendors: search === null ? [] : [registered({ id: "3", name: "Paperlane", status: "ended", endedOn: "2026-10-01" })],
+      nextBefore: null,
+    }),
+  });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(page).not.toHaveURL(/vendor=/);
+  await answerOwnUse(page, drawer);
+  await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+});
+
+test("clearing the picked vendor removes its catalog reference and keeps what the form holds", async ({ page }) => {
+  await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toBeVisible();
+  // The catalog picker comes before the owner's, so its clear button is the first.
+  await drawer.getByRole("button", { name: "Clear selection" }).first().click();
+  await expect(catalogPicker(drawer)).toHaveValue("");
+  await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toHaveCount(0);
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+});
+
+test("a refusal of the catalog read ends in the shared refusal, not in a form without the picker", async ({ page }) => {
+  await openRegister(page, { catalog: (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }) });
+  const refusal = page.getByRole("alert").filter({ hasText: "View unavailable" });
+  await expect(refusal).toHaveCount(0);
+  await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
+  await expect(refusal).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add vendor", exact: true })).toBeHidden();
+});
+
+test("without a catalog the form still adds a vendor by hand, and a catalog that failed to load can be read again", async ({ page }) => {
+  let answer: "absent" | "unavailable" | "malformed" | "ok" = "absent";
+  const { writes } = await openRegister(page, {
+    catalog: (route) => {
+      if (answer === "ok") return route.fulfill({ json: catalogResponse(manager, catalog) });
+      if (answer === "malformed") return route.fulfill({ json: { access: manager, formatVersion: 1, note: "No list" } });
+      return route.fulfill({ status: answer === "absent" ? 404 : 503, json: { error: answer } });
+    },
+  });
+  // A server with no catalog to give is not a failure: the picker stays away and the form works without it.
+  let drawer = await openAddDrawer(page);
+  await expect(field(drawer, "Name")).toBeVisible();
+  await expect(catalogPicker(drawer)).toHaveCount(0);
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await field(drawer, "Name").fill("Paperlane");
+  await field(drawer, "Service provided").fill("Document signing");
+  await field(drawer, "Country").fill("Germany");
+  await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+
+  // A catalog the server could not read, or read without its list, is offered again with Retry; a pick works once it can.
+  for (const failure of ["unavailable", "malformed"] as const) {
+    answer = failure;
+    await page.goto("/?view=vendors");
+    drawer = await openAddDrawer(page);
+    const retry = drawer.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry, failure).toBeVisible({ timeout: 20_000 });
+    answer = "ok";
+    await retry.click();
+    await expect(catalogPicker(drawer)).toBeEnabled();
+    await pickVendor(page, drawer, "Paperlane");
+    await expect(field(drawer, "Name"), failure).toHaveValue("Paperlane");
+    await page.keyboard.press("Escape");
+    await discardDialog(page).getByRole("button", { name: "Discard changes" }).click();
+    await expect(drawer).toBeHidden();
+  }
+});
+
+test("when the register cannot be checked nothing is filled in, the picker says so, and the operator may pick again", async ({ page }) => {
+  let checking: "failing" | "working" = "failing";
+  await openRegister(page);
+  await page.route(/\/api\/vendors\?/, (route) => checking === "failing"
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+    : route.fulfill({ json: { access: manager, tiering, vendors: [], total: 0, nextBefore: null } }));
+  const drawer = await openAddDrawer(page);
+  const failed = page.waitForResponse((response) => /\/api\/vendors\?/.test(response.url()) && response.status() === 503);
+  await pickVendor(page, drawer, "Paperlane");
+  await failed;
+  const picker = catalogPicker(drawer);
+  await expect(picker).toHaveAttribute("aria-invalid", "true");
+  await expect(picker).not.toHaveAccessibleDescription("");
+  await expect(picker).toBeEnabled();
+  for (const name of ["Name", "Service provided", "Country", "Legal entity", "Website"]) {
+    await expect(field(drawer, name), name).toHaveValue("");
+  }
+  await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toHaveCount(0);
+
+  checking = "working";
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(picker).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("a register that answers with a page cursor it gave before ends the check instead of reading forever", async ({ page }) => {
+  const { reads } = await openRegister(page, {
+    registerPages: (search) => ({ vendors: [], nextBefore: search === null ? null : "4" }),
+  });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(catalogPicker(drawer)).toHaveAttribute("aria-invalid", "true");
+  await expect(field(drawer, "Name")).toHaveValue("");
+  expect(reads.filter(({ search }) => search !== null)).toEqual([
+    { search: "Paperlane", before: null },
+    { search: "Paperlane", before: "4" },
+  ]);
+});
+
+test("a member without program management cannot open the vendors view and never reads the catalog", { tag: "@matrix" }, async ({ page }) => {
+  const controlOwner: WorkspaceAccess = {
+    workspaceId: "vendor-fixture", memberId: "omar", role: "operator", presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const requested: string[] = [];
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: controlOwner }));
+  await page.route(/\/api\/vendors/, (route) => {
+    requested.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 403, json: { error: "capability_required" } });
+  });
+  await page.goto("/?view=vendors");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
+  expect(requested).toEqual([]);
+});
+
+test("closing the form after a catalog vendor was picked asks first, and a form where nothing was picked closes at once", async ({ page }) => {
+  await openRegister(page);
+  const open = async () => openAddDrawer(page);
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(page, open,
+    async (drawer) => {
+      await pickVendor(page, drawer, "Paperlane");
+      // The form is filled once the register has answered that the vendor is not on it.
+      await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+    },
+    (drawer) => expect(field(drawer, "Name")).toHaveValue("Paperlane"));
+});

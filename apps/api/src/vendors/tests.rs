@@ -13,7 +13,10 @@ use tower::ServiceExt;
 use super::*;
 use crate::{
     access::AccessPolicy,
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::{
+        TITLE_MAX,
+        tests::{ORIGIN, call, sign_in},
+    },
     github_routes::tests::harness::skewed_pool,
     my_work,
 };
@@ -1164,6 +1167,139 @@ async fn reviewer_never_sees_the_risk_links_of_findings() {
         finding["riskId"].is_null() && finding["riskTitle"].is_null(),
         "{finding}"
     );
+}
+
+const LINK_FIELDS: [&str; 4] = ["website", "trustPageUrl", "dpaUrl", "subprocessorsUrl"];
+
+/// A vendor keeps the legal entity and the four links it was given, and an edit changes them as
+/// it changes any field. A link is an https URL with a host and no credentials; the legal entity
+/// and the links stay within the register's title and text limits.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
+    let fx = fixture(None).await;
+    let longest_link = format!("https://paperlane.example/{}", "a".repeat(TEXT_MAX - 26));
+    let mut body = fx.vendor_body("paperlane-links", "Paperlane", "none", "none");
+    body.as_object_mut().unwrap().extend(
+        json!({
+            "legalEntity":"  Paperlane GmbH ","website":"https://paperlane.example",
+            "trustPageUrl":"https://trust.paperlane.example/","dpaUrl":longest_link,
+            "subprocessorsUrl":"https://paperlane.example/legal/subprocessors"
+        })
+        .as_object()
+        .unwrap()
+        .clone(),
+    );
+    let (status, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let detail = fx.read(&created["vendor"]).await;
+    let vendor = &detail["vendor"];
+    assert_eq!(vendor["legalEntity"], "Paperlane GmbH");
+    assert_eq!(vendor["website"], "https://paperlane.example");
+    assert_eq!(vendor["trustPageUrl"], "https://trust.paperlane.example/");
+    assert_eq!(vendor["dpaUrl"], json!(longest_link));
+    assert_eq!(
+        vendor["subprocessorsUrl"],
+        "https://paperlane.example/legal/subprocessors"
+    );
+    // The register's list and the first revision in its history carry the same five fields.
+    let (status, list) = call(&fx.app, VENDORS, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let listed = list["vendors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == vendor["id"])
+        .unwrap();
+    for field in LINK_FIELDS.into_iter().chain(["legalEntity"]) {
+        assert_eq!(listed[field], vendor[field], "list {field}");
+        assert_eq!(
+            detail["revisions"][0][field], vendor[field],
+            "history {field}"
+        );
+    }
+
+    let (status, edited) = fx
+        .edit(
+            vendor,
+            "paperlane-links-edit",
+            json!({"dataShared":"none","legalEntity":"Paperlane Inc.","website":"https://paperlane.example/de"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    let vendor = &fx.read(&edited["vendor"]).await["vendor"];
+    assert_eq!(vendor["legalEntity"], "Paperlane Inc.");
+    assert_eq!(vendor["website"], "https://paperlane.example/de");
+    for link in ["trustPageUrl", "dpaUrl", "subprocessorsUrl"] {
+        assert!(vendor[link].is_null(), "{link}: {vendor}");
+    }
+    // The first revision keeps what it was saved with, and a revision that is not an edit keeps what
+    // the edit saved.
+    let detail = fx.read(vendor).await;
+    assert_eq!(detail["revisions"][1]["legalEntity"], "Paperlane GmbH");
+    assert_eq!(
+        detail["revisions"][1]["trustPageUrl"],
+        "https://trust.paperlane.example/"
+    );
+    let tiered = fx.tier(vendor, "no", "no").await;
+    assert_eq!(tiered["legalEntity"], "Paperlane Inc.");
+    assert_eq!(tiered["website"], "https://paperlane.example/de");
+    assert!(tiered["trustPageUrl"].is_null(), "{tiered}");
+    // An edit that leaves them out clears them, and an edit with a link that is not one is refused.
+    let (status, cleared) = fx
+        .edit(
+            &tiered,
+            "paperlane-links-clear",
+            json!({"dataShared":"none"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{cleared}");
+    let cleared = &fx.read(&cleared["vendor"]).await["vendor"];
+    for field in LINK_FIELDS.into_iter().chain(["legalEntity"]) {
+        assert!(cleared[field].is_null(), "{field}: {cleared}");
+    }
+    for (index, (field, value)) in [
+        ("website", json!("http://paperlane.example")),
+        ("trustPageUrl", json!("https:paperlane.example")),
+        ("dpaUrl", json!("https://paperlane.example/a\u{7}b")),
+        ("legalEntity", json!("a".repeat(TITLE_MAX + 1))),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut extra = json!({"dataShared":"none"});
+        extra[field] = value;
+        let (status, answer) = fx
+            .edit(cleared, &format!("refused-edit-{index}"), extra)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{field}: {answer}");
+    }
+
+    let refused = [
+        ("website", json!("http://paperlane.example")),
+        ("trustPageUrl", json!("javascript:alert(1)")),
+        (
+            "dpaUrl",
+            json!("https://someone:secret@paperlane.example/dpa"),
+        ),
+        ("subprocessorsUrl", json!("paperlane.example/subprocessors")),
+        ("website", json!("https://paper lane.example")),
+        ("website", json!("https:paperlane.example")),
+        ("trustPageUrl", json!("https:/settings")),
+        ("dpaUrl", json!("https:\\settings")),
+        ("subprocessorsUrl", json!("https:///paperlane.example")),
+        ("website", json!("https://@paperlane.example")),
+        ("trustPageUrl", json!("https://:@paperlane.example")),
+        ("dpaUrl", json!("https://paperlane.example/a\u{7}b")),
+        ("dpaUrl", json!(format!("{longest_link}a"))),
+        ("legalEntity", json!("a".repeat(TITLE_MAX + 1))),
+    ];
+    for (index, (field, value)) in refused.into_iter().enumerate() {
+        let mut body = fx.vendor_body(&format!("refused-{index}"), "Paperlane", "none", "none");
+        body[field] = value;
+        let (status, answer) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{field}: {answer}");
+    }
 }
 
 #[tokio::test]

@@ -4,10 +4,13 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Person, type PersonRecord } from "../ui/Person";
 import {
@@ -33,6 +36,14 @@ interface FieldRow {
 
 function textRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
   return { key: label, label, read, show: read };
+}
+
+/** A web address: it wraps between its parts, and inside a part longer than the line. */
+function linkRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
+  return {
+    key: label, label, read,
+    show: (vendor) => { const value = read(vendor); return value && <span className="oc-break-at-separators"><BreakAtSeparators value={value} /></span>; },
+  };
 }
 
 function dateRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
@@ -72,6 +83,11 @@ function fieldRows(tiering: Tiering): FieldRow[] {
     textRow("Data shared", (vendor) => dataSharedLabels[vendor.dataShared]),
     textRow("Processing role", (vendor) => processingRoleLabels[vendor.processingRole]),
     textRow("Country", (vendor) => vendor.country),
+    textRow("Legal entity", (vendor) => vendor.legalEntity),
+    linkRow("Website", (vendor) => vendor.website),
+    linkRow("Trust page", (vendor) => vendor.trustPageUrl),
+    linkRow("Data processing agreement link", (vendor) => vendor.dpaUrl),
+    linkRow("Subprocessor list", (vendor) => vendor.subprocessorsUrl),
     agreementRow("Contract", (vendor) => vendor.contractReference, (vendor) => vendor.contractSignedOn),
     agreementRow("Data processing agreement", (vendor) => vendor.dpaReference, (vendor) => vendor.dpaSignedOn),
     textRow("Reason there is no data processing agreement", (vendor) => vendor.dpaExemptionReason),
@@ -123,9 +139,9 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
   return { revisions, hasMore: cursor !== null, loading, failed, load };
 }
 
-function Facts({ vendor, rows }: { vendor: Vendor; rows: FieldRow[] }) {
+function Facts({ vendor, rows, narrow }: { vendor: Vendor; rows: FieldRow[]; narrow: boolean }) {
   return (
-    <MetadataList>
+    <MetadataList label={narrow ? { position: "top" } : undefined}>
       {rows.map((row) => <MetadataListItem key={row.key} label={row.label}>{row.show(vendor)}</MetadataListItem>)}
     </MetadataList>
   );
@@ -135,7 +151,7 @@ function Absent() {
   return <Text color="secondary">None</Text>;
 }
 
-function Revision({ revision, previous, rows }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[] }) {
+function Revision({ revision, previous, rows, narrow }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[]; narrow: boolean }) {
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   return (
@@ -148,17 +164,17 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
             <Text type="supporting" color="secondary"><DateText value={revision.revisedAt} withTime /></Text>
           </HStack>
           {previous && changed.length > 0 && (
-            <MetadataList>
+            <MetadataList label={narrow ? { position: "top" } : undefined}>
               {changed.map((row) => (
                 <MetadataListItem key={row.key} label={row.label}>
                   <VStack gap={1}>
-                    <HStack gap={2} wrap="wrap" vAlign="center">
+                    <HStack gap={2} vAlign="start">
                       <Text type="supporting" color="secondary">Was</Text>
-                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                      <StackItem size="fill">{row.read(previous) === null ? <Absent /> : row.show(previous)}</StackItem>
                     </HStack>
-                    <HStack gap={2} wrap="wrap" vAlign="center">
+                    <HStack gap={2} vAlign="start">
                       <Text type="supporting" color="secondary">Now</Text>
-                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
+                      <StackItem size="fill">{row.read(revision) === null ? <Absent /> : row.show(revision)}</StackItem>
                     </HStack>
                   </VStack>
                 </MetadataListItem>
@@ -167,7 +183,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
           )}
           {unchanged.length > 0 && (
             <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-              <Facts vendor={revision} rows={unchanged} />
+              <Facts vendor={revision} rows={unchanged} narrow={narrow} />
             </Collapsible>
           )}
         </VStack>
@@ -184,6 +200,7 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   onAccessChange: (error?: ApiError) => void;
 }) {
   const rows = useMemo(() => fieldRows(tiering), [tiering]);
+  const narrow = useIsNarrow();
   const older = useOlderRevisions(vendorId, nextBefore, onAccessChange);
   const all = useMemo(() => [
     ...revisions,
@@ -193,7 +210,7 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
     <VStack gap={3}>
       <List aria-label="Revisions" hasDividers>
         {all.map((revision) => (
-          <Revision key={revision.revision} revision={revision} rows={rows}
+          <Revision key={revision.revision} revision={revision} rows={rows} narrow={narrow}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
       </List>
