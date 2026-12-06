@@ -30,27 +30,36 @@ const control: Control = {
   revisedAt: "2026-06-01T09:00:00Z",
 };
 
-async function signedIn(page: Page) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+async function signedIn(page: Page, access: WorkspaceAccess = operator) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({ json: { access: operator, memberIds: ["priya-shah"], nextAfter: null } }));
+    route.fulfill({ json: { access, memberIds: ["priya-shah"], nextAfter: null } }));
 }
 
 /** The control's revision history, its linked policies and its reviews, as the control page reads them. */
-async function routeControl(page: Page, current: () => Control) {
+async function routeControl(page: Page, current: () => Control, access: WorkspaceAccess = operator) {
+  const id = current().id;
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, controls: [current()], nextBefore: null } }));
-  await page.route("**/api/controls/12/revisions*", (route) => route.request().method() === "GET"
-    ? route.fulfill({ json: { access: operator, revisions: [current()], nextBefore: null } })
+    route.fulfill({ json: { access, controls: [current()], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/revisions*`, (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { access, revisions: [current()], nextBefore: null } })
     : route.fallback());
-  await page.route("**/api/controls/12/policies*", (route) =>
-    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
-  await page.route("**/api/controls/12/reviews", (route) => route.fulfill({ json: {
-    access: operator, reviews: [], nextBefore: null,
+  await page.route(`**/api/controls/${id}/policies*`, (route) =>
+    route.fulfill({ json: { access, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/reviews`, (route) => route.fulfill({ json: {
+    access, reviews: [], nextBefore: null,
     schedule: { intervalMonths: 12, dueOn: "2027-03-01", state: null, revision: current().revision, intervalMonthsMax: 12 },
   } }));
   await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
+}
+
+/** Opens the edit drawer on the control page and changes the title, so the drawer holds an unsaved edit. */
+async function editTitle(page: Page, title: string) {
+  await page.getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Title").fill(title);
+  return form;
 }
 
 test("a control link that names no revision opens the control's current revision", async ({ page }) => {
@@ -107,6 +116,160 @@ test("the control page is titled by the control under a Controls breadcrumb, and
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ expectedRevision: 2, title: "Approve production releases twice" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
+  // Focus returns to the title once the drawer has gone, not to the button that opened it.
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("a save on a page opened from a revision link follows the saved revision, with no changed-revision warning now or after a reload", async ({ page }) => {
+  await signedIn(page);
+  let current = control;
+  await routeControl(page, () => current);
+  await page.route("**/api/controls/12/revisions", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    current = { ...control, title: "Approve production releases twice", revision: 3, revisedAt: "2026-12-06T09:00:00Z" };
+    return route.fulfill({ status: 201, json: { access: operator, control: current } });
+  });
+  const changedWarning = page.getByRole("alert").filter({ hasText: "revision changed" });
+
+  // My work, scoped evidence and Tests link a control at the revision they were made from.
+  await page.goto("/controls?control=12&revision=2");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  const form = await editTitle(page, "Approve production releases twice");
+  await form.getByRole("button", { name: "Save revision" }).click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
+  await expect(page).toHaveURL((url) => url.searchParams.get("revision") === "3");
+  await expect(changedWarning).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
+  await expect(changedWarning).toHaveCount(0);
+});
+
+test("a save the server answers 404 on the control page names the unavailable owner while the control reads, and withdraws the control once it does not", async ({ page }) => {
+  await signedIn(page);
+  await routeControl(page, () => control);
+  let readable = true;
+  let scopeReads = 0;
+  await page.route("**/api/controls/12/revisions*", (route) => {
+    if (route.request().method() === "POST") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (!readable) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    scopeReads += 1;
+    return route.fallback();
+  });
+
+  await page.goto("/controls?control=12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  const readsOnOpen = scopeReads;
+  const form = await editTitle(page, "Approve production releases twice");
+  const save = form.getByRole("button", { name: "Save revision" });
+  await save.click();
+  // The control still reads, so the 404 was about the chosen owner: the drawer stays with the unsaved edit.
+  await expect(form.getByRole("alert").filter({ hasText: "owner" })).toBeVisible();
+  expect(scopeReads).toBe(readsOnOpen + 1);
+  await expect(form.getByLabel("Title")).toHaveValue("Approve production releases twice");
+  await expect(page.getByRole("link", { name: "Back to controls" })).toHaveCount(0);
+
+  readable = false;
+  await save.click();
+  await expect(page.getByRole("link", { name: "Back to controls" })).toHaveAttribute("href", "/controls");
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: control.title })).toHaveCount(0);
+});
+
+test("loading the latest revision on the control page withdraws a control that can no longer be read, instead of offering a retry", async ({ page }) => {
+  await signedIn(page);
+  await routeControl(page, () => control);
+  let readable = true;
+  await page.route("**/api/controls/12/revisions*", (route) => {
+    if (route.request().method() === "POST") return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    return readable ? route.fallback() : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/controls?control=12");
+  const form = await editTitle(page, "Approve production releases twice");
+  await form.getByRole("button", { name: "Save revision" }).click();
+  const loadLatest = form.getByRole("button", { name: "Load latest revision" });
+  await expect(loadLatest).toBeVisible();
+
+  readable = false;
+  await loadLatest.click();
+  await expect(page.getByRole("link", { name: "Back to controls" })).toHaveAttribute("href", "/controls");
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: control.title })).toHaveCount(0);
+});
+
+test("a replayed save on the control page shows the control's current revision, not the revision the first request saved", async ({ page }) => {
+  await signedIn(page);
+  const receipt: Control = { ...control, title: "Approve production releases twice", revision: 3 };
+  const concurrent: Control = { ...receipt, title: "Approve production releases by two people", revision: 4, revisedByMemberId: "omar" };
+  let current = control;
+  const writes: components["schemas"]["ReviseControl"][] = [];
+  await routeControl(page, () => current);
+  await page.route("**/api/controls/12/revisions", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    writes.push(route.request().postDataJSON() as components["schemas"]["ReviseControl"]);
+    if (writes.length === 1) {
+      // The first request saved revision 3, but its answer was lost; another operator then saved revision 4.
+      current = concurrent;
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({ status: 200, json: { access: operator, control: receipt } });
+  });
+
+  await page.goto("/controls?control=12");
+  const form = await editTitle(page, receipt.title);
+  const save = form.getByRole("button", { name: "Save revision" });
+  await save.click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await save.click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(concurrent.title);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  await page.getByRole("button", { name: "Edit control", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit control definition" }).getByLabel("Title")).toHaveValue(concurrent.title);
+});
+
+test("on the control page a control owner edits only a control they own", async ({ page }) => {
+  const controlOwner: WorkspaceAccess = {
+    workspaceId: "northwind", memberId: "omar", role: "operator", presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const own: Control = { ...control, id: "14", title: "Review privileged access", ownerMemberId: "omar", owner: person("omar", "Omar Haddad") };
+  await signedIn(page, controlOwner);
+  await routeControl(page, () => control, controlOwner);
+  await routeControl(page, () => own, controlOwner);
+
+  await page.goto("/controls?control=12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  await expect(page.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
+
+  await page.goto("/controls?control=14");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(own.title);
+  await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
+});
+
+test("on the control page the forms inside a section sit one heading level under the section", async ({ page }) => {
+  await signedIn(page);
+  await routeControl(page, () => control);
+  await page.route(/\/api\/controls\/12\/framework-references(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
+  await page.route(/\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, requirements: [], nextBefore: null } }));
+  await page.route(/\/api\/controls\/12\/manual-evidence(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+
+  await page.goto("/controls?control=12");
+  await page.getByRole("button", { name: "View framework references" }).click();
+  const references = page.getByRole("region", { name: "Framework references", exact: true });
+  await expect(references.getByRole("heading", { level: 2, name: "Framework references" })).toBeVisible();
+  await references.getByRole("button", { name: "Add framework reference", exact: true }).click();
+  await expect(references.getByRole("heading", { level: 3, name: "Add framework reference" })).toBeVisible();
+
+  await page.getByRole("button", { name: "View manual evidence" }).click();
+  const manual = page.getByRole("region", { name: "Manual evidence", exact: true });
+  await manual.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+  await expect(manual.getByRole("heading", { level: 3, name: "Record manual evidence" })).toBeVisible();
 });
 
 test("an unknown check keeps the Evidence sections and offers no upload", async ({ page }) => {
@@ -120,20 +283,34 @@ test("an unknown check keeps the Evidence sections and offers no upload", async 
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 });
 
-test("a vendor link with a malformed ID reads as not found, with a heading and a way back, not as a failure to retry", async ({ page }) => {
+test("a vendor link with a malformed or empty ID reads as not found, with a heading and a way back, and is never sent", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await signedIn(page);
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => route.fulfill({ json: {
     access: operator, vendors: [], total: 0, nextBefore: null,
     tiering: { formatVersion: 1, note: "", dataShared: { source: "", tiers: {} }, questions: [], tiers: [] },
   } }));
-  await page.route("**/api/vendors/not-a-vendor", (route) => route.fulfill({ status: 400, json: { error: "invalid_id" } }));
+  const detailReads: string[] = [];
+  await page.route(/\/api\/vendors\/[^?]+/, (route) => {
+    detailReads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+  });
+  const notFound = page.getByRole("heading", { name: "Vendor not found", level: 1 });
 
-  await page.goto("/vendors?vendor=not-a-vendor");
-  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  for (const link of ["/vendors?vendor=not-a-vendor", "/vendors?vendor=00000000-0000-0000-0000-000000000000", "/vendors?vendor="]) {
+    await page.goto(link);
+    await expect(notFound, link).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  }
+  expect(detailReads).toEqual([]);
   await page.getByRole("button", { name: "Back to vendors" }).click();
   await expect(page).toHaveURL("/vendors");
+
+  // A well-formed ID the server refuses still reads as not found, not as a failure to retry.
+  await page.goto("/vendors?vendor=12");
+  await expect(notFound).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  expect(detailReads).toEqual(["/api/vendors/12"]);
 });
 
 test("a framework link that cannot name a framework says so instead of showing the list", async ({ page }) => {
@@ -151,27 +328,35 @@ test("a framework link that cannot name a framework says so instead of showing t
   expect(packReads).toEqual([]);
 });
 
-test("a document link with a malformed ID reads as not found beside the list", async ({ page }) => {
-  await signedIn(page);
-  const document: EvidenceDocument = {
-    id: "1", title: "Access review", classification: "confidential",
-    ownerMemberId: operator.memberId, owner: person(operator.memberId, "Priya Shah"),
-    createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
-    createdAt: "2026-12-01T09:00:00Z",
-    versionCount: 1,
-    currentVersion: {
-      version: 1, digest: `sha256:${"a".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf",
-      fileName: "Access review.pdf", uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"),
-      uploadedAt: "2026-12-01T09:00:00Z",
-    },
-  };
+const evidenceDocument: EvidenceDocument = {
+  id: "1", title: "Access review", classification: "confidential",
+  ownerMemberId: operator.memberId, owner: person(operator.memberId, "Priya Shah"),
+  createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
+  createdAt: "2026-12-01T09:00:00Z",
+  versionCount: 1,
+  currentVersion: {
+    version: 1, digest: `sha256:${"a".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf",
+    fileName: "Access review.pdf", uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"),
+    uploadedAt: "2026-12-01T09:00:00Z",
+  },
+};
+const storageLimits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf"] };
+
+/** The documents list, and every document read, which the server answers with `detailStatus`; returns the paths read. */
+async function routeDocuments(page: Page, documents: EvidenceDocument[], limits: typeof storageLimits | null, detailStatus = 404) {
   const detailReads: string[] = [];
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, limits: null, documents: [document], total: 1, nextBefore: null } }));
+    route.fulfill({ json: { access: operator, limits, documents, total: documents.length, nextBefore: null } }));
   await page.route(/\/api\/documents\/[^/?]+(?:\?|$)/, (route) => {
     detailReads.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ status: detailStatus, json: { error: detailStatus === 400 ? "invalid_request" : "not_found" } });
   });
+  return detailReads;
+}
+
+test("a document link with a malformed ID reads as not found beside the list", async ({ page }) => {
+  await signedIn(page);
+  const detailReads = await routeDocuments(page, [evidenceDocument], null);
 
   await page.goto("/evidence?section=documents&document=not-a-document");
   await expect(page.getByRole("heading", { name: "Document unavailable" })).toBeVisible();
@@ -179,4 +364,47 @@ test("a document link with a malformed ID reads as not found beside the list", a
   expect(detailReads).toEqual([]);
   await page.getByRole("button", { name: "Back to documents" }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
+});
+
+test("a document ID past the largest record ID is never sent, and an ID the server refuses reads as not found, not as a failure to retry", async ({ page }) => {
+  await signedIn(page);
+  const detailReads = await routeDocuments(page, [evidenceDocument], storageLimits, 400);
+  const unavailable = page.getByRole("heading", { name: "Document unavailable" });
+
+  await page.goto("/evidence?section=documents&document=9999999999999999999");
+  await expect(unavailable).toBeVisible();
+  expect(detailReads).toEqual([]);
+
+  await page.goto("/evidence?section=documents&document=12");
+  await expect(unavailable).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  expect(detailReads).toEqual(["/api/documents/12"]);
+});
+
+test("a document link in a workspace with no documents still says the document is unavailable, with storage set up or not", async ({ page }) => {
+  for (const limits of [storageLimits, null]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await signedIn(page);
+    await routeDocuments(page, [], limits);
+    await page.goto("/evidence?section=documents&document=not-a-document");
+    await expect(page.getByRole("heading", { name: "Document unavailable" }), String(limits)).toBeVisible();
+    await page.getByRole("button", { name: "Back to documents" }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
+    await expect(page.getByRole("heading", { name: "Document unavailable" })).toHaveCount(0);
+  }
+});
+
+test("an empty document link shows the same selected state as any other link that names no document", { tag: "@matrix" }, async ({ page }) => {
+  await signedIn(page);
+  await routeDocuments(page, [evidenceDocument], storageLimits);
+  // At narrow widths a selected document replaces the list, which comes back with "Back to documents".
+  const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
+
+  for (const link of ["/evidence?section=documents&document=not-a-document", "/evidence?section=documents&document="]) {
+    await page.goto(link);
+    await expect(page.getByRole("heading", { name: "Document unavailable" }), link).toBeVisible();
+    const list = page.getByRole("table", { name: "Documents" });
+    if (narrow) await expect(list, link).toBeHidden();
+    else await expect(list, link).toBeVisible();
+  }
 });
