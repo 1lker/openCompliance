@@ -42,7 +42,7 @@ const EVENT_SETTINGS_UPDATED: &str = "trust_center_settings_updated";
 /// Whether a Trust Center document publication is currently served publicly.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum TrustCenterDocumentStatus {
+pub(crate) enum TrustCenterDocumentStatus {
     Published,
     Withdrawn,
 }
@@ -50,64 +50,64 @@ pub enum TrustCenterDocumentStatus {
 /// Workspace Trust Center display and subprocessor publication settings.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct TrustCenterSettings {
-    pub slug: String,
-    pub title: String,
+pub(crate) struct TrustCenterSettings {
+    slug: String,
+    title: String,
     #[schema(required = true)]
-    pub summary: Option<String>,
-    pub subprocessors_enabled: bool,
+    summary: Option<String>,
+    subprocessors_enabled: bool,
     #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
+    updated_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
-    pub updated_by: Option<PersonRef>,
+    updated_by: Option<PersonRef>,
 }
 
 /// One Trust Center disclosure record for an evidence document version, as operators see it.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct TrustCenterDocument {
-    pub id: String,
-    pub document_id: String,
-    pub document_title: String,
-    pub document_version: i32,
-    pub file_name: String,
-    pub content_type: String,
-    pub size_bytes: i64,
+pub(crate) struct TrustCenterDocument {
+    id: String,
+    document_id: String,
+    document_title: String,
+    document_version: i32,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
     /// SHA-256 frozen when the version was published, prefixed with `sha256:`.
-    pub digest: String,
-    pub public_title: String,
+    digest: String,
+    public_title: String,
     #[schema(required = true)]
-    pub public_summary: Option<String>,
-    pub status: TrustCenterDocumentStatus,
-    pub published_at: DateTime<Utc>,
-    pub published_by: PersonRef,
+    public_summary: Option<String>,
+    status: TrustCenterDocumentStatus,
+    published_at: DateTime<Utc>,
+    published_by: PersonRef,
     #[schema(required = true)]
-    pub withdrawn_at: Option<DateTime<Utc>>,
+    withdrawn_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
-    pub withdrawn_by: Option<PersonRef>,
+    withdrawn_by: Option<PersonRef>,
 }
 
 /// Read-only public subprocessor entry taken live from the vendor register (IAN-311).
 /// Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
 #[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PublicSubprocessor {
-    pub name: String,
-    pub processing_role: ProcessingRole,
-    pub status: VendorStatus,
+pub(crate) struct PublicSubprocessor {
+    name: String,
+    processing_role: ProcessingRole,
+    status: VendorStatus,
 }
 
 /// Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TrustCenterOverview {
-    pub access: Member,
-    pub document_storage_available: bool,
-    pub settings: TrustCenterSettings,
-    pub documents: Vec<TrustCenterDocument>,
-    pub published_count: i64,
-    pub withdrawn_count: i64,
-    pub subprocessors: Vec<PublicSubprocessor>,
+    access: Member,
+    document_storage_available: bool,
+    settings: TrustCenterSettings,
+    documents: Vec<TrustCenterDocument>,
+    published_count: i64,
+    withdrawn_count: i64,
+    subprocessors: Vec<PublicSubprocessor>,
 }
 
 fn deserialize_optional_nullable<'de, D>(
@@ -123,90 +123,90 @@ where
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateTrustCenterSettings {
-    pub workspace_id: String,
-    pub member_id: String,
-    pub subprocessors_enabled: bool,
+    workspace_id: String,
+    member_id: String,
+    subprocessors_enabled: bool,
     /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
     #[serde(default)]
-    pub title: Option<String>,
+    title: Option<String>,
     /// Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it.
     #[serde(default, deserialize_with = "deserialize_optional_nullable")]
     #[schema(value_type = Option<String>)]
-    pub summary: Option<Option<String>>,
+    summary: Option<Option<String>>,
 }
 
 /// Response after updating Trust Center settings.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TrustCenterSettingsResponse {
-    pub access: Member,
-    pub settings: TrustCenterSettings,
+    access: Member,
+    settings: TrustCenterSettings,
 }
 
 /// Request body to publish an existing workspace evidence document on the Trust Center.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PublishTrustCenterDocument {
-    pub workspace_id: String,
-    pub member_id: String,
+    workspace_id: String,
+    member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
-    pub request_id: String,
-    pub document_id: String,
+    request_id: String,
+    document_id: String,
     /// Specific evidence document version to publish; defaults to the document's latest version.
     #[serde(default)]
-    pub version: Option<i32>,
+    version: Option<i32>,
     /// Public display title, up to 160 characters; defaults to the evidence document's title.
     #[serde(default)]
-    pub public_title: Option<String>,
+    public_title: Option<String>,
     /// Optional public description shown alongside the document, up to 2,000 characters.
     #[serde(default)]
-    pub public_summary: Option<String>,
+    public_summary: Option<String>,
 }
 
 /// Response after publishing or withdrawing a Trust Center document.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TrustCenterDocumentResponse {
-    pub access: Member,
-    pub document: TrustCenterDocument,
+    access: Member,
+    document: TrustCenterDocument,
 }
 
 /// Request body to withdraw a published Trust Center document immediately.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WithdrawTrustCenterDocument {
-    pub workspace_id: String,
-    pub member_id: String,
+    workspace_id: String,
+    member_id: String,
 }
 
 /// One currently published document as anonymous Trust Center visitors see it.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PublicTrustCenterDocument {
-    pub id: String,
-    pub title: String,
+pub(crate) struct PublicTrustCenterDocument {
+    id: String,
+    title: String,
     #[schema(required = true)]
-    pub summary: Option<String>,
-    pub file_name: String,
-    pub content_type: String,
-    pub size_bytes: i64,
-    pub published_at: DateTime<Utc>,
-    pub download_path: String,
+    summary: Option<String>,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    published_at: DateTime<Utc>,
+    download_path: String,
 }
 
 /// Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicTrustCenter {
-    pub slug: String,
-    pub title: String,
+    slug: String,
+    title: String,
     #[schema(required = true)]
-    pub summary: Option<String>,
+    summary: Option<String>,
     #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
-    pub documents: Vec<PublicTrustCenterDocument>,
-    pub subprocessors_enabled: bool,
-    pub subprocessors: Vec<PublicSubprocessor>,
+    updated_at: Option<DateTime<Utc>>,
+    documents: Vec<PublicTrustCenterDocument>,
+    subprocessors_enabled: bool,
+    subprocessors: Vec<PublicSubprocessor>,
 }
 
 #[derive(FromRow)]
@@ -1000,11 +1000,11 @@ mod tests {
 
     #[test]
     fn optional_text_trims_and_rejects_oversized_or_nul() {
-        assert_eq!(optional_text(None, TITLE_MAX).unwrap(), None);
-        assert_eq!(optional_text(Some("   "), TITLE_MAX).unwrap(), None);
+        assert_eq!(optional_text(None, TITLE_MAX).ok(), Some(None));
+        assert_eq!(optional_text(Some("   "), TITLE_MAX).ok(), Some(None));
         assert_eq!(
-            optional_text(Some("  SOC 2 Report  "), TITLE_MAX).unwrap(),
-            Some("SOC 2 Report".to_owned())
+            optional_text(Some("  SOC 2 Report  "), TITLE_MAX).ok(),
+            Some(Some("SOC 2 Report".to_owned()))
         );
         assert!(optional_text(Some("bad\0title"), TITLE_MAX).is_err());
         assert!(optional_text(Some(&"a".repeat(TITLE_MAX + 1)), TITLE_MAX).is_err());
