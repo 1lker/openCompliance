@@ -8,7 +8,6 @@ import {
   vulnerabilityKeys,
   vulnerabilityListQuery,
   vulnerabilityPolicyQuery,
-  vulnerabilityScopeOptionsQuery,
 } from "./queries";
 import { getVulnerability, VulnerabilityApiError } from "./transport";
 import type {
@@ -138,10 +137,6 @@ export function useVulnerabilityDetail(
       ? getVulnerability(access, id, signal)
       : Promise.reject(new VulnerabilityApiError(404, "not_found"))),
     enabled: validId && !unavailable,
-    retry: (failureCount, error) => {
-      if (error instanceof VulnerabilityApiError && (error.status === 404 || error.status === 400)) return false;
-      return failureCount < 1 && error instanceof TypeError;
-    },
   });
 
   const failure = query.error;
@@ -189,13 +184,6 @@ export function useVulnerabilityDetail(
 export function useVulnerabilityPolicy(access: WorkspaceAccess, enabled: boolean) {
   return useQuery({
     ...vulnerabilityPolicyQuery(access),
-    enabled: enabled && access.role === "operator",
-  });
-}
-
-export function useVulnerabilityScopeOptions(access: WorkspaceAccess, enabled: boolean) {
-  return useQuery({
-    ...vulnerabilityScopeOptionsQuery(access),
     enabled: enabled && access.role === "operator",
   });
 }

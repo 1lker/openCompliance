@@ -142,6 +142,7 @@ function makeDetail(access: WorkspaceAccess, vulnerability: Vulnerability, extra
         recordedAt: vulnerability.createdAt,
       },
     ],
+    historyNextBefore: null,
     reviewerSelections: [],
     ...extras,
   };
@@ -484,8 +485,8 @@ test("fixing on time vs fixing late records permanent late state even after reop
   await expect(page.getByText(/Late/i).first()).toBeVisible();
 
   // 3. Reopen the late-fixed vulnerability; reason is required, and late record persists.
-  await page.getByRole("tab", { name: /Closure & acceptance/ })
-    .or(page.getByRole("button", { name: /Closure & acceptance/ }))
+  await page.getByRole("tab", { name: /^Closure/ })
+    .or(page.getByRole("button", { name: /^Closure/ }))
     .click();
   await page.getByRole("button", { name: "Reopen", exact: true }).click();
   const reopenDialog = page.getByRole("dialog", { name: "Reopen vulnerability" });
@@ -694,7 +695,7 @@ test("acceptance requires reason, future expiry, and independent approval, and e
   vuln = { ...vuln, status: "open", timeliness: "within_deadline", acceptanceExpired: true, acceptance };
   await page.goto("/vulnerabilities/501?tab=closure");
   await expect(page.getByText("Open", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Expired", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^Expired /).first()).toBeVisible();
 });
 
 test("CSV import previews errors, applies idempotently without duplicates, and incomplete scans close nothing", async ({ page }) => {
@@ -1142,10 +1143,6 @@ test("Register row and record header MoreMenu reflect pending proposals", async 
     proposedByMemberId: "priya",
     proposedBy: priya,
     decision: null,
-    decisionReason: null,
-    decidedAt: null,
-    decidedByMemberId: null,
-    decidedBy: null,
   };
   const pendingFp: FalsePositiveProposal = {
     id: "fp-p-1",
@@ -1155,10 +1152,6 @@ test("Register row and record header MoreMenu reflect pending proposals", async 
     proposedByMemberId: "priya",
     proposedBy: priya,
     decision: null,
-    decisionReason: null,
-    decidedAt: null,
-    decidedByMemberId: null,
-    decidedBy: null,
   };
   const vulnAcc = makeVulnerability({
     id: "820",
@@ -1193,13 +1186,13 @@ test("Register row and record header MoreMenu reflect pending proposals", async 
 
   // Register row MoreMenu for pending acceptance hides Propose acceptance and offers Decide acceptance.
   await page.goto("/vulnerabilities");
-  await page.getByRole("button", { name: `Actions for ${vulnAcc.title}` }).click();
+  await page.getByRole("button", { name: `More actions for ${vulnAcc.title}` }).click();
   await expect(page.getByRole("menuitem", { name: "Propose acceptance" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Decide acceptance" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Register row MoreMenu for pending false positive hides Propose false positive and offers Review false positive.
-  await page.getByRole("button", { name: `Actions for ${vulnFp.title}` }).click();
+  await page.getByRole("button", { name: `More actions for ${vulnFp.title}` }).click();
   await expect(page.getByRole("menuitem", { name: "Propose false positive" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Review false positive" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -1231,10 +1224,6 @@ test("Acceptance rows and decide drawer display status-specific date wording", a
     proposedByMemberId: "priya",
     proposedBy: priya,
     decision: null,
-    decisionReason: null,
-    decidedAt: null,
-    decidedByMemberId: null,
-    decidedBy: null,
   };
   const rejected: VulnerabilityAcceptance = {
     id: "acc-s-2",
@@ -1244,11 +1233,13 @@ test("Acceptance rows and decide drawer display status-specific date wording", a
     proposedAt: "2026-12-04T09:00:00Z",
     proposedByMemberId: "priya",
     proposedBy: priya,
-    decision: "rejected",
-    decisionReason: "Insufficient mitigation.",
-    decidedAt: "2026-12-04T11:00:00Z",
-    decidedByMemberId: "marco",
-    decidedBy: marco,
+    decision: {
+      decision: "rejected",
+      reason: "Insufficient mitigation.",
+      decidedAt: "2026-12-04T11:00:00Z",
+      decidedByMemberId: "marco",
+      decidedBy: marco,
+    },
   };
   const lapsed: VulnerabilityAcceptance = {
     id: "acc-s-3",
@@ -1259,10 +1250,6 @@ test("Acceptance rows and decide drawer display status-specific date wording", a
     proposedByMemberId: "priya",
     proposedBy: priya,
     decision: null,
-    decisionReason: null,
-    decidedAt: null,
-    decidedByMemberId: null,
-    decidedBy: null,
   };
   const expired: VulnerabilityAcceptance = {
     id: "acc-s-4",
@@ -1272,11 +1259,13 @@ test("Acceptance rows and decide drawer display status-specific date wording", a
     proposedAt: "2026-10-01T09:00:00Z",
     proposedByMemberId: "priya",
     proposedBy: priya,
-    decision: "approved",
-    decisionReason: "Approved for migration window.",
-    decidedAt: "2026-10-02T09:00:00Z",
-    decidedByMemberId: "marco",
-    decidedBy: marco,
+    decision: {
+      decision: "approved",
+      reason: "Approved for migration window.",
+      decidedAt: "2026-10-02T09:00:00Z",
+      decidedByMemberId: "marco",
+      decidedBy: marco,
+    },
   };
   const approved: VulnerabilityAcceptance = {
     id: "acc-s-5",
@@ -1286,11 +1275,13 @@ test("Acceptance rows and decide drawer display status-specific date wording", a
     proposedAt: "2026-12-01T09:00:00Z",
     proposedByMemberId: "priya",
     proposedBy: priya,
-    decision: "approved",
-    decisionReason: "Approved with compensating firewall.",
-    decidedAt: "2026-12-01T12:00:00Z",
-    decidedByMemberId: "marco",
-    decidedBy: marco,
+    decision: {
+      decision: "approved",
+      reason: "Approved with compensating firewall.",
+      decidedAt: "2026-12-01T12:00:00Z",
+      decidedByMemberId: "marco",
+      decidedBy: marco,
+    },
   };
   const vuln = makeVulnerability({
     id: "830",
@@ -1336,9 +1327,108 @@ test("Acceptance rows and decide drawer display status-specific date wording", a
   await expect(items.nth(4)).toContainText("Expires");
 
   // Decide drawer labels the pending date "Requested until", not "Expires on".
-  await page.getByRole("button", { name: "Decide acceptance", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Decide risk acceptance" });
+  await page.getByRole("button", { name: "Decide", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Decide acceptance" });
   await expect(drawer).toBeVisible();
   await expect(drawer.getByText("Requested until")).toBeVisible();
   await expect(drawer.getByText("Expires on")).toHaveCount(0);
+});
+
+test("Add vulnerability form loads older Program scope entries across cursor pages", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const scopeCursors: Array<string | null> = [];
+  const createBodies: Record<string, unknown>[] = [];
+  const stored: Vulnerability[] = [];
+
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    scopeCursors.push(before);
+    if (!before) {
+      return route.fulfill({
+        json: {
+          access: operatorA,
+          entries: [
+            {
+              id: "502",
+              kind: "environment",
+              name: "Production EU",
+              description: "EU production cluster",
+              createdAt: "2026-01-10T09:00:00Z",
+              createdByMemberId: "priya",
+            },
+            {
+              id: "501",
+              kind: "system",
+              name: "Payments API",
+              description: "Core payment service",
+              createdAt: "2026-01-09T09:00:00Z",
+              createdByMemberId: "priya",
+            },
+          ],
+          nextBefore: "501",
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operatorA,
+        entries: [
+          {
+            id: "401",
+            kind: "system",
+            name: "Legacy Billing DB",
+            description: "Older billing database entry",
+            createdAt: "2026-01-01T09:00:00Z",
+            createdByMemberId: "priya",
+          },
+        ],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.route("**/api/vulnerabilities/policy", (route) =>
+    route.fulfill({ json: { access: operatorA, policy: makePolicy() } }),
+  );
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      createBodies.push(body);
+      const created = makeVulnerability({
+        id: "840",
+        title: String(body.title),
+        affectedScopeId: body.affectedScopeId ? String(body.affectedScopeId) : null,
+        affectedScope: body.affectedScopeId === "401" ? { id: "401", kind: "system", name: "Legacy Billing DB" } : null,
+      });
+      stored.unshift(created);
+      return route.fulfill({ status: 201, json: { access: operatorA, vulnerability: created } });
+    }
+    return route.fulfill({
+      json: { access: operatorA, vulnerabilities: stored, nextBefore: null, summary: summarize(stored) },
+    });
+  });
+  await page.route(/\/api\/vulnerabilities\/840(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDetail(operatorA, stored[0]!) }),
+  );
+
+  await page.goto("/vulnerabilities");
+  await page.getByRole("button", { name: "Add vulnerability", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add vulnerability" });
+  await expect(drawer).toBeVisible();
+
+  const loadOlder = drawer.getByRole("button", { name: "Load older scope entries", exact: true });
+  await expect(loadOlder).toBeVisible();
+  await loadOlder.click();
+  await expect(loadOlder).toHaveCount(0);
+  expect(scopeCursors).toEqual([null, "501"]);
+
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Outdated TLS on legacy billing database");
+  await selectAstryxOption(page, drawer, /^Affected scope entry/, "Legacy Billing DB");
+  await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
+  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]?.affectedScopeId).toBe("401");
 });

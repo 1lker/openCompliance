@@ -39,6 +39,7 @@ export type VulnerabilityListPage = Omit<Schemas["VulnerabilityPage"], "vulnerab
 export type VulnerabilityDetail = Omit<Schemas["VulnerabilityDetail"], "vulnerability"> & {
   vulnerability: Vulnerability;
 };
+export type VulnerabilityHistoryPage = Schemas["VulnerabilityHistoryPage"];
 export type VulnerabilityPolicy = Schemas["VulnerabilityPolicy"];
 export type VulnerabilityPolicyResponse = Schemas["VulnerabilityPolicyResponse"];
 

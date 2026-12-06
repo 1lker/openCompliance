@@ -111,7 +111,11 @@ const defaultSummary: VulnerabilitySummary = {
   falsePositive: 0,
 };
 
-function makeDetail(access: WorkspaceAccess, vulnerability: Vulnerability): VulnerabilityDetail {
+function makeDetail(
+  access: WorkspaceAccess,
+  vulnerability: Vulnerability,
+  overrides: Partial<VulnerabilityDetail> = {},
+): VulnerabilityDetail {
   return {
     access,
     vulnerability,
@@ -127,6 +131,7 @@ function makeDetail(access: WorkspaceAccess, vulnerability: Vulnerability): Vuln
         recordedAt: vulnerability.updatedAt,
       },
     ],
+    historyNextBefore: null,
     reviewerSelections: access.role === "operator"
       ? [{
         engagementId: "eng-1",
@@ -136,6 +141,7 @@ function makeDetail(access: WorkspaceAccess, vulnerability: Vulnerability): Vuln
         selectedBy: priya,
       }]
       : [],
+    ...overrides,
   };
 }
 
@@ -327,7 +333,7 @@ test("renders the record page with breadcrumbs preserving search, tabs in URL, p
     .getByRole("link", { name: "Vulnerabilities", exact: true });
   await expect(breadcrumbLink).toHaveAttribute("href", "/vulnerabilities?timeliness=late");
 
-  await page.getByRole("tab", { name: /Closure & acceptance/ }).click();
+  await page.getByRole("tab", { name: /^Closure/ }).click();
   await expect(page).toHaveURL(`/vulnerabilities/${fixedLateFinding.id}?tab=closure&from=%3Ftimeliness%3Dlate`);
   await expect(page.getByText("PR #884")).toBeVisible();
 
@@ -346,17 +352,20 @@ test("renders the record page with breadcrumbs preserving search, tabs in URL, p
 test("enforces role boundaries: participant and tester are blocked without API calls; reviewer is read-only", async ({ page }) => {
   let currentAccess: WorkspaceAccess | undefined = participant;
   await mockSession(page, () => currentAccess);
+  const reviewerFinding: Vulnerability = { ...openPastDueFinding };
+  delete reviewerFinding.ownerActive;
   let apiCalls = 0;
   await page.route(/\/api\/vulnerabilities/, (route) => {
     apiCalls += 1;
     const access = currentAccess ?? reviewer;
+    const finding = access.role === "reviewer" ? reviewerFinding : openPastDueFinding;
     if (route.request().url().includes(`/${openPastDueFinding.id}`)) {
-      return route.fulfill({ json: makeDetail(access, openPastDueFinding) });
+      return route.fulfill({ json: makeDetail(access, finding) });
     }
     return route.fulfill({
       json: {
         access,
-        vulnerabilities: [openPastDueFinding],
+        vulnerabilities: [finding],
         nextBefore: null,
         summary: { ...defaultSummary, total: 1, open: 1, inProgress: 0, fixedLate: 0 },
       },
@@ -373,11 +382,13 @@ test("enforces role boundaries: participant and tester are blocked without API c
   }
   expect(apiCalls).toBe(0);
 
-  // Reviewer sees selected findings read-only with no mutation actions.
+  // Reviewer sees selected findings read-only with no mutation actions and omitted ownerActive decoded cleanly.
   currentAccess = reviewer;
   await page.goto("/vulnerabilities");
   await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
   await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText("Priya Shah");
+  await expect(page.getByRole("table", { name: "Vulnerabilities" })).not.toContainText("No longer an operator");
   await expect(page.getByRole("button", { name: "Add vulnerability" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Import CSV" })).toHaveCount(0);
 
@@ -412,4 +423,83 @@ test("returns to sign-in when the session expires during a vulnerability registe
   await page.getByRole("link", { name: "Go to next page" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
   await expect(page.getByText(openPastDueFinding.title)).toHaveCount(0);
+});
+
+test("loads earlier vulnerability history with Show earlier history and keeps loaded entries on Retry", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let failHistoryPage = true;
+  const requestedCursors: Array<string | null> = [];
+
+  await page.route(/\/api\/vulnerabilities\/101(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: makeDetail(operator, openPastDueFinding, {
+        history: [
+          {
+            id: "h-3",
+            kind: "updated",
+            summary: "Assigned remediation owner.",
+            actorMemberId: priya.id,
+            actor: priya,
+            recordedAt: "2026-11-05T10:00:00Z",
+          },
+          {
+            id: "h-2",
+            kind: "reviewer_selected",
+            summary: "Shared with SOC 2 Type II 2026.",
+            actorMemberId: priya.id,
+            actor: priya,
+            recordedAt: "2026-11-03T10:00:00Z",
+          },
+        ],
+        historyNextBefore: "h-2",
+      }),
+    }),
+  );
+
+  await page.route(/\/api\/vulnerabilities\/101\/history(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    requestedCursors.push(before);
+    if (failHistoryPage) {
+      failHistoryPage = false;
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        history: [
+          {
+            id: "h-1",
+            kind: "created",
+            summary: "Initial scanner import recorded.",
+            actorMemberId: priya.id,
+            actor: priya,
+            recordedAt: "2026-11-01T09:00:00Z",
+          },
+        ],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
+  await expect(page.getByRole("tab", { name: /^History/ })).toContainText("2+");
+
+  const historyList = page.getByRole("list", { name: "Vulnerability history" });
+  await expect(historyList).toContainText("Assigned remediation owner.");
+  await expect(historyList).toContainText("Shared with SOC 2 Type II 2026.");
+
+  const showEarlier = page.getByRole("button", { name: "Show earlier history", exact: true });
+  await expect(showEarlier).toBeVisible();
+  await showEarlier.click();
+
+  // Failure surfaces a Retry banner while preserving already-loaded entries.
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(historyList).toContainText("Assigned remediation owner.");
+
+  await retry.click();
+  await expect(historyList).toContainText("Initial scanner import recorded.");
+  await expect(showEarlier).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(requestedCursors).toEqual(["h-2", "h-2"]);
 });

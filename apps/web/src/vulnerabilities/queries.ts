@@ -4,7 +4,6 @@ import {
   buildVulnerabilityListQuery,
   getVulnerability,
   getVulnerabilityPolicy,
-  listAvailableScopeEntries,
   listVulnerabilities,
 } from "./transport";
 import type { VulnerabilityListFilters } from "./types";
@@ -18,7 +17,6 @@ export const vulnerabilityKeys = {
   details: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "detail"] as const,
   detail: (access: WorkspaceAccess, id: string) => [...vulnerabilityKeys.details(access), id] as const,
   policy: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "policy"] as const,
-  scopeOptions: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "scope-options"] as const,
 };
 
 export function vulnerabilityListQuery(
@@ -43,12 +41,5 @@ export function vulnerabilityPolicyQuery(access: WorkspaceAccess) {
   return {
     queryKey: vulnerabilityKeys.policy(access),
     queryFn: ({ signal }: { signal: AbortSignal }) => getVulnerabilityPolicy(access, signal),
-  };
-}
-
-export function vulnerabilityScopeOptionsQuery(access: WorkspaceAccess) {
-  return {
-    queryKey: vulnerabilityKeys.scopeOptions(access),
-    queryFn: ({ signal }: { signal: AbortSignal }) => listAvailableScopeEntries(access, signal),
   };
 }

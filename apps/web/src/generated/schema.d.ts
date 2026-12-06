@@ -13221,7 +13221,7 @@ export interface components {
             id: string;
             importBatchId: string | null;
             owner: components["schemas"]["PersonRef"];
-            ownerActive: boolean;
+            ownerActive?: boolean;
             ownerMemberId: string;
             /** Format: int32 */
             policyDaysAtRecording: number;
@@ -13255,6 +13255,7 @@ export interface components {
             access: components["schemas"]["Member"];
             falsePositiveProposals: components["schemas"]["FalsePositiveProposal"][];
             history: components["schemas"]["VulnerabilityHistoryEntry"][];
+            historyNextBefore: string | null;
             reviewerSelections: components["schemas"]["VulnerabilityReviewerSelection"][];
             vulnerability: components["schemas"]["Vulnerability"];
         };
@@ -13267,6 +13268,11 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             summary: string;
+        };
+        VulnerabilityHistoryPage: {
+            access: components["schemas"]["Member"];
+            history: components["schemas"]["VulnerabilityHistoryEntry"][];
+            nextBefore: string | null;
         };
         VulnerabilityImportApplySummary: {
             /** Format: int64 */

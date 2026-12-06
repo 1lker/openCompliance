@@ -1,6 +1,7 @@
 import { ApiError, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
-import { isProgramRecordId, listScopeEntries, type ScopeEntry } from "../program-scope/transport";
+import { isProgramRecordId } from "../program-scope/transport";
+import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
 import type { PersonRecord } from "../ui/Person";
 import type {
   CreateVulnerabilityInput,
@@ -27,6 +28,7 @@ import type {
   VulnerabilityDetailWriteResult,
   VulnerabilityEditableStatus,
   VulnerabilityHistoryEntry,
+  VulnerabilityHistoryPage,
   VulnerabilityImportApplyResult,
   VulnerabilityImportMissingItem,
   VulnerabilityImportPreview,
@@ -50,7 +52,7 @@ import type {
 } from "./types";
 
 const BASE_PATH = "/api/vulnerabilities";
-const REQUEST_TIMEOUT_MS = 10_000;
+export const VULNERABILITY_PAGE_SIZE = 30;
 
 export class VulnerabilityApiError extends ApiError {
   constructor(
@@ -275,6 +277,9 @@ export function decodeVulnerability(value: unknown): Vulnerability {
   const closedAt = rec.closedAt === undefined || rec.closedAt === null
     ? null
     : asTimestamp(rec.closedAt, "vulnerability.closedAt");
+  const ownerActive = rec.ownerActive === undefined || rec.ownerActive === null
+    ? undefined
+    : asBoolean(rec.ownerActive, "vulnerability.ownerActive");
 
   return {
     id,
@@ -292,7 +297,7 @@ export function decodeVulnerability(value: unknown): Vulnerability {
     policyDaysAtRecording: asPositiveInt(rec.policyDaysAtRecording, "vulnerability.policyDaysAtRecording"),
     ownerMemberId,
     owner: decodePerson(rec.owner, ownerMemberId, "vulnerability.owner"),
-    ownerActive: typeof rec.ownerActive === "boolean" ? rec.ownerActive : true,
+    ...(ownerActive !== undefined ? { ownerActive } : {}),
     status: asEnum(rec.status, STATUSES, "vulnerability.status"),
     timeliness: asEnum(rec.timeliness, TIMELINESS, "vulnerability.timeliness"),
     closedTimeliness,
@@ -359,7 +364,7 @@ function decodePolicy(value: unknown): VulnerabilityPolicy {
 }
 
 function decodeDetail(payload: Record<string, unknown>, access: WorkspaceAccess): VulnerabilityDetail {
-  const { vulnerability, acceptances, falsePositiveProposals, history, reviewerSelections } = payload;
+  const { vulnerability, acceptances, falsePositiveProposals, history, historyNextBefore, reviewerSelections } = payload;
   if (!Array.isArray(acceptances) || !Array.isArray(falsePositiveProposals)
     || !Array.isArray(history) || !Array.isArray(reviewerSelections)) {
     failDecode("detail collections");
@@ -370,6 +375,7 @@ function decodeDetail(payload: Record<string, unknown>, access: WorkspaceAccess)
     acceptances: acceptances.map(decodeAcceptance),
     falsePositiveProposals: falsePositiveProposals.map(decodeFalsePositiveProposal),
     history: history.map(decodeHistoryEntry),
+    historyNextBefore: asNullableString(historyNextBefore, "detail.historyNextBefore"),
     reviewerSelections: reviewerSelections.map(decodeReviewerSelection),
   };
 }
@@ -427,8 +433,7 @@ function requireMatchingScope(
 }
 
 function timed(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  return signal ? withRequestTimeout(signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 }
 
 async function requestJson(path: string, options: RequestInit): Promise<{ payload: unknown; status: number }> {
@@ -485,7 +490,7 @@ export async function listVulnerabilities(
   requireMatchingScope(payload, access, ["operator", "reviewer"]);
   const rawList = payload.vulnerabilities;
   const nextBefore = payload.nextBefore;
-  if (!Array.isArray(rawList) || rawList.length > 30) failDecode("vulnerabilities array");
+  if (!Array.isArray(rawList) || rawList.length > VULNERABILITY_PAGE_SIZE) failDecode("vulnerabilities array");
   const vulnerabilities = rawList.map(decodeVulnerability);
   if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== vulnerabilities.at(-1)?.id)) {
     failDecode("nextBefore");
@@ -524,6 +529,31 @@ export async function getVulnerability(
   if (status !== 200) failDecode("detail status");
   requireMatchingScope(payload, access, ["operator", "reviewer"]);
   return decodeDetail(payload, access);
+}
+
+/** 3b. Read older vulnerability history entries using the cursor from detail or the previous page. */
+export async function listVulnerabilityHistory(
+  access: WorkspaceAccess,
+  id: string,
+  before: string,
+  signal: AbortSignal,
+): Promise<VulnerabilityHistoryPage> {
+  const params = new URLSearchParams({ before });
+  const { payload, status } = await requestJson(
+    `${BASE_PATH}/${encodeURIComponent(id)}/history?${params}`,
+    { signal },
+  );
+  if (status !== 200) failDecode("history status");
+  requireMatchingScope(payload, access, ["operator", "reviewer"]);
+  const rawHistory = payload.history;
+  if (!Array.isArray(rawHistory) || rawHistory.length > VULNERABILITY_PAGE_SIZE) {
+    failDecode("history array");
+  }
+  return {
+    access,
+    history: rawHistory.map(decodeHistoryEntry),
+    nextBefore: asNullableString(payload.nextBefore, "history.nextBefore"),
+  };
 }
 
 /** 4. Update vulnerability editable fields (foundAt, severity, and dueDate remain immutable). */
@@ -777,21 +807,4 @@ export async function applyVulnerabilityImport(
     },
     importedAt: asTimestamp(payload.importedAt, "importApply.importedAt"),
   };
-}
-
-/** Reads existing Program scope entries via the existing Program scope API (IAN-71 asset inventory is not built yet). */
-export async function listAvailableScopeEntries(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<ScopeEntry[]> {
-  if (access.role !== "operator") return [];
-  const entries: ScopeEntry[] = [];
-  let before: string | null = null;
-  for (let page = 0; page < 10; page += 1) {
-    const next = await listScopeEntries(access, before, signal);
-    entries.push(...next.items);
-    if (!next.nextBefore) break;
-    before = next.nextBefore;
-  }
-  return entries;
 }
