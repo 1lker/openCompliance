@@ -758,7 +758,10 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
             &app,
             "/api/starter-controls/imports",
             Some(&operator),
-            Some(control_list(&format!("list-{section}"), section)),
+            Some(control_list(
+                &format!("list-{}", section.to_lowercase()),
+                section,
+            )),
         )
         .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
