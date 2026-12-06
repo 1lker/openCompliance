@@ -491,7 +491,7 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()
-            .filter(|migration| migration.version < 121)
+            .filter(|migration| migration.version < 123)
             .cloned()
             .collect(),
     );
