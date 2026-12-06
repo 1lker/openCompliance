@@ -80,8 +80,9 @@ export default function AuditEngagements({
     if (access.role === "operator") setCreating(true);
   }, [access.role, createRequested, onCreateRequestHandled]);
 
-  // A reviewer with one engagement lands directly on its record page; with several, on the start list.
-  const autoOpenedReviewerId = access.role === "reviewer" && !requestedEngagementId && !loading && engagements.length === 1
+  // A reviewer with one engagement lands directly on its record page; with several (or on a later page), on the start list.
+  const autoOpenedReviewerId = access.role === "reviewer" && !requestedEngagementId && !loading
+    && page === 1 && !hasMore && engagements.length === 1
     ? engagements[0]?.id
     : undefined;
   const recordEngagementId = requestedEngagementId ?? autoOpenedReviewerId;
@@ -206,7 +207,7 @@ export default function AuditEngagements({
         setCreating(false);
         prependEngagement(created);
         toast.done("Engagement created");
-        onNavigateSearch(buildEngagementsSearch({ peekId: created.id }), { settled: true });
+        onNavigateSearch(buildEngagementsSearch({ engagementId: created.id }));
         reloadEngagements();
         setDetailRefreshNonce((value) => value + 1);
       }}
@@ -218,7 +219,7 @@ export default function AuditEngagements({
     />
   );
 
-  if (access.role === "reviewer" && engagements.length > 1) {
+  if (access.role === "reviewer" && (engagements.length > 1 || page > 1 || hasMore)) {
     return (
       <VStack gap={4} className="engagements-workspace">
         {stale && loadedAt && (

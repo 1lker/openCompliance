@@ -38,9 +38,11 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
           <LifecycleText kind="record" state="withdrawn" />
           <Person
             person={{ id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "", active: true }}
-            secondary={<DateText value={item.withdrawnAt} withTime />}
             inline
           />
+          <Text type="supporting" color="secondary">
+            <DateText value={item.withdrawnAt} withTime />
+          </Text>
         </HStack>
       )}
     </VStack>
