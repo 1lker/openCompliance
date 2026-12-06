@@ -257,10 +257,11 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
     );
 
     let wrong_codes: Vec<String> = (0..4).map(|_| access::random_token().unwrap()).collect();
-    for wrong in &wrong_codes[..3] {
+    let alice_attempt_ips = [unique_test_ip(), unique_test_ip(), unique_test_ip()];
+    for (wrong, ip) in wrong_codes[..3].iter().zip(alice_attempt_ips) {
         let (status, retry_after, _, body) = post_session(
             &app,
-            unique_test_ip(),
+            ip,
             None,
             json!({ "code": wrong, "workspaceId": workspace, "memberId": "alice" }),
         )
@@ -292,7 +293,9 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
     assert!(retry_after.is_some_and(|seconds| (1..=120).contains(&seconds)));
 
     // Operator signs in from another IP and inspects Activity: exactly ONE summarized
-    // sign_in_throttled event for Alice, never exposing any code.
+    // sign_in_throttled event for Alice (ignoring any parallel test's system-scoped source event
+    // attributed when this workspace was transiently the sole active private workspace), never
+    // exposing any code.
     let (op_status, _, op_cookie, _) = post_session(
         &app,
         unique_test_ip(),
@@ -308,7 +311,9 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
         .as_array()
         .unwrap()
         .iter()
-        .filter(|event| event["kind"] == THROTTLED_EVENT_KIND)
+        .filter(|event| {
+            event["kind"] == THROTTLED_EVENT_KIND && event["memberId"] != SYSTEM_MEMBER_ID
+        })
         .collect();
     assert_eq!(throttled_events.len(), 1);
     assert_eq!(throttled_events[0]["memberId"], "alice");
@@ -317,6 +322,19 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
     for secret in wrong_codes.iter().chain(std::iter::once(&target_code)) {
         assert!(!activity_text.contains(secret));
     }
+
+    let own_ip_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE kind = $1 AND sign_in_throttle_source IN ($2, $3, $4)",
+    )
+    .bind(THROTTLED_EVENT_KIND)
+    .bind(alice_attempt_ips[0].to_string())
+    .bind(alice_attempt_ips[1].to_string())
+    .bind(alice_attempt_ips[2].to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(own_ip_events, 1);
 
     let (scope, attempts, window_seconds): (String, i32, i32) = sqlx::query_as(
         "SELECT sign_in_throttle_scope, sign_in_throttle_attempts, sign_in_throttle_window_seconds
