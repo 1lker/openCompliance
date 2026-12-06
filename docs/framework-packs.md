@@ -14,32 +14,61 @@ The packs in [`apps/api/framework-packs/`](../apps/api/framework-packs) are data
 
 Packs carry identifiers and short titles written for this project only. They do not reproduce requirement text, criteria wording or control descriptions, which belong to their publishers. Every pack says so in its source note; consult the official source for the wording.
 
-## File format (version 1)
+## File format
+
+A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 holds identifiers, titles and parents; version 2 adds the source's own edition, what the source says about each requirement, and the mark that tells a parent requirement from a section. A file may use only the fields of the version it states, and the shipped packs are version 1 files.
 
 ```json
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "framework": "internal-ops",
   "name": "Internal operations",
   "edition": "2026",
+  "sourceEdition": "2026 (approved by the board, March 2026)",
   "sourceNote": "Where the identifiers come from.",
   "licenceNote": "Who owns the source and what this pack contains.",
   "legacyFramework": "iso27001",
   "requirements": [
     { "identifier": "OPS", "title": "Operations" },
-    { "identifier": "OPS-1", "title": "Backups are tested", "parent": "OPS", "description": "Optional, guidance-free." }
+    { "identifier": "OPS-1", "title": "Backups are tested", "parent": "OPS", "section": false, "appliesFrom": "2026-07-01" },
+    { "identifier": "OPS-1(a)", "title": "Restores are timed", "parent": "OPS-1", "description": "Optional, guidance-free." }
   ]
 }
 ```
 
-- `framework` and `edition`: lowercase letters, digits and `.` `_` `-`; at most 64 and 32 characters. Together with the origin (shipped or custom) they identify the pack in a workspace.
+- `framework` and `edition`: lowercase letters, digits and `.` `_` `-`; at most 64 and 32 characters. Together with the origin (shipped or custom) they identify the pack in a workspace and appear in its URLs.
+- `sourceEdition` (version 2): the edition as the source names it, such as `2022-2555+2024-2690` or `2.0 (NIST CSWP 29, February 26, 2024)`, when `edition` is a shorter key for it. At most 2,000 characters.
 - `name`: at most 160 characters. `sourceNote` and `licenceNote`: required, at most 2,000 characters.
 - `legacyFramework` (shipped packs only): the free-text citation framework (`soc2` or `iso27001`) whose citations the pack resolves. Imports drop it.
-- `requirements`: at least one. `identifier`: letters, digits and `.` `_` `-`, at most 64 characters, unique in the pack. `title`: not empty, at most 160 characters. `parent`: the identifier of another requirement. `description`: optional, at most 2,000 characters.
+- `requirements`: at least one.
+  - `identifier`: the source's own identifier, unique in the pack, at most 64 characters: parts joined by `.`, `_` or `-`, each made of letters, digits, `(`, `)` and `&`, with single spaces between words, so `AC-2(1)`, `164.308(a)(1)(i)`, `GOVERN 1.1` and `ART-79(2)&(4)` are identifiers.
+  - `title`: not empty, at most 160 characters. `parent`: the identifier of another requirement. `description`: optional, at most 2,000 characters.
+  - `section` (version 2): `true` for an item that only groups requirements, `false` for an item that is itself a requirement although others sit under it. Without it, an item is a section exactly when it is the parent of another, as in version 1.
+- What the source says about a requirement (version 2, each optional). Values are kept as the source writes them: a text that lists several values stays one text, and no field merges into another.
 
-Validation rejects the whole pack and names each problem with its identifier and its position: the 1-based requirement position for JSON, the file line for CSV. Problems include a duplicate identifier, a missing parent, a parent cycle, an empty title and a malformed CSV row.
+  | Field | Value | Example |
+  | --- | --- | --- |
+  | `appliesFrom` | Date the requirement starts to apply | `2024-10-18` |
+  | `appliesFromAnnexI` | Date it starts to apply to the products of the source's Annex I | `2028-08-02` |
+  | `effectiveMandatoryFrom` | Date it becomes mandatory, where the source gives one apart from `appliesFrom` | `2027-12-02` |
+  | `amendedBy` | The act that amended it | `32026R1744` |
+  | `amendedFrom` | Date the amended text applies from | `2026-07-27` |
+  | `role` | Who it applies to | `provider,deployer` |
+  | `entityScope` | Which entities it applies to | `essential_and_important` |
+  | `riskClass` | Risk or obligation class | `important_class_i,important_class_ii` |
+  | `kind` | The source's kind of item | `control_enhancement` |
+  | `level` | The source's level | `L2` |
+  | `criticalityLevel` | The source's criticality level | `1,2,3` |
+  | `maturityLevels` | List of maturity levels | `["ML1", "ML2"]` |
+  | `baselines` | List of baselines; empty for none | `["moderate", "high"]` |
+  | `specificationType` | Required or addressable | `required` |
+  | `oscalId` | The source's machine-readable identifier | `ac-2.1` |
 
-A requirement that is the parent of another is a section. Sections group requirements, are not counted and cannot be mapped; every other requirement is either `No control` or `Mapped`. The framework list and the framework header show the same requirement count.
+  Dates are `YYYY-MM-DD`, with a four-digit year from 0001 to 9999; texts and list items are not empty and at most 160 characters. The gap view returns them as the requirement's `details`.
+
+Validation rejects the whole pack and names each problem: the rule (`code`), the `field` it is in, the requirement's `identifier`, and its position (`line`): the 1-based requirement position for JSON, the file line for CSV. A field that an object of the file names twice is refused first (`duplicate_field`), never read as one of its values. Then the version: a missing `formatVersion` is `missing_field`, one that is not a whole number is `invalid_field`, and a version the format does not have is `unsupported_format_version`. Then the fields: a field the format does not name (`unknown_field`), a field of a later version than the file states (`field_not_in_format_version`), a missing field (`missing_field`) and a value of the wrong shape (`invalid_field`). Once every field is right, the rules on the content follow: a duplicate identifier, a missing parent, a parent cycle, an empty or too long title, and the rest. A shipped pack with any problem stops the API at startup, with an error that names the pack's file and each problem; a unit test fails on it too.
+
+A section groups requirements, is not counted and cannot be mapped; every other requirement is either `No control` or `Mapped`. The framework list and the framework header show the same requirement count. Mapping a control to a section answers `409 requirement_is_section`.
 
 ## Custom packs
 
@@ -48,6 +77,7 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - `Check file` validates without storing and lists the problems by line. Nothing is imported while any problem remains.
 - Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; updates between editions are not supported yet.
 - Custom packs are labelled `Custom` in the list, the gap view and the API (`origin: custom`) and are never presented as an official edition.
+- A control list imported from Starter controls as CSV gives each control's requirement codes in its last column, separated by semicolons. Each code is trimmed, and a space inside it is part of the code, so `GOVERN 1.1; GOVERN 1.2` names two requirements.
 
 ## Activation and mappings
 
@@ -58,7 +88,7 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 
 ## Required policies
 
-- Each shipped pack file carries a `requiredPolicies` list: the policies that framework asks for, each with its `need`, the pack requirements it answers and the `starterControl` (a starter library entry) a policy is linked through. The list is shipped data, taken from the audited research of 4 December 2026; it does not change a pack's content digest. An imported pack lists no required policies: importing a shipped pack file ignores its list, as it ignores `legacyFramework`. A shipped list with any problem (an unknown `need`, a missing or extra field, an unknown requirement or starter control, or a policy or starter control named twice) is dropped and logged at startup; its pack is still served.
+- Each shipped pack file carries a `requiredPolicies` list: the policies that framework asks for, each with its `need`, the pack requirements it answers and the `starterControl` (a starter library entry) a policy is linked through. The list is shipped data, taken from the audited research of 4 December 2026; it does not change a pack's content digest. An imported pack lists no required policies: importing a shipped pack file ignores its list, as it ignores `legacyFramework`. A shipped list with any problem refuses its whole pack, which stops the API at startup and fails the catalogue's unit test. A `null` list is no list. Each problem names the policy's position in the list, the policy or the requirement it names, and its field (`requiredPolicies.need` and so on): an unknown `need` (`unknown_policy_need`), a missing or extra field, an empty or too long `policy` (64 characters) or `title` (160 characters) (`invalid_field`), an empty requirement list, a requirement the pack does not hold (`unknown_policy_requirement`) or a section (`policy_names_section`), a starter control the library does not hold (`unknown_starter_control`), or a policy or starter control named twice (`duplicate_policy`). A policy may answer a parent the pack marks as a requirement with `"section": false`.
 
   | Framework | Policies | Need |
   | --- | --- | --- |
