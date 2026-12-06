@@ -2,28 +2,36 @@
 //! resource, and the permission probes of those calls.
 
 use aws_config::SdkConfig;
-use aws_sdk_ecr::operation::describe_repositories::builders::DescribeRepositoriesFluentBuilder;
-use aws_sdk_kms::{operation::list_keys::builders::ListKeysFluentBuilder, types::KeyManagerType};
+use aws_sdk_ecr::operation::describe_repositories::{
+    DescribeRepositoriesOutput, builders::DescribeRepositoriesFluentBuilder,
+};
+use aws_sdk_kms::{
+    operation::list_keys::{ListKeysOutput, builders::ListKeysFluentBuilder},
+    types::KeyManagerType,
+};
 use aws_sdk_lambda::{
     operation::{
         list_function_url_configs::builders::ListFunctionUrlConfigsFluentBuilder,
-        list_functions::builders::ListFunctionsFluentBuilder,
+        list_functions::{ListFunctionsOutput, builders::ListFunctionsFluentBuilder},
     },
     types::FunctionUrlAuthType,
 };
+use aws_sdk_sns::operation::list_topics::ListTopicsOutput;
 use aws_sdk_sqs::{
-    operation::list_queues::builders::ListQueuesFluentBuilder, types::QueueAttributeName,
+    operation::list_queues::{ListQueuesOutput, builders::ListQueuesFluentBuilder},
+    types::QueueAttributeName,
 };
 use aws_sdk_ssm::{
     operation::{
         describe_document_permission::builders::DescribeDocumentPermissionFluentBuilder,
-        list_documents::builders::ListDocumentsFluentBuilder,
+        get_service_setting::GetServiceSettingOutput,
+        list_documents::{ListDocumentsOutput, builders::ListDocumentsFluentBuilder},
     },
     types::{DocumentKeyValuesFilter, DocumentPermissionType},
 };
 use aws_sdk_sts::error::ProvideErrorMetadata;
 
-use super::{PROBE_NAME, Session, allowed_unless_denied, classify, next_page};
+use super::{PROBE_NAME, Session, classify, named, next_page};
 use crate::aws_connector::source::{
     CallError, FunctionUrl, Page, PolicyRead, PolicyResource, UrlAuth,
 };
@@ -38,7 +46,8 @@ const PROBE_PAGE: i32 = 1;
 /// The largest page ListKeys documents for Limit ("between 1 and 1000").
 /// https://docs.aws.amazon.com/kms/latest/APIReference/API_ListKeys.html
 const KEYS_PAGE: i32 = 1000;
-/// The only name a key policy has.
+/// The name of the key policy the key's owner manages. A key shared through AWS RAM also has an
+/// `AWS_RAM` policy, which belongs to AWS RAM and is not read.
 /// https://docs.aws.amazon.com/kms/latest/APIReference/API_GetKeyPolicy.html
 const KEY_POLICY_NAME: &str = "default";
 /// A key ID in the KMS format that no key carries, for the probes of reads of one key.
@@ -75,6 +84,41 @@ const NO_SERVICE_SETTING: &str = "ServiceSettingNotFound";
 /// The topic attribute that holds its access policy.
 /// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
 const TOPIC_POLICY: &str = "Policy";
+
+/// What each probe of one resource the account is not expected to have is answered when the
+/// permission is granted and the resource is not there: the error its API reference documents.
+/// A permission probe is granted by nothing else but a success.
+mod missing {
+    /// GetQueueAttributes: QueueDoesNotExist, or AWS.SimpleQueueService.NonExistentQueue in the
+    /// Query protocol.
+    /// https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
+    pub(super) const QUEUE: &[&str] = &[
+        "QueueDoesNotExist",
+        "AWS.SimpleQueueService.NonExistentQueue",
+    ];
+    /// GetTopicAttributes: NotFound.
+    /// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
+    pub(super) const TOPIC: &[&str] = &["NotFound", "NotFoundException"];
+    /// DescribeKey and GetKeyPolicy: NotFoundException.
+    /// https://docs.aws.amazon.com/kms/latest/APIReference/API_DescribeKey.html
+    pub(super) const KEY: &[&str] = &["NotFoundException"];
+    /// GetPolicy and ListFunctionUrlConfigs: ResourceNotFoundException.
+    /// https://docs.aws.amazon.com/lambda/latest/api/API_ListFunctionUrlConfigs.html
+    pub(super) const FUNCTION: &[&str] = &["ResourceNotFoundException"];
+    /// DescribeRepositories: RepositoryNotFoundException.
+    /// https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_DescribeRepositories.html
+    pub(super) const REPOSITORY: &[&str] = &["RepositoryNotFoundException"];
+    /// GetRepositoryPolicy: RepositoryNotFoundException, or RepositoryPolicyNotFoundException
+    /// for a repository without a policy.
+    /// https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetRepositoryPolicy.html
+    pub(super) const REPOSITORY_POLICY: &[&str] = &[
+        "RepositoryNotFoundException",
+        "RepositoryPolicyNotFoundException",
+    ];
+    /// DescribeDocumentPermission: InvalidDocument.
+    /// https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeDocumentPermission.html
+    pub(super) const DOCUMENT: &[&str] = &["InvalidDocument"];
+}
 
 /// The harmless read that probes one action of the resource policy tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,6 +348,15 @@ fn document_shares_page(
         .set_next_token(token)
 }
 
+/// The DescribeDocumentPermission probe: the probe name, one share at most.
+fn document_shares_probe(client: &aws_sdk_ssm::Client) -> DescribeDocumentPermissionFluentBuilder {
+    client
+        .describe_document_permission()
+        .name(PROBE_NAME)
+        .permission_type(DocumentPermissionType::Share)
+        .max_results(PROBE_PAGE)
+}
+
 /// One page of the documents the account owns in the Region of `config`.
 pub(super) async fn documents(
     config: &SdkConfig,
@@ -313,13 +366,17 @@ pub(super) async fn documents(
         .send()
         .await
         .map_err(|error| classify(&error))?;
+    documents_listing(&output)
+}
+
+/// The documents of one page of ListDocuments. The last page answers an empty NextToken.
+fn documents_listing(output: &ListDocumentsOutput) -> Result<Page<String>, CallError> {
     Ok(Page {
         items: output
             .document_identifiers()
             .iter()
-            .map(|document| identifier(document.name()))
+            .map(|document| named(document.name()))
             .collect::<Result<_, _>>()?,
-        // The last page answers an empty NextToken.
         next: next_page(output.next_token()),
     })
 }
@@ -341,7 +398,7 @@ pub(super) async fn document_shares(
 }
 
 /// The block public sharing setting of the Region of `config`: None when Systems Manager says
-/// it is not there; a setting without a value is unreadable.
+/// it is not there; a setting without a value, or with an empty one, is unreadable.
 pub(super) async fn document_public_sharing(
     config: &SdkConfig,
 ) -> Result<Option<String>, CallError> {
@@ -353,29 +410,90 @@ pub(super) async fn document_public_sharing(
     {
         Err(error) if error.code() == Some(NO_SERVICE_SETTING) => Ok(None),
         Err(error) => Err(classify(&error)),
-        Ok(output) => output
+        Ok(output) => sharing_setting(&output).map(Some),
+    }
+}
+
+/// The value of the setting; one without a value, or with an empty one, is unreadable.
+fn sharing_setting(output: &GetServiceSettingOutput) -> Result<String, CallError> {
+    named(
+        output
             .service_setting()
-            .and_then(|setting| setting.setting_value())
-            .map(|value| Some(value.to_owned()))
-            .ok_or(CallError::Unavailable),
-    }
+            .and_then(|setting| setting.setting_value()),
+    )
 }
 
-/// The partition of the ARNs in a Region: `aws`, `aws-cn` or `aws-us-gov`.
+/// The partition of a Region: the name its ARNs carry, and the DNS suffix of its endpoints and
+/// queue URLs.
 /// https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html
-fn partition(region: &str) -> &'static str {
-    if region.starts_with("cn-") {
-        "aws-cn"
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Partition {
+    name: &'static str,
+    dns_suffix: &'static str,
+}
+
+/// The partition of a Region, by the prefix its name carries.
+fn partition(region: &str) -> Partition {
+    let (name, dns_suffix) = if region.starts_with("cn-") {
+        ("aws-cn", "amazonaws.com.cn")
     } else if region.starts_with("us-gov-") {
-        "aws-us-gov"
+        ("aws-us-gov", "amazonaws.com")
+    } else if region.starts_with("us-iso-") {
+        ("aws-iso", "c2s.ic.gov")
+    } else if region.starts_with("us-isob-") {
+        ("aws-iso-b", "sc2s.sgov.gov")
+    } else if region.starts_with("eu-isoe-") {
+        ("aws-iso-e", "cloud.adc-e.uk")
+    } else if region.starts_with("us-isof-") {
+        ("aws-iso-f", "csp.hci.ic.gov")
     } else {
-        "aws"
+        ("aws", "amazonaws.com")
+    };
+    Partition { name, dns_suffix }
+}
+
+/// The URL of a queue in a Region, as SQS documents it.
+/// https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-message-identifiers.html
+fn queue_url(region: &str, account: &str, queue: &str) -> String {
+    format!(
+        "https://sqs.{region}.{}/{account}/{queue}",
+        partition(region).dns_suffix
+    )
+}
+
+/// The ARN of a topic in a Region.
+fn topic_arn(region: &str, account: &str, topic: &str) -> String {
+    format!(
+        "arn:{}:sns:{region}:{account}:{topic}",
+        partition(region).name
+    )
+}
+
+/// The marker of the next page of ListKeys. KMS answers `NextMarker` only while `Truncated` is
+/// true, so a truncated page without one is a listing that stops early, never the last page.
+/// https://docs.aws.amazon.com/kms/latest/APIReference/API_ListKeys.html
+fn next_keys(truncated: bool, marker: Option<&str>) -> Result<Option<String>, CallError> {
+    match (truncated, next_page(marker)) {
+        (false, _) => Ok(None),
+        (true, None) => Err(CallError::Unavailable),
+        (true, next) => Ok(next),
     }
 }
 
-/// An identifier a listing must give for every item; an item without it is unreadable.
-fn identifier(value: Option<&str>) -> Result<String, CallError> {
-    value.map(str::to_owned).ok_or(CallError::Unavailable)
+/// Granted by a success, or by the error `not_found` names, which the service answers to a
+/// read of a resource that is not there once the caller may read it. A refusal is a missing
+/// permission and a limit is a rate limit; any other answer, an error with a code or without
+/// one, a 5xx or a validation error included, proves nothing about the permission.
+fn granted_or_not_found(
+    error: &impl ProvideErrorMetadata,
+    not_found: &[&str],
+) -> Result<(), CallError> {
+    match classify(error) {
+        CallError::Unavailable if error.code().is_some_and(|code| not_found.contains(&code)) => {
+            Ok(())
+        }
+        other => Err(other),
+    }
 }
 
 /// A policy read that returned an error: a refusal, a limit or no answer is a failed call; any
@@ -397,6 +515,66 @@ fn policy_text(policy: Option<&str>) -> PolicyRead {
     }
 }
 
+/// The queue URLs of one page of ListQueues.
+fn queues_listing(output: &ListQueuesOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .queue_urls()
+            .iter()
+            .map(|url| named(Some(url.as_str())))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// The topic ARNs of one page of ListTopics.
+fn topics_listing(output: &ListTopicsOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .topics()
+            .iter()
+            .map(|topic| named(topic.topic_arn()))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// The key IDs of one page of ListKeys.
+fn keys_listing(output: &ListKeysOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .keys()
+            .iter()
+            .map(|key| named(key.key_id()))
+            .collect::<Result<_, _>>()?,
+        next: next_keys(output.truncated(), output.next_marker())?,
+    })
+}
+
+/// The function names of one page of ListFunctions.
+fn functions_listing(output: &ListFunctionsOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .functions()
+            .iter()
+            .map(|function| named(function.function_name()))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_marker()),
+    })
+}
+
+/// The repository names of one page of DescribeRepositories.
+fn repositories_listing(output: &DescribeRepositoriesOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .repositories()
+            .iter()
+            .map(|repository| named(repository.repository_name()))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
 /// One page of the resources of `kind` in the Region of `config`.
 pub(super) async fn listed(
     config: &SdkConfig,
@@ -409,10 +587,7 @@ pub(super) async fn listed(
                 .send()
                 .await
                 .map_err(|error| classify(&error))?;
-            Ok(Page {
-                items: output.queue_urls().to_vec(),
-                next: next_page(output.next_token()),
-            })
+            queues_listing(&output)
         }
         // ListTopics returns up to 100 topics per call and takes no page size.
         // https://docs.aws.amazon.com/sns/latest/api/API_ListTopics.html
@@ -423,57 +598,28 @@ pub(super) async fn listed(
                 .send()
                 .await
                 .map_err(|error| classify(&error))?;
-            Ok(Page {
-                items: output
-                    .topics()
-                    .iter()
-                    .map(|topic| identifier(topic.topic_arn()))
-                    .collect::<Result<_, _>>()?,
-                next: next_page(output.next_token()),
-            })
+            topics_listing(&output)
         }
         PolicyResource::Key => {
             let output = keys_page(&aws_sdk_kms::Client::new(config), token)
                 .send()
                 .await
                 .map_err(|error| classify(&error))?;
-            Ok(Page {
-                items: output
-                    .keys()
-                    .iter()
-                    .map(|key| identifier(key.key_id()))
-                    .collect::<Result<_, _>>()?,
-                // NextMarker is present only while Truncated is true.
-                next: next_page(output.next_marker()),
-            })
+            keys_listing(&output)
         }
         PolicyResource::Function => {
             let output = functions_page(&aws_sdk_lambda::Client::new(config), token)
                 .send()
                 .await
                 .map_err(|error| classify(&error))?;
-            Ok(Page {
-                items: output
-                    .functions()
-                    .iter()
-                    .map(|function| identifier(function.function_name()))
-                    .collect::<Result<_, _>>()?,
-                next: next_page(output.next_marker()),
-            })
+            functions_listing(&output)
         }
         PolicyResource::Repository => {
             let output = repositories_page(&aws_sdk_ecr::Client::new(config), token)
                 .send()
                 .await
                 .map_err(|error| classify(&error))?;
-            Ok(Page {
-                items: output
-                    .repositories()
-                    .iter()
-                    .map(|repository| identifier(repository.repository_name()))
-                    .collect::<Result<_, _>>()?,
-                next: next_page(output.next_token()),
-            })
+            repositories_listing(&output)
         }
     }
 }
@@ -568,8 +714,9 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
 }
 
 /// Probes one action: a listing reads at most one item and, where the API takes a name, only
-/// the probe name; a read of one resource asks for the probe name, so only a refusal means
-/// the permission is missing.
+/// the probe name. A read of one resource asks for the probe name and is granted by a success
+/// or by the error its API documents for a resource that is not there; a refusal means the
+/// permission is missing, and any other answer proves nothing.
 pub(super) async fn probe(
     session: &Session,
     probe: ResourceProbe,
@@ -584,15 +731,12 @@ pub(super) async fn probe(
             .map_err(|error| classify(&error)),
         ResourceProbe::QueueAttributes => aws_sdk_sqs::Client::new(&config)
             .get_queue_attributes()
-            .queue_url(format!(
-                "https://sqs.{region}.amazonaws.com/{}/{PROBE_NAME}",
-                session.account
-            ))
+            .queue_url(queue_url(region, &session.account, PROBE_NAME))
             .attribute_names(QueueAttributeName::Policy)
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::QUEUE)),
         // ListTopics takes no filter and no page size: the probe reads its first page.
         ResourceProbe::Topics => aws_sdk_sns::Client::new(&config)
             .list_topics()
@@ -602,15 +746,11 @@ pub(super) async fn probe(
             .map_err(|error| classify(&error)),
         ResourceProbe::TopicAttributes => aws_sdk_sns::Client::new(&config)
             .get_topic_attributes()
-            .topic_arn(format!(
-                "arn:{}:sns:{region}:{}:{PROBE_NAME}",
-                partition(region),
-                session.account
-            ))
+            .topic_arn(topic_arn(region, &session.account, PROBE_NAME))
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::TOPIC)),
         ResourceProbe::Keys => keys_probe(&aws_sdk_kms::Client::new(&config))
             .send()
             .await
@@ -622,7 +762,7 @@ pub(super) async fn probe(
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::KEY)),
         ResourceProbe::KeyPolicy => aws_sdk_kms::Client::new(&config)
             .get_key_policy()
             .key_id(PROBE_KEY)
@@ -630,7 +770,7 @@ pub(super) async fn probe(
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::KEY)),
         ResourceProbe::Functions => functions_probe(&aws_sdk_lambda::Client::new(&config))
             .send()
             .await
@@ -642,36 +782,34 @@ pub(super) async fn probe(
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::FUNCTION)),
         ResourceProbe::FunctionUrls => function_urls_probe(&aws_sdk_lambda::Client::new(&config))
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::FUNCTION)),
         ResourceProbe::Repositories => repositories_probe(&aws_sdk_ecr::Client::new(&config))
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::REPOSITORY)),
         ResourceProbe::RepositoryPolicy => aws_sdk_ecr::Client::new(&config)
             .get_repository_policy()
             .repository_name(PROBE_NAME)
             .send()
             .await
             .map(drop)
-            .or_else(|error| allowed_unless_denied(&error)),
+            .or_else(|error| granted_or_not_found(&error, missing::REPOSITORY_POLICY)),
         ResourceProbe::Documents => documents_probe(&aws_sdk_ssm::Client::new(&config))
             .send()
             .await
             .map(drop)
             .map_err(|error| classify(&error)),
-        ResourceProbe::DocumentShares => {
-            document_shares_page(&aws_sdk_ssm::Client::new(&config), PROBE_NAME, None)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| allowed_unless_denied(&error))
-        }
+        ResourceProbe::DocumentShares => document_shares_probe(&aws_sdk_ssm::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| granted_or_not_found(&error, missing::DOCUMENT)),
         // The setting is one value per Region; the probe reads it.
         ResourceProbe::PublicSharingSetting => document_public_sharing(&config).await.map(drop),
     }
@@ -680,16 +818,20 @@ pub(super) async fn probe(
 #[cfg(test)]
 mod tests {
     use super::{
-        CallError, FUNCTION_URLS_PAGE, FunctionUrlAuthType, KEYS_PAGE, KeyManagerType,
-        NO_FUNCTION_POLICY, NO_REPOSITORY_POLICY, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE,
-        REPOSITORIES_PAGE, UrlAuth, function_url, function_urls_page, function_urls_probe,
-        functions_page, functions_probe, identifier, key_scope, keys_page, keys_probe, partition,
-        policy_error, policy_error_unless, policy_text, queues_page, queues_probe,
-        repositories_page, repositories_probe,
+        CallError, DescribeRepositoriesOutput, FUNCTION_URLS_PAGE, FunctionUrlAuthType,
+        GetServiceSettingOutput, KEYS_PAGE, KeyManagerType, ListDocumentsOutput,
+        ListFunctionsOutput, ListKeysOutput, ListQueuesOutput, ListTopicsOutput,
+        NO_FUNCTION_POLICY, NO_REPOSITORY_POLICY, PROBE_NAME, PROBE_PAGE, Page, PolicyRead,
+        QUEUES_PAGE, REPOSITORIES_PAGE, UrlAuth, classify, documents_listing, function_url,
+        function_urls_page, function_urls_probe, functions_listing, functions_page,
+        functions_probe, granted_or_not_found, key_scope, keys_listing, keys_page, keys_probe,
+        missing, named, partition, policy_error, policy_error_unless, policy_text, queue_url,
+        queues_listing, queues_page, queues_probe, repositories_listing, repositories_page,
+        repositories_probe, sharing_setting, topic_arn, topics_listing,
     };
     use super::{
         DOCUMENT_SHARES_PAGE, DOCUMENTS_PAGE, DocumentKeyValuesFilter, DocumentPermissionType,
-        document_shares_page, documents_page, documents_probe,
+        document_shares_page, document_shares_probe, documents_page, documents_probe,
     };
 
     fn kms_client() -> aws_sdk_kms::Client {
@@ -793,7 +935,12 @@ mod tests {
             filters(documents.as_input().get_filters()),
             vec![("Owner".to_owned(), vec!["Self".to_owned()])]
         );
+        assert_eq!(
+            documents.as_input().get_next_token().as_deref(),
+            Some("token-6")
+        );
         let shares = document_shares_page(&ssm_client(), "deploy-app", Some("token-7".to_owned()));
+        assert_eq!(shares.as_input().get_name().as_deref(), Some("deploy-app"));
         assert_eq!(
             *shares.as_input().get_max_results(),
             Some(DOCUMENT_SHARES_PAGE)
@@ -838,6 +985,13 @@ mod tests {
             Some(&[PROBE_NAME.to_owned()][..])
         );
         assert_eq!(*repositories.as_input().get_max_results(), None);
+        let shares = document_shares_probe(&ssm_client());
+        assert_eq!(*shares.as_input().get_max_results(), Some(PROBE_PAGE));
+        assert_eq!(shares.as_input().get_name().as_deref(), Some(PROBE_NAME));
+        assert_eq!(
+            *shares.as_input().get_permission_type(),
+            Some(DocumentPermissionType::Share)
+        );
         let documents = documents_probe(&ssm_client());
         assert_eq!(*documents.as_input().get_max_results(), Some(PROBE_PAGE));
         assert_eq!(
@@ -869,7 +1023,7 @@ mod tests {
             PolicyRead::Failed(CALL, CallError::Denied)
         );
         assert_eq!(
-            policy_error(CALL, &error(Some("ThrottlingException"))),
+            policy_error(CALL, &error(Some("RequestThrottled"))),
             PolicyRead::Failed(CALL, CallError::Throttled)
         );
         assert_eq!(
@@ -891,19 +1045,337 @@ mod tests {
         assert_eq!(policy_text(Some("{}")), PolicyRead::Policy("{}".to_owned()));
     }
 
-    /// A probe ARN names the partition of its Region, so it reaches the permission check.
+    /// A probe's queue URL and topic ARN name the partition of their Region, so they reach the
+    /// permission check: SQS refuses a queue URL of another partition as an invalid address.
     #[test]
-    fn a_probe_arn_names_the_partition_of_its_region() {
-        assert_eq!(partition("eu-west-1"), "aws");
-        assert_eq!(partition("cn-north-1"), "aws-cn");
-        assert_eq!(partition("us-gov-west-1"), "aws-us-gov");
+    fn a_probe_url_and_arn_name_the_partition_of_their_region() {
+        for (region, name, queue, topic) in [
+            (
+                "eu-west-1",
+                "aws",
+                "https://sqs.eu-west-1.amazonaws.com/111122223333/probe",
+                "arn:aws:sns:eu-west-1:111122223333:probe",
+            ),
+            (
+                "cn-north-1",
+                "aws-cn",
+                "https://sqs.cn-north-1.amazonaws.com.cn/111122223333/probe",
+                "arn:aws-cn:sns:cn-north-1:111122223333:probe",
+            ),
+            (
+                "cn-northwest-1",
+                "aws-cn",
+                "https://sqs.cn-northwest-1.amazonaws.com.cn/111122223333/probe",
+                "arn:aws-cn:sns:cn-northwest-1:111122223333:probe",
+            ),
+            (
+                "us-gov-west-1",
+                "aws-us-gov",
+                "https://sqs.us-gov-west-1.amazonaws.com/111122223333/probe",
+                "arn:aws-us-gov:sns:us-gov-west-1:111122223333:probe",
+            ),
+            (
+                "us-iso-east-1",
+                "aws-iso",
+                "https://sqs.us-iso-east-1.c2s.ic.gov/111122223333/probe",
+                "arn:aws-iso:sns:us-iso-east-1:111122223333:probe",
+            ),
+            (
+                "us-isob-east-1",
+                "aws-iso-b",
+                "https://sqs.us-isob-east-1.sc2s.sgov.gov/111122223333/probe",
+                "arn:aws-iso-b:sns:us-isob-east-1:111122223333:probe",
+            ),
+        ] {
+            assert_eq!(partition(region).name, name, "{region}");
+            assert_eq!(
+                queue_url(region, "111122223333", "probe"),
+                queue,
+                "{region}"
+            );
+            assert_eq!(
+                topic_arn(region, "111122223333", "probe"),
+                topic,
+                "{region}"
+            );
+        }
     }
 
-    /// A listed item without its identifier is unreadable, never left out of the listing.
+    /// A listed item without its identifier, or with an empty one, makes the page unreadable,
+    /// never an item the test would read or leave out; this holds for every kind of listing.
     #[test]
     fn a_listed_item_without_its_identifier_is_unreadable() {
-        assert_eq!(identifier(None), Err(CallError::Unavailable));
-        assert_eq!(identifier(Some("alerts")), Ok("alerts".to_owned()));
+        assert_eq!(named(None), Err(CallError::Unavailable));
+        assert_eq!(named(Some("")), Err(CallError::Unavailable));
+        assert_eq!(named(Some("alerts")), Ok("alerts".to_owned()));
+        let page = |items: &[&str]| {
+            Ok(Page {
+                items: items.iter().map(|item| (*item).to_owned()).collect(),
+                next: None,
+            })
+        };
+        let queues = |url: &str| ListQueuesOutput::builder().queue_urls(url).build();
+        assert_eq!(
+            queues_listing(&queues("https://sqs/1/a")),
+            page(&["https://sqs/1/a"])
+        );
+        assert_eq!(queues_listing(&queues("")), Err(CallError::Unavailable));
+        let topics = |arn: Option<&str>| {
+            ListTopicsOutput::builder()
+                .topics(
+                    aws_sdk_sns::types::Topic::builder()
+                        .set_topic_arn(arn.map(str::to_owned))
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(topics_listing(&topics(Some("arn:a"))), page(&["arn:a"]));
+        assert_eq!(
+            topics_listing(&topics(Some(""))),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(topics_listing(&topics(None)), Err(CallError::Unavailable));
+        let keys = |id: &str| {
+            ListKeysOutput::builder()
+                .keys(
+                    aws_sdk_kms::types::KeyListEntry::builder()
+                        .key_id(id)
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(keys_listing(&keys("1234")), page(&["1234"]));
+        assert_eq!(keys_listing(&keys("")), Err(CallError::Unavailable));
+        let functions = |name: &str| {
+            ListFunctionsOutput::builder()
+                .functions(
+                    aws_sdk_lambda::types::FunctionConfiguration::builder()
+                        .function_name(name)
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(functions_listing(&functions("api")), page(&["api"]));
+        assert_eq!(
+            functions_listing(&functions("")),
+            Err(CallError::Unavailable)
+        );
+        let repositories = |name: &str| {
+            DescribeRepositoriesOutput::builder()
+                .repositories(
+                    aws_sdk_ecr::types::Repository::builder()
+                        .repository_name(name)
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(repositories_listing(&repositories("web")), page(&["web"]));
+        assert_eq!(
+            repositories_listing(&repositories("")),
+            Err(CallError::Unavailable)
+        );
+        let documents = |name: &str| {
+            ListDocumentsOutput::builder()
+                .document_identifiers(
+                    aws_sdk_ssm::types::DocumentIdentifier::builder()
+                        .name(name)
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(documents_listing(&documents("runbook")), page(&["runbook"]));
+        assert_eq!(
+            documents_listing(&documents("")),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// The block public sharing setting must have a value: an empty one is unreadable, never
+    /// a setting that reads "the public sharing setting is ".
+    #[test]
+    fn a_public_sharing_setting_without_a_value_is_unreadable() {
+        let setting = |value: Option<&str>| {
+            GetServiceSettingOutput::builder()
+                .service_setting(
+                    aws_sdk_ssm::types::ServiceSetting::builder()
+                        .set_setting_value(value.map(str::to_owned))
+                        .build(),
+                )
+                .build()
+        };
+        assert_eq!(
+            sharing_setting(&setting(Some("Disable"))),
+            Ok("Disable".to_owned())
+        );
+        assert_eq!(
+            sharing_setting(&setting(Some(""))),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(sharing_setting(&setting(None)), Err(CallError::Unavailable));
+        assert_eq!(
+            sharing_setting(&GetServiceSettingOutput::builder().build()),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// A truncated page of ListKeys with no marker is a listing that stops early, never its
+    /// last page; a page that is not truncated is the last, whatever else it carries.
+    #[test]
+    fn a_truncated_key_listing_without_a_marker_is_unreadable() {
+        let page = |truncated: bool, marker: Option<&str>| {
+            keys_listing(
+                &ListKeysOutput::builder()
+                    .keys(
+                        aws_sdk_kms::types::KeyListEntry::builder()
+                            .key_id("1234")
+                            .build(),
+                    )
+                    .truncated(truncated)
+                    .set_next_marker(marker.map(str::to_owned))
+                    .build(),
+            )
+        };
+        assert_eq!(page(true, None), Err(CallError::Unavailable));
+        assert_eq!(page(true, Some("")), Err(CallError::Unavailable));
+        assert_eq!(
+            page(true, Some("marker-2")),
+            Ok(Page {
+                items: vec!["1234".to_owned()],
+                next: Some("marker-2".to_owned())
+            })
+        );
+        assert_eq!(
+            page(false, Some("stale")),
+            Ok(Page {
+                items: vec!["1234".to_owned()],
+                next: None
+            })
+        );
+        assert_eq!(
+            page(false, None),
+            Ok(Page {
+                items: vec!["1234".to_owned()],
+                next: None
+            })
+        );
+    }
+
+    fn sqs_error(
+        code: Option<&str>,
+    ) -> aws_sdk_sqs::operation::get_queue_attributes::GetQueueAttributesError {
+        let mut metadata = aws_sdk_sqs::error::ErrorMetadata::builder();
+        if let Some(code) = code {
+            metadata = metadata.code(code);
+        }
+        aws_sdk_sqs::operation::get_queue_attributes::GetQueueAttributesError::generic(
+            metadata.build(),
+        )
+    }
+
+    /// Each service's throttling code reads as a rate limit, never as a source that did not
+    /// answer: SQS names its own, SNS its own, and a limit exceeded is a limit.
+    #[test]
+    fn the_throttling_codes_of_each_new_service_read_as_a_rate_limit() {
+        for (family, codes) in [
+            (
+                "SQS",
+                ["RequestThrottled", "RequestThrottledException"].as_slice(),
+            ),
+            ("SNS", ["Throttled", "ThrottledException"].as_slice()),
+            ("limits", ["LimitExceededException"].as_slice()),
+        ] {
+            for code in codes {
+                assert_eq!(
+                    classify(&sqs_error(Some(code))),
+                    CallError::Throttled,
+                    "{family}: {code}"
+                );
+            }
+        }
+    }
+
+    /// The authentication errors SQS, SNS and the common error lists document read as a
+    /// missing permission.
+    #[test]
+    fn the_authentication_errors_of_each_new_service_read_as_a_missing_permission() {
+        for code in [
+            "InvalidSecurity",
+            "NotAuthorized",
+            "ExpiredToken",
+            "ExpiredTokenException",
+            "AccessDeniedException",
+            "AuthorizationError",
+        ] {
+            assert_eq!(
+                classify(&sqs_error(Some(code))),
+                CallError::Denied,
+                "{code}"
+            );
+        }
+    }
+
+    /// A probe of one resource is granted by the error its API documents for a resource that
+    /// is not there, and by nothing else that comes back with a code: a service error, a
+    /// validation error, or an authentication error is not a grant, and a refusal or a limit
+    /// keeps its own meaning.
+    #[test]
+    fn a_probe_of_one_resource_is_granted_only_by_its_documented_not_found_error() {
+        let probes: [(&str, &[&str]); 9] = [
+            ("sqs:GetQueueAttributes", missing::QUEUE),
+            ("sns:GetTopicAttributes", missing::TOPIC),
+            ("kms:DescribeKey", missing::KEY),
+            ("lambda:GetPolicy", missing::FUNCTION),
+            ("ecr:DescribeRepositories", missing::REPOSITORY),
+            ("ecr:GetRepositoryPolicy", missing::REPOSITORY_POLICY),
+            ("ssm:DescribeDocumentPermission", missing::DOCUMENT),
+            ("kms:GetKeyPolicy", missing::KEY),
+            ("lambda:ListFunctionUrlConfigs", missing::FUNCTION),
+        ];
+        for (action, not_found) in probes {
+            assert!(!not_found.is_empty(), "{action}");
+            for code in not_found {
+                assert_eq!(
+                    granted_or_not_found(&sqs_error(Some(code)), not_found),
+                    Ok(()),
+                    "{action}: {code}"
+                );
+            }
+            for code in [
+                "InternalError",
+                "ServiceException",
+                "ServerException",
+                "InternalServerError",
+                "KMSInternalException",
+                "InvalidAddress",
+                "InvalidParameter",
+                "InvalidParameterValueException",
+                "ValidationException",
+                "SomethingNew",
+            ] {
+                assert_eq!(
+                    granted_or_not_found(&sqs_error(Some(code)), not_found),
+                    Err(CallError::Unavailable),
+                    "{action}: {code}"
+                );
+            }
+            for code in ["InvalidSecurity", "ExpiredTokenException", "AccessDenied"] {
+                assert_eq!(
+                    granted_or_not_found(&sqs_error(Some(code)), not_found),
+                    Err(CallError::Denied),
+                    "{action}: {code}"
+                );
+            }
+            assert_eq!(
+                granted_or_not_found(&sqs_error(Some("RequestThrottled")), not_found),
+                Err(CallError::Throttled),
+                "{action}"
+            );
+            assert_eq!(
+                granted_or_not_found(&sqs_error(None), not_found),
+                Err(CallError::Unavailable),
+                "{action}"
+            );
+        }
     }
 
     /// Only a customer managed key is judged; an AWS managed key is left out, and a key whose

@@ -43,6 +43,16 @@ const DENIED: &[&str] = &[
     "InvalidClientTokenId",
     "UnrecognizedClientException",
     "AuthorizationError",
+    // SQS and SNS answer a request that was not signed as they require (HTTPS, Signature
+    // Version 4) with InvalidSecurity, and refuse a caller with NotAuthorized; an expired
+    // session is ExpiredTokenException (ExpiredToken in the Query protocol).
+    // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
+    // https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
+    // https://docs.aws.amazon.com/sns/latest/api/CommonErrors.html
+    "InvalidSecurity",
+    "NotAuthorized",
+    "ExpiredToken",
+    "ExpiredTokenException",
 ];
 const THROTTLED: &[&str] = &[
     "Throttling",
@@ -50,6 +60,16 @@ const THROTTLED: &[&str] = &[
     "TooManyRequestsException",
     "RequestLimitExceeded",
     "SlowDown",
+    // SQS answers a throttled request with RequestThrottled (RequestThrottledException in some
+    // SDK models), SNS with Throttled or ThrottledException, and KMS, ECR and Lambda answer a
+    // request over a limit with LimitExceededException.
+    // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
+    // https://docs.aws.amazon.com/sns/latest/api/API_Publish.html
+    "RequestThrottled",
+    "RequestThrottledException",
+    "Throttled",
+    "ThrottledException",
+    "LimitExceededException",
 ];
 
 /// The largest page DescribeSecurityGroupRules documents for MaxResults ("between 5 and
