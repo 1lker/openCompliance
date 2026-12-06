@@ -673,7 +673,7 @@ test("enforces role and capability boundaries and renders redacted reviewer view
     detailsPanel.locator('a[href^="/program-scope"], a[href^="/controls"], a[href^="/risk-register"], a[href^="/evidence"]'),
   ).toHaveCount(0);
   await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
-    .toHaveAttribute("href", "/engagements?engagement=eng-9");
+    .toHaveAttribute("href", "/audit-engagements?engagement=eng-9");
 
   // Session expiry (401) withdraws rows and returns to sign-in.
   let signedIn: WorkspaceAccess | undefined = operator;
