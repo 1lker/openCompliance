@@ -3,8 +3,8 @@
   "framework": "eu-gdpr",
   "name": "GDPR",
   "edition": "2016-679",
-  "sourceNote": "Identifiers are article numbers of Regulation (EU) 2016/679, grouped into project-defined sections. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
-  "licenceNote": "The regulation text is published by the European Union. This pack contains article numbers and project-written titles only.",
+  "sourceNote": "Identifiers are article numbers of Regulation (EU) 2016/679, grouped into project-defined sections. Consult the official source for the requirement wording.",
+  "licenceNote": "The regulation text is published by the European Union.",
   "requirements": [
     {
       "identifier": "S1",
