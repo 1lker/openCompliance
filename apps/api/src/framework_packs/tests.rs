@@ -1216,7 +1216,11 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                     .as_deref()
                     .expect("framework_pack_notes migration must exist");
                 let rerun = sqlx::raw_sql(sql).execute(&pool).await.unwrap();
-                assert_eq!(rerun.rows_affected(), 0, "second migration run changed rows");
+                assert_eq!(
+                    rerun.rows_affected(),
+                    0,
+                    "second migration run changed rows"
+                );
             }
 
             let (_, legacy_list) = call(&app, PACKS, Some(&legacy_op), None).await;
