@@ -9,7 +9,6 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useRef } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -21,9 +20,6 @@ import { Region } from "../ui/Region";
 import { ThroughApiToken } from "./ThroughApiToken";
 import { classificationLabels, downloadHref, formatBytes, type DocumentDetail } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
-
-/** Below 640 px a peek's in-body actions stretch to fill the panel (DESIGN.md 4.8). */
-const NARROW_QUERY = "(width < 40rem)";
 
 function PeekSkeleton() {
   return (
@@ -105,7 +101,7 @@ function DocumentPeekBody({
                     <Text type="supporting" color="secondary">
                       <bdi>{version.fileName}</bdi> · {formatBytes(version.sizeBytes)}
                     </Text>
-                    <Text type="supporting" color="secondary">
+                    <Text type="supporting" color="secondary" className="oc-whole-times">
                       Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
                       <ThroughApiToken name={version.uploadedThrough} /> · <DateText value={version.uploadedAt} withTime />
                     </Text>
@@ -162,6 +158,7 @@ export function DocumentPeek({
   isStorageSetUp,
   isRetrying,
   isLoadingMoreVersions,
+  narrow,
   onClose,
   onRetry,
   onLoadMoreVersions,
@@ -173,12 +170,12 @@ export function DocumentPeek({
   isStorageSetUp: boolean;
   isRetrying: boolean;
   isLoadingMoreVersions: boolean;
+  narrow: boolean;
   onClose: () => void;
   onRetry: () => void;
   onLoadMoreVersions: () => void;
   onNewVersion: (documentId: string, title: string) => void;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
   const lastTitle = useRef("Document");
   if (detail.kind === "ready") lastTitle.current = detail.value.document.title;
   useRecordTitle(detail.kind === "ready" ? detail.value.document.title : undefined);

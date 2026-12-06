@@ -10,9 +10,9 @@ import { proportional, Table, type TableColumn, type TablePlugin } from "@astryx
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useCallback, useEffect, useMemo, useState, type HTMLAttributes } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
@@ -27,9 +27,6 @@ import { documentsSearch } from "./route";
 import { classificationLabels, type Classification, type EvidenceDocument } from "./transport";
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { useEvidenceDocuments } from "./useEvidenceDocuments";
-
-/** Below 640 px a register row stacks its columns into one cell (DESIGN.md 4.3 & 4.8). */
-const NARROW_QUERY = "(width < 40rem)";
 
 const DOCUMENTS_DESCRIPTION = "Documents your team stored or referenced as evidence.";
 
@@ -81,7 +78,7 @@ function DocumentList({ documents, selectedId, narrow }: {
             <Text type="supporting" color="secondary">
               Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
             </Text>
-            <Text type="supporting" color="secondary">
+            <Text type="supporting" color="secondary" className="oc-whole-times">
               <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> · {classificationLabels[document.classification]} ·{" "}
               <DateText value={document.currentVersion.uploadedAt} withTime />
             </Text>
@@ -148,7 +145,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const narrow = useIsNarrow();
   const [target, setTarget] = useState<UploadTarget | null>(null);
   const toast = useActionToast();
   const list = vm.list;
@@ -285,6 +282,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         isStorageSetUp={storageSetUp !== false}
         isRetrying={vm.retryingDetail}
         isLoadingMoreVersions={vm.loadingMoreVersions}
+        narrow={narrow}
         onClose={() => vm.select(null)}
         onRetry={vm.retryDetail}
         onLoadMoreVersions={() => void vm.loadMoreVersions()}

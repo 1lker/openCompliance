@@ -11,9 +11,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
@@ -82,7 +82,7 @@ function RequestSkeleton() {
 
 /** The request's header facts strip (DESIGN.md pattern 1): at most five facts, stacked on narrow screens. */
 function RequestFacts({ control, request }: { control: Control; request: EvidenceRequest }) {
-  const stacked = useNarrowViewport();
+  const stacked = useIsNarrow();
   const controlChanged = control.revision !== request.controlRevision || control.title !== request.controlTitle;
   return (
     <Panel>
