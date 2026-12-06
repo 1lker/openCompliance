@@ -8,7 +8,9 @@ import type { ReviewFilter } from "./reviewFilter";
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
 /** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
-export type Control = OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">;
+export type Control = OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy"> & {
+  externalCode?: string | null;
+};
 export type ControlPage = Omit<ControlsEndpoint["get"]["responses"][200]["content"]["application/json"], "controls">
   & { controls: Control[] };
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
@@ -75,6 +77,7 @@ function isControl(value: unknown): value is Control {
       || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))
     && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
     && (value.automatedRule == null || typeof value.automatedRule === "string")
+    && (value.externalCode == null || typeof value.externalCode === "string")
     && (value.reviewDueOn == null || isControlDate(value.reviewDueOn))
     && (value.reviewIntervalMonths == null
       || (typeof value.reviewIntervalMonths === "number" && Number.isSafeInteger(value.reviewIntervalMonths)
