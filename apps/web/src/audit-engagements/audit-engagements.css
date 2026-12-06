@@ -36,7 +36,6 @@
 #selected-evidence-heading,
 #pinned-check-heading,
 #pinned-report-heading,
-#engagement-thread-heading,
-#create-engagement-heading {
+#engagement-thread-heading {
   scroll-margin-block-start: var(--spacing-10);
 }

@@ -630,3 +630,54 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toHaveCount(0);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
 });
+
+test("EngagementPeek preserves the Package exported toast when closing the export drawer", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, engagements: [activeEngagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: activeEngagement,
+      reviewers: [],
+      selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/exports", (route) => route.fulfill({
+    json: { access: operator, signingConfigured: true, signingFingerprint: null, exports: [], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/export", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/zip",
+    body: Buffer.from("PK\u0005\u0006"),
+  }));
+
+  await page.goto("/audit-engagements?peek=eng-1");
+  const peek = page.getByRole("dialog", { name: activeEngagement.title });
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
+  const exportDrawer = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(exportDrawer).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    exportDrawer.getByRole("button", { name: "Export package", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
+
+  const toast = page.getByLabel("Notifications").getByText("Package exported", { exact: true });
+  await expect(toast).toBeVisible();
+
+  // Closing the export drawer returns to EngagementPeek without clearing the confirmation toast.
+  await exportDrawer.getByRole("button", { name: "Close" }).click();
+  await expect(exportDrawer).toHaveCount(0);
+  await expect(peek).toBeVisible();
+  await expect(toast).toBeVisible();
+
+  // Opening the export drawer again clears prior toasts so they do not cover the drawer footer.
+  await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
+  await expect(exportDrawer).toBeVisible();
+  await expect(toast).toHaveCount(0);
+});

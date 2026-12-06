@@ -486,10 +486,6 @@ export function engagementHref(params: {
   return hrefForViewSearch(buildEngagementsSearch(params));
 }
 
-export function focusNarrowHeading(heading: HTMLHeadingElement | null) {
-  heading?.focus();
-}
-
 export function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }

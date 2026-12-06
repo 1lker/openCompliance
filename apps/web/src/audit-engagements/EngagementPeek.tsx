@@ -62,7 +62,11 @@ export function EngagementPeek({
 
   useEffect(() => {
     clearToasts();
-  }, [exporting, peekId]);
+  }, [peekId]);
+
+  useEffect(() => {
+    if (exporting) clearToasts();
+  }, [exporting]);
 
   useEffect(() => {
     const controller = new AbortController();
