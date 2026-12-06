@@ -2057,6 +2057,226 @@ mod tests {
         assert_eq!(cluster_snapshot_restore(&other_attribute), None);
     }
 
+    /// Each RDS converter carries what RDS answers into what the tests judge: the identifier,
+    /// the engine, public access, the encryption type and the encryption flag, where each kind
+    /// names its flag differently (StorageEncrypted on instances, clusters and cluster
+    /// snapshots, Encrypted on DB snapshots).
+    #[test]
+    fn rds_responses_carry_their_identifier_engine_and_encryption_into_the_listing() {
+        use aws_sdk_rds::types::{
+            DbCluster, DbClusterSnapshot, DbInstance, DbSnapshot, StorageEncryptionType,
+        };
+        let kind = |value: &str| StorageEncryptionType::from(value);
+        let instance = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("orders")
+                .engine("postgres")
+                .publicly_accessible(true)
+                .storage_encrypted(true)
+                .storage_encryption_type(kind("sse-kms"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(instance.id, "orders");
+        assert_eq!(instance.engine.as_deref(), Some("postgres"));
+        assert_eq!(instance.publicly_accessible, Some(true));
+        assert_eq!(
+            instance.at_rest,
+            AtRest {
+                encryption_type: Some("sse-kms".to_owned()),
+                encrypted: Some(true),
+            }
+        );
+        let private = listed_instance(
+            &DbInstance::builder()
+                .db_instance_identifier("reports")
+                .publicly_accessible(false)
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(private.publicly_accessible, Some(false));
+
+        let cluster = listed_cluster(
+            &DbCluster::builder()
+                .db_cluster_identifier("billing")
+                .engine("aurora-postgresql")
+                .storage_encrypted(false)
+                .storage_encryption_type(kind("sse-rds"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(cluster.id, "billing");
+        assert_eq!(cluster.engine.as_deref(), Some("aurora-postgresql"));
+        assert_eq!(
+            cluster.at_rest,
+            AtRest {
+                encryption_type: Some("sse-rds".to_owned()),
+                encrypted: Some(false),
+            }
+        );
+        let unreported = DbCluster::builder().db_cluster_identifier("bare").build();
+        let bare = listed_cluster(&unreported).unwrap();
+        assert_eq!(bare.engine, None);
+        assert_eq!(
+            bare.at_rest,
+            AtRest {
+                encryption_type: None,
+                encrypted: None,
+            }
+        );
+
+        let snapshot = listed_snapshot(
+            &DbSnapshot::builder()
+                .db_snapshot_identifier("orders-manual")
+                .engine("mysql")
+                .encrypted(true)
+                .storage_encryption_type(kind("sse-kms"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(snapshot.id, "orders-manual");
+        assert_eq!(snapshot.engine.as_deref(), Some("mysql"));
+        assert_eq!(
+            snapshot.at_rest,
+            AtRest {
+                encryption_type: Some("sse-kms".to_owned()),
+                encrypted: Some(true),
+            }
+        );
+
+        let cluster_snapshot = listed_cluster_snapshot(
+            &DbClusterSnapshot::builder()
+                .db_cluster_snapshot_identifier("billing-manual")
+                .engine("aurora-mysql")
+                .storage_encrypted(false)
+                .storage_encryption_type(kind("none"))
+                .build(),
+        )
+        .unwrap();
+        assert_eq!(cluster_snapshot.id, "billing-manual");
+        assert_eq!(cluster_snapshot.engine.as_deref(), Some("aurora-mysql"));
+        assert_eq!(
+            cluster_snapshot.at_rest,
+            AtRest {
+                encryption_type: Some("none".to_owned()),
+                encrypted: Some(false),
+            }
+        );
+    }
+
+    /// A resource RDS lists without an identifier, or with an empty one, makes the page
+    /// unreadable on every kind; it is never listed under no name.
+    #[test]
+    fn an_rds_resource_without_an_identifier_is_unreadable() {
+        use aws_sdk_rds::types::{DbCluster, DbClusterSnapshot, DbInstance, DbSnapshot};
+        assert_eq!(
+            listed_instance(&DbInstance::builder().db_instance_identifier("").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_cluster(&DbCluster::builder().engine("docdb").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_cluster(&DbCluster::builder().db_cluster_identifier("").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_snapshot(&DbSnapshot::builder().engine("mysql").build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            listed_snapshot(&DbSnapshot::builder().db_snapshot_identifier("").build()),
+            Err(CallError::Unavailable)
+        );
+        let unnamed = DbClusterSnapshot::builder()
+            .db_cluster_snapshot_identifier("")
+            .build();
+        assert_eq!(
+            listed_cluster_snapshot(&unnamed),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    /// The restore attribute is found by its name among the snapshot's attributes and its
+    /// values are kept whole, `all` and account IDs alike; an answer without it, or with only
+    /// another attribute, is no answer, on a DB snapshot and on a DB cluster snapshot.
+    #[test]
+    fn rds_restore_attributes_are_found_by_name_and_kept_whole() {
+        use aws_sdk_rds::{
+            operation::{
+                describe_db_cluster_snapshot_attributes::DescribeDbClusterSnapshotAttributesOutput,
+                describe_db_snapshot_attributes::DescribeDbSnapshotAttributesOutput,
+            },
+            types::{
+                DbClusterSnapshotAttribute, DbClusterSnapshotAttributesResult, DbSnapshotAttribute,
+                DbSnapshotAttributesResult,
+            },
+        };
+        type Attributes<'a> = Vec<(&'a str, Vec<&'a str>)>;
+        fn db_answer(attributes: Attributes) -> DescribeDbSnapshotAttributesOutput {
+            let mut result = DbSnapshotAttributesResult::builder().db_snapshot_identifier("s1");
+            for (name, values) in &attributes {
+                let mut attribute = DbSnapshotAttribute::builder().attribute_name(*name);
+                for value in values {
+                    attribute = attribute.attribute_values(*value);
+                }
+                result = result.db_snapshot_attributes(attribute.build());
+            }
+            DescribeDbSnapshotAttributesOutput::builder()
+                .db_snapshot_attributes_result(result.build())
+                .build()
+        }
+        fn cluster_answer(attributes: Attributes) -> DescribeDbClusterSnapshotAttributesOutput {
+            let mut result =
+                DbClusterSnapshotAttributesResult::builder().db_cluster_snapshot_identifier("c1");
+            for (name, values) in &attributes {
+                let mut attribute = DbClusterSnapshotAttribute::builder().attribute_name(*name);
+                for value in values {
+                    attribute = attribute.attribute_values(*value);
+                }
+                result = result.db_cluster_snapshot_attributes(attribute.build());
+            }
+            DescribeDbClusterSnapshotAttributesOutput::builder()
+                .db_cluster_snapshot_attributes_result(result.build())
+                .build()
+        }
+        let partner = "444455556666";
+        let copy = ("copy", vec![partner]);
+        let shared = ("restore", vec!["all", partner]);
+        let kept = Some(vec!["all".to_owned(), partner.to_owned()]);
+
+        assert_eq!(snapshot_restore(&db_answer(vec![shared.clone()])), kept);
+        assert_eq!(
+            snapshot_restore(&db_answer(vec![copy.clone(), shared.clone()])),
+            kept
+        );
+        assert_eq!(
+            snapshot_restore(&db_answer(vec![("restore", Vec::new())])),
+            Some(Vec::new())
+        );
+        assert_eq!(snapshot_restore(&db_answer(vec![copy.clone()])), None);
+        assert_eq!(snapshot_restore(&db_answer(vec![])), None);
+
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![shared.clone()])),
+            kept
+        );
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![copy.clone(), shared.clone()])),
+            kept
+        );
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![("restore", Vec::new())])),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            cluster_snapshot_restore(&cluster_answer(vec![copy.clone()])),
+            None
+        );
+        assert_eq!(cluster_snapshot_restore(&cluster_answer(vec![])), None);
+    }
+
     /// An engine RDS leaves empty is not reported, on a DB instance, a DB cluster, a DB snapshot
     /// and a DB cluster snapshot alike, so no test reads it as an engine.
     #[test]
