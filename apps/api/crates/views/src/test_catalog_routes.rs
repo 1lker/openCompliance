@@ -346,6 +346,7 @@ pub(crate) async fn sources(
         (status = 500, description = "The catalog could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
