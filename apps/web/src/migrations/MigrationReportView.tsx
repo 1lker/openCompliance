@@ -8,7 +8,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -56,6 +56,9 @@ export default function MigrationReportView({
   const vm = useMigrationReport(access, importId, onAccessChange);
   const toast = useActionToast();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  useEffect(() => {
+    setDetailsOpen(false);
+  }, [importId]);
   const title = vm.report ? importDisplayTitle(vm.report.import) : "Migration report";
   useRecordTitle(title);
 
@@ -138,25 +141,30 @@ export default function MigrationReportView({
   const migratedCount = totalPreserved(summary.counts);
   const unresolvedCount = totalUnresolved(summary.counts);
 
-  function exportReportJson() {
+  async function exportReportJson() {
+    const complete = await vm.loadCompleteReport();
+    if (!complete) return;
     const payload = JSON.stringify(
       {
-        import: summary,
-        sourceLinks: report.sourceLinks,
-        unresolvedItems: report.unresolvedItems,
+        import: complete.import,
+        sourceLinks: complete.sourceLinks,
+        unresolvedItems: complete.unresolvedItems,
       },
       null,
       2,
     );
     const blob = new Blob([payload], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `migration-report-${summary.id}.json`;
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `migration-report-${complete.import.id}.json`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    }
     toast.done("Migration report exported.");
   }
 
@@ -282,10 +290,32 @@ export default function MigrationReportView({
         title="Report details"
         subtitle={title}
         isOpen={detailsOpen}
-        onClose={() => setDetailsOpen(false)}
-        footer={<Button label="Export JSON" variant="secondary" onClick={exportReportJson} />}
+        onClose={() => {
+          setDetailsOpen(false);
+          vm.clearExportError();
+        }}
+        isBusy={vm.exporting}
+        footer={(
+          <Button
+            label="Export JSON"
+            variant="secondary"
+            isLoading={vm.exporting}
+            isDisabled={vm.exporting}
+            onClick={() => void exportReportJson()}
+          />
+        )}
       >
         <VStack gap={5}>
+          {vm.exportError && (
+            <Banner
+              status="error"
+              role="alert"
+              collapsible={false}
+              title="Could not export the migration report."
+              description="Some remaining pages could not be loaded."
+              endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
+            />
+          )}
           <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Source workspace ID">
               <Identifier value={summary.sourceWorkspaceId} label="source workspace ID" />
@@ -301,7 +331,7 @@ export default function MigrationReportView({
               <Region
                 title="Migrated record identifiers"
                 level={3}
-                meta={`${report.sourceLinks.length}`}
+                meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
               >
                 <VStack gap={4}>
                   {report.sourceLinks.map((link) => {
@@ -339,7 +369,7 @@ export default function MigrationReportView({
               <Region
                 title="Unresolved item identifiers"
                 level={3}
-                meta={`${report.unresolvedItems.length}`}
+                meta={`${report.unresolvedItems.length}${report.nextAfterUnresolvedId ? " shown" : ""}`}
               >
                 <VStack gap={4}>
                   {report.unresolvedItems.map((item) => {
