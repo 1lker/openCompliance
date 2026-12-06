@@ -1027,7 +1027,12 @@ async fn an_unreadable_user_row_leaves_only_the_password_test_unproven() {
 
 /// The evaluation of one rule before the coverage rule settles it, with its facts.
 async fn evaluated(fake: &Fake, rule: RuleIdentity) -> collect::Evaluation {
-    collect::run_all(fake, &regions(), &PasswordStandard::default(), lease())
+    evaluated_in(fake, rule, &regions()).await
+}
+
+/// The evaluation of one rule in `regions` before the coverage rule settles it, with its facts.
+async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> collect::Evaluation {
+    collect::run_all(fake, regions, &PasswordStandard::default(), lease())
         .await
         .into_iter()
         .find(|(identity, _)| identity.id == rule.id)

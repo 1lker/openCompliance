@@ -1072,7 +1072,7 @@ pub(crate) fn result(
         regions,
         rule,
         &evaluation,
-        usize::MAX,
+        None,
         started_at,
         finished_at,
     )
@@ -1081,9 +1081,8 @@ pub(crate) fn result(
 /// The result of one test as a run records it. A result that lists what each Region held keeps
 /// as many of its sentences as the export of its check for `workspace` allows within the size
 /// `portable::verify` reads, and counts the rest, so that every recorded check can be exported
-/// and replayed offline. Each Region keeps its most important sentences and every call that
-/// left a gap stays named (see [`kept_sentences`]). Its outcome and coverage are those of the
-/// whole.
+/// and replayed offline. Every call that left a gap stays named and each Region keeps its most
+/// important sentences (see [`Trim`]). Its outcome and coverage are those of the whole.
 pub(crate) fn recorded(
     workspace: &str,
     account: &str,
@@ -1093,12 +1092,7 @@ pub(crate) fn recorded(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let listed: usize = evaluation
-        .facts
-        .iter()
-        .map(|fact| fact.sentences.len())
-        .sum();
-    let keeping = |kept: usize| {
+    let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
         build(
             account,
             regions,
@@ -1109,21 +1103,25 @@ pub(crate) fn recorded(
             finished_at,
         )
     };
-    let whole = keeping(listed);
-    if listed == 0 || portable::fits(workspace, &whole) {
+    let whole = keeping(None);
+    let trim = Trim::new(&evaluation.facts);
+    if trim.order.is_empty() || portable::fits(workspace, &whole) {
         return whole;
     }
-    // The most sentences whose result still fits.
-    let (mut fitting, mut over) = (0, listed);
+    // The room the kept sentences and notes may take beyond a result that lists none. The
+    // choice for any room up to what the export leaves fits, and the choice for `over` never
+    // does, so the room found is at least what the export leaves: a sentence left out did not
+    // fit next to the more important ones kept.
+    let (mut fitting, mut over) = (0, trim.most);
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
+        if portable::fits(workspace, &keeping(Some(&trim.choice(middle)))) {
             fitting = middle;
         } else {
             over = middle;
         }
     }
-    keeping(fitting)
+    keeping(Some(&trim.choice(fitting)))
 }
 
 /// What a result says in place of the sentences it left out.
@@ -1133,74 +1131,186 @@ pub(crate) fn left_out(count: usize) -> String {
     )
 }
 
-/// The positions `(fact, sentence)` of the `kept` sentences a result keeps. Each Region that
-/// lists sentences first keeps its most important one of each weight and one for each call
-/// that left a gap, so that a Region is never reduced to a count and a result always names
-/// the calls it could not read. The rest follow failures first, then what the test could not
-/// judge, then the reads that left gaps, with the Regions taking turns within a weight, so that
-/// one Region with many sentences leaves no other without any.
-fn kept_sentences(facts: &[Fact], kept: usize) -> HashSet<(usize, usize)> {
-    // (not first of its kind, weight, turn of its Region within the weight, fact, sentence)
-    let mut order: Vec<(bool, Weight, usize, usize, usize)> = Vec::new();
-    for (fact, listed) in facts.iter().enumerate() {
-        let mut turns: BTreeMap<Weight, usize> = BTreeMap::new();
-        let mut calls: Vec<&(String, CoverageReason)> = Vec::new();
-        for (sentence, one) in listed.sentences.iter().enumerate() {
-            let turn = turns.entry(one.weight).or_default();
-            let first_of_call = one.call.as_ref().is_some_and(|call| {
-                let first = !calls.contains(&call);
-                if first {
-                    calls.push(call);
-                }
-                first
-            });
-            order.push((
-                *turn != 0 && !first_of_call,
-                one.weight,
-                *turn,
-                fact,
-                sentence,
-            ));
-            *turn += 1;
-        }
-    }
-    order.sort();
-    order
-        .into_iter()
-        .take(kept)
-        .map(|(_, _, _, fact, sentence)| (fact, sentence))
-        .collect()
+/// What a result says of a fact whose `count` sentences it left out, every one of them.
+pub(crate) fn none_listed(count: usize) -> String {
+    format!(
+        "{count} {} not listed here, so that this result can be exported and replayed offline.",
+        if count == 1 { "finding" } else { "findings" }
+    )
 }
 
-/// The facts of an evaluation as observations, with the `kept` sentences that matter most
-/// across all of them. A fact that loses sentences ends with the count of those left out.
+/// The length `text` takes inside a string of an export, as JSON escapes it.
+fn exported_len(text: &str) -> usize {
+    serde_json::to_string(text).map_or(text.len(), |json| json.len() - 2)
+}
+
+/// How a result too large to export chooses the sentences it keeps. Only the details of the
+/// facts change from one choice to another, so the length they take in an export tells how
+/// much more one choice takes than another.
+struct Trim<'a> {
+    facts: &'a [Fact],
+    /// Every listed sentence as `(fact, sentence)`, most important first. A sentence that names
+    /// a call that left a gap, the first of its call and reason in its Region, comes first, so
+    /// that a result always names the calls it could not read, with the Regions taking turns;
+    /// then each Region's first sentence of each weight, so that a Region is never reduced to a
+    /// count; then the rest, failures first, then what the test could not judge, then the reads
+    /// that left gaps, with the Regions taking turns within a weight, so that one Region with
+    /// many sentences leaves no other without any.
+    order: Vec<(usize, usize)>,
+    /// The length each sentence's text takes in an export, by fact and sentence.
+    sizes: Vec<Vec<usize>>,
+    /// The length each fact's detail takes in an export when it lists every sentence.
+    whole: Vec<usize>,
+    /// The length each fact's detail takes in an export when it lists none.
+    none: Vec<usize>,
+    /// More room than any choice takes: the choice for it keeps every sentence.
+    most: usize,
+}
+
+impl<'a> Trim<'a> {
+    fn new(facts: &'a [Fact]) -> Self {
+        // (rank, weight, turn of its call or of its Region within the weight, fact, sentence)
+        let mut ranked: Vec<(u8, Weight, usize, usize, usize)> = Vec::new();
+        for (fact, listed) in facts.iter().enumerate() {
+            let mut turns: BTreeMap<Weight, usize> = BTreeMap::new();
+            let mut calls: Vec<&(String, CoverageReason)> = Vec::new();
+            for (sentence, one) in listed.sentences.iter().enumerate() {
+                let turn = turns.entry(one.weight).or_default();
+                let named = one.call.as_ref().filter(|call| !calls.contains(call));
+                ranked.push(match named {
+                    Some(call) => {
+                        calls.push(call);
+                        (0, one.weight, calls.len(), fact, sentence)
+                    }
+                    None if *turn == 0 => (1, one.weight, 0, fact, sentence),
+                    None => (2, one.weight, *turn, fact, sentence),
+                });
+                *turn += 1;
+            }
+        }
+        ranked.sort_unstable();
+        let sizes: Vec<Vec<usize>> = facts
+            .iter()
+            .map(|fact| {
+                fact.sentences
+                    .iter()
+                    .map(|one| exported_len(&one.text))
+                    .collect()
+            })
+            .collect();
+        let whole: Vec<usize> = facts
+            .iter()
+            .map(|fact| exported_len(&fact.detail))
+            .collect();
+        let none: Vec<usize> = facts
+            .iter()
+            .map(|fact| exported_len(&none_listed(fact.sentences.len())))
+            .collect();
+        let most: usize = facts
+            .iter()
+            .enumerate()
+            .map(|(index, fact)| {
+                let count = fact.sentences.len();
+                whole[index]
+                    + none[index]
+                    + sizes[index].iter().sum::<usize>()
+                    + count
+                    + exported_len(&left_out(count))
+            })
+            .sum();
+        Self {
+            facts,
+            order: ranked
+                .into_iter()
+                .map(|(.., fact, sentence)| (fact, sentence))
+                .collect(),
+            sizes,
+            whole,
+            none,
+            most,
+        }
+    }
+
+    /// The sentences kept when what they and the notes take beyond a result that lists none
+    /// may grow to `room`: each in order of importance if it still fits. A sentence that does
+    /// not fit is left out, and the ones after it that fit are still kept.
+    fn choice(&self, room: usize) -> HashSet<(usize, usize)> {
+        let mut shown = vec![0; self.facts.len()];
+        let mut texts = vec![0; self.facts.len()];
+        let mut lens = self.none.clone();
+        let base: usize = self.none.iter().sum();
+        let mut total = base;
+        let mut kept = HashSet::new();
+        for &(fact, sentence) in &self.order {
+            let size = self.sizes[fact][sentence];
+            let len = self.detail_len(fact, shown[fact] + 1, texts[fact] + size);
+            let after = total - lens[fact] + len;
+            if after <= base + room {
+                total = after;
+                lens[fact] = len;
+                shown[fact] += 1;
+                texts[fact] += size;
+                kept.insert((fact, sentence));
+            }
+        }
+        kept
+    }
+
+    /// The length in an export of the detail of fact `fact` when it lists `shown` of its
+    /// sentences, whose texts take `texts` there, as [`listing`] writes it.
+    fn detail_len(&self, fact: usize, shown: usize, texts: usize) -> usize {
+        let count = self.facts[fact].sentences.len();
+        if shown == count {
+            self.whole[fact]
+        } else if shown == 0 {
+            self.none[fact]
+        } else {
+            texts + shown + exported_len(&left_out(count - shown))
+        }
+    }
+}
+
+/// The detail of a fact that lists only the sentences `shown`: they and the count of the rest,
+/// or the count alone when it lists none.
+fn listing(fact: &Fact, shown: Vec<&str>) -> String {
+    let count = fact.sentences.len();
+    if shown.len() == count {
+        fact.detail.clone()
+    } else if shown.is_empty() {
+        none_listed(count)
+    } else {
+        let note = left_out(count - shown.len());
+        shown
+            .into_iter()
+            .chain(std::iter::once(note.as_str()))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+/// The facts of an evaluation as observations. With `kept`, a fact lists only its sentences
+/// there and counts those it left out; without, every sentence.
 fn observations(
     evaluation: &Evaluation,
-    kept: usize,
+    kept: Option<&HashSet<(usize, usize)>>,
     observed_at: DateTime<Utc>,
 ) -> Vec<Observation> {
-    let kept = kept_sentences(&evaluation.facts, kept);
     evaluation
         .facts
         .iter()
         .enumerate()
         .map(|(index, fact)| {
-            let shown: Vec<&str> = fact
-                .sentences
-                .iter()
-                .enumerate()
-                .filter(|(sentence, _)| kept.contains(&(index, *sentence)))
-                .map(|(_, one)| one.text.as_str())
-                .collect();
-            let detail = if shown.len() == fact.sentences.len() {
-                fact.detail.clone()
-            } else {
-                let note = left_out(fact.sentences.len() - shown.len());
-                shown
-                    .into_iter()
-                    .chain(std::iter::once(note.as_str()))
-                    .collect::<Vec<_>>()
-                    .join(" ")
+            let detail = match kept {
+                None => fact.detail.clone(),
+                Some(kept) => listing(
+                    fact,
+                    fact.sentences
+                        .iter()
+                        .enumerate()
+                        .filter(|(sentence, _)| kept.contains(&(index, *sentence)))
+                        .map(|(_, one)| one.text.as_str())
+                        .collect(),
+                ),
             };
             Observation {
                 key: fact.key.clone(),
@@ -1218,7 +1328,7 @@ fn build(
     regions: &[String],
     rule: RuleIdentity,
     evaluation: &Evaluation,
-    kept: usize,
+    kept: Option<&HashSet<(usize, usize)>>,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {

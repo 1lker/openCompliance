@@ -2,7 +2,8 @@
 
 use super::{
     ACCOUNT, CallError, CoverageReason, CoverageState, EU, Fake, Outcome, Page, PolicyRead,
-    PolicyResource, US, evaluated, healthy, outcome, page, region_fact, rules, settled,
+    PolicyResource, RuleIdentity, SecurityGroupRule, US, evaluated, evaluated_in, healthy, outcome,
+    page, region_fact, rules, settled,
 };
 use crate::{
     aws_connector::{
@@ -1406,7 +1407,7 @@ async fn a_result_too_large_to_export_keeps_its_failures_and_counts_the_rest() {
     );
 }
 
-/// A recorded result of the queue policy test whose whole result does not fit an export.
+/// A recorded result of a test whose whole result does not fit an export.
 struct Crowd {
     evaluation: collect::Evaluation,
     whole: CheckResult,
@@ -1415,13 +1416,13 @@ struct Crowd {
     many: usize,
 }
 
-/// The queue policy test run on the account `build` fills for `many` queues: its evaluation
-/// and its whole result.
-async fn run_queue_policy_test(
+/// `rule` run on the account `build` fills for `many` resources: its evaluation and its whole
+/// result.
+async fn run_test(
+    rule: RuleIdentity,
     build: &impl Fn(&mut Fake, usize),
     many: usize,
 ) -> (collect::Evaluation, CheckResult) {
-    let rule = rules::QUEUE_POLICY;
     let regions = vec![EU.to_owned(), US.to_owned()];
     let now = chrono::Utc::now();
     let mut fake = healthy();
@@ -1431,24 +1432,29 @@ async fn run_queue_policy_test(
     (evaluation, whole)
 }
 
-/// Runs the queue policy test on the account `build` fills for `many` queues, and records it.
-/// `many` is the first of 1, 2, 4... that outgrows an export, doubled once more, so that the
-/// whole result is far larger than the export and a recorded result keeps well under half of
-/// it.
+/// Runs the queue policy test on the account `build` fills for `many` queues, and records it,
+/// as [`too_large_for`] does.
 async fn too_large(build: impl Fn(&mut Fake, usize)) -> Crowd {
+    too_large_for(rules::QUEUE_POLICY, build).await
+}
+
+/// Runs `rule` on the account `build` fills for `many` resources, and records it. `many` is
+/// the first of 1, 2, 4... that outgrows an export, doubled once more, so that the whole
+/// result is far larger than the export and a recorded result keeps well under half of it.
+async fn too_large_for(rule: RuleIdentity, build: impl Fn(&mut Fake, usize)) -> Crowd {
     let mut many = 1;
     for _ in 0..20 {
-        let (_, whole) = run_queue_policy_test(&build, many).await;
+        let (_, whole) = run_test(rule, &build, many).await;
         many *= 2;
         if !portable::fits(WORKSPACE, &whole) {
-            let (evaluation, whole) = run_queue_policy_test(&build, many).await;
+            let (evaluation, whole) = run_test(rule, &build, many).await;
             let regions = vec![EU.to_owned(), US.to_owned()];
             let now = chrono::Utc::now();
             let recorded = collect::recorded(
                 WORKSPACE,
                 ACCOUNT,
                 &regions,
-                rules::QUEUE_POLICY,
+                rule,
                 evaluation.clone(),
                 now,
                 now,
@@ -1540,11 +1546,14 @@ fn assert_recorded_as_the_whole(crowd: &Crowd) {
 }
 
 /// A Region's detail that lists `shown` of its `total` sentences ends with the count of the
-/// rest, exactly, and a Region that left none out says nothing of the kind.
+/// rest, exactly; one that lists none is the count of all of them alone, never of "more"; and
+/// a Region that left none out says nothing of the kind.
 fn assert_counts_the_rest(detail: &str, shown: usize, total: usize) {
     assert!(shown <= total);
     if shown == total {
         assert!(!detail.ends_with(&collect::left_out(0)), "{detail}");
+    } else if shown == 0 {
+        assert_eq!(detail, collect::none_listed(total));
     } else {
         assert!(
             detail.ends_with(&collect::left_out(total - shown)),
@@ -1643,4 +1652,232 @@ async fn a_region_keeps_its_own_most_important_sentences_next_to_heavier_ones() 
     let shown = named_queues(eu, "eu", crowd.many);
     assert!(0 < shown && shown < crowd.many, "{shown} of {}", crowd.many);
     assert_counts_the_rest(eu, shown, crowd.many);
+}
+
+/// The Regions an AWS account has enabled by default.
+/// https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+const DEFAULT_REGIONS: [&str; 17] = [
+    "us-east-1",
+    "us-east-2",
+    "us-west-1",
+    "us-west-2",
+    "ca-central-1",
+    "sa-east-1",
+    "eu-central-1",
+    "eu-west-1",
+    "eu-west-2",
+    "eu-west-3",
+    "eu-north-1",
+    "ap-south-1",
+    "ap-northeast-1",
+    "ap-northeast-2",
+    "ap-northeast-3",
+    "ap-southeast-1",
+    "ap-southeast-2",
+];
+
+/// A function policy of `count` statements, each letting Amazon S3 invoke the function for a
+/// bucket of any account: none names the bucket owner in `aws:SourceAccount`.
+fn open_to_any_bucket(region: &str, count: usize) -> String {
+    let statements: Vec<String> = (0..count)
+        .map(|number| {
+            format!(
+                r#"{{"Sid":"FromReportsBucket{number:02}","Effect":"Allow","Principal":{{"Service":"s3.amazonaws.com"}},"Action":"lambda:InvokeFunction","Resource":"arn:aws:lambda:{region}:{ACCOUNT}:function:api","Condition":{{"ArnLike":{{"AWS:SourceArn":"arn:aws:s3:::reports-{number:02}"}}}}}}"#
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"Version":"2012-10-17","Statement":[{}]}}"#,
+        statements.join(",")
+    )
+}
+
+/// The function policy test in every Region an account has enabled by default, each Region
+/// holding the function `api`, whose policy lets Amazon S3 invoke it for thirty buckets of any
+/// account, and each function of `others`, read as it gives: its evaluation, its whole result
+/// and its recorded result.
+async fn every_default_region(
+    others: &[(&str, PolicyRead)],
+) -> (collect::Evaluation, CheckResult, CheckResult) {
+    // Thirty statements stay well inside the 20 KB a function policy may hold, and make each
+    // Region's failure about 4 KB, so that the failures of all Regions outgrow an export.
+    const STATEMENTS: usize = 30;
+    let rule = rules::FUNCTION_POLICY;
+    let regions: Vec<String> = DEFAULT_REGIONS
+        .iter()
+        .map(|region| (*region).to_owned())
+        .collect();
+    let mut fake = healthy();
+    for region in DEFAULT_REGIONS {
+        let mut functions = vec!["api".to_owned()];
+        read(
+            &mut fake,
+            PolicyResource::Function,
+            region,
+            "api",
+            PolicyRead::Policy(open_to_any_bucket(region, STATEMENTS)),
+        );
+        for (function, policy) in others {
+            functions.push((*function).to_owned());
+            read(
+                &mut fake,
+                PolicyResource::Function,
+                region,
+                function,
+                policy.clone(),
+            );
+        }
+        listed(&mut fake, PolicyResource::Function, region, &functions);
+    }
+    let evaluation = evaluated_in(&fake, rule, &regions).await;
+    let now = chrono::Utc::now();
+    let whole = collect::result(ACCOUNT, &regions, rule, evaluation.clone(), now, now);
+    let recorded = collect::recorded(
+        WORKSPACE,
+        ACCOUNT,
+        &regions,
+        rule,
+        evaluation.clone(),
+        now,
+        now,
+    );
+    (evaluation, whole, recorded)
+}
+
+/// Failures too large together for an export leave every Region naming each call it could not
+/// read: in each Region an account has enabled by default, next to a function policy open to
+/// the buckets of any account, a refused policy read stays named, and so do a refused, a
+/// limited and an unreadable one whose sentences together take more than the room one failure
+/// leaves. A Region that leaves its failure out counts exactly that one.
+#[tokio::test]
+async fn every_region_names_the_calls_it_could_not_read_next_to_failures_too_large_to_export() {
+    // Function names as long as Lambda allows.
+    const REFUSED: &str = "refused-ledger-reconciliation-worker-for-the-eu-billing-account";
+    const LIMITED: &str = "limited-ledger-reconciliation-worker-for-the-eu-billing-account";
+    const UNREADABLE: &str = "unreadable-ledger-reconciliation-worker-for-the-eu-billing-acct";
+    let one_refusal = [(
+        "worker",
+        PolicyRead::Failed("Lambda GetPolicy", CallError::Denied),
+    )];
+    let three_calls = [
+        (
+            REFUSED,
+            PolicyRead::Failed("Lambda GetPolicy", CallError::Denied),
+        ),
+        (
+            LIMITED,
+            PolicyRead::Failed("Lambda GetPolicy", CallError::Throttled),
+        ),
+        (UNREADABLE, PolicyRead::Policy("{\"Statement\":".to_owned())),
+    ];
+    for others in [&one_refusal[..], &three_calls[..]] {
+        let (evaluation, whole, recorded) = every_default_region(others).await;
+        assert!(!portable::fits(WORKSPACE, &whole));
+        assert!(portable::fits(WORKSPACE, &recorded));
+        assert_eq!(recorded.outcome(), Outcome::Failed);
+        assert_eq!(recorded.outcome(), whole.outcome());
+        assert_eq!(recorded.collection().coverage, whole.collection().coverage);
+        let mut cut = 0;
+        for region in DEFAULT_REGIONS {
+            let detail = recorded_fact(&recorded, region);
+            assert!(detail.contains("Lambda GetPolicy"), "{detail}");
+            for (function, _) in others {
+                assert!(
+                    detail.contains(&format!("function {function} ")),
+                    "{detail}"
+                );
+            }
+            if detail != region_fact(&evaluation, region) {
+                cut += 1;
+                assert!(!detail.contains("function api "), "{detail}");
+                assert_counts_the_rest(detail, others.len(), others.len() + 1);
+            }
+        }
+        assert!(cut > 0);
+    }
+}
+
+/// A Region that lists none of its findings counts them without saying "more": in each Region
+/// an account has enabled by default, a function policy open to the buckets of any account is
+/// listed whole or counted alone.
+#[tokio::test]
+async fn a_region_that_lists_none_of_its_findings_counts_them_alone() {
+    let (evaluation, whole, recorded) = every_default_region(&[]).await;
+    assert!(!portable::fits(WORKSPACE, &whole));
+    assert!(portable::fits(WORKSPACE, &recorded));
+    assert_eq!(recorded.outcome(), Outcome::Failed);
+    let (mut kept, mut counted) = (0, 0);
+    for region in DEFAULT_REGIONS {
+        let detail = recorded_fact(&recorded, region);
+        if detail == region_fact(&evaluation, region) {
+            kept += 1;
+        } else {
+            counted += 1;
+            assert_counts_the_rest(detail, 0, 1);
+        }
+    }
+    assert!(kept > 0 && counted > 0, "{kept} kept, {counted} counted");
+}
+
+/// Lets the whole internet reach port 22 through `count` security groups of `region`, named
+/// `sg-<number>`, whose network interfaces could not be read because the call was refused.
+fn open_groups_with_refused_interfaces(fake: &mut Fake, region: &str, count: usize) {
+    let group = |number: usize| format!("sg-{number:017x}");
+    let rules: Vec<SecurityGroupRule> = (0..count)
+        .map(|number| SecurityGroupRule {
+            group_id: group(number),
+            rule_id: format!("sgr-{number:017x}"),
+            egress: false,
+            protocol: "tcp".to_owned(),
+            from_port: Some(22),
+            to_port: Some(22),
+            cidr_ipv4: Some("0.0.0.0/0".to_owned()),
+            cidr_ipv6: None,
+        })
+        .collect();
+    fake.group_rules
+        .insert((region.to_owned(), None), page(rules));
+    for number in 0..count {
+        fake.interfaces
+            .insert((region.to_owned(), group(number)), Err(CallError::Denied));
+    }
+}
+
+/// A failure larger than an export can hold is left out and the call that could not be read
+/// stays named: a Region where many security groups open port 22 to the whole internet, and
+/// where reading their network interfaces was refused, keeps the refusal and counts the
+/// failure.
+#[tokio::test]
+async fn a_failure_too_large_to_export_leaves_the_call_it_could_not_read_named() {
+    let crowd = too_large_for(rules::ADMIN_PORTS, |fake, many| {
+        open_groups_with_refused_interfaces(fake, US, many);
+    })
+    .await;
+    assert_recorded_as_the_whole(&crowd);
+    assert_eq!(crowd.recorded.outcome(), Outcome::Failed);
+    let us = recorded_fact(&crowd.recorded, US);
+    assert!(us.contains("EC2 DescribeNetworkInterfaces"), "{us}");
+    assert!(!us.contains("sg-"), "{us}");
+    assert_counts_the_rest(us, 1, 2);
+}
+
+/// A sentence too large for an export is left out and the ones after it that fit are still
+/// kept: next to a Region whose failure alone outgrows an export, a Region with one security
+/// group open to the whole internet lists it whole.
+#[tokio::test]
+async fn a_sentence_too_large_to_export_leaves_the_ones_after_it_listed() {
+    let crowd = too_large_for(rules::ADMIN_PORTS, |fake, many| {
+        open_groups_with_refused_interfaces(fake, EU, many);
+        open_groups_with_refused_interfaces(fake, US, 1);
+    })
+    .await;
+    assert_recorded_as_the_whole(&crowd);
+    assert_eq!(crowd.recorded.outcome(), Outcome::Failed);
+    let us = recorded_fact(&crowd.recorded, US);
+    assert_eq!(us, region_fact(&crowd.evaluation, US));
+    assert!(us.contains("sg-00000000000000000"), "{us}");
+    let eu = recorded_fact(&crowd.recorded, EU);
+    assert!(eu.contains("EC2 DescribeNetworkInterfaces"), "{eu}");
+    assert!(!eu.contains("sg-"), "{eu}");
+    assert_counts_the_rest(eu, 1, 2);
 }
