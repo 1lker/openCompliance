@@ -12,7 +12,6 @@ import { notifications } from "./support/toast";
 import { catalogResponse, catalogVendor, legalEntity, statedCertification, type CatalogVendor } from "./support/vendorCatalog";
 
 type Vendor = components["schemas"]["Vendor"];
-type VendorRecord = Vendor & { securityPageUrl?: string | null; catalogVendorId?: string | null };
 type Tiering = components["schemas"]["Tiering"];
 
 const manager = {
@@ -58,7 +57,7 @@ const ironhost = catalogVendor({
 });
 const catalog = [paperlane, ironhost];
 
-function registered(vendor: Partial<VendorRecord> & Pick<Vendor, "id" | "name">): VendorRecord {
+function registered(vendor: Partial<Vendor> & Pick<Vendor, "id" | "name">): Vendor {
   return {
     service: "Document signing", ownerMemberId: "priya", owner: person("priya", "Priya Shah"), status: "in_use",
     dataShared: "personal", processingRole: "processor", country: "Germany", contractReference: null, contractSignedOn: null,
@@ -78,10 +77,10 @@ type Written = Record<string, unknown>;
 
 /** The register, the catalog and the session of a program manager; `registerPages` answers each register read. */
 async function openRegister(page: Page, options: {
-  registerPages?: (search: string | null, before: string | null, catalogVendorId: string | null) => { vendors: VendorRecord[]; nextBefore: string | null };
+  registerPages?: (search: string | null, before: string | null, catalogVendorId: string | null) => { vendors: Vendor[]; nextBefore: string | null };
   catalog?: Parameters<Page["route"]>[1];
   vendors?: CatalogVendor[];
-  records?: VendorRecord[];
+  records?: Vendor[];
 } = {}) {
   const reads: Array<{ search: string | null; before: string | null }> = [];
   const catalogReads: Array<{ catalogVendorId: string; before: string | null }> = [];
@@ -887,7 +886,7 @@ test("the vendor record, edit form, and history show and update the security pag
     website: "https://paperlane.example", trustPageUrl: "https://trust.paperlane.example/",
     securityPageUrl: "https://paperlane.example/security", revisedAt: "2026-11-02T09:05:00Z",
   });
-  const revisions: VendorRecord[] = [current];
+  const revisions: Vendor[] = [current];
   const unsafeSecurity = registered({
     id: "46", name: "Badsec", securityPageUrl: "http://badsec.example/security",
   });
