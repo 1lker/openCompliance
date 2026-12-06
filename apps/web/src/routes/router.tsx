@@ -273,6 +273,31 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const vulnerabilitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vulnerabilities,
+    validateSearch: searchParams(
+      "q",
+      "status",
+      "severity",
+      "source",
+      "timeliness",
+      "scopeId",
+      "ownerMemberId",
+      "foundFrom",
+      "foundTo",
+      "before",
+      "page",
+      "peek",
+    ),
+    ...screenOptions("vulnerabilities", () => import("./screens/VulnerabilitiesScreen")),
+  });
+  const vulnerabilityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.vulnerabilities}/$vulnerabilityId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("vulnerabilities", () => import("./screens/VulnerabilityRecordScreen")),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -316,6 +341,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       connectorCoverageRoute,
+      vulnerabilitiesRoute,
+      vulnerabilityRecordRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

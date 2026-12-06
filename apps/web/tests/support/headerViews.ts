@@ -291,6 +291,26 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       allowedEvidenceTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"], imports: [], nextBefore: null,
     }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+    [/\/api\/vulnerabilities\/policy(?:\?|$)/, {
+      policy: {
+        criticalDays: 30,
+        highDays: 30,
+        mediumDays: 90,
+        lowDays: 180,
+        defaultSeverityScale: "cvss_v3",
+        closeMissingOnCompleteScan: false,
+        isDefault: true,
+        defaultSourceCitation: "FedRAMP POA&M (30/30/90/180 days)",
+        updatedAt: null,
+        updatedByMemberId: null,
+        updatedBy: null,
+      },
+    }],
+    [/\/api\/vulnerabilities(?:\?|$)/, {
+      vulnerabilities: [],
+      nextBefore: null,
+      summary: { total: 0, open: 0, inProgress: 0, openPastDue: 0, fixedOnTime: 0, fixedLate: 0, accepted: 0, falsePositive: 0 },
+    }],
   ];
   for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: {

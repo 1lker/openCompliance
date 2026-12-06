@@ -1,0 +1,191 @@
+import type {
+  FalsePositiveProposalState,
+  ScopeEntryKind,
+  Vulnerability,
+  VulnerabilityAcceptanceState,
+  VulnerabilityClosedTimeliness,
+  VulnerabilityImportRowAction,
+  VulnerabilitySeverity,
+  VulnerabilitySeverityScale,
+  VulnerabilitySource,
+  VulnerabilityStatus,
+  VulnerabilityTimeliness,
+} from "./types";
+
+export const VULNERABILITY_SOURCES: readonly VulnerabilitySource[] = [
+  "scanner_import",
+  "penetration_test",
+  "manual",
+];
+
+export const VULNERABILITY_SEVERITIES: readonly VulnerabilitySeverity[] = [
+  "critical",
+  "high",
+  "medium",
+  "low",
+];
+
+export const VULNERABILITY_SEVERITY_SCALES: readonly VulnerabilitySeverityScale[] = [
+  "cvss_v3",
+  "cvss_v4",
+  "qualitative",
+];
+
+export const VULNERABILITY_STATUSES: readonly VulnerabilityStatus[] = [
+  "open",
+  "in_progress",
+  "fixed",
+  "accepted",
+  "false_positive",
+];
+
+export const VULNERABILITY_TIMELINESS_FILTERS: readonly VulnerabilityTimeliness[] = [
+  "open_past_due",
+  "due_soon",
+  "within_deadline",
+  "on_time",
+  "late",
+  "accepted",
+  "false_positive",
+];
+
+export const sourceLabels: Record<VulnerabilitySource, string> = {
+  scanner_import: "Scanner import",
+  penetration_test: "Penetration test",
+  manual: "Manual entry",
+};
+
+export const severityLabels: Record<VulnerabilitySeverity, string> = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+
+export const severityScaleLabels: Record<VulnerabilitySeverityScale, string> = {
+  cvss_v3: "CVSS v3.1",
+  cvss_v4: "CVSS v4.0",
+  qualitative: "Qualitative",
+};
+
+export const statusLabels: Record<VulnerabilityStatus, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  fixed: "Fixed",
+  accepted: "Accepted",
+  false_positive: "False positive",
+};
+
+export const timelinessLabels: Record<VulnerabilityTimeliness, string> = {
+  within_deadline: "Within deadline",
+  due_soon: "Due soon",
+  open_past_due: "Open past due",
+  on_time: "On time",
+  late: "Late",
+  accepted: "Accepted",
+  false_positive: "False positive",
+};
+
+export const closedTimelinessLabels: Record<VulnerabilityClosedTimeliness, string> = {
+  on_time: "Fixed on time",
+  late: "Fixed late",
+};
+
+export const acceptanceStateLabels: Record<VulnerabilityAcceptanceState, string> = {
+  pending: "Awaiting approval",
+  approved: "Accepted",
+  rejected: "Rejected",
+  expired: "Expired",
+  lapsed: "Not decided in time",
+};
+
+export const falsePositiveStateLabels: Record<FalsePositiveProposalState, string> = {
+  pending: "Awaiting second person",
+  confirmed: "Confirmed false positive",
+  rejected: "Rejected",
+};
+
+export const scopeKindLabels: Record<ScopeEntryKind, string> = {
+  system: "System",
+  entity: "Organizational entity",
+  environment: "Environment",
+};
+
+export const importRowActionLabels: Record<VulnerabilityImportRowAction, string> = {
+  new: "New",
+  updated: "Updated",
+  unchanged: "Unchanged",
+  error: "Error",
+};
+
+export const historyKindLabels: Record<string, string> = {
+  created: "Vulnerability recorded",
+  updated: "Details updated",
+  fixed: "Marked fixed",
+  reopened: "Reopened",
+  acceptance_proposed: "Acceptance proposed",
+  acceptance_approved: "Acceptance approved",
+  acceptance_rejected: "Acceptance rejected",
+  acceptance_expired: "Acceptance expired",
+  false_positive_proposed: "False positive proposed",
+  false_positive_confirmed: "False positive confirmed",
+  false_positive_rejected: "False positive rejected",
+  imported_new: "Imported from scan",
+  imported_updated: "Updated by scan import",
+  closed_by_scan: "Closed as fixed by complete scan",
+  reviewer_selected: "Shared with audit engagement",
+  reviewer_unselected: "Removed from audit engagement",
+};
+
+export function historyKindLabel(kind: string): string {
+  return Object.hasOwn(historyKindLabels, kind) ? historyKindLabels[kind]! : "Recorded change";
+}
+
+export function formatSeveritySummary(
+  vulnerability: Pick<Vulnerability, "severity" | "severityScale" | "cvssScore">,
+): string {
+  const base = severityLabels[vulnerability.severity];
+  if (vulnerability.cvssScore !== null) {
+    return `${base} (${vulnerability.cvssScore.toFixed(1)} ${severityScaleLabels[vulnerability.severityScale]})`;
+  }
+  return `${base} · ${severityScaleLabels[vulnerability.severityScale]}`;
+}
+
+export function isHttpReference(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export const vulnerabilityErrorMessages: Record<string, string> = {
+  closure_evidence_required: "Add a closure note, reference, or evidence document before marking this vulnerability fixed.",
+  reason_required: "Enter a reason to record this change.",
+  invalid_expiry_date: "Choose an expiry date after today (UTC).",
+  approver_is_proposer: "A different member with approval authority must decide this acceptance proposal.",
+  second_person_required: "A second person must confirm or reject a false positive.",
+  request_id_reused: "This request ID was already used with different details. Try again.",
+  role_not_allowed: "Your role does not allow this vulnerability action.",
+  session_binding_mismatch: "Your session changed. Reload and try again.",
+  not_found: "This vulnerability could not be found.",
+  invalid_severity: "Choose a valid severity level.",
+  invalid_source: "Choose a valid vulnerability source.",
+  invalid_cvss_score: "Enter a CVSS score between 0.0 and 10.0.",
+  invalid_found_date: "Enter a valid found date (YYYY-MM-DD).",
+  invalid_policy_days: "Enter a whole number of days between 1 and 3650 for each severity.",
+  owner_not_found: "Choose an active member of this workspace as owner.",
+  scope_not_found: "Choose an existing Program scope entry from this workspace.",
+  already_closed: "Reopen this vulnerability before making that change.",
+  not_closed: "Only a closed vulnerability can be reopened.",
+  pending_proposal_exists: "Resolve the pending proposal before submitting another.",
+  proposal_not_pending: "This proposal has already been decided.",
+};
+
+export function vulnerabilityErrorMessage(code: string | undefined, fallback: string): string {
+  if (code && Object.hasOwn(vulnerabilityErrorMessages, code)) {
+    return vulnerabilityErrorMessages[code]!;
+  }
+  return fallback;
+}

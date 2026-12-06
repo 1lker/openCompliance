@@ -38,9 +38,12 @@ export const viewPaths = {
   notifications: "/notifications",
   tests: "/tests",
   "connector-coverage": "/connector-coverage",
+  vulnerabilities: "/vulnerabilities",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";
+const vulnerabilityRecordPath = /^\/vulnerabilities\/([^/]+)$/;
+const vulnerabilityRecordSearchKey = "vulnerability";
 
 const viewByPath = new Map<string, WorkspaceView>(
   (Object.entries(viewPaths) as [WorkspaceView, string][]).map(([view, path]) => [path, view]),
@@ -57,7 +60,8 @@ function trimTrailingSlash(pathname: string) {
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
-  return path === homePath ? "overview" : viewByPath.get(path);
+  if (path === homePath) return "overview";
+  return viewByPath.get(path) ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -70,6 +74,11 @@ export function workspaceHref(view: WorkspaceView, params?: Record<string, strin
   return withQuery(viewPaths[view], new URLSearchParams(params));
 }
 
+/** Link to one vulnerability record page (`/vulnerabilities/<id>`). */
+export function vulnerabilityRecordHref(id: string, params?: Record<string, string> | URLSearchParams): string {
+  return withQuery(`${viewPaths.vulnerabilities}/${encodeURIComponent(id)}`, new URLSearchParams(params));
+}
+
 /**
  * Path URL for a view search string (`?view=controls&control=…` → `/controls?control=…`).
  * A search without a view parameter stays on the home path.
@@ -80,6 +89,13 @@ export function hrefForViewSearch(search: string): string {
   const requested = params.get(viewSearchKey);
   const view = isWorkspaceView(requested) ? requested : "overview";
   params.delete(viewSearchKey);
+  if (view === "vulnerabilities") {
+    const recordId = params.get(vulnerabilityRecordSearchKey);
+    if (recordId && !recordId.includes("/")) {
+      params.delete(vulnerabilityRecordSearchKey);
+      return withQuery(`${viewPaths.vulnerabilities}/${encodeURIComponent(recordId)}`, params);
+    }
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -89,12 +105,23 @@ export function hrefForViewSearch(search: string): string {
  */
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
-  const view = trimTrailingSlash(pathname) === homePath ? undefined : viewForPath(pathname);
+  const trimmed = trimTrailingSlash(pathname);
+  const view = trimmed === homePath ? undefined : viewForPath(pathname);
   if (view === undefined) {
     const query = params.toString();
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  const recordMatch = vulnerabilityRecordPath.exec(trimmed);
+  if (recordMatch?.[1]) {
+    let decoded = recordMatch[1];
+    try {
+      decoded = decodeURIComponent(recordMatch[1]);
+    } catch {
+      // Keep malformed percent-encoding as-is so the record screen treats it as not found.
+    }
+    params.set(vulnerabilityRecordSearchKey, decoded);
+  }
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;
 }
