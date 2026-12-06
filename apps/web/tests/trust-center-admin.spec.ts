@@ -245,6 +245,154 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   );
 });
 
+test("blocks publishing while the selected document's versions are loading or fail to load, and publishes once loaded", async ({ page }) => {
+  let overview = makeOverview();
+  const publishRequests: unknown[] = [];
+
+  const draftVersion: components["schemas"]["DocumentVersion"] = {
+    version: 2,
+    fileName: "soc2-type-ii-2026-draft.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 245760,
+    digest: publishedDoc.digest,
+    uploadedAt: "2026-12-05T09:00:00Z",
+    uploadedByMemberId: operator.memberId,
+    uploadedBy: priya,
+  };
+  const approvedVersion: components["schemas"]["DocumentVersion"] = {
+    version: 1,
+    fileName: "soc2-type-ii-2026-approved.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 210000,
+    digest: `sha256:${"ef".repeat(32)}`,
+    uploadedAt: "2026-12-01T09:00:00Z",
+    uploadedByMemberId: operator.memberId,
+    uploadedBy: priya,
+  };
+  const mockDocument: components["schemas"]["Document"] = {
+    id: "42",
+    title: "SOC 2 Type II Report",
+    classification: "confidential",
+    ownerMemberId: operator.memberId,
+    owner: priya,
+    createdAt: "2026-12-01T09:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+    versionCount: 2,
+    currentVersion: draftVersion,
+  };
+  const mockLimits: components["schemas"]["DocumentLimits"] = {
+    maxBytes: 8 * 1024 * 1024,
+    contentTypes: ["application/pdf"],
+  };
+
+  let versionReads = 0;
+  let markVersionsRequested!: () => void;
+  const versionsRequested = new Promise<void>((resolve) => {
+    markVersionsRequested = resolve;
+  });
+  let releasePendingVersions!: () => void;
+  const pendingVersionsGate = new Promise<void>((resolve) => {
+    releasePendingVersions = resolve;
+  });
+
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        limits: mockLimits,
+        documents: [mockDocument],
+        total: 1,
+        nextBefore: null,
+      } satisfies components["schemas"]["DocumentPage"],
+    }),
+  );
+  await page.route(/\/api\/documents\/42(?:\?|$)/, async (route) => {
+    versionReads += 1;
+    if (versionReads === 1) {
+      markVersionsRequested();
+      await pendingVersionsGate;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        limits: mockLimits,
+        document: mockDocument,
+        versions: [draftVersion, approvedVersion],
+        nextBefore: null,
+      } satisfies components["schemas"]["DocumentDetail"],
+    });
+  });
+  await page.route("**/api/trust-center/documents", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    publishRequests.push(route.request().postDataJSON());
+    const publishedApproved: TrustCenterDocument = {
+      ...publishedDoc,
+      documentVersion: 1,
+      fileName: approvedVersion.fileName,
+      sizeBytes: approvedVersion.sizeBytes,
+      digest: approvedVersion.digest,
+    };
+    overview = makeOverview({ documents: [publishedApproved] });
+    return route.fulfill({ status: 201, json: { access: operator, document: publishedApproved } });
+  });
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  await expect(drawer).toBeVisible();
+
+  const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
+  try {
+    await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+    await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
+    await versionsRequested;
+
+    // While GET /api/documents/42 is still loading, submission is blocked via button and form submit.
+    await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toBeDisabled();
+    await expect(submitButton).toBeDisabled();
+    await drawer.getByLabel("Public title").press("Enter");
+    expect(publishRequests).toHaveLength(0);
+
+    // Once GET /api/documents/42 fails with 500, the error banner appears and submission stays blocked.
+    releasePendingVersions();
+    const versionError = drawer.getByRole("heading", { name: "Could not load document versions", exact: true });
+    await expect(versionError).toBeVisible();
+    await expect(submitButton).toBeDisabled();
+    await drawer.getByLabel("Public title").press("Enter");
+    expect(publishRequests).toHaveLength(0);
+
+    // Retrying loads versions so the operator can choose the approved Version 1 and publish explicitly.
+    await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(versionError).toHaveCount(0);
+    const versionCombobox = drawer.getByRole("combobox", { name: "Version", exact: true });
+    await expect(versionCombobox).toBeEnabled();
+    await expect(versionCombobox).toContainText("Version 2");
+
+    await versionCombobox.click();
+    await page.getByRole("option", { name: /Version 1,/ }).click();
+    await expect(versionCombobox).toContainText("Version 1");
+    await expect(submitButton).toBeEnabled();
+
+    await submitButton.click();
+    await expect(drawer).toBeHidden();
+    await expect(notifications(page)).toContainText("Document published");
+    expect(publishRequests).toHaveLength(1);
+    expect(publishRequests[0]).toMatchObject({
+      workspaceId: "northwind",
+      memberId: "priya-shah",
+      documentId: "42",
+      version: 1,
+    });
+  } finally {
+    releasePendingVersions();
+  }
+});
+
 test("opens and closes document peek and persists status filter in the URL", async ({ page }) => {
   await signedInAs(page, operator);
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
@@ -333,6 +481,56 @@ test("withdraws a published document via MoreMenu with confirm AlertDialog and r
   await expect(page.getByRole("table", { name: "Trust Center documents" }).getByText("Withdrawn", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Withdraw document", exact: true })).toHaveCount(0);
+});
+
+test("keeps focus inside the open document peek when cancelling or confirming withdrawal from the peek", async ({ page }) => {
+  let overview = makeOverview({ documents: [publishedDoc] });
+  let withdrawAttempts = 0;
+
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(`**/api/trust-center/documents/${publishedDoc.id}/withdraw`, (route) => {
+    withdrawAttempts += 1;
+    const withdrawn: TrustCenterDocument = {
+      ...publishedDoc,
+      status: "withdrawn",
+      withdrawnAt: "2026-12-06T12:00:00Z",
+      withdrawnBy: priya,
+    };
+    overview = makeOverview({ documents: [withdrawn] });
+    return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
+  });
+
+  await page.goto("/trust-center");
+  await page.getByRole("table", { name: "Trust Center documents" }).getByRole("link", { name: publishedDoc.publicTitle }).click();
+
+  const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
+  await expect(peek).toBeVisible();
+
+  // Launch withdrawal from the peek footer menu, then cancel -> focus returns to the peek footer menu.
+  const peekMenu = peek.getByRole("button", { name: `More actions for ${publishedDoc.publicTitle}`, exact: true });
+  await peekMenu.click();
+  await page.getByRole("menuitem", { name: "Withdraw document", exact: true }).click();
+
+  const dialog = page.getByRole("alertdialog", { name: `Withdraw ${publishedDoc.publicTitle}?` });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(peek).toBeVisible();
+  expect(withdrawAttempts).toBe(0);
+  await expect(peekMenu).toBeFocused();
+
+  // Confirm withdrawal from the peek footer menu -> footer menu disappears and focus stays inside the open peek.
+  await peekMenu.click();
+  await page.getByRole("menuitem", { name: "Withdraw document", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Withdraw document", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(notifications(page)).toContainText("Document withdrawn");
+  await expect(peek).toBeVisible();
+  await expect(peekMenu).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: publishedDoc.publicTitle, level: 2 })).toBeFocused();
+  expect(await peek.evaluate((node) => node.contains(document.activeElement))).toBe(true);
 });
 
 test("toggles the read-only subprocessor list on and off with confirm dialog", async ({ page }) => {
