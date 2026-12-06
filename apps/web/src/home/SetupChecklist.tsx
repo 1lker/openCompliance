@@ -61,7 +61,7 @@ const stepWords: Record<StepKey, { counted: string; none: string }> = {
 };
 
 /** The steps a framework judges: with none active they wait for one. */
-const frameworkSteps: ReadonlySet<StepKey> = new Set(["requirements_mapped", "policies_in_force", "evidence_collected"]);
+const frameworkSteps: ReadonlySet<StepKey> = new Set<StepKey>(["requirements_mapped", "policies_in_force", "evidence_collected"]);
 
 type Action = { label: string; view: WorkspaceView; href: string };
 
@@ -168,7 +168,7 @@ function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: 
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{otherRole[action.view] ?? "An operator with access to it does this."}</Text>
-    : <Link href={action.href} hasUnderline aria-describedby={headingId}>{action.label}</Link>);
+    : <Link href={action.href} hasUnderline>{action.label}</Link>);
   return (
     <li aria-labelledby={headingId}>
       {narrow ? (
