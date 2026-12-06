@@ -14,19 +14,21 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
+import { personName } from "../ui/personName";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { AUDIT_STATUS_LABELS } from "./constants";
-import { internalAuditDetailQuery, internalAuditsQuery } from "./queries";
+import { governanceKeys, internalAuditDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, internalAuditHref, type GovernanceRoute } from "./route";
 import { AuditStatusText } from "./StatusBadges";
+import { listInternalAudits } from "./transport";
 import type { InternalAudit, InternalAuditStatus } from "./types";
 
 const STATUS_OPTIONS = [
@@ -36,6 +38,13 @@ const STATUS_OPTIONS = [
     label: AUDIT_STATUS_LABELS[value],
   })),
 ];
+
+function matchesAudit(audit: InternalAudit, term: string): boolean {
+  const auditorText = audit.auditor ? personName(audit.auditor) : audit.auditorName;
+  return audit.title.toLowerCase().includes(term)
+    || auditorText.toLowerCase().includes(term)
+    || audit.scope.toLowerCase().includes(term);
+}
 
 function AuditPeek({
   access,
@@ -81,7 +90,7 @@ function AuditPeek({
               onOpenFull(audit.id);
             }}
           />
-          {operator && (
+          {operator && audit.status !== "completed" && (
             <Button label="Revise audit" variant="primary" onClick={() => onRevise(audit.id)} />
           )}
         </>
@@ -111,7 +120,7 @@ function AuditPeek({
               description={audit.independenceConflictReason ?? undefined}
             />
           )}
-          <MetadataList>
+          <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Auditor">
               {audit.auditor ? <Person person={audit.auditor} inline /> : <Text>{audit.auditorName}</Text>}
             </MetadataListItem>
@@ -177,30 +186,30 @@ export default function InternalAuditsSection({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const listQuery = useQuery(internalAuditsQuery(access, route.status, route.before));
-  useEffect(() => {
-    const err = listQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [listQuery.error, onAccessChange]);
-
-  const page = listQuery.data;
-  const filtered = useMemo(() => {
-    const audits = page?.audits ?? [];
-    const term = route.q.trim().toLowerCase();
-    if (!term) return audits;
-    return audits.filter((audit) => (
-      audit.title.toLowerCase().includes(term)
-      || audit.auditorName.toLowerCase().includes(term)
-      || audit.scope.toLowerCase().includes(term)
-    ));
-  }, [page?.audits, route.q]);
+  const queryKey = useMemo(() => governanceKeys.auditList(access, route.status), [access, route.status]);
+  const readPage = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listInternalAudits(access, { status: route.status, before }, signal).then((page) => ({
+        items: page.audits,
+        nextBefore: page.nextBefore,
+        total: page.total,
+      })),
+    [access, route.status],
+  );
+  const list = useGovernancePagedList({
+    queryKey,
+    readPage,
+    pageNumber: route.page,
+    searchTerm: route.q,
+    matches: matchesAudit,
+    onAccessChange,
+  });
 
   const peekId = route.peek?.kind === "audit" ? route.peek.id : null;
-  const pageNumber = route.before ? 2 : 1;
 
   function openRow(audit: InternalAudit) {
     if (narrow) {
-      onNavigate({ auditId: audit.id, peek: null, tab: null });
+      onNavigate({ auditId: audit.id, revision: null, engagementId: null, peek: null, tab: null });
     } else {
       onNavigate({ peek: { kind: "audit", id: audit.id } });
     }
@@ -224,7 +233,7 @@ export default function InternalAuditsSection({
             </Link>
             <Text type="supporting" color="secondary" className="oc-facts-line">
               <Fact>IA-{audit.id}</Fact>
-              <Fact>{audit.auditor?.displayName ?? audit.auditorName}</Fact>
+              <Fact>{audit.auditor ? personName(audit.auditor) : audit.auditorName}</Fact>
               <Fact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</Fact>
             </Text>
             <HStack gap={3} vAlign="center" wrap="wrap">
@@ -237,7 +246,7 @@ export default function InternalAuditsSection({
                 <DueText
                   date={audit.plannedDate}
                   state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-                  prefix="Planned"
+                  prefix={audit.status === "planned" ? undefined : "Planned"}
                 />
               )}
             </HStack>
@@ -263,7 +272,6 @@ export default function InternalAuditsSection({
               </Link>
               <Text type="supporting" color="secondary" className="oc-facts-line">
                 <Fact>IA-{audit.id}</Fact>
-                <Fact>Revision {audit.revision}</Fact>
                 <Fact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</Fact>
                 {audit.independenceConflictControlIds.length > 0 && <Fact>Independence acknowledged</Fact>}
               </Text>
@@ -304,6 +312,13 @@ export default function InternalAuditsSection({
       ];
 
   const hasFilters = Boolean(route.status || route.q.trim());
+  const statusSummary = !list.loaded
+    ? "Loading internal audits"
+    : list.isDraining
+      ? (list.isSearching ? "Searching internal audits" : "Loading internal audit page")
+      : list.totalCount > list.items.length && list.rangeStart > 0
+        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits · newest first`
+        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"} · newest first`;
 
   return (
     <VStack gap={4}>
@@ -314,90 +329,101 @@ export default function InternalAuditsSection({
           placeholder="Search audits or auditors"
           type="search"
           value={route.q}
-          onChange={(q) => onNavigate({ q, before: null }, true)}
-          width={narrow ? "100%" : "min(100%, 20rem)"}
+          onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Selector
           label="Status"
           isLabelHidden
           options={STATUS_OPTIONS}
           value={route.status}
-          onChange={(value) => onNavigate({ status: value ?? "", before: null }, true)}
-          width={narrow ? "100%" : "12rem"}
+          onChange={(value) => onNavigate({ status: value ?? "", page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-          {page
-            ? `Showing ${filtered.length} ${filtered.length === 1 ? "audit" : "audits"} · newest first`
-            : "Loading internal audits"}
+          {statusSummary}
         </Text>
       </HStack>
 
-      {listQuery.isError && (
+      {list.status === "unavailable" ? (
         <Banner
-          status="error"
+          status="warning"
           role="alert"
-          title="Internal audits could not be loaded"
-          description={page ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
+          title="Internal audits are not available in this workspace"
         />
-      )}
-
-      {!page && listQuery.isLoading ? (
-        <VStack gap={2} role="status" aria-busy="true" aria-label="Loading internal audits">
-          {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-        </VStack>
-      ) : filtered.length > 0 ? (
-        <VStack gap={3}>
-          <Table
-            aria-label="Internal audits"
-            aria-busy={listQuery.isFetching}
-            data={filtered}
-            idKey="id"
-            columns={columns}
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
-          />
-          {(route.before || page?.nextBefore) && (
-            <Pagination
-              variant="none"
-              label="Internal audit pages"
-              page={pageNumber}
-              hasMore={Boolean(page?.nextBefore)}
-              onChange={() => undefined}
-              getPageHref={(target) => governanceHref({
-                section: "audits",
-                status: route.status,
-                q: route.q,
-                before: target < pageNumber ? null : (page?.nextBefore ?? null),
-              })}
+      ) : (
+        <>
+          {list.status === "error" && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Internal audits could not be loaded"
+              description={list.loaded ? "Showing the last loaded list." : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
           )}
-        </VStack>
-      ) : page && hasFilters ? (
-        <EmptyState
-          headingLevel={2}
-          title="No internal audits match"
-          description="Change or clear the filters to see more audits."
-          actions={
-            <Button
-              label="Clear filters"
-              variant="secondary"
-              onClick={() => onNavigate({ status: "", q: "", before: null }, true)}
+
+          {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
+            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading internal audits">
+              {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+            </VStack>
+          ) : list.items.length > 0 ? (
+            <VStack gap={3}>
+              <Table
+                aria-label="Internal audits"
+                aria-busy={list.busy}
+                data={list.items}
+                idKey="id"
+                columns={columns}
+                density="compact"
+                dividers="rows"
+                hasHover
+                verticalAlign="middle"
+              />
+              {(route.page > 1 || list.hasMore) && (
+                <Pagination
+                  variant="none"
+                  label="Internal audit pages"
+                  page={route.page}
+                  hasMore={list.hasMore}
+                  isDisabled={list.busy}
+                  onChange={(target) => onNavigate({ page: target })}
+                />
+              )}
+            </VStack>
+          ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title="No internal audits on this page"
+              description="The register changed since this page was read."
+              actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
             />
-          }
-        />
-      ) : page ? (
-        <EmptyState
-          headingLevel={2}
-          title="No internal audits recorded"
-          description={operator
-            ? "Plan your first internal audit to record scope, criteria, auditor independence, and findings."
-            : "Internal audits selected in your audit engagements appear here."}
-          actions={operator ? <Button label="Plan internal audit" variant="secondary" onClick={onPlanAudit} /> : undefined}
-        />
-      ) : null}
+          ) : list.loaded && hasFilters ? (
+            <EmptyState
+              headingLevel={2}
+              title="No internal audits match"
+              description="Change or clear the filters to see more audits."
+              actions={
+                <Button
+                  label="Clear filters"
+                  variant="secondary"
+                  onClick={() => onNavigate({ status: "", q: "", page: 1, before: null }, true)}
+                />
+              }
+            />
+          ) : list.loaded ? (
+            <EmptyState
+              headingLevel={2}
+              title="No internal audits recorded"
+              description={operator
+                ? "Plan your first internal audit to record scope, criteria, auditor independence, and findings."
+                : "Internal audits selected in your audit engagements appear here."}
+              actions={operator ? <Button label="Plan internal audit" variant="secondary" onClick={onPlanAudit} /> : undefined}
+            />
+          ) : null}
+        </>
+      )}
 
       {peekId && (
         <AuditPeek
@@ -405,7 +431,7 @@ export default function InternalAuditsSection({
           auditId={peekId}
           operator={operator}
           onClose={() => onNavigate({ peek: null })}
-          onOpenFull={(id) => onNavigate({ auditId: id, peek: null, tab: null })}
+          onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
           onRevise={(id) => {
             onNavigate({ peek: null }, true);
             onReviseAudit(id);

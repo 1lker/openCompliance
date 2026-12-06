@@ -13,6 +13,12 @@ import type {
 export const INTERNAL_AUDITS_DESCRIPTION =
   "Internal audits, management reviews and corrective actions for your compliance program.";
 
+/** Shared field length and selection caps matching backend governance & control_register limits. */
+export const GOVERNANCE_TITLE_MAX = 160;
+export const GOVERNANCE_TEXT_MAX = 2000;
+export const GOVERNANCE_CLAUSE_REF_MAX = 64;
+export const GOVERNANCE_MAX_SELECTIONS = 50;
+
 export const AUDIT_STATUS_LABELS: Record<InternalAuditStatus, string> = {
   planned: "Planned",
   in_progress: "In progress",

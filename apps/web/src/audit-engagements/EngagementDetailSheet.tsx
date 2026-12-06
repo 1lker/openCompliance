@@ -10,12 +10,15 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
-import { engagementNonconformitiesQuery, governanceKeys } from "../internal-audits/queries";
+import { setupChecklistKeys } from "../home/setupChecklist";
+import { governanceKeys, useEveryGovernanceRecord } from "../internal-audits/queries";
 import { nonconformityHref } from "../internal-audits/route";
+import { listNonconformities } from "../internal-audits/transport";
+import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -194,17 +197,27 @@ export function EngagementDetailSheet({
     () => feedbackEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
     [feedbackEntries],
   );
-  const engagementNonconformities = useQuery({
-    ...engagementNonconformitiesQuery(access, engagementId, access.role === "operator" && hasExceptionDispositions),
-    retry: false,
-  });
+  const readEngagementNonconformities = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listNonconformities(access, { auditEngagementId: engagementId, before }, signal).then((page) => ({
+        items: page.nonconformities,
+        nextBefore: page.nextBefore,
+      })),
+    [access, engagementId],
+  );
+  const engagementNonconformities = useEveryGovernanceRecord(
+    governanceKeys.engagementNonconformities(access, engagementId),
+    readEngagementNonconformities,
+    onAuthFailure,
+    access.role === "operator" && hasExceptionDispositions,
+  );
   const nonconformitiesByFeedbackId = useMemo(() => {
     const map = new Map<string, string>();
-    for (const nc of engagementNonconformities.data?.nonconformities ?? []) {
+    for (const nc of engagementNonconformities.items) {
       if (nc.auditFeedbackId) map.set(nc.auditFeedbackId, nc.id);
     }
     return map;
-  }, [engagementNonconformities.data]);
+  }, [engagementNonconformities.items]);
 
   useEffect(() => {
     if (!focusHeadingOnLoad || detailLoading || !detail) return;
@@ -595,6 +608,7 @@ export function EngagementDetailSheet({
 
       {canReadPinned && (
         <PinnedGovernanceRecords
+          engagementId={engagement.id}
           internalAudits={detail.internalAudits ?? []}
           managementReviews={detail.managementReviews ?? []}
           nonconformities={detail.nonconformities ?? []}
@@ -778,8 +792,13 @@ export function EngagementDetailSheet({
           selectionLabel={formatSelectionLabel(raisingException.selection, titles)}
           onCreated={(created) => {
             setRaisingException(null);
-            void queryClient.invalidateQueries({ queryKey: governanceKeys.engagementNonconformities(access, engagement.id) });
-            void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformities(access) });
+            void queryClient.invalidateQueries({
+              queryKey: governanceKeys.engagementNonconformities(access, engagement.id),
+              exact: true,
+            });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+            void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
+            void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
             toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });
           }}
           onClose={() => setRaisingException(null)}

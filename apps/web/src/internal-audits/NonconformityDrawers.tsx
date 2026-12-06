@@ -1,27 +1,33 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
-import { listControls, type Control } from "../controls/transport";
+import { listControls } from "../controls/transport";
+import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import type { PersonRecord } from "../ui/Person";
 import {
   defaultDueDateForSeverity,
+  GOVERNANCE_TEXT_MAX,
+  GOVERNANCE_TITLE_MAX,
   NONCONFORMITY_SOURCE_LABELS,
   REMEDIATION_DEFAULT_DAYS,
   SEVERITY_LABELS,
   todayUtcDate,
 } from "./constants";
+import { governanceKeys, useEveryGovernanceRecord } from "./queries";
 import { createNonconformity, recordEffectivenessReview, reviseNonconformity } from "./transport";
 import {
   GovernanceApiError,
@@ -85,6 +91,7 @@ export function NonconformityFormDrawer({
   access,
   existing,
   seed,
+  canManageProgram = true,
   onSaved,
   onClose,
   onAccessChange,
@@ -92,52 +99,69 @@ export function NonconformityFormDrawer({
   access: WorkspaceAccess;
   existing: NonconformityDetail | null;
   seed?: NonconformitySeed | null;
+  canManageProgram?: boolean;
   onSaved: (detail: NonconformityDetail, message: string) => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const nc = existing?.nonconformity;
-  const initialDiscovered = nc?.discoveredOn ?? todayUtcDate();
-  const initialSeverity: Severity = nc?.severity ?? "medium";
-  const initialDefaultDue = defaultDueDateForSeverity(initialDiscovered, initialSeverity);
+  const [initial] = useState(() => {
+    const discovered = nc?.discoveredOn ?? todayUtcDate();
+    const initialSev: Severity = nc?.severity ?? "medium";
+    const defaultDue = nc?.defaultDueOn || defaultDueDateForSeverity(discovered, initialSev);
+    return {
+      sourceKind: (nc?.sourceKind ?? seed?.sourceKind ?? "internal_audit") as NonconformitySourceKind,
+      title: nc?.title ?? seed?.title ?? "",
+      description: nc?.description ?? seed?.description ?? "",
+      severity: initialSev,
+      discoveredOn: discovered,
+      ownerMemberId: nc?.ownerMemberId ?? "",
+      dueOn: nc?.dueOn ?? defaultDue,
+      dueReason: nc?.dueReason ?? "",
+      status: (nc?.status === "action_completed" ? "action_completed" : "open") as "open" | "action_completed",
+      controlId: nc?.controlId ?? seed?.controlId ?? "",
+      correction: nc?.correction ?? "",
+      rootCause: nc?.rootCause ?? "",
+      correctiveAction: nc?.correctiveAction ?? "",
+    };
+  });
 
-  const [sourceKind, setSourceKind] = useState<NonconformitySourceKind>(
-    nc?.sourceKind ?? seed?.sourceKind ?? "internal_audit",
-  );
-  const [title, setTitle] = useState(nc?.title ?? seed?.title ?? "");
-  const [description, setDescription] = useState(nc?.description ?? seed?.description ?? "");
-  const [severity, setSeverity] = useState<Severity>(initialSeverity);
-  const [discoveredOn, setDiscoveredOn] = useState(initialDiscovered);
-  const [ownerMemberId, setOwnerMemberId] = useState(nc?.ownerMemberId ?? "");
-  const [dueOn, setDueOn] = useState(nc?.dueOn ?? initialDefaultDue);
+  const [sourceKind, setSourceKind] = useState<NonconformitySourceKind>(initial.sourceKind);
+  const [title, setTitle] = useState(initial.title);
+  const [description, setDescription] = useState(initial.description);
+  const [severity, setSeverity] = useState<Severity>(initial.severity);
+  const [discoveredOn, setDiscoveredOn] = useState(initial.discoveredOn);
+  const [ownerMemberId, setOwnerMemberId] = useState(initial.ownerMemberId);
+  const [dueOn, setDueOn] = useState(initial.dueOn);
   const [dueCustomized, setDueCustomized] = useState(Boolean(nc && nc.dueReason));
-  const [dueReason, setDueReason] = useState(nc?.dueReason ?? "");
-  const [status, setStatus] = useState<"open" | "action_completed">(
-    nc?.status === "action_completed" ? "action_completed" : "open",
-  );
-  const [controlId, setControlId] = useState(nc?.controlId ?? seed?.controlId ?? "");
-  const [correction, setCorrection] = useState(nc?.correction ?? "");
-  const [rootCause, setRootCause] = useState(nc?.rootCause ?? "");
-  const [correctiveAction, setCorrectiveAction] = useState(nc?.correctiveAction ?? "");
-  const [controls, setControls] = useState<Control[]>([]);
+  const [dueReason, setDueReason] = useState(initial.dueReason);
+  const [status, setStatus] = useState<"open" | "action_completed">(initial.status);
+  const [controlId, setControlId] = useState(initial.controlId);
+  const [correction, setCorrection] = useState(initial.correction);
+  const [rootCause, setRootCause] = useState(initial.rootCause);
+  const [correctiveAction, setCorrectiveAction] = useState(initial.correctiveAction);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId("nc"));
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]))
-      .then((page) => {
-        if (!controller.signal.aborted) setControls(page.controls);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [access]);
+  const readControls = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listControls(access, before, signal).then((page) => ({ items: page.controls, nextBefore: page.nextBefore })),
+    [access],
+  );
+  const controlsQuery = useEveryGovernanceRecord(
+    governanceKeys.selectorControls(access),
+    readControls,
+    onAccessChange,
+    canManageProgram,
+  );
 
-  const computedDefaultDue = defaultDueDateForSeverity(discoveredOn, severity);
-  const needsDueReason = !existing && dueOn !== computedDefaultDue;
+  const computedDefaultDue = existing && nc?.defaultDueOn
+    ? nc.defaultDueOn
+    : defaultDueDateForSeverity(discoveredOn, severity);
+  const needsDueReason = ISO_DATE.test(dueOn) && dueOn !== computedDefaultDue;
 
   function handleSeverityChange(next: Severity) {
     setSeverity(next);
@@ -164,32 +188,37 @@ export function NonconformityFormDrawer({
     if (nc?.controlId && nc.controlTitle) {
       map.set(nc.controlId, { value: nc.controlId, label: nc.controlTitle });
     }
-    for (const control of controls) {
+    for (const control of controlsQuery.items) {
       map.set(control.id, { value: control.id, label: control.title });
     }
     return [...map.values()];
-  }, [controls, nc?.controlId, nc?.controlTitle]);
+  }, [controlsQuery.items, nc?.controlId, nc?.controlTitle]);
 
   const missing = (() => {
     if (!title.trim()) return "Enter a title.";
+    if (title.trim().length > GOVERNANCE_TITLE_MAX) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!description.trim()) return "Describe the nonconformity.";
     if (!ownerMemberId) return "Choose an owner.";
     if (!ISO_DATE.test(dueOn)) return "Choose a due date.";
-    if (needsDueReason && !dueReason.trim()) return "Enter a reason for overriding the default due date.";
+    if (canManageProgram && needsDueReason && !dueReason.trim()) {
+      return "Enter a reason for overriding the default due date.";
+    }
     return null;
   })();
 
-  const isDirty = existing
-    ? title !== nc?.title
-      || description !== nc?.description
-      || ownerMemberId !== nc?.ownerMemberId
-      || dueOn !== nc?.dueOn
-      || dueReason !== (nc?.dueReason ?? "")
-      || status !== (nc?.status === "action_completed" ? "action_completed" : "open")
-      || correction !== (nc?.correction ?? "")
-      || rootCause !== (nc?.rootCause ?? "")
-      || correctiveAction !== (nc?.correctiveAction ?? "")
-    : Boolean(title || description || ownerMemberId || correction || rootCause || correctiveAction);
+  const isDirty = sourceKind !== initial.sourceKind
+    || title !== initial.title
+    || description !== initial.description
+    || severity !== initial.severity
+    || discoveredOn !== initial.discoveredOn
+    || ownerMemberId !== initial.ownerMemberId
+    || dueOn !== initial.dueOn
+    || dueReason !== initial.dueReason
+    || status !== initial.status
+    || controlId !== initial.controlId
+    || correction !== initial.correction
+    || rootCause !== initial.rootCause
+    || correctiveAction !== initial.correctiveAction;
 
   async function submit() {
     if (missing || busy) return;
@@ -197,7 +226,8 @@ export function NonconformityFormDrawer({
     controllerRef.current = controller;
     setBusy(true);
     setError("");
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
+    const resolvedDueReason = needsDueReason ? dueReason.trim() || null : null;
     try {
       const saved = existing && nc
         ? await reviseNonconformity(
@@ -212,7 +242,7 @@ export function NonconformityFormDrawer({
               correctiveAction: correctiveAction.trim() || null,
               ownerMemberId,
               dueOn,
-              dueReason: dueReason.trim() || null,
+              dueReason: resolvedDueReason,
               controlId: controlId || null,
               status,
             },
@@ -231,8 +261,8 @@ export function NonconformityFormDrawer({
               severity,
               ownerMemberId,
               discoveredOn,
-              dueOn,
-              dueReason: dueReason.trim() || null,
+              ...(needsDueReason ? { dueOn } : {}),
+              dueReason: resolvedDueReason,
               controlId: controlId || null,
               ...(seed?.internalAuditId ? { internalAuditId: seed.internalAuditId } : {}),
               ...(seed?.internalAuditFindingId ? { internalAuditFindingId: seed.internalAuditFindingId } : {}),
@@ -250,6 +280,10 @@ export function NonconformityFormDrawer({
         return;
       }
       if (failure instanceof GovernanceApiError) {
+        if (failure.code === "due_reason_required") {
+          setError("Enter a reason for overriding the default due date.");
+          return;
+        }
         if (failure.code === "stale_revision") {
           setError("This corrective action changed since you opened it. Close this panel and refresh.");
           return;
@@ -303,13 +337,19 @@ export function NonconformityFormDrawer({
           width="100%"
         />
       )}
-      <TextInput label="Title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
+      <TextInput
+        label="Title"
+        value={title}
+        onChange={setTitle}
+        isDisabled={busy}
+        width="100%"
+      />
       <TextArea
         label="Nonconformity description"
         value={description}
         onChange={setDescription}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy}
       />
       {existing ? (
@@ -348,58 +388,74 @@ export function NonconformityFormDrawer({
           />
         </>
       )}
-      <PersonPicker
-        access={access}
-        role="operator"
-        label="Owner"
-        description="Responsible for carrying out the corrective action. A different person must verify effectiveness."
-        value={ownerMemberId}
-        onChange={setOwnerMemberId}
-        knownPeople={knownPeople}
-        onAuthFailure={onAccessChange}
-        isRequired
-        isDisabled={busy}
-      />
-      <DateField
-        label="Due date (UTC)"
-        description={existing
-          ? "Target completion date."
-          : `Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity is ${formatDate(computedDefaultDue)}.`}
-        value={toDateValue(dueOn)}
-        onChange={(value) => {
-          setDueCustomized(true);
-          setDueOn(value ?? "");
-        }}
-        isDisabled={busy}
-        width="100%"
-      />
-      {(needsDueReason || dueReason.trim() !== "") && (
-        <TextArea
-          label="Reason for due date override"
-          value={dueReason}
-          onChange={setDueReason}
-          rows={2}
-          maxLength={2000}
-          isOptional={!needsDueReason}
-          isDisabled={busy}
-        />
-      )}
-      <Selector
-        label="Related control"
-        options={controlOptions}
-        value={controlId}
-        onChange={(value) => setControlId(value ?? "")}
-        isOptional
-        isDisabled={busy}
-        width="100%"
-      />
+      {canManageProgram ? (
+        <>
+          <PersonPicker
+            access={access}
+            role="operator"
+            label="Owner"
+            description="Responsible for carrying out the corrective action. A different person must verify effectiveness."
+            value={ownerMemberId}
+            onChange={setOwnerMemberId}
+            knownPeople={knownPeople}
+            onAuthFailure={onAccessChange}
+            isRequired
+            isDisabled={busy}
+          />
+          <DateField
+            label="Due date (UTC)"
+            description={`Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity is ${formatDate(computedDefaultDue)}.`}
+            value={toDateValue(dueOn)}
+            onChange={(value) => {
+              setDueCustomized(true);
+              setDueOn(value ?? "");
+            }}
+            isDisabled={busy}
+            width="100%"
+          />
+          {(needsDueReason || dueReason.trim() !== "") && (
+            <TextArea
+              label="Reason for due date override"
+              value={dueReason}
+              onChange={setDueReason}
+              rows={2}
+              maxLength={GOVERNANCE_TEXT_MAX}
+              isOptional={!needsDueReason}
+              isDisabled={busy}
+            />
+          )}
+          <Selector
+            label="Related control"
+            options={controlOptions}
+            value={controlId}
+            onChange={(value) => setControlId(value ?? "")}
+            isOptional
+            isDisabled={busy}
+            width="100%"
+          />
+        </>
+      ) : nc ? (
+        <MetadataList orientation="horizontal" columns="multi" label={{ position: "top" }}>
+          <MetadataListItem label="Owner">
+            <Person person={nc.owner} inline />
+          </MetadataListItem>
+          <MetadataListItem label="Due date">
+            <DateText value={nc.dueOn} />
+          </MetadataListItem>
+          {nc.controlId && (
+            <MetadataListItem label="Related control">
+              <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
+            </MetadataListItem>
+          )}
+        </MetadataList>
+      ) : null}
       <TextArea
         label="Immediate correction (containment)"
         description="Action taken to contain or fix the immediate symptom."
         value={correction}
         onChange={setCorrection}
         rows={2}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isOptional
         isDisabled={busy}
       />
@@ -409,7 +465,7 @@ export function NonconformityFormDrawer({
         value={rootCause}
         onChange={setRootCause}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isOptional
         isDisabled={busy}
       />
@@ -419,7 +475,7 @@ export function NonconformityFormDrawer({
         value={correctiveAction}
         onChange={setCorrectiveAction}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isOptional
         isDisabled={busy}
       />
@@ -446,7 +502,8 @@ export function EffectivenessReviewDrawer({
 }) {
   const nc = detail.nonconformity;
   const isSameAsOwner = access.memberId === nc.ownerMemberId;
-  const [reviewedOn, setReviewedOn] = useState(todayUtcDate());
+  const initialReviewedOnRef = useRef(todayUtcDate());
+  const [reviewedOn, setReviewedOn] = useState(initialReviewedOnRef.current);
   const [outcome, setOutcome] = useState<EffectivenessOutcome>("effective");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -466,6 +523,10 @@ export function EffectivenessReviewDrawer({
           ? "Describe the evidence verified during this effectiveness review."
           : null;
 
+  const isDirty = reviewedOn !== initialReviewedOnRef.current
+    || outcome !== "effective"
+    || notes !== "";
+
   async function submit() {
     if (missing || busy) return;
     const controller = new AbortController();
@@ -478,7 +539,7 @@ export function EffectivenessReviewDrawer({
         nc.id,
         { reviewedOn, outcome, notes: notes.trim() },
         requestIdRef.current,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("eff");
@@ -523,7 +584,7 @@ export function EffectivenessReviewDrawer({
       onSubmit={() => void submit()}
       submitLabel={outcome === "effective" ? "Verify and close" : "Record review"}
       isSubmitting={busy}
-      isDirty={Boolean(notes)}
+      isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
@@ -560,7 +621,7 @@ export function EffectivenessReviewDrawer({
         value={notes}
         onChange={setNotes}
         rows={4}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy || isSameAsOwner}
       />
       <VStack gap={1}>

@@ -15,19 +15,34 @@ export type GovernanceRoute = {
   auditId: string | null;
   reviewId: string | null;
   nonconformityId: string | null;
+  revision: number | null;
+  engagementId: string | null;
   peek: PeekTarget | null;
   tab: string | null;
   status: string;
   source: string;
   q: string;
+  page: number;
   before: string | null;
   createKind: string | null;
+};
+
+export type RecordHrefOptions<Tab extends string> = {
+  tab?: Tab;
+  revision?: number;
+  engagementId?: string;
 };
 
 const SECTIONS: readonly GovernanceSection[] = ["audits", "reviews", "corrective-actions"];
 
 function parseSection(raw: string | null): GovernanceSection {
   return SECTIONS.includes(raw as GovernanceSection) ? (raw as GovernanceSection) : "audits";
+}
+
+function parsePositiveInt(raw: string | null): number | null {
+  if (!raw || !/^[1-9][0-9]*$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function parsePeek(raw: string | null): PeekTarget | null {
@@ -55,16 +70,20 @@ export function parseGovernanceRoute(search: string): GovernanceRoute {
       : auditId
         ? "audits"
         : parseSection(params.get("section"));
+  const rawEngagementId = params.get("engagementId")?.trim() ?? "";
   return {
     section,
     auditId,
     reviewId,
     nonconformityId,
+    revision: parsePositiveInt(params.get("revision")),
+    engagementId: rawEngagementId || null,
     peek: parsePeek(params.get("peek")),
     tab: params.get("tab"),
     status: params.get("status") ?? "",
     source: params.get("source") ?? "",
     q: params.get("q") ?? "",
+    page: parsePositiveInt(params.get("page")) ?? 1,
     before: params.get("before"),
     createKind: params.get("new"),
   };
@@ -74,16 +93,22 @@ export function buildGovernanceSearch(route: GovernanceRoute): string {
   const params = new URLSearchParams({ view: "internal-audits" });
   if (route.auditId) {
     params.set("audit", route.auditId);
+    if (route.revision !== null) params.set("revision", String(route.revision));
+    if (route.engagementId) params.set("engagementId", route.engagementId);
     if (route.tab && route.tab !== "overview") params.set("tab", route.tab);
     return `?${params}`;
   }
   if (route.reviewId) {
     params.set("review", route.reviewId);
+    if (route.revision !== null) params.set("revision", String(route.revision));
+    if (route.engagementId) params.set("engagementId", route.engagementId);
     if (route.tab && route.tab !== "inputs") params.set("tab", route.tab);
     return `?${params}`;
   }
   if (route.nonconformityId) {
     params.set("nonconformity", route.nonconformityId);
+    if (route.revision !== null) params.set("revision", String(route.revision));
+    if (route.engagementId) params.set("engagementId", route.engagementId);
     if (route.tab && route.tab !== "details") params.set("tab", route.tab);
     return `?${params}`;
   }
@@ -91,7 +116,7 @@ export function buildGovernanceSearch(route: GovernanceRoute): string {
   if (route.status) params.set("status", route.status);
   if (route.source && route.section === "corrective-actions") params.set("source", route.source);
   if (route.q) params.set("q", route.q);
-  if (route.before) params.set("before", route.before);
+  if (route.page > 1) params.set("page", String(route.page));
   if (route.peek) params.set("peek", `${route.peek.kind}:${route.peek.id}`);
   if (route.createKind) params.set("new", route.createKind);
   return `?${params}`;
@@ -103,28 +128,47 @@ export function governanceHref(route: Partial<GovernanceRoute>): string {
     auditId: null,
     reviewId: null,
     nonconformityId: null,
+    revision: null,
+    engagementId: null,
     peek: null,
     tab: null,
     status: "",
     source: "",
     q: "",
+    page: 1,
     before: null,
     createKind: null,
     ...route,
   }));
 }
 
-export function internalAuditHref(id: string, tab?: AuditRecordTab): string {
-  return workspaceHref("internal-audits", tab && tab !== "overview" ? { audit: id, tab } : { audit: id });
+function buildRecordHref<Tab extends string>(
+  key: "audit" | "review" | "nonconformity",
+  id: string,
+  defaultTab: Tab,
+  tabOrOptions?: Tab | RecordHrefOptions<Tab>,
+): string {
+  const options: RecordHrefOptions<Tab> = typeof tabOrOptions === "string"
+    ? { tab: tabOrOptions }
+    : (tabOrOptions ?? {});
+  const params: Record<string, string> = { [key]: id };
+  if (options.revision !== undefined) params.revision = String(options.revision);
+  if (options.engagementId) params.engagementId = options.engagementId;
+  if (options.tab && options.tab !== defaultTab) params.tab = options.tab;
+  return workspaceHref("internal-audits", params);
 }
 
-export function managementReviewHref(id: string, tab?: ReviewRecordTab): string {
-  return workspaceHref("internal-audits", tab && tab !== "inputs" ? { review: id, tab } : { review: id });
+export function internalAuditHref(id: string, tabOrOptions?: AuditRecordTab | RecordHrefOptions<AuditRecordTab>): string {
+  return buildRecordHref("audit", id, "overview", tabOrOptions);
 }
 
-export function nonconformityHref(id: string, tab?: NonconformityRecordTab): string {
-  return workspaceHref(
-    "internal-audits",
-    tab && tab !== "details" ? { nonconformity: id, tab } : { nonconformity: id },
-  );
+export function managementReviewHref(id: string, tabOrOptions?: ReviewRecordTab | RecordHrefOptions<ReviewRecordTab>): string {
+  return buildRecordHref("review", id, "inputs", tabOrOptions);
+}
+
+export function nonconformityHref(
+  id: string,
+  tabOrOptions?: NonconformityRecordTab | RecordHrefOptions<NonconformityRecordTab>,
+): string {
+  return buildRecordHref("nonconformity", id, "details", tabOrOptions);
 }

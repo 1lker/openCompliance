@@ -2,7 +2,11 @@ import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } f
 import type { Statement } from "../applicability-statements/transport";
 import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
-import type { InternalAudit, ManagementReview, Nonconformity } from "../internal-audits/types";
+import type {
+  SelectedInternalAudit,
+  SelectedManagementReview,
+  SelectedNonconformity,
+} from "../internal-audits/types";
 import type { OptionalPeople } from "../people/personRecord";
 import type { RiskAcceptance } from "../risk-register/acceptance";
 import type { Risk } from "../risk-register/transport";
@@ -21,9 +25,9 @@ export type AuditEngagementDetail =
     githubWindowSample?: WindowSample;
     reviewSummary?: ReviewSummary;
     risks?: SelectedRisk[];
-    internalAudits?: InternalAudit[];
-    managementReviews?: ManagementReview[];
-    nonconformities?: Nonconformity[];
+    internalAudits?: SelectedInternalAudit[];
+    managementReviews?: SelectedManagementReview[];
+    nonconformities?: SelectedNonconformity[];
   };
 /**
  * A risk the engagement selected, as the detail reads it back: the risk at the revision it was selected, with the

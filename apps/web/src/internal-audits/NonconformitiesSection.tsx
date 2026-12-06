@@ -14,19 +14,21 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { Person } from "../ui/Person";
+import { NO_OWNER_LABEL, Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName } from "../ui/personName";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { NONCONFORMITY_SOURCE_LABELS, NONCONFORMITY_STATUS_LABELS, SEVERITY_LABELS } from "./constants";
-import { nonconformitiesQuery, nonconformityDetailQuery } from "./queries";
+import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
 import { NonconformityStatusText } from "./StatusBadges";
+import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
 
 const STATUS_OPTIONS = [
@@ -45,10 +47,20 @@ const SOURCE_OPTIONS = [
   })),
 ];
 
+function ownerLabel(nc: Nonconformity): string {
+  return nc.owner ? personName(nc.owner) : nc.ownerMemberId ? UNKNOWN_MEMBER_LABEL : NO_OWNER_LABEL;
+}
+
+function matchesNonconformity(nc: Nonconformity, term: string): boolean {
+  return nc.title.toLowerCase().includes(term)
+    || nc.description.toLowerCase().includes(term)
+    || ownerLabel(nc).toLowerCase().includes(term);
+}
+
 function NonconformityPeek({
   access,
   nonconformityId,
-  operator,
+  canManageProgram,
   onClose,
   onOpenFull,
   onReviewEffectiveness,
@@ -56,7 +68,7 @@ function NonconformityPeek({
 }: {
   access: WorkspaceAccess;
   nonconformityId: string;
-  operator: boolean;
+  canManageProgram: boolean;
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onReviewEffectiveness: (id: string) => void;
@@ -89,7 +101,7 @@ function NonconformityPeek({
               onOpenFull(nc.id);
             }}
           />
-          {operator && nc.status !== "closed" && (
+          {canManageProgram && nc.status !== "closed" && (
             <Button
               label="Record effectiveness review"
               variant="primary"
@@ -116,7 +128,7 @@ function NonconformityPeek({
       ) : detail && nc ? (
         <VStack gap={4}>
           <NonconformityStatusText status={nc.status} />
-          <MetadataList>
+          <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Source">
               <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
             </MetadataListItem>
@@ -168,7 +180,8 @@ function NonconformityPeek({
 export default function NonconformitiesSection({
   access,
   route,
-  operator,
+  canManageProgram,
+  canReadProgramRecords,
   onNavigate,
   onRecordNonconformity,
   onReviewEffectiveness,
@@ -176,37 +189,41 @@ export default function NonconformitiesSection({
 }: {
   access: WorkspaceAccess;
   route: GovernanceRoute;
-  operator: boolean;
+  canManageProgram: boolean;
+  canReadProgramRecords: boolean;
   onNavigate: (next: Partial<GovernanceRoute>, replace?: boolean) => void;
   onRecordNonconformity: () => void;
   onReviewEffectiveness: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const listQuery = useQuery(nonconformitiesQuery(access, route.status, route.source, route.before));
-  useEffect(() => {
-    const err = listQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [listQuery.error, onAccessChange]);
-
-  const page = listQuery.data;
-  const filtered = useMemo(() => {
-    const items = page?.nonconformities ?? [];
-    const term = route.q.trim().toLowerCase();
-    if (!term) return items;
-    return items.filter((item) => (
-      item.title.toLowerCase().includes(term)
-      || item.description.toLowerCase().includes(term)
-      || (item.owner?.displayName ?? "").toLowerCase().includes(term)
-    ));
-  }, [page?.nonconformities, route.q]);
+  const queryKey = useMemo(
+    () => governanceKeys.nonconformityList(access, route.status, route.source),
+    [access, route.status, route.source],
+  );
+  const readPage = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listNonconformities(access, { status: route.status, sourceKind: route.source, before }, signal).then((page) => ({
+        items: page.nonconformities,
+        nextBefore: page.nextBefore,
+        total: page.total,
+      })),
+    [access, route.status, route.source],
+  );
+  const list = useGovernancePagedList({
+    queryKey,
+    readPage,
+    pageNumber: route.page,
+    searchTerm: route.q,
+    matches: matchesNonconformity,
+    onAccessChange,
+  });
 
   const peekId = route.peek?.kind === "nonconformity" ? route.peek.id : null;
-  const pageNumber = route.before ? 2 : 1;
 
   function openRow(nc: Nonconformity) {
     if (narrow) {
-      onNavigate({ nonconformityId: nc.id, peek: null, tab: null });
+      onNavigate({ nonconformityId: nc.id, revision: null, engagementId: null, peek: null, tab: null });
     } else {
       onNavigate({ peek: { kind: "nonconformity", id: nc.id } });
     }
@@ -230,9 +247,8 @@ export default function NonconformitiesSection({
             </Link>
             <Text type="supporting" color="secondary" className="oc-facts-line">
               <Fact>NC-{nc.id}</Fact>
-              <Fact>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Fact>
               <Fact>{SEVERITY_LABELS[nc.severity]}</Fact>
-              <Fact>{nc.owner?.displayName ?? "No owner"}</Fact>
+              <Fact>{ownerLabel(nc)}</Fact>
             </Text>
             <HStack gap={3} vAlign="center" wrap="wrap">
               <NonconformityStatusText status={nc.status} />
@@ -293,6 +309,13 @@ export default function NonconformitiesSection({
       ];
 
   const hasFilters = Boolean(route.status || route.source || route.q.trim());
+  const statusSummary = !list.loaded
+    ? "Loading corrective actions"
+    : list.isDraining
+      ? (list.isSearching ? "Searching corrective actions" : "Loading corrective action page")
+      : list.totalCount > list.items.length && list.rangeStart > 0
+        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions · newest first`
+        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"} · newest first`;
 
   return (
     <VStack gap={4}>
@@ -303,107 +326,119 @@ export default function NonconformitiesSection({
           placeholder="Search nonconformities or owners"
           type="search"
           value={route.q}
-          onChange={(q) => onNavigate({ q, before: null }, true)}
-          width={narrow ? "100%" : "min(100%, 20rem)"}
+          onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Selector
           label="Status"
           isLabelHidden
           options={STATUS_OPTIONS}
           value={route.status}
-          onChange={(value) => onNavigate({ status: value ?? "", before: null }, true)}
-          width={narrow ? "100%" : "12rem"}
+          onChange={(value) => onNavigate({ status: value ?? "", page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Selector
           label="Source"
           isLabelHidden
           options={SOURCE_OPTIONS}
           value={route.source}
-          onChange={(value) => onNavigate({ source: value ?? "", before: null }, true)}
-          width={narrow ? "100%" : "13rem"}
+          onChange={(value) => onNavigate({ source: value ?? "", page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-          {page
-            ? `Showing ${filtered.length} ${filtered.length === 1 ? "corrective action" : "corrective actions"} · newest first`
-            : "Loading corrective actions"}
+          {statusSummary}
         </Text>
       </HStack>
 
-      {listQuery.isError && (
+      {list.status === "unavailable" ? (
         <Banner
-          status="error"
+          status="warning"
           role="alert"
-          title="Corrective actions could not be loaded"
-          description={page ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
+          title="Corrective actions are not available in this workspace"
         />
-      )}
-
-      {!page && listQuery.isLoading ? (
-        <VStack gap={2} role="status" aria-busy="true" aria-label="Loading corrective actions">
-          {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-        </VStack>
-      ) : filtered.length > 0 ? (
-        <VStack gap={3}>
-          <Table
-            aria-label="Corrective actions"
-            aria-busy={listQuery.isFetching}
-            data={filtered}
-            idKey="id"
-            columns={columns}
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
-          />
-          {(route.before || page?.nextBefore) && (
-            <Pagination
-              variant="none"
-              label="Corrective action pages"
-              page={pageNumber}
-              hasMore={Boolean(page?.nextBefore)}
-              onChange={() => undefined}
-              getPageHref={(target) => governanceHref({
-                section: "corrective-actions",
-                status: route.status,
-                source: route.source,
-                q: route.q,
-                before: target < pageNumber ? null : (page?.nextBefore ?? null),
-              })}
+      ) : (
+        <>
+          {list.status === "error" && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Corrective actions could not be loaded"
+              description={list.loaded ? "Showing the last loaded list." : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
           )}
-        </VStack>
-      ) : page && hasFilters ? (
-        <EmptyState
-          headingLevel={2}
-          title="No corrective actions match"
-          description="Change or clear the filters to see more corrective actions."
-          actions={
-            <Button
-              label="Clear filters"
-              variant="secondary"
-              onClick={() => onNavigate({ status: "", source: "", q: "", before: null }, true)}
+
+          {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
+            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading corrective actions">
+              {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+            </VStack>
+          ) : list.items.length > 0 ? (
+            <VStack gap={3}>
+              <Table
+                aria-label="Corrective actions"
+                aria-busy={list.busy}
+                data={list.items}
+                idKey="id"
+                columns={columns}
+                density="compact"
+                dividers="rows"
+                hasHover
+                verticalAlign="middle"
+              />
+              {(route.page > 1 || list.hasMore) && (
+                <Pagination
+                  variant="none"
+                  label="Corrective action pages"
+                  page={route.page}
+                  hasMore={list.hasMore}
+                  isDisabled={list.busy}
+                  onChange={(target) => onNavigate({ page: target })}
+                />
+              )}
+            </VStack>
+          ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title="No corrective actions on this page"
+              description="The register changed since this page was read."
+              actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
             />
-          }
-        />
-      ) : page ? (
-        <EmptyState
-          headingLevel={2}
-          title="No corrective actions recorded"
-          description={operator
-            ? "Record a nonconformity from an audit finding, engagement exception, incident, or failed check."
-            : "Corrective actions selected in your audit engagements appear here."}
-          actions={operator ? <Button label="Record nonconformity" variant="secondary" onClick={onRecordNonconformity} /> : undefined}
-        />
-      ) : null}
+          ) : list.loaded && hasFilters ? (
+            <EmptyState
+              headingLevel={2}
+              title="No corrective actions match"
+              description="Change or clear the filters to see more corrective actions."
+              actions={
+                <Button
+                  label="Clear filters"
+                  variant="secondary"
+                  onClick={() => onNavigate({ status: "", source: "", q: "", page: 1, before: null }, true)}
+                />
+              }
+            />
+          ) : list.loaded ? (
+            <EmptyState
+              headingLevel={2}
+              title="No corrective actions recorded"
+              description={canManageProgram
+                ? "Record a nonconformity from an audit finding, engagement exception, incident, or failed check."
+                : canReadProgramRecords
+                  ? "Corrective actions selected in your audit engagements appear here."
+                  : "Corrective actions assigned to you appear here."}
+              actions={canManageProgram ? <Button label="Record nonconformity" variant="secondary" onClick={onRecordNonconformity} /> : undefined}
+            />
+          ) : null}
+        </>
+      )}
 
       {peekId && (
         <NonconformityPeek
           access={access}
           nonconformityId={peekId}
-          operator={operator}
+          canManageProgram={canManageProgram}
           onClose={() => onNavigate({ peek: null })}
-          onOpenFull={(id) => onNavigate({ nonconformityId: id, peek: null, tab: null })}
+          onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
           onReviewEffectiveness={(id) => {
             onNavigate({ peek: null }, true);
             onReviewEffectiveness(id);

@@ -1,132 +1,288 @@
-import { queryOptions } from "@tanstack/react-query";
-import type { WorkspaceAccess } from "../api";
+import { queryOptions, type QueryKey } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
-import { bounded } from "../program-scope/useScopeRecords";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import type { ScopePage } from "../program-scope/transport";
+import { withRequestTimeout } from "../requestTimeout";
 import {
   listInternalAuditRevisions,
-  listInternalAudits,
   listManagementReviewRevisions,
-  listManagementReviews,
-  listNonconformities,
   listNonconformityRevisions,
   readGovernanceCadence,
   readInternalAudit,
   readManagementReview,
   readNonconformity,
 } from "./transport";
+import type { PinnedGovernanceRead } from "./types";
 
 /** Query keys of internal audits, management reviews and corrective actions, all scoped to the signed-in session. */
 export const governanceKeys = {
   all: (access: WorkspaceAccess) => ["governance", ...sessionScopeKey(access)] as const,
   cadence: (access: WorkspaceAccess) => [...governanceKeys.all(access), "cadence"] as const,
   audits: (access: WorkspaceAccess) => [...governanceKeys.all(access), "audits"] as const,
-  auditList: (access: WorkspaceAccess, status: string, before: string | null) =>
-    [...governanceKeys.audits(access), "list", status, before] as const,
-  auditDetail: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.audits(access), id] as const,
+  auditLists: (access: WorkspaceAccess) => [...governanceKeys.audits(access), "list"] as const,
+  auditList: (access: WorkspaceAccess, status: string) =>
+    [...governanceKeys.auditLists(access), status] as const,
+  auditDetail: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
+    pinned?.revision !== undefined || pinned?.engagementId
+      ? [...governanceKeys.audits(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
+      : [...governanceKeys.audits(access), "detail", id] as const,
   auditRevisions: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.audits(access), id, "revisions"] as const,
+    [...governanceKeys.audits(access), "revisions", id] as const,
   reviews: (access: WorkspaceAccess) => [...governanceKeys.all(access), "reviews"] as const,
-  reviewList: (access: WorkspaceAccess, status: string, before: string | null) =>
-    [...governanceKeys.reviews(access), "list", status, before] as const,
-  reviewDetail: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.reviews(access), id] as const,
+  reviewLists: (access: WorkspaceAccess) => [...governanceKeys.reviews(access), "list"] as const,
+  reviewList: (access: WorkspaceAccess, status: string) =>
+    [...governanceKeys.reviewLists(access), status] as const,
+  reviewDetail: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
+    pinned?.revision !== undefined || pinned?.engagementId
+      ? [...governanceKeys.reviews(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
+      : [...governanceKeys.reviews(access), "detail", id] as const,
   reviewRevisions: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.reviews(access), id, "revisions"] as const,
+    [...governanceKeys.reviews(access), "revisions", id] as const,
   nonconformities: (access: WorkspaceAccess) => [...governanceKeys.all(access), "nonconformities"] as const,
-  nonconformityList: (access: WorkspaceAccess, status: string, sourceKind: string, before: string | null) =>
-    [...governanceKeys.nonconformities(access), "list", status, sourceKind, before] as const,
+  nonconformityLists: (access: WorkspaceAccess) => [...governanceKeys.nonconformities(access), "list"] as const,
+  nonconformityList: (access: WorkspaceAccess, status: string, sourceKind: string) =>
+    [...governanceKeys.nonconformityLists(access), status, sourceKind] as const,
   engagementNonconformities: (access: WorkspaceAccess, engagementId: string) =>
     [...governanceKeys.nonconformities(access), "engagement", engagementId] as const,
-  nonconformityDetail: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.nonconformities(access), id] as const,
+  nonconformityDetail: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
+    pinned?.revision !== undefined || pinned?.engagementId
+      ? [...governanceKeys.nonconformities(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
+      : [...governanceKeys.nonconformities(access), "detail", id] as const,
   nonconformityRevisions: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.nonconformities(access), id, "revisions"] as const,
+    [...governanceKeys.nonconformities(access), "revisions", id] as const,
+  selectorControls: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "controls"] as const,
+  selectorScopeEntries: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "scope"] as const,
+  selectorAudits: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "audits"] as const,
+  selectorNonconformities: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "nonconformities"] as const,
 };
 
 export function cadenceQuery(access: WorkspaceAccess, enabled: boolean) {
   return queryOptions({
     queryKey: governanceKeys.cadence(access),
-    queryFn: ({ signal }) => readGovernanceCadence(access, bounded(signal)),
+    queryFn: ({ signal }) => readGovernanceCadence(access, withRequestTimeout(signal)),
     enabled,
   });
 }
 
-export function internalAuditsQuery(access: WorkspaceAccess, status: string, before: string | null) {
+export function internalAuditDetailQuery(access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) {
   return queryOptions({
-    queryKey: governanceKeys.auditList(access, status, before),
-    queryFn: ({ signal }) => listInternalAudits(access, { status, before }, bounded(signal)),
-  });
-}
-
-export function internalAuditDetailQuery(access: WorkspaceAccess, id: string) {
-  return queryOptions({
-    queryKey: governanceKeys.auditDetail(access, id),
-    queryFn: ({ signal }) => readInternalAudit(access, id, bounded(signal)),
+    queryKey: governanceKeys.auditDetail(access, id, pinned),
+    queryFn: ({ signal }) => readInternalAudit(access, id, withRequestTimeout(signal), pinned),
   });
 }
 
 export function internalAuditRevisionsQuery(access: WorkspaceAccess, id: string, enabled: boolean) {
   return queryOptions({
     queryKey: governanceKeys.auditRevisions(access, id),
-    queryFn: ({ signal }) => listInternalAuditRevisions(access, id, bounded(signal)),
+    queryFn: ({ signal }) => listInternalAuditRevisions(access, id, withRequestTimeout(signal)),
     enabled,
   });
 }
 
-export function managementReviewsQuery(access: WorkspaceAccess, status: string, before: string | null) {
+export function managementReviewDetailQuery(access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) {
   return queryOptions({
-    queryKey: governanceKeys.reviewList(access, status, before),
-    queryFn: ({ signal }) => listManagementReviews(access, { status, before }, bounded(signal)),
-  });
-}
-
-export function managementReviewDetailQuery(access: WorkspaceAccess, id: string) {
-  return queryOptions({
-    queryKey: governanceKeys.reviewDetail(access, id),
-    queryFn: ({ signal }) => readManagementReview(access, id, bounded(signal)),
+    queryKey: governanceKeys.reviewDetail(access, id, pinned),
+    queryFn: ({ signal }) => readManagementReview(access, id, withRequestTimeout(signal), pinned),
   });
 }
 
 export function managementReviewRevisionsQuery(access: WorkspaceAccess, id: string, enabled: boolean) {
   return queryOptions({
     queryKey: governanceKeys.reviewRevisions(access, id),
-    queryFn: ({ signal }) => listManagementReviewRevisions(access, id, bounded(signal)),
+    queryFn: ({ signal }) => listManagementReviewRevisions(access, id, withRequestTimeout(signal)),
     enabled,
   });
 }
 
-export function nonconformitiesQuery(
-  access: WorkspaceAccess,
-  status: string,
-  sourceKind: string,
-  before: string | null,
-) {
+export function nonconformityDetailQuery(access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) {
   return queryOptions({
-    queryKey: governanceKeys.nonconformityList(access, status, sourceKind, before),
-    queryFn: ({ signal }) => listNonconformities(access, { status, sourceKind, before }, bounded(signal)),
-  });
-}
-
-export function engagementNonconformitiesQuery(access: WorkspaceAccess, engagementId: string, enabled: boolean) {
-  return queryOptions({
-    queryKey: governanceKeys.engagementNonconformities(access, engagementId),
-    queryFn: ({ signal }) => listNonconformities(access, { auditEngagementId: engagementId }, bounded(signal)),
-    enabled,
-  });
-}
-
-export function nonconformityDetailQuery(access: WorkspaceAccess, id: string) {
-  return queryOptions({
-    queryKey: governanceKeys.nonconformityDetail(access, id),
-    queryFn: ({ signal }) => readNonconformity(access, id, bounded(signal)),
+    queryKey: governanceKeys.nonconformityDetail(access, id, pinned),
+    queryFn: ({ signal }) => readNonconformity(access, id, withRequestTimeout(signal), pinned),
   });
 }
 
 export function nonconformityRevisionsQuery(access: WorkspaceAccess, id: string, enabled: boolean) {
   return queryOptions({
     queryKey: governanceKeys.nonconformityRevisions(access, id),
-    queryFn: ({ signal }) => listNonconformityRevisions(access, id, bounded(signal)),
+    queryFn: ({ signal }) => listNonconformityRevisions(access, id, withRequestTimeout(signal)),
     enabled,
   });
+}
+
+export type GovernancePageResult<T> = {
+  items: T[];
+  nextBefore: string | null;
+  total: number;
+};
+
+type ListMeta = {
+  total: number | null;
+  pageSize: number | null;
+};
+
+const listMetaByKey = new Map<string, ListMeta>();
+
+function readCachedMeta(keyHash: string): ListMeta {
+  return listMetaByKey.get(keyHash) ?? { total: null, pageSize: null };
+}
+
+/**
+ * Cursor-paged governance register built on `usePagedRecordsQuery`.
+ * Infers page size from the server's non-terminal pages (no hardcoded page size), drains older cursor
+ * pages as needed to satisfy the requested page number or full-register search, and preserves real page
+ * numbers and exact totals for Astryx `Pagination`.
+ */
+export function useGovernancePagedList<T extends { id: string }>({
+  queryKey,
+  readPage,
+  pageNumber,
+  searchTerm,
+  matches,
+  onAccessChange,
+}: {
+  queryKey: QueryKey;
+  readPage: (before: string | null, signal: AbortSignal) => Promise<GovernancePageResult<T>>;
+  pageNumber: number;
+  searchTerm: string;
+  matches: (item: T, normalizedQuery: string) => boolean;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const keyHash = JSON.stringify(queryKey);
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
+  const [, setMetaVersion] = useState(0);
+
+  const handleAccessError = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      onAccessChangeRef.current(failure);
+    }
+  }, []);
+
+  const read = useCallback(
+    async (before: string | null, signal: AbortSignal): Promise<ScopePage<T>> => {
+      const page = await readPage(before, signal);
+      const current = readCachedMeta(keyHash);
+      const nextPageSize = page.nextBefore !== null && page.items.length > 0
+        ? (current.pageSize ?? page.items.length)
+        : current.pageSize;
+      listMetaByKey.set(keyHash, {
+        total: before === null ? page.total : (current.total ?? page.total),
+        pageSize: nextPageSize,
+      });
+      setMetaVersion((version) => version + 1);
+      return { items: page.items, nextBefore: page.nextBefore };
+    },
+    [keyHash, readPage],
+  );
+
+  const records = usePagedRecordsQuery<T>(queryKey, read, handleAccessError);
+  const loadedItems = records.page?.items ?? [];
+  const nextBefore = records.page?.nextBefore ?? null;
+  const meta = readCachedMeta(keyHash);
+  const pageSize = meta.pageSize ?? Math.max(loadedItems.length, 1);
+
+  const normalizedQuery = searchTerm.trim().toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
+  const neededCount = pageNumber * pageSize;
+
+  const loadRef = useRef(records.load);
+  loadRef.current = records.load;
+
+  const needsMoreForSearch = isSearching && nextBefore !== null;
+  const needsMoreForPage = !isSearching && nextBefore !== null && loadedItems.length < neededCount;
+
+  useEffect(() => {
+    if (records.status !== "ready" || records.busy || nextBefore === null) return;
+    if (needsMoreForSearch || needsMoreForPage) {
+      loadRef.current(nextBefore);
+    }
+  }, [records.status, records.busy, nextBefore, needsMoreForSearch, needsMoreForPage]);
+
+  const matchingItems = useMemo(() => {
+    if (!isSearching) return loadedItems;
+    return loadedItems.filter((item) => matches(item, normalizedQuery));
+  }, [isSearching, loadedItems, matches, normalizedQuery]);
+
+  const startIndex = (pageNumber - 1) * pageSize;
+  const pageItems = matchingItems.slice(startIndex, startIndex + pageSize);
+  const hasMore = matchingItems.length > startIndex + pageSize || nextBefore !== null;
+  const isDraining = records.status !== "error" && records.status !== "unavailable"
+    && (needsMoreForSearch || needsMoreForPage);
+  const totalCount = isSearching
+    ? matchingItems.length
+    : (meta.total ?? loadedItems.length);
+
+  return {
+    loaded: records.page !== undefined,
+    items: pageItems,
+    totalCount,
+    rangeStart: pageItems.length > 0 ? startIndex + 1 : 0,
+    rangeEnd: pageItems.length > 0 ? startIndex + pageItems.length : 0,
+    hasMore,
+    status: records.status,
+    busy: records.busy || isDraining,
+    isSearching,
+    isDraining,
+    retry: () => loadRef.current(records.page ? nextBefore : null),
+  };
+}
+
+const DISABLED_SELECTOR_KEY = ["governance", "selector", "disabled"] as const;
+const emptySelectorPage = (): Promise<ScopePage<never>> => Promise.resolve({ items: [], nextBefore: null });
+
+/**
+ * Drains every cursor page of a register through `usePagedRecordsQuery` so selectors and lookups
+ * never silently truncate past the server's first page. Pass `enabled = false` to skip fetching.
+ */
+export function useEveryGovernanceRecord<T extends { id: string }>(
+  queryKey: QueryKey,
+  list: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
+  onAccessChange: (error?: ApiError) => void,
+  enabled = true,
+) {
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
+  const handleAccessError = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      onAccessChangeRef.current(failure);
+    }
+  }, []);
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => (enabled ? list(before, signal) : emptySelectorPage()),
+    [enabled, list],
+  );
+  const records = usePagedRecordsQuery<T>(enabled ? queryKey : DISABLED_SELECTOR_KEY, read, handleAccessError);
+  const cursor = enabled ? (records.page?.nextBefore ?? null) : null;
+  const { status, busy } = records;
+  const loadRef = useRef(records.load);
+  loadRef.current = records.load;
+
+  useEffect(() => {
+    if (enabled && cursor !== null && status === "ready" && !busy) {
+      loadRef.current(cursor);
+    }
+  }, [enabled, cursor, status, busy]);
+
+  if (!enabled) {
+    return {
+      status: "ready" as const,
+      items: [] as T[],
+      canRetry: false,
+      retry: () => undefined,
+    };
+  }
+
+  const failed = status === "error" || status === "unavailable";
+  return {
+    status: failed
+      ? "error" as const
+      : records.page && cursor === null && status === "ready"
+        ? "ready" as const
+        : "loading" as const,
+    items: records.page?.items ?? [],
+    canRetry: status !== "unavailable",
+    retry: () => loadRef.current(cursor),
+  };
 }

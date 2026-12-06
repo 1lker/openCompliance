@@ -1,7 +1,7 @@
 import { isRecord, type WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import type { PersonRecord } from "../ui/Person";
-import { MANAGEMENT_REVIEW_INPUTS } from "./constants";
+import { defaultDueDateForSeverity, MANAGEMENT_REVIEW_INPUTS } from "./constants";
 import {
   GovernanceApiError,
   GovernanceScopeError,
@@ -45,11 +45,15 @@ import {
   type NonconformityRevisionsPage,
   type NonconformitySourceKind,
   type NonconformityStatus,
+  type PinnedGovernanceRead,
   type RecordEffectivenessReviewInput,
   type RecordFindingInput,
   type ReviseNonconformityInput,
   type SaveInternalAuditInput,
   type SaveManagementReviewInput,
+  type SelectedInternalAudit,
+  type SelectedManagementReview,
+  type SelectedNonconformity,
   type Severity,
   type UpdateCadenceInput,
 } from "./types";
@@ -88,8 +92,27 @@ function decodePerson(value: unknown): PersonRecord | null {
 
 function decodePersonFor(value: unknown, memberId: string | null): PersonRecord | null {
   if (value == null) return null;
-  if (memberId && isPersonOf(value, memberId)) return value;
-  return decodePerson(value);
+  if (memberId) {
+    if (!isPersonOf(value, memberId)) {
+      throw new GovernanceScopeError("Person record does not match member ID");
+    }
+    return value;
+  }
+  const person = decodePerson(value);
+  if (!person) throw new GovernanceScopeError("Invalid person record");
+  return person;
+}
+
+function decodeTotal(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+function appendPinnedParams(base: string, pinned?: PinnedGovernanceRead): string {
+  if (!pinned) return base;
+  const query = new URLSearchParams();
+  if (pinned.revision !== undefined) query.set("revision", String(pinned.revision));
+  if (pinned.engagementId) query.set("engagementId", pinned.engagementId);
+  return query.size ? `${base}?${query}` : base;
 }
 
 function requireAccess(payload: unknown, access: WorkspaceAccess): Record<string, unknown> {
@@ -135,7 +158,7 @@ async function requestJson(path: string, init: RequestInit): Promise<unknown> {
 
 function decodeCadenceState(value: unknown): CadenceState {
   if (value === "not_set" || value === "overdue" || value === "due_soon" || value === "upcoming") return value;
-  return "not_set";
+  throw new GovernanceScopeError("Invalid cadence state");
 }
 
 function decodeCadenceSchedule(value: unknown): CadenceSchedule {
@@ -245,6 +268,18 @@ function decodeFinding(value: unknown): InternalAuditFinding {
   if (!isRecord(value) || !isId(value.id) || !isString(value.title)) {
     throw new GovernanceScopeError("Invalid internal audit finding");
   }
+  let nonconformityIds: string[] = [];
+  if (value.nonconformityIds !== undefined) {
+    if (!Array.isArray(value.nonconformityIds) || !value.nonconformityIds.every(isId)) {
+      throw new GovernanceScopeError("Invalid finding nonconformity IDs");
+    }
+    nonconformityIds = [...new Set(value.nonconformityIds)];
+  } else if (value.nonconformityId != null) {
+    if (!isId(value.nonconformityId)) {
+      throw new GovernanceScopeError("Invalid finding nonconformity ID");
+    }
+    nonconformityIds = [value.nonconformityId];
+  }
   const recordedByMemberId = isString(value.recordedByMemberId) ? value.recordedByMemberId : "";
   return {
     id: value.id,
@@ -256,12 +291,21 @@ function decodeFinding(value: unknown): InternalAuditFinding {
     controlId: nullableString(value.controlId),
     controlTitle: nullableString(value.controlTitle),
     clauseRef: nullableString(value.clauseRef),
-    nonconformityId: Array.isArray(value.nonconformityIds) && typeof value.nonconformityIds[0] === "string"
-      ? value.nonconformityIds[0]
-      : nullableString(value.nonconformityId),
+    nonconformityIds,
     recordedByMemberId,
-    recordedBy: decodePersonFor(value.recordedBy, recordedByMemberId),
+    recordedBy: decodePersonFor(value.recordedBy, recordedByMemberId || null),
     recordedAt: isString(value.recordedAt) ? value.recordedAt : "",
+  };
+}
+
+export function decodeSelectedInternalAudit(value: unknown): SelectedInternalAudit {
+  if (!isRecord(value)) throw new GovernanceScopeError("Invalid selected internal audit");
+  if (value.findings !== undefined && !Array.isArray(value.findings)) {
+    throw new GovernanceScopeError("Invalid selected internal audit findings");
+  }
+  return {
+    ...decodeInternalAudit(value),
+    findings: Array.isArray(value.findings) ? value.findings.map(decodeFinding) : [],
   };
 }
 
@@ -272,7 +316,7 @@ function decodeReviewStatus(value: unknown): ManagementReviewStatus {
 
 function decodeInputStatus(value: unknown): ManagementReviewInputStatus {
   if (value === "pending" || value === "addressed" || value === "not_applicable") return value;
-  return "pending";
+  throw new GovernanceScopeError("Invalid management review input status");
 }
 
 function decodeDecisionCategory(value: unknown): ManagementReviewDecisionCategory {
@@ -284,7 +328,7 @@ function decodeDecisionCategory(value: unknown): ManagementReviewDecisionCategor
   ) {
     return value;
   }
-  return "general";
+  throw new GovernanceScopeError("Invalid management review decision category");
 }
 
 function decodeAttendee(value: unknown): ManagementReviewAttendee {
@@ -296,8 +340,10 @@ function decodeAttendee(value: unknown): ManagementReviewAttendee {
   };
 }
 
-function decodeReviewInput(value: unknown): ManagementReviewInputItem | null {
-  if (!isRecord(value) || !isString(value.key) || !VALID_INPUT_KEYS.has(value.key)) return null;
+function decodeReviewInput(value: unknown): ManagementReviewInputItem {
+  if (!isRecord(value) || !isString(value.key) || !VALID_INPUT_KEYS.has(value.key)) {
+    throw new GovernanceScopeError("Invalid management review input");
+  }
   return {
     key: value.key as ManagementReviewInputKey,
     status: decodeInputStatus(value.status),
@@ -306,8 +352,10 @@ function decodeReviewInput(value: unknown): ManagementReviewInputItem | null {
   };
 }
 
-function decodeDecision(value: unknown): ManagementReviewDecision | null {
-  if (!isRecord(value) || !isString(value.summary)) return null;
+function decodeDecision(value: unknown): ManagementReviewDecision {
+  if (!isRecord(value) || !isString(value.summary)) {
+    throw new GovernanceScopeError("Invalid management review decision");
+  }
   return { category: decodeDecisionCategory(value.category), summary: value.summary };
 }
 
@@ -315,9 +363,13 @@ export function decodeManagementReview(value: unknown): ManagementReview {
   if (!isRecord(value) || !isId(value.id) || !isString(value.title)) {
     throw new GovernanceScopeError("Invalid management review");
   }
-  const rawInputs = Array.isArray(value.inputs)
-    ? value.inputs.map(decodeReviewInput).filter((item): item is ManagementReviewInputItem => item !== null)
-    : [];
+  if (value.inputs !== undefined && !Array.isArray(value.inputs)) {
+    throw new GovernanceScopeError("Invalid management review inputs");
+  }
+  if (value.decisions !== undefined && !Array.isArray(value.decisions)) {
+    throw new GovernanceScopeError("Invalid management review decisions");
+  }
+  const rawInputs = Array.isArray(value.inputs) ? value.inputs.map(decodeReviewInput) : [];
   const inputByKey = new Map(rawInputs.map((item) => [item.key, item]));
   const inputs: ManagementReviewInputItem[] = MANAGEMENT_REVIEW_INPUTS.map((canonical) => (
     inputByKey.get(canonical.key) ?? { key: canonical.key, status: "pending", summary: null, notApplicableReason: null }
@@ -346,20 +398,23 @@ export function decodeManagementReview(value: unknown): ManagementReview {
     addressedCount,
     notApplicableCount,
     pendingCount,
-    decisions: Array.isArray(value.decisions)
-      ? value.decisions.map(decodeDecision).filter((item): item is ManagementReviewDecision => item !== null)
-      : [],
+    decisions: Array.isArray(value.decisions) ? value.decisions.map(decodeDecision) : [],
     summary: nullableString(value.summary),
     completedByMemberId,
     completedBy: decodePersonFor(value.completedBy, completedByMemberId),
     completedAt: nullableString(value.completedAt),
     createdByMemberId,
-    createdBy: decodePersonFor(value.createdBy, createdByMemberId),
+    createdBy: decodePersonFor(value.createdBy, createdByMemberId || null),
     createdAt: isString(value.createdAt) ? value.createdAt : "",
     revisedByMemberId,
-    revisedBy: decodePersonFor(value.revisedBy, revisedByMemberId),
+    revisedBy: decodePersonFor(value.revisedBy, revisedByMemberId || null),
     revisedAt: isString(value.revisedAt) ? value.revisedAt : "",
   };
+}
+
+function decodeReviewActionStatus(value: unknown): ManagementReviewActionStatus {
+  if (value === "open" || value === "completed") return value;
+  throw new GovernanceScopeError("Invalid management review action status");
 }
 
 function decodeReviewAction(value: unknown): ManagementReviewAction {
@@ -369,23 +424,43 @@ function decodeReviewAction(value: unknown): ManagementReviewAction {
   const ownerMemberId = isString(value.ownerMemberId) ? value.ownerMemberId : "";
   const createdByMemberId = isString(value.createdByMemberId) ? value.createdByMemberId : "";
   const completedByMemberId = nullableString(value.completedByMemberId);
-  const status: ManagementReviewActionStatus = value.status === "completed" ? "completed" : "open";
   return {
     id: value.id,
     reviewId: isString(value.reviewId) ? value.reviewId : "",
     title: value.title,
     description: nullableString(value.description),
     ownerMemberId,
-    owner: decodePersonFor(value.owner, ownerMemberId),
+    owner: decodePersonFor(value.owner, ownerMemberId || null),
     dueOn: isString(value.dueOn) ? value.dueOn : "",
     overdue: value.overdue === true,
-    status,
+    status: decodeReviewActionStatus(value.status),
     completedByMemberId,
     completedBy: decodePersonFor(value.completedBy, completedByMemberId),
     completedAt: nullableString(value.completedAt),
     createdByMemberId,
-    createdBy: decodePersonFor(value.createdBy, createdByMemberId),
+    createdBy: decodePersonFor(value.createdBy, createdByMemberId || null),
     createdAt: isString(value.createdAt) ? value.createdAt : "",
+  };
+}
+
+export function decodeSelectedManagementReview(value: unknown): SelectedManagementReview {
+  if (!isRecord(value)) throw new GovernanceScopeError("Invalid selected management review");
+  if (value.actions !== undefined && !Array.isArray(value.actions)) {
+    throw new GovernanceScopeError("Invalid selected management review actions");
+  }
+  if (value.linkedAudits !== undefined && !Array.isArray(value.linkedAudits)) {
+    throw new GovernanceScopeError("Invalid selected management review linked audits");
+  }
+  if (value.linkedNonconformities !== undefined && !Array.isArray(value.linkedNonconformities)) {
+    throw new GovernanceScopeError("Invalid selected management review linked nonconformities");
+  }
+  return {
+    ...decodeManagementReview(value),
+    actions: Array.isArray(value.actions) ? value.actions.map(decodeReviewAction) : [],
+    linkedAudits: Array.isArray(value.linkedAudits) ? value.linkedAudits.map(decodeLinkedAudit) : [],
+    linkedNonconformities: Array.isArray(value.linkedNonconformities)
+      ? value.linkedNonconformities.map(decodeLinkedNonconformity)
+      : [],
   };
 }
 
@@ -409,7 +484,7 @@ function decodeSourceKind(value: unknown): NonconformitySourceKind {
 
 function decodeSeverity(value: unknown): Severity {
   if (value === "critical" || value === "high" || value === "medium" || value === "low") return value;
-  return "medium";
+  throw new GovernanceScopeError("Invalid nonconformity severity");
 }
 
 function decodeEffectivenessOutcome(value: unknown): EffectivenessOutcome {
@@ -424,6 +499,11 @@ export function decodeNonconformity(value: unknown): Nonconformity {
   const ownerMemberId = isString(value.ownerMemberId) ? value.ownerMemberId : "";
   const createdByMemberId = isString(value.createdByMemberId) ? value.createdByMemberId : "";
   const revisedByMemberId = isString(value.revisedByMemberId) ? value.revisedByMemberId : createdByMemberId;
+  const discoveredOn = isString(value.discoveredOn) ? value.discoveredOn : "";
+  const severity = decodeSeverity(value.severity);
+  const defaultDueOn = isString(value.defaultDueOn) && value.defaultDueOn.length > 0
+    ? value.defaultDueOn
+    : defaultDueDateForSeverity(discoveredOn, severity);
   return {
     id: value.id,
     revision: typeof value.revision === "number" ? value.revision : 1,
@@ -434,10 +514,11 @@ export function decodeNonconformity(value: unknown): Nonconformity {
     correction: nullableString(value.correction),
     rootCause: nullableString(value.rootCause),
     correctiveAction: nullableString(value.correctiveAction),
-    severity: decodeSeverity(value.severity),
+    severity,
     ownerMemberId,
-    owner: decodePersonFor(value.owner, ownerMemberId),
-    discoveredOn: isString(value.discoveredOn) ? value.discoveredOn : "",
+    owner: decodePersonFor(value.owner, ownerMemberId || null),
+    discoveredOn,
+    defaultDueOn,
     dueOn: isString(value.dueOn) ? value.dueOn : "",
     dueReason: nullableString(value.dueReason),
     overdue: value.overdue === true,
@@ -451,10 +532,10 @@ export function decodeNonconformity(value: unknown): Nonconformity {
     checkId: nullableString(value.checkId),
     managementReviewId: nullableString(value.managementReviewId),
     createdByMemberId,
-    createdBy: decodePersonFor(value.createdBy, createdByMemberId),
+    createdBy: decodePersonFor(value.createdBy, createdByMemberId || null),
     createdAt: isString(value.createdAt) ? value.createdAt : "",
     revisedByMemberId,
-    revisedBy: decodePersonFor(value.revisedBy, revisedByMemberId),
+    revisedBy: decodePersonFor(value.revisedBy, revisedByMemberId || null),
     revisedAt: isString(value.revisedAt) ? value.revisedAt : "",
   };
 }
@@ -468,9 +549,9 @@ function decodeEffectivenessReview(value: unknown): EffectivenessReview {
     nonconformityId: isString(value.nonconformityId) ? value.nonconformityId : "",
     nonconformityRevision: typeof value.nonconformityRevision === "number" ? value.nonconformityRevision : 1,
     reviewedOwnerMemberId,
-    reviewedOwner: decodePersonFor(value.reviewedOwner, reviewedOwnerMemberId),
+    reviewedOwner: decodePersonFor(value.reviewedOwner, reviewedOwnerMemberId || null),
     reviewerMemberId,
-    reviewer: decodePersonFor(value.reviewer, reviewerMemberId),
+    reviewer: decodePersonFor(value.reviewer, reviewerMemberId || null),
     reviewedOn: isString(value.reviewedOn) ? value.reviewedOn : "",
     outcome: decodeEffectivenessOutcome(value.outcome),
     notes: isString(value.notes) ? value.notes : "",
@@ -591,9 +672,11 @@ export async function listInternalAudits(
   const path = query.size ? `${AUDITS_PATH}?${query}` : AUDITS_PATH;
   const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
   if (!Array.isArray(payload.audits)) throw new GovernanceScopeError("Invalid internal audits list");
+  const audits = payload.audits.map(decodeInternalAudit);
   return {
     access,
-    audits: payload.audits.map(decodeInternalAudit),
+    audits,
+    total: decodeTotal(payload.total, audits.length),
     nextBefore: nullableString(payload.nextBefore),
   };
 }
@@ -626,9 +709,11 @@ export async function readInternalAudit(
   access: WorkspaceAccess,
   id: string,
   signal?: AbortSignal,
+  pinned?: PinnedGovernanceRead,
 ): Promise<InternalAuditDetail> {
+  const path = appendPinnedParams(`${AUDITS_PATH}/${encodeURIComponent(id)}`, pinned);
   const payload = requireAccess(
-    await requestJson(`${AUDITS_PATH}/${encodeURIComponent(id)}`, { method: "GET", signal }),
+    await requestJson(path, { method: "GET", signal }),
     access,
   );
   return decodeAuditDetailResponse(payload, access);
@@ -729,9 +814,11 @@ export async function listManagementReviews(
   const path = query.size ? `${REVIEWS_PATH}?${query}` : REVIEWS_PATH;
   const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
   if (!Array.isArray(payload.reviews)) throw new GovernanceScopeError("Invalid management reviews list");
+  const reviews = payload.reviews.map(decodeManagementReview);
   return {
     access,
-    reviews: payload.reviews.map(decodeManagementReview),
+    reviews,
+    total: decodeTotal(payload.total, reviews.length),
     nextBefore: nullableString(payload.nextBefore),
   };
 }
@@ -768,9 +855,11 @@ export async function readManagementReview(
   access: WorkspaceAccess,
   id: string,
   signal?: AbortSignal,
+  pinned?: PinnedGovernanceRead,
 ): Promise<ManagementReviewDetail> {
+  const path = appendPinnedParams(`${REVIEWS_PATH}/${encodeURIComponent(id)}`, pinned);
   const payload = requireAccess(
-    await requestJson(`${REVIEWS_PATH}/${encodeURIComponent(id)}`, { method: "GET", signal }),
+    await requestJson(path, { method: "GET", signal }),
     access,
   );
   return decodeReviewDetailResponse(payload, access);
@@ -913,17 +1002,18 @@ export async function listNonconformities(
   const path = query.size ? `${NONCONFORMITIES_PATH}?${query}` : NONCONFORMITIES_PATH;
   const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
   if (!Array.isArray(payload.nonconformities)) throw new GovernanceScopeError("Invalid nonconformities list");
+  const nonconformities = payload.nonconformities.map(decodeNonconformity);
   return {
     access,
-    nonconformities: payload.nonconformities.map(decodeNonconformity),
+    nonconformities,
+    total: decodeTotal(payload.total, nonconformities.length),
     nextBefore: nullableString(payload.nextBefore),
   };
 }
 
-function decodeNonconformityDetail(payload: Record<string, unknown>, access: WorkspaceAccess): NonconformityDetail {
-  const raw = isRecord(payload.nonconformity) ? payload.nonconformity : payload;
+function decodeNonconformitySources(raw: Record<string, unknown>, payload: Record<string, unknown>) {
   const auditSrcRaw = isRecord(raw.internalAuditSource) ? raw.internalAuditSource : payload.internalAuditSource;
-  const auditSource = isRecord(auditSrcRaw) && isString(auditSrcRaw.auditId)
+  const internalAuditSource = isRecord(auditSrcRaw) && isString(auditSrcRaw.auditId)
     ? {
         auditId: auditSrcRaw.auditId,
         auditTitle: isString(auditSrcRaw.auditTitle) ? auditSrcRaw.auditTitle : auditSrcRaw.auditId,
@@ -936,13 +1026,39 @@ function decodeNonconformityDetail(payload: Record<string, unknown>, access: Wor
     ? { checkId: checkSrcRaw.checkId, title: nullableString(checkSrcRaw.title) }
     : null;
   const reviewSrcRaw = isRecord(raw.managementReviewSource) ? raw.managementReviewSource : payload.managementReviewSource;
-  const reviewSource = isRecord(reviewSrcRaw) && isString(reviewSrcRaw.reviewId)
+  const managementReviewSource = isRecord(reviewSrcRaw) && isString(reviewSrcRaw.reviewId)
     ? {
         reviewId: reviewSrcRaw.reviewId,
         title: isString(reviewSrcRaw.title) ? reviewSrcRaw.title : reviewSrcRaw.reviewId,
       }
     : null;
   const engagementSrcRaw = isRecord(raw.engagementSource) ? raw.engagementSource : payload.engagementSource;
+  return {
+    internalAuditSource,
+    engagementSource: decodeEngagementSource(engagementSrcRaw),
+    checkSource,
+    managementReviewSource,
+  };
+}
+
+export function decodeSelectedNonconformity(value: unknown): SelectedNonconformity {
+  if (!isRecord(value)) throw new GovernanceScopeError("Invalid selected nonconformity");
+  if (value.effectivenessReviews !== undefined && !Array.isArray(value.effectivenessReviews)) {
+    throw new GovernanceScopeError("Invalid selected nonconformity effectiveness reviews");
+  }
+  const sources = decodeNonconformitySources(value, value);
+  return {
+    ...decodeNonconformity(value),
+    ...sources,
+    effectivenessReviews: Array.isArray(value.effectivenessReviews)
+      ? value.effectivenessReviews.map(decodeEffectivenessReview)
+      : [],
+  };
+}
+
+function decodeNonconformityDetail(payload: Record<string, unknown>, access: WorkspaceAccess): NonconformityDetail {
+  const raw = isRecord(payload.nonconformity) ? payload.nonconformity : payload;
+  const sources = decodeNonconformitySources(raw, payload);
   const effRaw = Array.isArray(raw.effectivenessReviews) ? raw.effectivenessReviews : payload.effectivenessReviews;
   const revisionCount = typeof raw.revisionCount === "number"
     ? raw.revisionCount
@@ -952,10 +1068,7 @@ function decodeNonconformityDetail(payload: Record<string, unknown>, access: Wor
   return {
     access,
     nonconformity: decodeNonconformity(raw),
-    internalAuditSource: auditSource,
-    engagementSource: decodeEngagementSource(engagementSrcRaw),
-    checkSource,
-    managementReviewSource: reviewSource,
+    ...sources,
     effectivenessReviews: Array.isArray(effRaw) ? effRaw.map(decodeEffectivenessReview) : [],
     revisionCount,
   };
@@ -965,9 +1078,11 @@ export async function readNonconformity(
   access: WorkspaceAccess,
   id: string,
   signal?: AbortSignal,
+  pinned?: PinnedGovernanceRead,
 ): Promise<NonconformityDetail> {
+  const path = appendPinnedParams(`${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}`, pinned);
   const payload = requireAccess(
-    await requestJson(`${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}`, { method: "GET", signal }),
+    await requestJson(path, { method: "GET", signal }),
     access,
   );
   return decodeNonconformityDetail(payload, access);

@@ -8,16 +8,25 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
-import { listControls, type Control } from "../controls/transport";
-import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
+import { listControls } from "../controls/transport";
+import { listScopeEntries } from "../program-scope/transport";
+import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
-import { AUDIT_STATUS_LABELS, FINDING_GRADE_LABELS, todayUtcDate } from "./constants";
+import {
+  AUDIT_STATUS_LABELS,
+  FINDING_GRADE_LABELS,
+  GOVERNANCE_CLAUSE_REF_MAX,
+  GOVERNANCE_TEXT_MAX,
+  GOVERNANCE_TITLE_MAX,
+  todayUtcDate,
+} from "./constants";
+import { governanceKeys, useEveryGovernanceRecord } from "./queries";
 import { createInternalAudit, recordInternalAuditFinding, reviseInternalAudit } from "./transport";
 import {
   GovernanceApiError,
@@ -48,6 +57,13 @@ function parseFrameworkCodes(raw: string): string[] {
   return [...new Set(raw.split(",").map((part) => part.trim()).filter(Boolean))];
 }
 
+function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const a = [...left].sort();
+  const b = [...right].sort();
+  return a.every((value, index) => value === b[index]);
+}
+
 /**
  * Plan, update, or complete an internal audit (DESIGN.md pattern 2).
  * Enforces Acc 2: if the chosen workspace auditor owns any audited control, immediately warns and
@@ -67,32 +83,46 @@ export function InternalAuditFormDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const initialAudit = existing?.audit;
-  const [title, setTitle] = useState(initialAudit?.title ?? "");
-  const [scope, setScope] = useState(initialAudit?.scope ?? "");
-  const [criteria, setCriteria] = useState(initialAudit?.criteria ?? "");
-  const [frameworkCodesText, setFrameworkCodesText] = useState(initialAudit?.frameworkCodes.join(", ") ?? "");
-  const [plannedDate, setPlannedDate] = useState(initialAudit?.plannedDate ?? todayUtcDate());
-  const [status, setStatus] = useState<InternalAuditStatus>(initialAudit?.status ?? "planned");
-  const [auditorMemberId, setAuditorMemberId] = useState(initialAudit?.auditorMemberId ?? "");
-  const [auditorName, setAuditorName] = useState(initialAudit?.auditorName ?? "");
-  const [auditorAffiliation, setAuditorAffiliation] = useState(initialAudit?.auditorAffiliation ?? "");
-  const [auditedControlIds, setAuditedControlIds] = useState<string[]>(
-    () => existing?.auditedControls.map((control) => control.id) ?? [],
-  );
-  const [scopeEntryIds, setScopeEntryIds] = useState<string[]>(
-    () => existing?.scopeEntries.map((entry) => entry.id) ?? [],
-  );
-  const [independenceNote, setIndependenceNote] = useState(initialAudit?.independenceNote ?? "");
-  const [conflictReason, setConflictReason] = useState(initialAudit?.independenceConflictReason ?? "");
-  const [testingGuardrails, setTestingGuardrails] = useState(initialAudit?.testingGuardrails ?? "");
-  const [auditDate, setAuditDate] = useState(initialAudit?.auditDate ?? "");
-  const [areasCovered, setAreasCovered] = useState(initialAudit?.areasCovered ?? "");
-  const [evidenceReviewed, setEvidenceReviewed] = useState(initialAudit?.evidenceReviewed ?? "");
-  const [summary, setSummary] = useState(initialAudit?.summary ?? "");
+  const initialRef = useRef({
+    title: initialAudit?.title ?? "",
+    scope: initialAudit?.scope ?? "",
+    criteria: initialAudit?.criteria ?? "",
+    frameworkCodesText: initialAudit?.frameworkCodes.join(", ") ?? "",
+    plannedDate: initialAudit?.plannedDate ?? todayUtcDate(),
+    status: (initialAudit?.status ?? "planned") as InternalAuditStatus,
+    auditorMemberId: initialAudit?.auditorMemberId ?? "",
+    auditorName: initialAudit?.auditorName ?? "",
+    auditorAffiliation: initialAudit?.auditorAffiliation ?? "",
+    auditedControlIds: existing?.auditedControls.map((control) => control.id) ?? [],
+    scopeEntryIds: existing?.scopeEntries.map((entry) => entry.id) ?? [],
+    independenceNote: initialAudit?.independenceNote ?? "",
+    conflictReason: initialAudit?.independenceConflictReason ?? "",
+    testingGuardrails: initialAudit?.testingGuardrails ?? "",
+    auditDate: initialAudit?.auditDate ?? "",
+    areasCovered: initialAudit?.areasCovered ?? "",
+    evidenceReviewed: initialAudit?.evidenceReviewed ?? "",
+    summary: initialAudit?.summary ?? "",
+  });
 
-  const [controls, setControls] = useState<Control[]>([]);
-  const [scopeEntries, setScopeEntries] = useState<ScopeEntry[]>([]);
-  const [loadingOptions, setLoadingOptions] = useState(true);
+  const [title, setTitle] = useState(initialRef.current.title);
+  const [scope, setScope] = useState(initialRef.current.scope);
+  const [criteria, setCriteria] = useState(initialRef.current.criteria);
+  const [frameworkCodesText, setFrameworkCodesText] = useState(initialRef.current.frameworkCodesText);
+  const [plannedDate, setPlannedDate] = useState(initialRef.current.plannedDate);
+  const [status, setStatus] = useState<InternalAuditStatus>(initialRef.current.status);
+  const [auditorMemberId, setAuditorMemberId] = useState(initialRef.current.auditorMemberId);
+  const [auditorName, setAuditorName] = useState(initialRef.current.auditorName);
+  const [auditorAffiliation, setAuditorAffiliation] = useState(initialRef.current.auditorAffiliation);
+  const [auditedControlIds, setAuditedControlIds] = useState<string[]>(initialRef.current.auditedControlIds);
+  const [scopeEntryIds, setScopeEntryIds] = useState<string[]>(initialRef.current.scopeEntryIds);
+  const [independenceNote, setIndependenceNote] = useState(initialRef.current.independenceNote);
+  const [conflictReason, setConflictReason] = useState(initialRef.current.conflictReason);
+  const [testingGuardrails, setTestingGuardrails] = useState(initialRef.current.testingGuardrails);
+  const [auditDate, setAuditDate] = useState(initialRef.current.auditDate);
+  const [areasCovered, setAreasCovered] = useState(initialRef.current.areasCovered);
+  const [evidenceReviewed, setEvidenceReviewed] = useState(initialRef.current.evidenceReviewed);
+  const [summary, setSummary] = useState(initialRef.current.summary);
+
   const [serverConflicts, setServerConflicts] = useState<readonly IndependenceConflictControl[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,55 +130,60 @@ export function InternalAuditFormDrawer({
   const submitControllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => submitControllerRef.current?.abort(), []);
 
-  // Load workspace controls and scope entries so the operator can pick audited controls and see live Acc 2 conflicts.
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoadingOptions(true);
-    void Promise.all([
-      listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).catch(() => null),
-      listScopeEntries(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).catch(() => null),
-    ]).then(([controlPage, scopePage]) => {
-      if (controller.signal.aborted) return;
-      if (controlPage) setControls(controlPage.controls);
-      if (scopePage) setScopeEntries(scopePage.items);
-      setLoadingOptions(false);
-    });
-    return () => controller.abort();
-  }, [access]);
+  const readControls = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listControls(access, before, signal).then((page) => ({ items: page.controls, nextBefore: page.nextBefore })),
+    [access],
+  );
+  const readScopeEntries = useCallback(
+    (before: string | null, signal: AbortSignal) => listScopeEntries(access, before, signal),
+    [access],
+  );
+  const controlsQuery = useEveryGovernanceRecord(
+    governanceKeys.selectorControls(access),
+    readControls,
+    onAccessChange,
+  );
+  const scopeEntriesQuery = useEveryGovernanceRecord(
+    governanceKeys.selectorScopeEntries(access),
+    readScopeEntries,
+    onAccessChange,
+  );
+  const loadingOptions = controlsQuery.status === "loading" || scopeEntriesQuery.status === "loading";
 
   const knownPeople = useMemo<PersonRecord[]>(() => {
     const map = new Map<string, PersonRecord>();
     if (initialAudit?.auditor) map.set(initialAudit.auditor.id, initialAudit.auditor);
-    for (const control of controls) {
+    for (const control of controlsQuery.items) {
       if (control.owner) map.set(control.owner.id, control.owner);
     }
     for (const control of existing?.auditedControls ?? []) {
       if (control.owner) map.set(control.owner.id, control.owner);
     }
     return [...map.values()];
-  }, [controls, existing?.auditedControls, initialAudit?.auditor]);
+  }, [controlsQuery.items, existing?.auditedControls, initialAudit?.auditor]);
 
   const controlOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; ownerMemberId: string }>();
     for (const control of existing?.auditedControls ?? []) {
       map.set(control.id, { value: control.id, label: control.title, ownerMemberId: control.ownerMemberId });
     }
-    for (const control of controls) {
+    for (const control of controlsQuery.items) {
       map.set(control.id, { value: control.id, label: control.title, ownerMemberId: control.ownerMemberId });
     }
     return [...map.values()];
-  }, [controls, existing?.auditedControls]);
+  }, [controlsQuery.items, existing?.auditedControls]);
 
   const scopeOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
     for (const entry of existing?.scopeEntries ?? []) {
       map.set(entry.id, { value: entry.id, label: entry.name });
     }
-    for (const entry of scopeEntries) {
+    for (const entry of scopeEntriesQuery.items) {
       map.set(entry.id, { value: entry.id, label: entry.name });
     }
     return [...map.values()];
-  }, [existing?.scopeEntries, scopeEntries]);
+  }, [existing?.scopeEntries, scopeEntriesQuery.items]);
 
   const liveConflicts = useMemo<IndependenceConflictControl[]>(() => {
     if (!auditorMemberId || auditedControlIds.length === 0) return [];
@@ -179,6 +214,7 @@ export function InternalAuditFormDrawer({
 
   const missing = (() => {
     if (!title.trim()) return "Enter an audit title.";
+    if (title.trim().length > GOVERNANCE_TITLE_MAX) return `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!scope.trim()) return "Describe the audit scope.";
     if (!criteria.trim()) return "Describe the audit criteria.";
     if (!ISO_DATE.test(plannedDate)) return "Choose the planned date.";
@@ -195,21 +231,25 @@ export function InternalAuditFormDrawer({
     return null;
   })();
 
-  const isDirty = existing
-    ? title !== initialAudit?.title
-      || scope !== initialAudit?.scope
-      || criteria !== initialAudit?.criteria
-      || plannedDate !== initialAudit?.plannedDate
-      || status !== initialAudit?.status
-      || auditorMemberId !== (initialAudit?.auditorMemberId ?? "")
-      || auditorName !== initialAudit?.auditorName
-      || independenceNote !== initialAudit?.independenceNote
-      || conflictReason !== (initialAudit?.independenceConflictReason ?? "")
-      || auditDate !== (initialAudit?.auditDate ?? "")
-      || areasCovered !== (initialAudit?.areasCovered ?? "")
-      || evidenceReviewed !== (initialAudit?.evidenceReviewed ?? "")
-      || summary !== (initialAudit?.summary ?? "")
-    : Boolean(title || scope || criteria || auditorName || independenceNote || areasCovered || evidenceReviewed);
+  const initial = initialRef.current;
+  const isDirty = title !== initial.title
+    || scope !== initial.scope
+    || criteria !== initial.criteria
+    || frameworkCodesText !== initial.frameworkCodesText
+    || plannedDate !== initial.plannedDate
+    || status !== initial.status
+    || auditorMemberId !== initial.auditorMemberId
+    || auditorName !== initial.auditorName
+    || auditorAffiliation !== initial.auditorAffiliation
+    || !sameIdSet(auditedControlIds, initial.auditedControlIds)
+    || !sameIdSet(scopeEntryIds, initial.scopeEntryIds)
+    || independenceNote !== initial.independenceNote
+    || conflictReason !== initial.conflictReason
+    || testingGuardrails !== initial.testingGuardrails
+    || auditDate !== initial.auditDate
+    || areasCovered !== initial.areasCovered
+    || evidenceReviewed !== initial.evidenceReviewed
+    || summary !== initial.summary;
 
   async function submit() {
     if (missing || busy) return;
@@ -238,7 +278,7 @@ export function InternalAuditFormDrawer({
       summary: summary.trim() || null,
     };
     try {
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+      const signal = withRequestTimeout(controller.signal);
       const saved = existing
         ? await reviseInternalAudit(access, existing.audit.id, existing.audit.revision, input, requestIdRef.current, signal)
         : await createInternalAudit(access, input, requestIdRef.current, signal);
@@ -259,6 +299,10 @@ export function InternalAuditFormDrawer({
         }
         if (failure.code === "stale_revision") {
           setError("This audit changed since you opened it. Close this panel and refresh.");
+          return;
+        }
+        if (failure.code === "internal_audit_completed") {
+          setError("This internal audit is already completed and cannot be revised.");
           return;
         }
       }
@@ -284,7 +328,13 @@ export function InternalAuditFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput label="Audit title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
+      <TextInput
+        label="Audit title"
+        value={title}
+        onChange={setTitle}
+        isDisabled={busy}
+        width="100%"
+      />
       <Selector
         label="Status"
         options={AUDIT_STATUS_OPTIONS}
@@ -308,7 +358,7 @@ export function InternalAuditFormDrawer({
         value={scope}
         onChange={setScope}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy}
       />
       <TextArea
@@ -317,7 +367,7 @@ export function InternalAuditFormDrawer({
         value={criteria}
         onChange={setCriteria}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy}
       />
       <TextInput
@@ -393,7 +443,7 @@ export function InternalAuditFormDrawer({
           value={independenceNote}
           onChange={setIndependenceNote}
           rows={3}
-          maxLength={2000}
+          maxLength={GOVERNANCE_TEXT_MAX}
           isDisabled={busy}
         />
         {hasConflict && (
@@ -410,7 +460,7 @@ export function InternalAuditFormDrawer({
               value={conflictReason}
               onChange={setConflictReason}
               rows={3}
-              maxLength={2000}
+              maxLength={GOVERNANCE_TEXT_MAX}
               isDisabled={busy}
             />
           </VStack>
@@ -421,7 +471,7 @@ export function InternalAuditFormDrawer({
           value={testingGuardrails}
           onChange={setTestingGuardrails}
           rows={2}
-          maxLength={2000}
+          maxLength={GOVERNANCE_TEXT_MAX}
           isOptional
           isDisabled={busy}
         />
@@ -445,7 +495,7 @@ export function InternalAuditFormDrawer({
           value={areasCovered}
           onChange={setAreasCovered}
           rows={3}
-          maxLength={2000}
+          maxLength={GOVERNANCE_TEXT_MAX}
           isOptional={status !== "completed"}
           isDisabled={busy}
         />
@@ -454,7 +504,7 @@ export function InternalAuditFormDrawer({
           value={evidenceReviewed}
           onChange={setEvidenceReviewed}
           rows={3}
-          maxLength={2000}
+          maxLength={GOVERNANCE_TEXT_MAX}
           isOptional={status !== "completed"}
           isDisabled={busy}
         />
@@ -463,7 +513,7 @@ export function InternalAuditFormDrawer({
           value={summary}
           onChange={setSummary}
           rows={3}
-          maxLength={2000}
+          maxLength={GOVERNANCE_TEXT_MAX}
           isOptional
           isDisabled={busy}
         />
@@ -504,9 +554,19 @@ export function RecordFindingDrawer({
 
   const missing = !title.trim()
     ? "Enter a finding title."
-    : !description.trim()
-      ? "Describe the finding."
-      : null;
+    : title.trim().length > GOVERNANCE_TITLE_MAX
+      ? `Keep the finding title within ${GOVERNANCE_TITLE_MAX} characters.`
+      : clauseRef.trim().length > GOVERNANCE_CLAUSE_REF_MAX
+        ? `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.`
+        : !description.trim()
+          ? "Describe the finding."
+          : null;
+
+  const isDirty = grade !== "minor_nonconformity"
+    || title !== ""
+    || description !== ""
+    || controlId !== ""
+    || clauseRef !== "";
 
   async function submit() {
     if (missing || busy) return;
@@ -526,7 +586,7 @@ export function RecordFindingDrawer({
           clauseRef: clauseRef.trim() || null,
         },
         requestIdRef.current,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("finding");
@@ -552,7 +612,7 @@ export function RecordFindingDrawer({
       onSubmit={() => void submit()}
       submitLabel="Record finding"
       isSubmitting={busy}
-      isDirty={Boolean(title || description || clauseRef)}
+      isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
@@ -573,13 +633,19 @@ export function RecordFindingDrawer({
         isDisabled={busy}
         width="100%"
       />
-      <TextInput label="Finding title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
+      <TextInput
+        label="Finding title"
+        value={title}
+        onChange={setTitle}
+        isDisabled={busy}
+        width="100%"
+      />
       <TextArea
         label="Description"
         value={description}
         onChange={setDescription}
         rows={4}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy}
       />
       {audit.auditedControls.length > 0 && (

@@ -1395,3 +1395,352 @@ test("fails closed on mismatched person payloads or unknown enum values and rend
   await expect(page.getByRole("heading", { level: 1, name: unknownInputStatusReview.title })).toHaveCount(0);
   await expect(page.getByText("Pending", { exact: true })).toHaveCount(0);
 });
+
+test("governance drawers use FormDrawer with accurate clean and dirty close guards and no invented cadence cap", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      controls: [sampleControl("12", "Quarterly access review"), sampleControl("13", "Production key rotation")],
+      nextBefore: null,
+    },
+  }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
+
+  const auditWithFinding = sampleAuditDetail({
+    id: "11",
+    findingsCount: 1,
+    findings: [{
+      id: "70",
+      auditId: "11",
+      auditRevision: 1,
+      grade: "minor_nonconformity",
+      title: "Access review evidence lacked manager timestamp",
+      description: "One quarterly export did not capture reviewer sign-off time.",
+      controlId: "12",
+      controlTitle: "Quarterly access review",
+      clauseRef: "A.5.18",
+      recordedByMemberId: priya.id,
+      recordedBy: priya,
+      recordedAt: "2026-12-06T12:15:00Z",
+      nonconformityIds: [],
+    }],
+  });
+  const draftReview = sampleReviewDetail();
+
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [auditWithFinding], total: 1, nextBefore: null } }));
+  await page.route("**/api/internal-audits/11", (route) =>
+    route.fulfill({ json: { access: operator, audit: auditWithFinding } }));
+  await page.route("**/api/management-reviews/21", (route) =>
+    route.fulfill({ json: { access: operator, review: draftReview } }));
+  await page.route(/\/api\/nonconformities(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, nonconformities: [], total: 0, nextBefore: null } }));
+
+  // 1. Cadence FormDrawer: clean cancel closes without prompt; dirty value (including >120 months) triggers Discard prompt.
+  await page.goto("/internal-audits");
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const cadenceDrawer = page.getByRole("dialog", { name: "Set review cadences" });
+  await cadenceDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(cadenceDrawer).toHaveCount(0);
+
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  await cadenceDrawer.getByLabel("Internal audit interval (months)").fill("180");
+  await expect(cadenceDrawer.getByRole("button", { name: "Save cadences" })).not.toHaveAttribute("aria-disabled", "true");
+  await cadenceDrawer.getByRole("button", { name: "Cancel" }).click();
+  const discardCadence = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardCadence).toBeVisible();
+  await discardCadence.getByRole("button", { name: "Discard changes" }).click();
+  await expect(cadenceDrawer).toHaveCount(0);
+
+  // 2. Edit management review opens clean and warns only after a field changes.
+  await page.goto("/internal-audits?review=21");
+  await page.getByRole("button", { name: "Edit draft" }).click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Edit management review" });
+  await reviewDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit draft" }).click();
+  await reviewDrawer.getByLabel("Review title").fill("Updated Q4 ISMS management review");
+  await reviewDrawer.getByRole("button", { name: "Cancel" }).click();
+  const discardReview = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardReview).toBeVisible();
+  await discardReview.getByRole("button", { name: "Discard changes" }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+
+  // 3. Seeded nonconformity drawer opens clean, and changing audited controls marks revise-audit dirty.
+  await page.goto("/internal-audits?audit=11&tab=findings");
+  await page.getByRole("button", { name: "Raise nonconformity" }).click();
+  const seededNcDrawer = page.getByRole("dialog", { name: "Record nonconformity" });
+  await seededNcDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(seededNcDrawer).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Revise audit" }).click();
+  const reviseDrawer = page.getByRole("dialog", { name: "Revise internal audit" });
+  await reviseDrawer.getByRole("combobox", { name: /^Audited controls/ }).click();
+  await page.getByRole("option", { name: "Production key rotation" }).click();
+  await page.keyboard.press("Escape");
+  await reviseDrawer.getByRole("button", { name: "Cancel" }).click();
+  const discardAudit = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardAudit).toBeVisible();
+  await discardAudit.getByRole("button", { name: "Discard changes" }).click();
+  await expect(reviseDrawer).toHaveCount(0);
+});
+
+test("pinned governance records display frozen revision details inline and open their pinned revision", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await routeContinuity(page, operator);
+
+  const engagement = {
+    id: "eng-pin",
+    workspaceId: operator.workspaceId,
+    title: "2026 ISO 27001 certification audit",
+    ...releasedTeam,
+    createdByMemberId: operator.memberId,
+    periodFrom: "2026-07-01",
+    periodUntil: "2026-10-01",
+    periodState: "ended",
+    createdAt: "2026-10-04T12:00:00Z",
+    createdBy: priya,
+  };
+
+  const pinnedAudit = sampleAuditDetail({
+    id: "11",
+    revision: 1,
+    title: "Frozen rev 1 internal audit",
+    scope: "Frozen rev 1 identity scope",
+    findingsCount: 1,
+    findings: [{
+      id: "71",
+      auditId: "11",
+      auditRevision: 1,
+      grade: "observation",
+      title: "Frozen rev 1 finding",
+      description: "Break-glass alerts needed weekly digest.",
+      controlId: null,
+      controlTitle: null,
+      clauseRef: "9.2",
+      recordedByMemberId: priya.id,
+      recordedBy: priya,
+      recordedAt: "2026-10-01T09:00:00Z",
+      nonconformityIds: [],
+    }],
+  });
+  const liveAuditRev2 = sampleAuditDetail({
+    id: "11",
+    revision: 2,
+    revisionCount: 2,
+    title: "Live rev 2 internal audit",
+    scope: "Live rev 2 expanded scope",
+  });
+  const pinnedReview = sampleReviewDetail([], {
+    id: "21",
+    revision: 1,
+    title: "Frozen rev 1 management review",
+    actionsCount: 1,
+    openActionsCount: 1,
+    actions: [{
+      id: "91",
+      reviewId: "21",
+      title: "Frozen follow-up action",
+      description: "Publish updated access matrix.",
+      ownerMemberId: lena.id,
+      owner: lena,
+      dueOn: "2026-12-20",
+      overdue: false,
+      status: "open",
+      completedBy: null,
+      completedAt: null,
+      createdByMemberId: priya.id,
+      createdBy: priya,
+      createdAt: "2026-10-02T09:00:00Z",
+    }],
+  });
+  const pinnedNc = sampleNonconformityDetail({
+    id: "31",
+    revision: 1,
+    title: "Frozen rev 1 corrective action",
+    rootCause: "Frozen rev 1 root cause text",
+  });
+
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/eng-pin", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        engagement,
+        selections: [],
+        internalAudits: [pinnedAudit],
+        managementReviews: [pinnedReview],
+        nonconformities: [pinnedNc],
+      },
+    }));
+
+  const requestedAuditUrls: string[] = [];
+  await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    requestedAuditUrls.push(url.search);
+    if (url.searchParams.get("revision") === "1" && url.searchParams.get("engagementId") === "eng-pin") {
+      return route.fulfill({ json: { access: operator, audit: pinnedAudit } });
+    }
+    return route.fulfill({ json: { access: operator, audit: liveAuditRev2 } });
+  });
+
+  await page.goto("/audit-engagements?engagement=eng-pin");
+  const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
+  await expect(pinnedSection.getByText("Frozen rev 1 identity scope")).toBeVisible();
+  await expect(pinnedSection.getByText("Frozen rev 1 finding")).toBeVisible();
+  await expect(pinnedSection.getByText("Frozen follow-up action")).toBeVisible();
+  await expect(pinnedSection.getByText("Frozen rev 1 root cause text")).toBeVisible();
+
+  const auditLink = pinnedSection.getByRole("link", { name: "Frozen rev 1 internal audit" });
+  await expect(auditLink).toHaveAttribute("href", "/internal-audits?audit=11&revision=1&engagementId=eng-pin");
+  await auditLink.click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Frozen rev 1 internal audit" })).toBeVisible();
+  await expect(page.getByText("Live rev 2 internal audit")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Revise audit" })).toHaveCount(0);
+  expect(requestedAuditUrls).toContain("?revision=1&engagementId=eng-pin");
+});
+
+test("completing a management review invalidates the My work queue cache", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+  await page.route("**/api/workspace/setup-checklist*", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06", complete: false, stages: [] } }));
+
+  let currentReview = sampleReviewDetail();
+  let myWorkReads = 0;
+
+  await page.route("**/api/my-work", (route) => {
+    myWorkReads += 1;
+    const overdueItems = currentReview.status === "completed"
+      ? []
+      : [{
+          kind: "management_review",
+          primaryAction: "open_management_review",
+          id: "21",
+          parentId: null,
+          revision: 1,
+          checkId: null,
+          evidenceRevisionDigest: null,
+          title: currentReview.title,
+          detail: null,
+          dueOn: "2026-11-20",
+          waitingSince: null,
+          count: 1,
+        }];
+    return route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-06T12:00:00Z",
+        dueSoonDays: 30,
+        asked: ["management_review"],
+        groups: {
+          overdue: { total: overdueItems.length, nextCursor: null, items: overdueItems },
+          waiting: { total: 0, nextCursor: null, items: [] },
+          dueSoon: { total: 0, nextCursor: null, items: [] },
+          upcoming: { total: 0, nextCursor: null, items: [] },
+          noDate: { total: 0, nextCursor: null, items: [] },
+        },
+      },
+    });
+  });
+  await page.route("**/api/management-reviews/21", (route) =>
+    route.fulfill({ json: { access: operator, review: currentReview } }));
+  await page.route("**/api/management-reviews/21/complete", (route) => {
+    currentReview = {
+      ...currentReview,
+      status: "completed",
+      completedBy: priya,
+      completedAt: "2026-12-06T15:00:00Z",
+    };
+    return route.fulfill({ json: { access: operator, review: currentReview } });
+  });
+
+  await page.goto("/my-work");
+  const overdueRegion = page.getByRole("region", { name: /Overdue/i });
+  await expect(overdueRegion.getByRole("link", { name: currentReview.title })).toBeVisible();
+  const initialReads = myWorkReads;
+
+  await overdueRegion.getByRole("link", { name: currentReview.title }).click();
+  await expect(page.getByRole("heading", { level: 1, name: currentReview.title })).toBeVisible();
+  await page.getByRole("button", { name: "Mark complete" }).click();
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "My work" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
+  await expect(page.getByText(currentReview.title)).toHaveCount(0);
+  expect(myWorkReads).toBeGreaterThan(initialReads);
+});
+
+test("contributors edit their assigned corrective actions without requesting program-management endpoints", async ({ page }) => {
+  const contributor: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "elena-vargas",
+    role: "operator",
+    presets: ["contributor"],
+    capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+  };
+  const elena = { id: "elena-vargas", displayName: "Elena Vargas", active: true };
+  await mockBaseWorkspace(page, contributor);
+
+  const forbiddenHits: string[] = [];
+  for (const pattern of [
+    /\/api\/internal-audits(?:\?|$|\/)/,
+    /\/api\/management-reviews(?:\?|$|\/)/,
+    /\/api\/governance\/cadence(?:\?|$)/,
+    /\/api\/controls(?:\?|$|\/)/,
+    /\/api\/workspace\/members(?:\?|$)/,
+  ]) {
+    await page.unroute(pattern);
+    await page.route(pattern, (route) => {
+      forbiddenHits.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 403, json: { error: "forbidden" } });
+    });
+  }
+
+  let assignedNc = sampleNonconformityDetail({
+    id: "31",
+    ownerMemberId: elena.id,
+    owner: elena,
+    status: "open",
+  });
+  const revisionBodies: Record<string, unknown>[] = [];
+
+  await page.route("**/api/nonconformities/31", (route) =>
+    route.fulfill({ json: { access: contributor, nonconformity: assignedNc } }));
+  await page.route("**/api/nonconformities/31/revisions", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    revisionBodies.push(body);
+    assignedNc = {
+      ...assignedNc,
+      revision: assignedNc.revision + 1,
+      revisionCount: assignedNc.revisionCount + 1,
+      correctiveAction: typeof body.correctiveAction === "string" ? body.correctiveAction : assignedNc.correctiveAction,
+    };
+    return route.fulfill({ status: 200, json: { access: contributor, nonconformity: assignedNc } });
+  });
+
+  await page.goto("/internal-audits?nonconformity=31");
+  await expect(page.getByRole("heading", { level: 1, name: assignedNc.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record effectiveness review" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit details" }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  await editDrawer.getByLabel("Corrective action plan").fill("Automated contractor revocation deployed and verified in staging.");
+  await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+
+  await expect(editDrawer).toHaveCount(0);
+  expect(revisionBodies).toEqual([expect.objectContaining({
+    ownerMemberId: elena.id,
+    dueOn: assignedNc.dueOn,
+    correctiveAction: "Automated contractor revocation deployed and verified in staging.",
+  })]);
+  expect(forbiddenHits).toEqual([]);
+});

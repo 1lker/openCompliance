@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
+import { Grid } from "@astryxdesign/core/Grid";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -9,19 +10,23 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
+import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   DECISION_CATEGORY_LABELS,
+  GOVERNANCE_TEXT_MAX,
+  GOVERNANCE_TITLE_MAX,
   MANAGEMENT_REVIEW_INPUTS,
   REVIEW_INPUT_STATUS_LABELS,
   SUGGESTED_ATTENDEE_ROLES,
   todayUtcDate,
 } from "./constants";
+import { governanceKeys, useEveryGovernanceRecord } from "./queries";
 import {
   addManagementReviewAction,
   createManagementReview,
@@ -31,7 +36,6 @@ import {
 } from "./transport";
 import {
   GovernanceApiError,
-  type InternalAudit,
   type ManagementReviewAttendee,
   type ManagementReviewDecision,
   type ManagementReviewDecisionCategory,
@@ -39,7 +43,6 @@ import {
   type ManagementReviewInputItem,
   type ManagementReviewInputKey,
   type ManagementReviewInputStatus,
-  type Nonconformity,
   type SaveManagementReviewInput,
 } from "./types";
 
@@ -59,14 +62,15 @@ const DECISION_CATEGORY_OPTIONS = (
 
 function initialInputs(existing: ManagementReviewDetail | null): ManagementReviewInputItem[] {
   const byKey = new Map(existing?.review.inputs.map((item) => [item.key, item]) ?? []);
-  return MANAGEMENT_REVIEW_INPUTS.map((canonical) => (
-    byKey.get(canonical.key) ?? {
+  return MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
+    const found = byKey.get(canonical.key);
+    return {
       key: canonical.key,
-      status: "pending",
-      summary: "",
-      notApplicableReason: "",
-    }
-  ));
+      status: found?.status ?? "pending",
+      summary: found?.summary ?? "",
+      notApplicableReason: found?.notApplicableReason ?? "",
+    };
+  });
 }
 
 function initialAttendees(existing: ManagementReviewDetail | null): ManagementReviewAttendee[] {
@@ -74,6 +78,40 @@ function initialAttendees(existing: ManagementReviewDetail | null): ManagementRe
     return existing.review.attendees.map((attendee) => ({ ...attendee }));
   }
   return [{ name: "", roleTitle: SUGGESTED_ATTENDEE_ROLES[0] ?? "Executive sponsor" }];
+}
+
+function serializeReviewSnapshot(snapshot: {
+  title: string;
+  reviewDate: string;
+  summary: string;
+  attendees: readonly ManagementReviewAttendee[];
+  inputs: readonly ManagementReviewInputItem[];
+  decisions: readonly ManagementReviewDecision[];
+  internalAuditIds: readonly string[];
+  nonconformityIds: readonly string[];
+}): string {
+  return JSON.stringify({
+    title: snapshot.title,
+    reviewDate: snapshot.reviewDate,
+    summary: snapshot.summary,
+    attendees: snapshot.attendees.map((entry) => ({
+      memberId: entry.memberId ?? null,
+      name: entry.name,
+      roleTitle: entry.roleTitle,
+    })),
+    inputs: snapshot.inputs.map((item) => ({
+      key: item.key,
+      status: item.status,
+      summary: item.summary ?? "",
+      notApplicableReason: item.notApplicableReason ?? "",
+    })),
+    decisions: snapshot.decisions.map((item) => ({
+      category: item.category,
+      summary: item.summary,
+    })),
+    internalAuditIds: [...snapshot.internalAuditIds].sort(),
+    nonconformityIds: [...snapshot.nonconformityIds].sort(),
+  });
 }
 
 /**
@@ -95,66 +133,79 @@ export function ManagementReviewFormDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const initialReview = existing?.review;
-  const [title, setTitle] = useState(initialReview?.title ?? "");
-  const [reviewDate, setReviewDate] = useState(initialReview?.reviewDate ?? todayUtcDate());
-  const [summary, setSummary] = useState(initialReview?.summary ?? "");
-  const [attendees, setAttendees] = useState<ManagementReviewAttendee[]>(() => initialAttendees(existing));
-  const [inputs, setInputs] = useState<ManagementReviewInputItem[]>(() => initialInputs(existing));
-  const [decisions, setDecisions] = useState<ManagementReviewDecision[]>(
-    () => (existing?.review.decisions.length ? existing.review.decisions.map((d) => ({ ...d })) : []),
-  );
-  const [internalAuditIds, setInternalAuditIds] = useState<string[]>(
-    () => existing?.linkedAudits.map((audit) => audit.id) ?? [],
-  );
-  const [nonconformityIds, setNonconformityIds] = useState<string[]>(
-    () => existing?.linkedNonconformities.map((nc) => nc.id) ?? [],
-  );
+  const initialStateRef = useRef({
+    title: initialReview?.title ?? "",
+    reviewDate: initialReview?.reviewDate ?? todayUtcDate(),
+    summary: initialReview?.summary ?? "",
+    attendees: initialAttendees(existing),
+    inputs: initialInputs(existing),
+    decisions: existing?.review.decisions.length ? existing.review.decisions.map((d) => ({ ...d })) : [],
+    internalAuditIds: existing?.linkedAudits.map((audit) => audit.id) ?? [],
+    nonconformityIds: existing?.linkedNonconformities.map((nc) => nc.id) ?? [],
+  });
+  const initialSerializedRef = useRef(serializeReviewSnapshot(initialStateRef.current));
 
-  const [audits, setAudits] = useState<InternalAudit[]>([]);
-  const [nonconformities, setNonconformities] = useState<Nonconformity[]>([]);
-  const [loadingLinks, setLoadingLinks] = useState(true);
+  const [title, setTitle] = useState(initialStateRef.current.title);
+  const [reviewDate, setReviewDate] = useState(initialStateRef.current.reviewDate);
+  const [summary, setSummary] = useState(initialStateRef.current.summary);
+  const [attendees, setAttendees] = useState<ManagementReviewAttendee[]>(initialStateRef.current.attendees);
+  const [inputs, setInputs] = useState<ManagementReviewInputItem[]>(initialStateRef.current.inputs);
+  const [decisions, setDecisions] = useState<ManagementReviewDecision[]>(initialStateRef.current.decisions);
+  const [internalAuditIds, setInternalAuditIds] = useState<string[]>(initialStateRef.current.internalAuditIds);
+  const [nonconformityIds, setNonconformityIds] = useState<string[]>(initialStateRef.current.nonconformityIds);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId("mrev"));
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoadingLinks(true);
-    void Promise.all([
-      listInternalAudits(access, {}, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).catch(() => null),
-      listNonconformities(access, {}, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).catch(() => null),
-    ]).then(([auditPage, ncPage]) => {
-      if (controller.signal.aborted) return;
-      if (auditPage) setAudits(auditPage.audits);
-      if (ncPage) setNonconformities(ncPage.nonconformities);
-      setLoadingLinks(false);
-    });
-    return () => controller.abort();
-  }, [access]);
+  const readAudits = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listInternalAudits(access, { before }, signal).then((page) => ({ items: page.audits, nextBefore: page.nextBefore })),
+    [access],
+  );
+  const readNonconformities = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listNonconformities(access, { before }, signal).then((page) => ({
+        items: page.nonconformities,
+        nextBefore: page.nextBefore,
+      })),
+    [access],
+  );
+  const auditsQuery = useEveryGovernanceRecord(
+    governanceKeys.selectorAudits(access),
+    readAudits,
+    onAccessChange,
+  );
+  const nonconformitiesQuery = useEveryGovernanceRecord(
+    governanceKeys.selectorNonconformities(access),
+    readNonconformities,
+    onAccessChange,
+  );
+  const loadingLinks = auditsQuery.status === "loading" || nonconformitiesQuery.status === "loading";
 
   const auditOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
     for (const audit of existing?.linkedAudits ?? []) {
       map.set(audit.id, { value: audit.id, label: `IA-${audit.id} · ${audit.title}` });
     }
-    for (const audit of audits) {
+    for (const audit of auditsQuery.items) {
       map.set(audit.id, { value: audit.id, label: `IA-${audit.id} · ${audit.title}` });
     }
     return [...map.values()];
-  }, [audits, existing?.linkedAudits]);
+  }, [auditsQuery.items, existing?.linkedAudits]);
 
   const nonconformityOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
     for (const nc of existing?.linkedNonconformities ?? []) {
       map.set(nc.id, { value: nc.id, label: `NC-${nc.id} · ${nc.title}` });
     }
-    for (const nc of nonconformities) {
+    for (const nc of nonconformitiesQuery.items) {
       map.set(nc.id, { value: nc.id, label: `NC-${nc.id} · ${nc.title}` });
     }
     return [...map.values()];
-  }, [existing?.linkedNonconformities, nonconformities]);
+  }, [existing?.linkedNonconformities, nonconformitiesQuery.items]);
 
   function updateAttendee(index: number, patch: Partial<ManagementReviewAttendee>) {
     setAttendees((prev) => prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
@@ -178,6 +229,7 @@ export function ManagementReviewFormDrawer({
 
   const missing = (() => {
     if (!title.trim()) return "Enter a management review title.";
+    if (title.trim().length > GOVERNANCE_TITLE_MAX) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!ISO_DATE.test(reviewDate)) return "Choose the meeting date.";
     for (const entry of validAttendees) {
       if (!entry.roleTitle) return `Enter a role title for ${entry.name}.`;
@@ -196,15 +248,16 @@ export function ManagementReviewFormDrawer({
     return null;
   })();
 
-  const isDirty = existing
-    ? true
-    : Boolean(
-        title
-        || summary
-        || validAttendees.length > 0
-        || decisions.length > 0
-        || inputs.some((item) => item.status !== "pending"),
-      );
+  const isDirty = serializeReviewSnapshot({
+    title,
+    reviewDate,
+    summary,
+    attendees,
+    inputs,
+    decisions,
+    internalAuditIds,
+    nonconformityIds,
+  }) !== initialSerializedRef.current;
 
   async function submit() {
     if (missing || busy) return;
@@ -231,7 +284,7 @@ export function ManagementReviewFormDrawer({
       nonconformityIds,
     };
     try {
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+      const signal = withRequestTimeout(controller.signal);
       const saved = existing
         ? await reviseManagementReview(access, existing.review.id, existing.review.revision, input, requestIdRef.current, signal)
         : await createManagementReview(access, input, requestIdRef.current, signal);
@@ -276,7 +329,13 @@ export function ManagementReviewFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput label="Review title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
+      <TextInput
+        label="Review title"
+        value={title}
+        onChange={setTitle}
+        isDisabled={busy}
+        width="100%"
+      />
       <DateField
         label="Meeting date (UTC)"
         value={toDateValue(reviewDate)}
@@ -289,7 +348,7 @@ export function ManagementReviewFormDrawer({
         value={summary}
         onChange={setSummary}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isOptional
         isDisabled={busy}
       />
@@ -310,33 +369,37 @@ export function ManagementReviewFormDrawer({
           Suggested roles: {SUGGESTED_ATTENDEE_ROLES.join(" · ")}.
         </Text>
         {attendees.map((attendee, index) => (
-          <HStack key={index} gap={2} vAlign="end" wrap="wrap">
-            <TextInput
-              label={`Attendee ${index + 1} name`}
-              value={attendee.name}
-              onChange={(name) => updateAttendee(index, { name })}
-              isOptional
-              isDisabled={busy}
-              width="min(100%, 16rem)"
-            />
-            <TextInput
-              label={`Attendee ${index + 1} role`}
-              value={attendee.roleTitle}
-              onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
-              isOptional
-              isDisabled={busy}
-              width="min(100%, 16rem)"
-            />
-            {attendees.length > 1 && (
-              <Button
-                label="Remove"
-                variant="ghost"
-                size="sm"
+          <VStack key={index} gap={2}>
+            <Grid columns={{ minWidth: 200 }} gap={2}>
+              <TextInput
+                label={`Attendee ${index + 1} name`}
+                value={attendee.name}
+                onChange={(name) => updateAttendee(index, { name })}
+                isOptional
                 isDisabled={busy}
-                onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
+                width="100%"
               />
+              <TextInput
+                label={`Attendee ${index + 1} role`}
+                value={attendee.roleTitle}
+                onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
+                isOptional
+                isDisabled={busy}
+                width="100%"
+              />
+            </Grid>
+            {attendees.length > 1 && (
+              <HStack justify="end">
+                <Button
+                  label="Remove"
+                  variant="ghost"
+                  size="sm"
+                  isDisabled={busy}
+                  onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
+                />
+              </HStack>
             )}
-          </HStack>
+          </VStack>
         ))}
       </VStack>
 
@@ -368,7 +431,7 @@ export function ManagementReviewFormDrawer({
                   }
                 }}
                 isDisabled={busy}
-                width="14rem"
+                width="100%"
               />
               {current.status === "addressed" && (
                 <TextArea
@@ -376,7 +439,7 @@ export function ManagementReviewFormDrawer({
                   value={current.summary ?? ""}
                   onChange={(value) => updateInput(canonical.key, { summary: value })}
                   rows={2}
-                  maxLength={2000}
+                  maxLength={GOVERNANCE_TEXT_MAX}
                   isDisabled={busy}
                 />
               )}
@@ -386,7 +449,7 @@ export function ManagementReviewFormDrawer({
                   value={current.notApplicableReason ?? ""}
                   onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
                   rows={2}
-                  maxLength={2000}
+                  maxLength={GOVERNANCE_TEXT_MAX}
                   isDisabled={busy}
                 />
               )}
@@ -439,24 +502,32 @@ export function ManagementReviewFormDrawer({
         </Text>
         {decisions.map((decision, index) => (
           <VStack key={index} gap={2}>
-            <HStack gap={2} justify="between" vAlign="end" wrap="wrap">
-              <Selector
-                label={`Decision ${index + 1} category`}
-                options={DECISION_CATEGORY_OPTIONS}
-                value={decision.category}
-                onChange={(value) => {
-                  if (
-                    value === "continual_improvement"
-                    || value === "isms_changes"
-                    || value === "resource_allocation"
-                    || value === "general"
-                  ) {
-                    updateDecision(index, { category: value });
-                  }
-                }}
-                isDisabled={busy}
-                width="min(100%, 22rem)"
-              />
+            <Selector
+              label={`Decision ${index + 1} category`}
+              options={DECISION_CATEGORY_OPTIONS}
+              value={decision.category}
+              onChange={(value) => {
+                if (
+                  value === "continual_improvement"
+                  || value === "isms_changes"
+                  || value === "resource_allocation"
+                  || value === "general"
+                ) {
+                  updateDecision(index, { category: value });
+                }
+              }}
+              isDisabled={busy}
+              width="100%"
+            />
+            <TextArea
+              label={`Decision ${index + 1} summary`}
+              value={decision.summary}
+              onChange={(value) => updateDecision(index, { summary: value })}
+              rows={2}
+              maxLength={GOVERNANCE_TEXT_MAX}
+              isDisabled={busy}
+            />
+            <HStack justify="end">
               <Button
                 label="Remove decision"
                 variant="ghost"
@@ -465,14 +536,6 @@ export function ManagementReviewFormDrawer({
                 onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
               />
             </HStack>
-            <TextArea
-              label={`Decision ${index + 1} summary`}
-              value={decision.summary}
-              onChange={(value) => updateDecision(index, { summary: value })}
-              rows={2}
-              maxLength={2000}
-              isDisabled={busy}
-            />
           </VStack>
         ))}
       </VStack>
@@ -494,10 +557,11 @@ export function AddReviewActionDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const initialDueOnRef = useRef(todayUtcDate());
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [ownerMemberId, setOwnerMemberId] = useState("");
-  const [dueOn, setDueOn] = useState(todayUtcDate());
+  const [dueOn, setDueOn] = useState(initialDueOnRef.current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId("mact"));
@@ -511,6 +575,11 @@ export function AddReviewActionDrawer({
       : !ISO_DATE.test(dueOn)
         ? "Choose a due date."
         : null;
+
+  const isDirty = title !== ""
+    || description !== ""
+    || ownerMemberId !== ""
+    || dueOn !== initialDueOnRef.current;
 
   async function submit() {
     if (missing || busy) return;
@@ -529,7 +598,7 @@ export function AddReviewActionDrawer({
           dueOn,
         },
         requestIdRef.current,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("mact");
@@ -555,17 +624,23 @@ export function AddReviewActionDrawer({
       onSubmit={() => void submit()}
       submitLabel="Add action"
       isSubmitting={busy}
-      isDirty={Boolean(title || description || ownerMemberId)}
+      isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput label="Action title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
+      <TextInput
+        label="Action title"
+        value={title}
+        onChange={setTitle}
+        isDisabled={busy}
+        width="100%"
+      />
       <TextArea
         label="Details"
         value={description}
         onChange={setDescription}
         rows={3}
-        maxLength={2000}
+        maxLength={GOVERNANCE_TEXT_MAX}
         isOptional
         isDisabled={busy}
       />

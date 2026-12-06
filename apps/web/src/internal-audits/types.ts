@@ -1,4 +1,5 @@
 import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import type { PersonRecord } from "../ui/Person";
 
 export type GovernanceSection = "audits" | "reviews" | "corrective-actions";
@@ -62,7 +63,7 @@ export type InternalAuditFinding = {
   controlId: string | null;
   controlTitle: string | null;
   clauseRef: string | null;
-  nonconformityId: string | null;
+  nonconformityIds: string[];
   recordedByMemberId: string;
   recordedBy: PersonRecord | null;
   recordedAt: string;
@@ -108,7 +109,12 @@ export type InternalAudit = {
 export type InternalAuditPage = {
   access: WorkspaceAccess;
   audits: InternalAudit[];
+  total: number;
   nextBefore: string | null;
+};
+
+export type SelectedInternalAudit = InternalAudit & {
+  findings: InternalAuditFinding[];
 };
 
 export type InternalAuditDetail = {
@@ -256,7 +262,14 @@ export type ManagementReview = {
 export type ManagementReviewPage = {
   access: WorkspaceAccess;
   reviews: ManagementReview[];
+  total: number;
   nextBefore: string | null;
+};
+
+export type SelectedManagementReview = ManagementReview & {
+  actions: ManagementReviewAction[];
+  linkedAudits: LinkedAuditSummary[];
+  linkedNonconformities: LinkedNonconformitySummary[];
 };
 
 export type ManagementReviewDetail = {
@@ -343,6 +356,7 @@ export type Nonconformity = {
   ownerMemberId: string;
   owner: PersonRecord | null;
   discoveredOn: string;
+  defaultDueOn: string;
   dueOn: string;
   dueReason: string | null;
   overdue: boolean;
@@ -366,7 +380,21 @@ export type Nonconformity = {
 export type NonconformityPage = {
   access: WorkspaceAccess;
   nonconformities: Nonconformity[];
+  total: number;
   nextBefore: string | null;
+};
+
+export type SelectedNonconformity = Nonconformity & {
+  internalAuditSource: NonconformityDetail["internalAuditSource"];
+  engagementSource: NonconformityEngagementSource | null;
+  checkSource: NonconformityDetail["checkSource"];
+  managementReviewSource: NonconformityDetail["managementReviewSource"];
+  effectivenessReviews: EffectivenessReview[];
+};
+
+export type PinnedGovernanceRead = {
+  revision?: number;
+  engagementId?: string;
 };
 
 export type NonconformityDetail = {
@@ -453,7 +481,7 @@ export type EngagementNonconformityInput = {
   controlId?: string | null;
 };
 
-export class GovernanceScopeError extends Error {
+export class GovernanceScopeError extends ControlScopeError {
   constructor(message = "Governance response did not match the signed-in workspace") {
     super(message);
     this.name = "GovernanceScopeError";

@@ -14,7 +14,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
@@ -23,9 +23,10 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { MANAGEMENT_REVIEW_INPUTS, REVIEW_STATUS_LABELS } from "./constants";
-import { managementReviewDetailQuery, managementReviewsQuery } from "./queries";
+import { governanceKeys, managementReviewDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, managementReviewHref, type GovernanceRoute } from "./route";
 import { ReviewStatusText } from "./StatusBadges";
+import { listManagementReviews } from "./transport";
 import type { ManagementReview, ManagementReviewStatus } from "./types";
 
 const STATUS_OPTIONS = [
@@ -35,6 +36,11 @@ const STATUS_OPTIONS = [
     label: REVIEW_STATUS_LABELS[value],
   })),
 ];
+
+function matchesReview(review: ManagementReview, term: string): boolean {
+  return review.title.toLowerCase().includes(term)
+    || (review.summary ?? "").toLowerCase().includes(term);
+}
 
 function ReviewPeek({
   access,
@@ -104,7 +110,7 @@ function ReviewPeek({
       ) : detail && review ? (
         <VStack gap={4}>
           <ReviewStatusText status={review.status} />
-          <MetadataList>
+          <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Review date">
               <DueText
                 date={review.reviewDate}
@@ -170,29 +176,30 @@ export default function ManagementReviewsSection({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const listQuery = useQuery(managementReviewsQuery(access, route.status, route.before));
-  useEffect(() => {
-    const err = listQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [listQuery.error, onAccessChange]);
-
-  const page = listQuery.data;
-  const filtered = useMemo(() => {
-    const reviews = page?.reviews ?? [];
-    const term = route.q.trim().toLowerCase();
-    if (!term) return reviews;
-    return reviews.filter((review) => (
-      review.title.toLowerCase().includes(term)
-      || (review.summary ?? "").toLowerCase().includes(term)
-    ));
-  }, [page?.reviews, route.q]);
+  const queryKey = useMemo(() => governanceKeys.reviewList(access, route.status), [access, route.status]);
+  const readPage = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listManagementReviews(access, { status: route.status, before }, signal).then((page) => ({
+        items: page.reviews,
+        nextBefore: page.nextBefore,
+        total: page.total,
+      })),
+    [access, route.status],
+  );
+  const list = useGovernancePagedList({
+    queryKey,
+    readPage,
+    pageNumber: route.page,
+    searchTerm: route.q,
+    matches: matchesReview,
+    onAccessChange,
+  });
 
   const peekId = route.peek?.kind === "review" ? route.peek.id : null;
-  const pageNumber = route.before ? 2 : 1;
 
   function openRow(review: ManagementReview) {
     if (narrow) {
-      onNavigate({ reviewId: review.id, peek: null, tab: null });
+      onNavigate({ reviewId: review.id, revision: null, engagementId: null, peek: null, tab: null });
     } else {
       onNavigate({ peek: { kind: "review", id: review.id } });
     }
@@ -251,7 +258,6 @@ export default function ManagementReviewsSection({
               </Link>
               <Text type="supporting" color="secondary" className="oc-facts-line">
                 <Fact>MR-{review.id}</Fact>
-                <Fact>Revision {review.revision}</Fact>
                 <Fact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</Fact>
                 <Fact>{review.decisions.length} {review.decisions.length === 1 ? "decision" : "decisions"}</Fact>
               </Text>
@@ -287,6 +293,13 @@ export default function ManagementReviewsSection({
       ];
 
   const hasFilters = Boolean(route.status || route.q.trim());
+  const statusSummary = !list.loaded
+    ? "Loading management reviews"
+    : list.isDraining
+      ? (list.isSearching ? "Searching management reviews" : "Loading management review page")
+      : list.totalCount > list.items.length && list.rangeStart > 0
+        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} reviews · newest first`
+        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "review" : "reviews"} · newest first`;
 
   return (
     <VStack gap={4}>
@@ -297,90 +310,101 @@ export default function ManagementReviewsSection({
           placeholder="Search management reviews"
           type="search"
           value={route.q}
-          onChange={(q) => onNavigate({ q, before: null }, true)}
-          width={narrow ? "100%" : "min(100%, 20rem)"}
+          onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Selector
           label="Status"
           isLabelHidden
           options={STATUS_OPTIONS}
           value={route.status}
-          onChange={(value) => onNavigate({ status: value ?? "", before: null }, true)}
-          width={narrow ? "100%" : "12rem"}
+          onChange={(value) => onNavigate({ status: value ?? "", page: 1, before: null }, true)}
+          width={narrow ? "100%" : undefined}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-          {page
-            ? `Showing ${filtered.length} ${filtered.length === 1 ? "review" : "reviews"} · newest first`
-            : "Loading management reviews"}
+          {statusSummary}
         </Text>
       </HStack>
 
-      {listQuery.isError && (
+      {list.status === "unavailable" ? (
         <Banner
-          status="error"
+          status="warning"
           role="alert"
-          title="Management reviews could not be loaded"
-          description={page ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
+          title="Management reviews are not available in this workspace"
         />
-      )}
-
-      {!page && listQuery.isLoading ? (
-        <VStack gap={2} role="status" aria-busy="true" aria-label="Loading management reviews">
-          {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-        </VStack>
-      ) : filtered.length > 0 ? (
-        <VStack gap={3}>
-          <Table
-            aria-label="Management reviews"
-            aria-busy={listQuery.isFetching}
-            data={filtered}
-            idKey="id"
-            columns={columns}
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
-          />
-          {(route.before || page?.nextBefore) && (
-            <Pagination
-              variant="none"
-              label="Management review pages"
-              page={pageNumber}
-              hasMore={Boolean(page?.nextBefore)}
-              onChange={() => undefined}
-              getPageHref={(target) => governanceHref({
-                section: "reviews",
-                status: route.status,
-                q: route.q,
-                before: target < pageNumber ? null : (page?.nextBefore ?? null),
-              })}
+      ) : (
+        <>
+          {list.status === "error" && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Management reviews could not be loaded"
+              description={list.loaded ? "Showing the last loaded list." : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
           )}
-        </VStack>
-      ) : page && hasFilters ? (
-        <EmptyState
-          headingLevel={2}
-          title="No management reviews match"
-          description="Change or clear the filters to see more reviews."
-          actions={
-            <Button
-              label="Clear filters"
-              variant="secondary"
-              onClick={() => onNavigate({ status: "", q: "", before: null }, true)}
+
+          {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
+            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading management reviews">
+              {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+            </VStack>
+          ) : list.items.length > 0 ? (
+            <VStack gap={3}>
+              <Table
+                aria-label="Management reviews"
+                aria-busy={list.busy}
+                data={list.items}
+                idKey="id"
+                columns={columns}
+                density="compact"
+                dividers="rows"
+                hasHover
+                verticalAlign="middle"
+              />
+              {(route.page > 1 || list.hasMore) && (
+                <Pagination
+                  variant="none"
+                  label="Management review pages"
+                  page={route.page}
+                  hasMore={list.hasMore}
+                  isDisabled={list.busy}
+                  onChange={(target) => onNavigate({ page: target })}
+                />
+              )}
+            </VStack>
+          ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title="No management reviews on this page"
+              description="The register changed since this page was read."
+              actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
             />
-          }
-        />
-      ) : page ? (
-        <EmptyState
-          headingLevel={2}
-          title="No management reviews recorded"
-          description={operator
-            ? "Record a management review with attendees, the 8 clause 9.3.2 inputs, decisions, and assigned actions."
-            : "Management reviews selected in your audit engagements appear here."}
-          actions={operator ? <Button label="New management review" variant="secondary" onClick={onCreateReview} /> : undefined}
-        />
-      ) : null}
+          ) : list.loaded && hasFilters ? (
+            <EmptyState
+              headingLevel={2}
+              title="No management reviews match"
+              description="Change or clear the filters to see more reviews."
+              actions={
+                <Button
+                  label="Clear filters"
+                  variant="secondary"
+                  onClick={() => onNavigate({ status: "", q: "", page: 1, before: null }, true)}
+                />
+              }
+            />
+          ) : list.loaded ? (
+            <EmptyState
+              headingLevel={2}
+              title="No management reviews recorded"
+              description={operator
+                ? "Record a management review with attendees, the 8 clause 9.3.2 inputs, decisions, and assigned actions."
+                : "Management reviews selected in your audit engagements appear here."}
+              actions={operator ? <Button label="New management review" variant="secondary" onClick={onCreateReview} /> : undefined}
+            />
+          ) : null}
+        </>
+      )}
 
       {peekId && (
         <ReviewPeek
@@ -388,7 +412,7 @@ export default function ManagementReviewsSection({
           reviewId={peekId}
           operator={operator}
           onClose={() => onNavigate({ peek: null })}
-          onOpenFull={(id) => onNavigate({ reviewId: id, peek: null, tab: null })}
+          onOpenFull={(id) => onNavigate({ reviewId: id, revision: null, engagementId: null, peek: null, tab: null })}
           onEdit={(id) => {
             onNavigate({ peek: null }, true);
             onEditReview(id);

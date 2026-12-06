@@ -6,9 +6,9 @@ import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import {
-  decodeInternalAudit,
-  decodeManagementReview,
-  decodeNonconformity,
+  decodeSelectedInternalAudit,
+  decodeSelectedManagementReview,
+  decodeSelectedNonconformity,
 } from "../internal-audits/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { decodeSelectedRisks } from "./riskTransport";
@@ -246,9 +246,9 @@ export async function getAuditEngagement(
     throw new Error("Invalid audit engagement detail");
   }
   const risks = decodeSelectedRisks(payload.risks);
-  const internalAudits = decodeSelectedGovernanceList(payload.internalAudits, decodeInternalAudit);
-  const managementReviews = decodeSelectedGovernanceList(payload.managementReviews, decodeManagementReview);
-  const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeNonconformity);
+  const internalAudits = decodeSelectedGovernanceList(payload.internalAudits, decodeSelectedInternalAudit);
+  const managementReviews = decodeSelectedGovernanceList(payload.managementReviews, decodeSelectedManagementReview);
+  const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeSelectedNonconformity);
   const reviewSummary = payload.reviewSummary;
   if (reviewSummary !== undefined && (!isRecord(reviewSummary)
     || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
