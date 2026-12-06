@@ -2,6 +2,7 @@ import { formatDate } from "../ui/format";
 import type {
   DataSubjectRequestSummary,
   DsrArt19Status,
+  DsrEventKind,
   DsrIntakeChannel,
   DsrOutcome,
   DsrProcessingRole,
@@ -15,6 +16,30 @@ import type {
 /** DESIGN.md 4.7: one-sentence description under the Data subject requests title (<= 90 chars). */
 export const DSR_VIEW_DESCRIPTION =
   "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.";
+
+/** Web field limits mirroring the imported API constants (`control_register::*`, `audit_engagement::MAX_SELECTIONS`, `DueSoonWindow`). */
+export const DSR_TITLE_MAX = 160;
+export const DSR_TEXT_MAX = 2000;
+export const DSR_REF_MAX = 64;
+export const DSR_EMAIL_MAX = 254;
+export const DSR_MAX_AFFECTED_SYSTEMS = 50;
+export const DSR_MIN_RETENTION_DAYS = 1;
+export const DSR_MAX_RETENTION_DAYS = 65535;
+
+export const DSR_EVENT_KINDS: readonly DsrEventKind[] = [
+  "created",
+  "edited",
+  "owner_changed",
+  "identity_updated",
+  "clock_paused",
+  "clock_resumed",
+  "deadline_extended",
+  "workflow_updated",
+  "closed",
+  "anonymised",
+  "engagement_selected",
+  "engagement_removed",
+];
 
 export const DSR_RIGHT_TYPES: readonly DsrRightType[] = [
   "access",
@@ -263,4 +288,12 @@ export function currentQuarterUtc(reference = new Date()): { periodFrom: string;
 
 export function todayUtcDate(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** Adds `days` UTC calendar days to an ISO date (`YYYY-MM-DD`). */
+export function addUtcDays(isoDate: string, days: number): string {
+  const parsed = new Date(`${isoDate}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || days === 0) return isoDate;
+  parsed.setUTCDate(parsed.getUTCDate() + days);
+  return parsed.toISOString().slice(0, 10);
 }

@@ -13,7 +13,7 @@ export type DsrQueueState = Schemas["DsrQueueState"];
 export type DsrOutcome = Schemas["DsrOutcome"];
 export type DsrArt19Status = Schemas["DsrArt19Status"];
 export type DsrSystemExecutionStatus = Schemas["DsrSystemExecutionStatus"];
-export type DsrDueSoonSource = Schemas["DsrDueSoonSource"];
+export type DsrEventKind = Schemas["DsrEventKind"];
 export type DsrSettings = Schemas["DsrSettings"];
 export type DsrCounts = Schemas["DsrQueueCounts"];
 export type DsrWorkflowSteps = Schemas["DsrWorkflowSteps"];
@@ -75,6 +75,11 @@ export type DataSubjectRequestDetailResponse = Omit<
 > & {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
+};
+
+export type DsrEventPage = Omit<Schemas["DsrEventPage"], "access" | "events"> & {
+  access: WorkspaceAccess;
+  events: DsrAuditEvent[];
 };
 
 export type DsrRequesterResponse = Omit<Schemas["RequesterDetailsResponse"], "access" | "requesterDetails"> & {

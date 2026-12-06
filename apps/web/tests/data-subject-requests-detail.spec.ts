@@ -2,9 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type {
   DataSubjectRequestDetail,
-  DataSubjectRequestDetailResponse,
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
+  DsrEventKind,
   DsrSettings,
 } from "../src/data-subject-requests/types";
 import { scanAccessibility } from "./support/accessibility";
@@ -46,8 +46,19 @@ const reviewer: WorkspaceAccess = {
 const defaultSettings: DsrSettings = {
   dueSoonDays: 7,
   retentionDays: 365,
-  dueSoonSource: "default",
   updatedAt: null,
+};
+
+type WireDsrEvent = {
+  id: string;
+  kind: DsrEventKind;
+  actor: DataSubjectRequestDetail["createdBy"];
+  occurredAt: string;
+  detail: Record<string, unknown> | null;
+};
+
+type WireDsrDetail = Omit<DataSubjectRequestDetail, "events"> & {
+  events: WireDsrEvent[];
 };
 
 function makeSummary(overrides: Partial<DataSubjectRequestSummary> = {}): DataSubjectRequestSummary {
@@ -85,8 +96,8 @@ function makeSummary(overrides: Partial<DataSubjectRequestSummary> = {}): DataSu
 
 function makeDetail(
   summary: DataSubjectRequestSummary,
-  overrides: Partial<DataSubjectRequestDetail> = {},
-): DataSubjectRequestDetail {
+  overrides: Partial<WireDsrDetail> = {},
+): WireDsrDetail {
   return {
     ...summary,
     identityVerificationMethod: null,
@@ -94,6 +105,7 @@ function makeDetail(
     extensionReason: null,
     extensionNotifiedOn: null,
     extendedDueOn: null,
+    extensionNoticeDueOn: summary.initialDueOn,
     deadlineRuleSummary: "One calendar month from receipt, clamped to month end (GDPR Art. 12(3)).",
     pauses: [],
     activePause: null,
@@ -129,12 +141,19 @@ function makeDetail(
     events: [
       {
         id: "ev-1",
-        kind: "dsr_created",
+        kind: "created",
         actor: priya,
         occurredAt: "2026-01-31T09:00:00Z",
-        detail: "Logged via email with initial statutory deadline 2026-02-28.",
+        detail: {
+          requesterRef: summary.requesterRef,
+          receivedOn: summary.receivedOn,
+          initialDueOn: summary.initialDueOn,
+          requestTypes: summary.requestTypes,
+        },
       },
     ],
+    eventsTotal: 1,
+    eventsNextBefore: null,
     requesterDetails: {
       fullName: "Nadia Kowalski",
       contactEmail: "nadia.kowalski@example.test",
@@ -147,11 +166,12 @@ function makeDetail(
 
 function detailEnvelope(
   access: WorkspaceAccess,
-  request: DataSubjectRequestDetail,
+  request: WireDsrDetail,
   canReadRequesterDetails: boolean,
   canManage: boolean,
-): DataSubjectRequestDetailResponse {
-  const safeRequest: DataSubjectRequestDetail = canReadRequesterDetails
+  settings: DsrSettings = defaultSettings,
+) {
+  const safeRequest: WireDsrDetail = canReadRequesterDetails
     ? request
     : (() => {
       const { requesterDetails: _omitted, ...rest } = request;
@@ -161,7 +181,7 @@ function detailEnvelope(
     access,
     canReadRequesterDetails,
     canManage,
-    settings: defaultSettings,
+    settings,
     request: safeRequest,
   };
 }
@@ -279,13 +299,18 @@ test(
         events: [
           {
             id: "ev-2",
-            kind: "dsr_identity_updated",
+            kind: "identity_updated",
             actor: priya,
-            occurredAt: "2026-02-02T10:00:00Z",
-            detail: "Identity verified via account session.",
+            occurredAt: "2026-02-07T10:00:00Z",
+            detail: {
+              status: body.status,
+              method: body.method ?? null,
+              verifiedOn: body.verifiedOn ?? null,
+            },
           },
           ...current.events,
         ],
+        eventsTotal: current.eventsTotal + 1,
       };
       return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
     });
@@ -393,27 +418,14 @@ test(
     await expect(page.getByText("nadia.kowalski@example.test")).toBeVisible();
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
 
-    // Step 1: verify identity from the header primary action
-    await page.getByRole("button", { name: "Verify identity", exact: true }).click();
-    const verifyDialog = page.getByRole("dialog", { name: "Update identity verification" });
-    await verifyDialog.getByRole("textbox", { name: /^Verification method/ }).fill("Authenticated account session");
-    await verifyDialog.getByLabel(/^Verified on/).fill("2026-02-02");
-    await verifyDialog.getByRole("button", { name: "Save verification", exact: true }).click();
-    await expect(notifications(page).getByText("Identity verification updated.")).toBeVisible();
-    expect(calls[1]!.body).toMatchObject({
-      status: "verified",
-      method: "Authenticated account session",
-      verifiedOn: "2026-02-02",
-    });
-
-    // Step 2: pause and resume for identity-verification wait
+    // Step 1: pause and resume for identity-verification wait while identity is pending
     await page.getByRole("button", { name: "Pause for ID wait", exact: true }).click();
     const pauseDialog = page.getByRole("dialog", { name: "Pause clock for identity verification" });
     await pauseDialog.getByLabel(/^Paused on/).fill("2026-02-03");
     await pauseDialog.getByRole("textbox", { name: /^Wait note/ }).fill("Awaiting account email reply.");
     await pauseDialog.getByRole("button", { name: "Pause clock", exact: true }).click();
     await expect(notifications(page).getByText("Clock paused for identity verification.")).toBeVisible();
-    expect(calls[2]!.body).toMatchObject({
+    expect(calls[1]!.body).toMatchObject({
       reason: "identity_verification_wait",
       pausedOn: "2026-02-03",
       note: "Awaiting account email reply.",
@@ -425,6 +437,20 @@ test(
     await resumeDialog.getByRole("button", { name: "Resume clock", exact: true }).click();
     await expect(notifications(page).getByText("Statutory clock resumed.")).toBeVisible();
     await expect(page.getByText("3 Mar 2026").first()).toBeVisible();
+
+    // Step 2: verify identity from the header primary action; pause action disappears once verified
+    await page.getByRole("button", { name: "Verify identity", exact: true }).click();
+    const verifyDialog = page.getByRole("dialog", { name: "Update identity verification" });
+    await verifyDialog.getByRole("textbox", { name: /^Verification method/ }).fill("Authenticated account session");
+    await verifyDialog.getByLabel(/^Verified on/).fill("2026-02-07");
+    await verifyDialog.getByRole("button", { name: "Save verification", exact: true }).click();
+    await expect(notifications(page).getByText("Identity verification updated.")).toBeVisible();
+    expect(calls[3]!.body).toMatchObject({
+      status: "verified",
+      method: "Authenticated account session",
+      verifiedOn: "2026-02-07",
+    });
+    await expect(page.getByRole("button", { name: "Pause for ID wait", exact: true })).toHaveCount(0);
 
     // Step 3: update workflow steps
     await page.getByRole("button", { name: "Update workflow", exact: true }).click();
@@ -567,13 +593,14 @@ test(
         events: [
           {
             id: "ev-anon",
-            kind: "dsr_anonymised",
+            kind: "anonymised",
             actor: priya,
             occurredAt: "2026-03-11T08:00:00Z",
-            detail: "Identifying requester details removed; deadline audit trail retained.",
+            detail: { reason: "manual" },
           },
           ...current.events,
         ],
+        eventsTotal: current.eventsTotal + 1,
       };
       return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
     });
@@ -793,6 +820,9 @@ test(
     });
     await page.goto("/data-subject-requests?request=not-an-id");
     await expect(page.getByRole("heading", { level: 1, name: "Request not found" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Back to data subject requests", exact: true }),
+    ).toHaveAttribute("href", "/data-subject-requests");
     expect(malformedFetched).toBe(false);
 
     // Server 500 shows error banner with Retry that recovers when retried
@@ -806,6 +836,26 @@ test(
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-006/ })).toBeVisible();
+
+    // Multi-field action drawers guard unsaved edits on close
+    const openExtend = async () => {
+      await page.getByRole("button", { name: "Extend deadline", exact: true }).click();
+      const drawer = page.getByRole("dialog", { name: "Extend statutory deadline" });
+      await expect(drawer).toBeVisible();
+      return drawer;
+    };
+    await expectUntouchedClosesAtOnce(page, openExtend);
+    await expectChangedAsksFirst(
+      page,
+      openExtend,
+      async (drawer) => {
+        await drawer.getByRole("textbox", { name: /^Extension reason/ }).fill("Draft archive review");
+      },
+      async (drawer) => {
+        await expect(drawer.getByRole("textbox", { name: /^Extension reason/ })).toHaveValue("Draft archive review");
+      },
+      "Extend statutory deadline",
+    );
   },
 );
 
@@ -856,6 +906,8 @@ test("decodes real API audit event kinds and structured JSON detail payloads", a
         request: {
           ...record,
           events: realEvents,
+          eventsTotal: realEvents.length,
+          eventsNextBefore: null,
         },
       },
     }),
@@ -867,13 +919,13 @@ test("decodes real API audit event kinds and structured JSON detail payloads", a
   });
   await expect(retentionSection).toContainText("Request logged");
   await expect(retentionSection).toContainText("Request details edited");
-  await expect(retentionSection).toContainText("Identity wait ended");
+  await expect(retentionSection).toContainText("Statutory clock resumed");
   await expect(retentionSection).toContainText("Response recorded");
   await expect(retentionSection).toContainText("Identifying details anonymised");
   await expect(retentionSection).toContainText("31 Jan 2026");
   await expect(retentionSection).toContainText("5 days");
   await expect(retentionSection).toContainText("Fulfilled");
-  await expect(retentionSection).toContainText("30-day policy");
+  await expect(retentionSection).toContainText("30-day retention policy");
 });
 
 test("allows Art. 12(3) extension notification within pause-adjusted initial month", async ({ page }) => {
@@ -898,16 +950,13 @@ test("allows Art. 12(3) extension notification within pause-adjusted initial mon
       effectiveDueOn: "2026-03-05",
       totalPausedDays: 5,
     }),
-    { pauses: [completedPause] },
+    { pauses: [completedPause], extensionNoticeDueOn: "2026-03-05" },
   );
   const posted: Array<Record<string, unknown>> = [];
 
   await page.route("**/api/data-subject-requests/208", (route) =>
     route.fulfill({
-      json: {
-        ...detailEnvelope(privacyOperator, current, true, true),
-        request: { ...current, extensionNoticeDueOn: "2026-03-05" },
-      },
+      json: detailEnvelope(privacyOperator, current, true, true),
     }),
   );
   await page.route("**/api/data-subject-requests/208/extension", (route) => {
@@ -917,16 +966,13 @@ test("allows Art. 12(3) extension notification within pause-adjusted initial mon
       ...current,
       extensionApplied: true,
       extensionMonths: Number(body.additionalMonths),
-      extensionReason: String(body.reason),
-      extensionNotifiedOn: String(body.notifiedOn),
+      extensionReason: String(body.extensionReason),
+      extensionNotifiedOn: String(body.extensionNotifiedOn),
       extendedDueOn: "2026-04-30",
       effectiveDueOn: "2026-05-05",
     };
     return route.fulfill({
-      json: {
-        ...detailEnvelope(privacyOperator, current, true, true),
-        request: { ...current, extensionNoticeDueOn: "2026-03-05" },
-      },
+      json: detailEnvelope(privacyOperator, current, true, true),
     });
   });
 
@@ -934,10 +980,192 @@ test("allows Art. 12(3) extension notification within pause-adjusted initial mon
   await page.getByRole("button", { name: "Extend deadline", exact: true }).click();
   const overlay = page.getByRole("dialog", { name: /Extend statutory deadline/i });
   await expect(overlay).toBeVisible();
-  await overlay.getByRole("textbox", { name: /Date requester was notified/i }).fill("2026-03-03");
-  await overlay.getByRole("textbox", { name: /Reason for extension/i }).fill("Multi-system legal archive review.");
-  await overlay.getByRole("button", { name: "Apply extension", exact: true }).click();
+  await overlay.getByLabel(/^Requester notified on/).fill("2026-03-03");
+  await overlay.getByRole("textbox", { name: /^Extension reason/ }).fill("Multi-system legal archive review.");
+  await overlay.getByRole("button", { name: "Extend deadline", exact: true }).click();
 
   await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]?.notifiedOn).toBe("2026-03-03");
+  expect(posted[0]?.extensionNotifiedOn).toBe("2026-03-03");
+});
+
+test("editing a request to clear all restricted PII fields sends requesterDetails null", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  let current = makeDetail(
+    makeSummary({
+      id: "209",
+      requesterRef: "DSR-2026-009",
+      identityVerificationStatus: "verified",
+    }),
+  );
+  const putBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/data-subject-requests/209", (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      putBodies.push(body);
+      current = { ...current, requesterDetails: null };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    }
+    return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+  });
+
+  await page.goto("/data-subject-requests?request=209");
+  await expect(page.getByText("Nadia Kowalski")).toBeVisible();
+
+  await page.getByRole("button", { name: "More actions for DSR-2026-009" }).click();
+  await page.getByRole("menuitem", { name: "Edit request" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit DSR-2026-009" });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Full name/ }).fill("");
+  await drawer.getByRole("textbox", { name: /^Contact email/ }).fill("");
+  await drawer.getByRole("textbox", { name: /^Other contact details/ }).fill("");
+  await drawer.getByRole("textbox", { name: /^Identifying notes/ }).fill("");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+
+  await expect(notifications(page).getByText("Request details updated.")).toBeVisible();
+  expect(putBodies).toHaveLength(1);
+  expect(putBodies[0] && "requesterDetails" in putBodies[0]).toBe(true);
+  expect(putBodies[0]?.requesterDetails).toBeNull();
+  await expect(page.getByText("Nadia Kowalski")).toHaveCount(0);
+});
+
+test("shows retention rule as Not set when unconfigured and pages older audit events", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const unsetSettings: DsrSettings = { dueSoonDays: null, retentionDays: null, updatedAt: null };
+  const record = makeDetail(makeSummary({ id: "210", requesterRef: "DSR-2026-010" }), {
+    events: [
+      {
+        id: "ev-20",
+        kind: "workflow_updated",
+        actor: priya,
+        occurredAt: "2026-02-10T10:00:00Z",
+        detail: { completedSteps: 3, thirdPartyRightsRedacted: false },
+      },
+    ],
+    eventsTotal: 2,
+    eventsNextBefore: "ev-20",
+  });
+  const eventQueries: string[] = [];
+
+  await page.route("**/api/data-subject-requests/210", (route) =>
+    route.fulfill({ json: detailEnvelope(privacyOperator, record, true, true, unsetSettings) }),
+  );
+  await page.route(/\/api\/data-subject-requests\/210\/events(?:\?|$)/, (route) => {
+    eventQueries.push(new URL(route.request().url()).search);
+    return route.fulfill({
+      json: {
+        access: privacyOperator,
+        events: [
+          {
+            id: "ev-10",
+            kind: "created",
+            actor: priya,
+            occurredAt: "2026-01-31T09:00:00Z",
+            detail: { requesterRef: "DSR-2026-010", receivedOn: "2026-01-31", initialDueOn: "2026-02-28", requestTypes: ["access"] },
+          },
+        ],
+        total: 2,
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/data-subject-requests?request=210");
+  const retentionSection = page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: /Retention and audit trail/i }),
+  });
+  await expect(retentionSection).toContainText("Not set");
+  await expect(retentionSection).toContainText("Workflow progress updated");
+
+  const pagination = retentionSection.getByRole("navigation", { name: "Audit trail pages" });
+  await pagination.getByRole("button", { name: /Next/i }).click();
+  await expect(retentionSection).toContainText("Request logged");
+  expect(eventQueries).toEqual(["?before=ev-20"]);
+
+  await pagination.getByRole("button", { name: /Previous/i }).click();
+  await expect(retentionSection).toContainText("Workflow progress updated");
+});
+
+test("scope picker follows nextBefore pages, retries on error, and formats off-page kinds", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const record = makeDetail(
+    makeSummary({ id: "211", requesterRef: "DSR-2026-011", identityVerificationStatus: "verified" }),
+    {
+      affectedSystems: [
+        {
+          scopeEntryId: "99",
+          name: "Legacy warehouse",
+          kind: "data_store",
+          executionStatus: "pending",
+          completedOn: null,
+          note: null,
+        },
+      ],
+    },
+  );
+  let scopeCalls = 0;
+
+  await page.route("**/api/data-subject-requests/211", (route) =>
+    route.fulfill({ json: detailEnvelope(privacyOperator, record, true, true) }),
+  );
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    scopeCalls += 1;
+    if (scopeCalls === 1) {
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    if (!before) {
+      return route.fulfill({
+        json: {
+          access: privacyOperator,
+          entries: [
+            {
+              id: "51",
+              kind: "system",
+              name: "Customer billing service",
+              description: "Billing profiles.",
+              createdAt: "2026-01-01T00:00:00Z",
+              createdByMemberId: priya.id,
+            },
+          ],
+          nextBefore: "51",
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: privacyOperator,
+        entries: [
+          {
+            id: "52",
+            kind: "vendor",
+            name: "Support desk provider",
+            description: "Ticket history.",
+            createdAt: "2026-01-01T00:00:00Z",
+            createdByMemberId: priya.id,
+          },
+        ],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/data-subject-requests?request=211");
+  await page.getByRole("button", { name: "More actions for DSR-2026-011" }).click();
+  await page.getByRole("menuitem", { name: "Edit request" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit DSR-2026-011" });
+  await expect(drawer).toBeVisible();
+
+  // First load fails: warning banner appears while off-page selected system shows readable kind label ("Data store").
+  await expect(drawer).toContainText("Legacy warehouse");
+  await expect(drawer).toContainText("Data store");
+  await expect(drawer).not.toContainText("data_store");
+  const retry = drawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+
+  // Retry fetches page 1 and follows nextBefore to page 2.
+  await retry.click();
+  await expect(drawer).toContainText("Customer billing service");
+  await expect(drawer).toContainText("Support desk provider");
 });

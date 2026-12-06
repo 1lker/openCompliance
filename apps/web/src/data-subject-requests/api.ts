@@ -7,8 +7,10 @@ import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 import { meets } from "../workspace-session/capabilities";
 import {
+  addUtcDays,
   art19StatusLabel,
   DSR_ART19_STATUSES,
+  DSR_EVENT_KINDS,
   DSR_INTAKE_CHANNELS,
   DSR_OUTCOMES,
   DSR_PROCESSING_ROLES,
@@ -33,7 +35,8 @@ import type {
   DsrAuditEvent,
   DsrClockPause,
   DsrCounts,
-  DsrDueSoonSource,
+  DsrEventKind,
+  DsrEventPage,
   DsrExportRow,
   DsrListFilters,
   DsrPeriodExport,
@@ -74,6 +77,8 @@ export const dsrKeys = {
   list: (access: WorkspaceAccess, query: string) => [...dsrKeys.lists(access), query] as const,
   details: (access: WorkspaceAccess) => [...dsrKeys.all(access), "detail"] as const,
   detail: (access: WorkspaceAccess, id: string) => [...dsrKeys.details(access), id] as const,
+  events: (access: WorkspaceAccess, id: string, before: string | null) =>
+    [...dsrKeys.detail(access, id), "events", before ?? ""] as const,
   requester: (access: WorkspaceAccess, id: string) => [...dsrKeys.detail(access, id), "requester"] as const,
 };
 
@@ -90,7 +95,7 @@ export const dsrReasonMessages: Record<string, string> = {
   extension_reason_required: "Enter the reason for extending the statutory deadline.",
   extension_notification_date_required: "Enter the date the requester was notified of the extension.",
   extension_notice_outside_initial_month:
-    "The requester must be notified of the extension on or before the initial one-month deadline.",
+    "The requester must be notified of the extension on or before the pause-adjusted initial one-month deadline.",
   invalid_extension_months: "An extension can add 1 or 2 calendar months.",
   extension_already_applied: "An extension has already been recorded for this request.",
   refusal_reason_required: "Enter the reason for refusing this request.",
@@ -101,9 +106,13 @@ export const dsrReasonMessages: Record<string, string> = {
   already_anonymised: "This request's identifying details have already been anonymised.",
   clock_already_paused: "The statutory clock is already paused for identity verification.",
   clock_not_paused: "The statutory clock is not currently paused.",
+  identity_already_verified:
+    "The clock cannot be paused for identity verification once identity is verified or not needed.",
+  pause_interval_overlaps: "A pause cannot overlap or start before a previously completed pause.",
   invalid_pause_date: "Enter a valid UTC pause date on or after the received date.",
   invalid_resume_date: "The resume date cannot be earlier than the pause date.",
-  invalid_period: "The period start date must be on or before the end date.",
+  requester_ref_already_exists: "A request with this pseudonymous reference already exists.",
+  dsr_export_too_large: "This period export exceeds the 8 MiB limit. Choose a shorter period and try again.",
   request_id_reused: "This request conflicts with an earlier submission. Try saving again.",
 };
 
@@ -149,6 +158,11 @@ function requireCount(value: unknown, label: string): number {
   return value;
 }
 
+function optionalCount(value: unknown, label: string): number | null {
+  if (value === undefined || value === null) return null;
+  return requireCount(value, label);
+}
+
 function requireEnum<T extends string>(value: unknown, allowed: readonly T[], label: string): T {
   if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
     throw new Error(`Invalid ${label}`);
@@ -176,14 +190,11 @@ function decodePerson(value: unknown, fallbackId?: string | null): PersonRecord 
     : { id: value.id, displayName: value.displayName, active: Boolean(value.active) };
 }
 
-const DUE_SOON_SOURCES: readonly DsrDueSoonSource[] = ["workspace", "server_env", "default"];
-
 function decodeSettings(value: unknown): DsrSettings {
   const row = requireRecord(value, "DSR settings");
   return {
-    dueSoonDays: requireCount(row.dueSoonDays, "dueSoonDays"),
-    retentionDays: requireCount(row.retentionDays, "retentionDays"),
-    dueSoonSource: requireEnum(row.dueSoonSource, DUE_SOON_SOURCES, "dueSoonSource"),
+    dueSoonDays: optionalCount(row.dueSoonDays, "dueSoonDays"),
+    retentionDays: optionalCount(row.retentionDays, "retentionDays"),
     updatedAt: optionalString(row.updatedAt, "settings.updatedAt"),
   };
 }
@@ -269,13 +280,13 @@ function formatRightArray(value: unknown): string | null {
  * Turns structured `dsr_events.detail` JSON objects into plain human-readable prose:
  * never prints raw member IDs, engagement IDs, ISO dates, camelCase keys, or JSON brackets.
  */
-function decodeAuditDetail(kind: string, value: unknown): string | null {
+function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value === "string") return value.trim() || null;
   if (!isRecord(value)) return null;
 
   switch (kind) {
-    case "dsr_created": {
+    case "created": {
       const received = formatDateField(value.receivedOn);
       const due = formatDateField(value.initialDueOn);
       const rights = formatRightArray(value.requestTypes);
@@ -286,15 +297,15 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
       ].filter(Boolean);
       return parts.length > 0 ? `${parts.join("; ")}.` : null;
     }
-    case "dsr_updated": {
+    case "edited": {
       const rights = formatRightArray(value.requestTypes);
       return rights ? `Rights: ${rights}.` : null;
     }
-    case "dsr_owner_changed":
-    case "dsr_engagement_selected":
-    case "dsr_engagement_removed":
+    case "owner_changed":
+    case "engagement_selected":
+    case "engagement_removed":
       return null;
-    case "dsr_identity_updated": {
+    case "identity_updated": {
       const status =
         typeof value.status === "string" && (DSR_VERIFICATION_STATUSES as readonly string[]).includes(value.status)
           ? verificationStatusLabel(value.status as (typeof DSR_VERIFICATION_STATUSES)[number])
@@ -304,13 +315,13 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
       if (status) return `Status set to ${status}.`;
       return null;
     }
-    case "dsr_clock_paused": {
+    case "clock_paused": {
       const pausedOn = formatDateField(value.pausedOn);
       return pausedOn
         ? `Paused on ${pausedOn} while awaiting identity verification.`
         : "Paused while awaiting identity verification.";
     }
-    case "dsr_clock_resumed": {
+    case "clock_resumed": {
       const resumedOn = formatDateField(value.resumedOn);
       const days = isNonNegativeSafeInteger(value.pausedDays)
         ? value.pausedDays === 1
@@ -321,7 +332,7 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
       if (resumedOn) return `Resumed on ${resumedOn}.`;
       return days ? `${days}.` : null;
     }
-    case "dsr_deadline_extended": {
+    case "deadline_extended": {
       const months = isNonNegativeSafeInteger(value.additionalMonths)
         ? value.additionalMonths === 1
           ? "1 month"
@@ -335,7 +346,7 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
       const notice = notified ? ` (requester notified ${notified})` : "";
       return `${lead}${range}${notice}.`;
     }
-    case "dsr_workflow_updated": {
+    case "workflow_updated": {
       const status =
         typeof value.art19NoticeStatus === "string"
         && (DSR_ART19_STATUSES as readonly string[]).includes(value.art19NoticeStatus)
@@ -343,7 +354,7 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
           : null;
       return status ? `Article 19 recipient notice set to ${status}.` : null;
     }
-    case "dsr_responded": {
+    case "closed": {
       const outcome =
         typeof value.outcome === "string" && (DSR_OUTCOMES as readonly string[]).includes(value.outcome)
           ? outcomeLabel(value.outcome as (typeof DSR_OUTCOMES)[number])
@@ -355,7 +366,7 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
       const clock = due ? ` (deadline ${due}, ${late})` : ` (${late})`;
       return `${outcome}${when}${clock}.`;
     }
-    case "dsr_anonymised": {
+    case "anonymised": {
       if (value.reason === "retention_policy") {
         const days = isNonNegativeSafeInteger(value.retentionDays) ? `${value.retentionDays}-day ` : "";
         const cutoff = formatDateField(value.cutoffDate);
@@ -365,14 +376,12 @@ function decodeAuditDetail(kind: string, value: unknown): string | null {
       }
       return "Anonymised manually; deadline audit trail retained.";
     }
-    default:
-      return null;
   }
 }
 
 function decodeAuditEvent(value: unknown): DsrAuditEvent {
   const row = requireRecord(value, "audit event");
-  const kind = requireString(row.kind, "event.kind");
+  const kind = requireEnum(row.kind, DSR_EVENT_KINDS, "event.kind");
   return {
     id: requireString(row.id, "event.id"),
     kind,
@@ -434,6 +443,18 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
   const selectedEngagementIds = Array.isArray(row.selectedEngagementIds)
     ? row.selectedEngagementIds.map((item) => requireString(item, "selectedEngagementId"))
     : [];
+  const pauses = row.pauses.map(decodePause);
+  const completedPauseDays = pauses.reduce(
+    (sum, pause) => sum + (pause.resumedOn !== null ? pause.pausedDays : 0),
+    0,
+  );
+  const extensionNoticeDueOn = optionalString(row.extensionNoticeDueOn, "extensionNoticeDueOn")
+    ?? addUtcDays(summary.initialDueOn, completedPauseDays);
+  const events = row.events.map(decodeAuditEvent);
+  const eventsNextBefore = optionalString(row.eventsNextBefore, "eventsNextBefore");
+  const eventsTotal = row.eventsTotal === undefined || row.eventsTotal === null
+    ? events.length
+    : requireCount(row.eventsTotal, "eventsTotal");
   const hasRequesterDetails = Object.hasOwn(row, "requesterDetails") && row.requesterDetails !== undefined;
   return {
     ...summary,
@@ -442,8 +463,9 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     extensionReason: optionalString(row.extensionReason, "extensionReason"),
     extensionNotifiedOn: optionalString(row.extensionNotifiedOn, "extensionNotifiedOn"),
     extendedDueOn: optionalString(row.extendedDueOn, "extendedDueOn"),
+    extensionNoticeDueOn,
     deadlineRuleSummary: requireString(row.deadlineRuleSummary, "deadlineRuleSummary"),
-    pauses: row.pauses.map(decodePause),
+    pauses,
     activePause: row.activePause === null || row.activePause === undefined ? null : decodePause(row.activePause),
     steps: decodeWorkflowSteps(row.steps),
     art19RecipientsNote: optionalString(row.art19RecipientsNote, "art19RecipientsNote"),
@@ -459,8 +481,25 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     updatedBy: decodePerson(row.updatedBy),
     affectedSystems: row.affectedSystems.map(decodeAffectedSystem),
     selectedEngagementIds,
-    events: row.events.map(decodeAuditEvent),
+    events,
+    eventsTotal,
+    eventsNextBefore,
     ...(hasRequesterDetails ? { requesterDetails: decodeRequesterDetails(row.requesterDetails) } : {}),
+  };
+}
+
+function decodeEventPage(value: unknown): DsrEventPage {
+  const row = requireRecord(value, "DSR event page");
+  if (!Array.isArray(row.events)) throw new Error("Invalid DSR event page");
+  const nextBefore = optionalString(row.nextBefore, "events.nextBefore");
+  if (nextBefore !== null && !isProgramRecordId(nextBefore)) {
+    throw new Error("Invalid events nextBefore cursor");
+  }
+  return {
+    access: decodeWorkspaceAccess(row.access),
+    events: row.events.map(decodeAuditEvent),
+    total: requireCount(row.total, "events.total"),
+    nextBefore,
   };
 }
 
@@ -512,8 +551,8 @@ function decodeRetentionRunResponse(value: unknown): DsrRetentionRunResponse {
   if (!Array.isArray(row.anonymisedIds)) throw new Error("Invalid anonymisedIds");
   return {
     access: decodeWorkspaceAccess(row.access),
-    retentionDays: requireCount(row.retentionDays, "retentionDays"),
-    cutoffDate: requireString(row.cutoffDate, "cutoffDate"),
+    retentionDays: optionalCount(row.retentionDays, "retentionDays"),
+    cutoffDate: optionalString(row.cutoffDate, "cutoffDate"),
     anonymisedCount: requireCount(row.anonymisedCount, "anonymisedCount"),
     anonymisedIds: row.anonymisedIds.map((item) => requireString(item, "anonymisedId")),
   };
@@ -647,6 +686,20 @@ export function getDataSubjectRequest(
   return requestJson(
     `/api/data-subject-requests/${encodeURIComponent(id)}`,
     decodeDetailResponse,
+    { method: "GET" },
+    signal,
+  );
+}
+
+export function listDataSubjectRequestEvents(
+  id: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<DsrEventPage> {
+  const suffix = before ? `?before=${encodeURIComponent(before)}` : "";
+  return requestJson(
+    `/api/data-subject-requests/${encodeURIComponent(id)}/events${suffix}`,
+    decodeEventPage,
     { method: "GET" },
     signal,
   );

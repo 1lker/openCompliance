@@ -6752,8 +6752,13 @@ export interface components {
             /** Format: date */
             effectiveDueOnAtClose: string | null;
             events: components["schemas"]["DsrAuditEvent"][];
+            eventsNextBefore: string | null;
+            /** Format: int64 */
+            eventsTotal: number;
             /** Format: date */
             extendedDueOn: string | null;
+            /** Format: date */
+            extensionNoticeDueOn: string;
             /** Format: date */
             extensionNotifiedOn: string | null;
             extensionReason: string | null;
@@ -7124,7 +7129,7 @@ export interface components {
             actor: components["schemas"]["PersonRef"];
             detail: Record<string, never>;
             id: string;
-            kind: string;
+            kind: components["schemas"]["DsrEventKind"];
             /** Format: date-time */
             occurredAt: string;
         };
@@ -7144,7 +7149,14 @@ export interface components {
             resumedOn: string | null;
         };
         /** @enum {string} */
-        DsrDueSoonSource: "workspace" | "server_env" | "default";
+        DsrEventKind: "created" | "edited" | "owner_changed" | "identity_updated" | "clock_paused" | "clock_resumed" | "deadline_extended" | "workflow_updated" | "closed" | "anonymised" | "engagement_selected" | "engagement_removed";
+        DsrEventPage: {
+            access: components["schemas"]["Member"];
+            events: components["schemas"]["DsrAuditEvent"][];
+            nextBefore: string | null;
+            /** Format: int64 */
+            total: number;
+        };
         DsrExportRow: {
             /** Format: date-time */
             anonymisedAt: string | null;
@@ -7229,9 +7241,9 @@ export interface components {
             anonymisedCount: number;
             anonymisedIds: string[];
             /** Format: date */
-            cutoffDate: string;
+            cutoffDate: string | null;
             /** Format: int32 */
-            retentionDays: number;
+            retentionDays: number | null;
         };
         /**
          * @description The 7 GDPR Articles 15-22 data subject right types (from the DSR research playbook).
@@ -7239,11 +7251,16 @@ export interface components {
          */
         DsrRightType: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection" | "automated_decision_review";
         DsrSettings: {
-            /** Format: int32 */
-            dueSoonDays: number;
-            dueSoonSource: components["schemas"]["DsrDueSoonSource"];
-            /** Format: int32 */
-            retentionDays: number;
+            /**
+             * Format: int32
+             * @description Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+             */
+            dueSoonDays: number | null;
+            /**
+             * Format: int32
+             * @description Workspace-configured retention period in days after closure, or `null` when not set.
+             */
+            retentionDays: number | null;
             /** Format: date-time */
             updatedAt: string | null;
         };
@@ -13133,11 +13150,9 @@ export interface components {
             workspaceId: string;
         };
         UpdateDsrSettings: {
-            /** Format: int32 */
-            dueSoonDays: number;
             memberId: string;
             /** Format: int32 */
-            retentionDays: number;
+            retentionDays?: number | null;
             workspaceId: string;
         };
         UpdateDsrWorkflow: {

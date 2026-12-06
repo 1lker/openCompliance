@@ -53,11 +53,13 @@ function triggerJsonDownload(rawJson: string, fileName: string) {
  */
 export function DsrExportDialog({
   access,
+  dueSoonConfigured = false,
   isOpen,
   onClose,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  dueSoonConfigured?: boolean;
   isOpen: boolean;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
@@ -145,6 +147,7 @@ export function DsrExportDialog({
         if (!open && !busy) onClose();
       }}
       purpose="form"
+      width={480}
     >
       <form noValidate onSubmit={handleSubmit}>
         <Layout
@@ -152,6 +155,9 @@ export function DsrExportDialog({
             <DialogHeader
               title="Export data subject requests"
               subtitle="Pseudonymised period log and quarterly timeliness summary"
+              onOpenChange={(open) => {
+                if (!open && !busy) onClose();
+              }}
             />
           )}
           content={(
@@ -167,11 +173,11 @@ export function DsrExportDialog({
                   />
                 )}
                 <VStack gap={1}>
-                  <Text type="body">
+                  <Text>
                     Includes pseudonymous references, right types, statutory and extended deadlines, pause days, outcomes,
                     late indicators, Article 19 notice states, and quarterly timeliness counts for the selected UTC period.
                   </Text>
-                  <Text type="supporting" color="secondary">
+                  <Text color="secondary">
                     Redacted by default: identifying requester details (names, emails, contact notes) are never included.
                     Exported records provide deadline evidence for independent review.
                   </Text>
@@ -216,7 +222,14 @@ export function DsrExportDialog({
                       </MetadataListItem>
                       <MetadataListItem label="Timeliness summary">
                         <Text hasTabularNumbers>
-                          {`${summary.closedOnTime} closed on time · ${summary.closedLate} closed late · ${summary.openOverdue} overdue · ${summary.openDueSoon} due soon`}
+                          {[
+                            `${summary.closedOnTime} closed on time`,
+                            `${summary.closedLate} closed late`,
+                            `${summary.openOverdue} overdue`,
+                            ...(dueSoonConfigured || summary.openDueSoon > 0
+                              ? [`${summary.openDueSoon} due soon`]
+                              : []),
+                          ].join(" · ")}
                         </Text>
                       </MetadataListItem>
                       <MetadataListItem label="Exported at">

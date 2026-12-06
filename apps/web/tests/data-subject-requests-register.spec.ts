@@ -47,7 +47,12 @@ const participant: WorkspaceAccess = {
 const defaultSettings = {
   dueSoonDays: 7,
   retentionDays: 365,
-  dueSoonSource: "default" as const,
+  updatedAt: null,
+};
+
+const unsetSettings = {
+  dueSoonDays: null,
+  retentionDays: null,
   updatedAt: null,
 };
 
@@ -92,6 +97,7 @@ function makeDetail(summary: DataSubjectRequestSummary, canReadPii: boolean): Da
     extensionReason: null,
     extensionNotifiedOn: null,
     extendedDueOn: null,
+    extensionNoticeDueOn: summary.initialDueOn,
     deadlineRuleSummary: "One calendar month from receipt under GDPR Art. 12(3).",
     pauses: [],
     activePause: null,
@@ -125,6 +131,8 @@ function makeDetail(summary: DataSubjectRequestSummary, canReadPii: boolean): Da
     ],
     selectedEngagementIds: [],
     events: [],
+    eventsTotal: 0,
+    eventsNextBefore: null,
     ...(canReadPii
       ? {
         requesterDetails: {
@@ -323,16 +331,16 @@ test("keeps already-loaded rows under an error banner and recovers on Retry", as
   const table = page.getByRole("table", { name: "Data subject requests" });
   await expect(table).toContainText("DSR-2026-001");
 
-  // Trigger a refresh that fails: previous rows remain visible under the alert banner.
+  // Trigger a refresh that fails: previous rows remain visible under a warning status banner.
   await page.getByRole("link", { name: /^Due soon:/ }).click();
-  const alert = page.getByRole("alert");
-  await expect(alert).toBeVisible();
+  const statusBanner = page.getByRole("status").filter({ hasText: /Could not refresh data subject requests/i });
+  await expect(statusBanner).toBeVisible();
   await expect(table).toContainText("DSR-2026-001");
 
-  // Retry succeeds and clears the error banner.
+  // Retry succeeds and clears the warning banner.
   failFiltered = false;
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(alert).toHaveCount(0);
+  await statusBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(statusBanner).toHaveCount(0);
   await expect(table).toContainText("DSR-2026-002");
 });
 
@@ -377,7 +385,7 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecordLink).toHaveAttribute("href", /\/data-subject-requests\?.*request=101/);
 
-  // Step to the next request inside the peek.
+  // Step to the next request inside the peek via header Next button, then back via K shortcut.
   await peek.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL(/peek=102/);
   const secondPeek = page.getByRole("dialog", { name: /DSR-2026-002/ });
@@ -386,6 +394,11 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
     "href",
     /\/data-subject-requests\?.*request=102/,
   );
+
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(/peek=101/);
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=102/);
 
   // Escape closes the peek and removes peek from the URL while keeping the register mounted.
   await page.keyboard.press("Escape");
@@ -467,12 +480,85 @@ test("triggers pseudonymised period export and renders the timeliness summary", 
   const dialog = page.getByRole("dialog", { name: "Export data subject requests" });
   await expect(dialog).toBeVisible();
 
+  // Same-day inclusive export (periodFrom === periodUntil) is accepted.
+  await dialog.getByLabel(/^From \(UTC\)/).fill("2026-11-01");
+  await dialog.getByLabel(/^Until \(UTC\)/).fill("2026-11-01");
   await dialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
   await expect(dialog).toContainText("dsr-q4-2026.json");
   await expect(dialog).toContainText("1 request");
   await expect(dialog.getByRole("button", { name: "Download JSON", exact: true })).toBeVisible();
   expect(exportPayloads).toHaveLength(1);
-  expect(exportPayloads[0]).toMatchObject({ workspaceId: "northwind", memberId: "priya-shah" });
+  expect(exportPayloads[0]).toMatchObject({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    periodFrom: "2026-11-01",
+    periodUntil: "2026-11-01",
+  });
+});
+
+test("hides due-soon queue controls and retention run when unset, and saves or clears retention period", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  let settings: { dueSoonDays: number | null; retentionDays: number | null; updatedAt: string | null } = {
+    ...unsetSettings,
+  };
+  const settingsPuts: Array<Record<string, unknown>> = [];
+
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: makePage(privacyOperator, [overdueRow, closedLateRow], {
+        settings,
+        counts: {
+          total: 2,
+          open: 1,
+          onTrack: 0,
+          dueSoon: 0,
+          overdue: 1,
+          closedOnTime: 0,
+          closedLate: 1,
+          eligibleForRetention: 0,
+        },
+        total: 2,
+      }),
+    }),
+  );
+  await page.route("**/api/data-subject-requests/settings", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    settingsPuts.push(body);
+    settings = {
+      dueSoonDays: null,
+      retentionDays: (body.retentionDays as number | null) ?? null,
+      updatedAt: "2026-12-06T12:00:00Z",
+    };
+    return route.fulfill({ json: { access: privacyOperator, settings } });
+  });
+
+  await page.goto("/data-subject-requests");
+  // Without a notification due-soon window, the Due soon fact is absent.
+  await expect(page.getByRole("link", { name: /^Due soon:/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Overdue:/ })).toBeVisible();
+
+  // Without a retention period configured, Run retention anonymisation is hidden from the header menu.
+  await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Run retention anonymisation" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Retention settings" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Retention settings" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("currently not set");
+  await dialog.getByRole("textbox", { name: /^Closed-request retention/ }).fill("180");
+  await dialog.getByRole("button", { name: "Save settings", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(settingsPuts[0]).toMatchObject({ retentionDays: 180 });
+
+  // Once retentionDays is configured, Run retention anonymisation appears in the menu; clearing sends null.
+  await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Run retention anonymisation" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Retention settings" }).click();
+  const secondDialog = page.getByRole("dialog", { name: "Retention settings" });
+  await secondDialog.getByRole("textbox", { name: /^Closed-request retention/ }).fill("");
+  await secondDialog.getByRole("button", { name: "Save settings", exact: true }).click();
+  await expect(secondDialog).toHaveCount(0);
+  expect(settingsPuts[1]).toMatchObject({ retentionDays: null });
 });
 
 test("enforces role boundaries: non-privacy admin redaction, reviewer pseudonymised view, and participant refusal", async ({ page }) => {

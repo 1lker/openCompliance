@@ -294,7 +294,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/data-subject-requests(?:\?|$)/, {
       canReadRequesterDetails: true,
       canManage: true,
-      settings: { dueSoonDays: 7, retentionDays: 365, dueSoonSource: "default", updatedAt: null },
+      settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
       counts: { total: 0, open: 0, onTrack: 0, dueSoon: 0, overdue: 0, closedOnTime: 0, closedLate: 0, eligibleForRetention: 0 },
       requests: [],
       total: 0,

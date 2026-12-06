@@ -108,7 +108,7 @@ export function DsrDeadlineText({
       ? `+${request.extensionMonths} mo`
       : null;
   return (
-    <Text type="body">
+    <Text>
       <DateText value={request.effectiveDueOn} />
       {modifier && <Text type="supporting" color="secondary"> · {modifier}</Text>}
     </Text>

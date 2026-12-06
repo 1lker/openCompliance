@@ -1,3 +1,5 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -9,8 +11,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -23,10 +25,15 @@ import {
   updateDataSubjectRequest,
 } from "./api";
 import {
+  DSR_EMAIL_MAX,
   DSR_INTAKE_CHANNELS,
+  DSR_MAX_AFFECTED_SYSTEMS,
   DSR_PROCESSING_ROLES,
+  DSR_REF_MAX,
   DSR_REQUESTER_TYPES,
   DSR_RIGHT_TYPES,
+  DSR_TEXT_MAX,
+  DSR_TITLE_MAX,
   DSR_VERIFICATION_STATUSES,
   INTAKE_CHANNEL_LABELS,
   PROCESSING_ROLE_LABELS,
@@ -46,8 +53,6 @@ import type {
 } from "./types";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const SUMMARY_MAX = 2000;
-const REF_MAX = 80;
 
 function isIsoDate(value: string): boolean {
   return ISO_DATE_RE.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
@@ -59,6 +64,10 @@ function asIsoDate(value: string): ISODateString | undefined {
 
 function sortedIds(ids: readonly string[]): string {
   return [...ids].sort().join(",");
+}
+
+function scopeKindLabel(kind: string): string {
+  return Object.hasOwn(scopeKinds, kind) ? scopeKinds[kind as keyof typeof scopeKinds] : kind;
 }
 
 type FormState = {
@@ -108,28 +117,70 @@ function buildRequesterDetails(state: FormState): Partial<DsrRequesterDetails> |
   return { fullName, contactEmail, contactDetails, identifyingNotes };
 }
 
-function useScopeChoices(access: WorkspaceAccess, isOpen: boolean) {
+/**
+ * Loads all Program scope entries by following `nextBefore` cursors to the end, surfacing
+ * retryable errors instead of silently returning an empty or truncated list.
+ */
+function useScopeChoices(
+  access: WorkspaceAccess,
+  isOpen: boolean,
+  onAccessChange: (error?: ApiError) => void,
+) {
   const [entries, setEntries] = useState<ScopeEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  const retry = useCallback(() => {
+    setAttempt((count) => count + 1);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
     setLoading(true);
-    listScopeEntries(access, null, controller.signal)
-      .then((page) => {
-        if (!controller.signal.aborted) setEntries(page.items);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setEntries([]);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [access, isOpen]);
+    setError("");
 
-  return { entries, loading };
+    void (async () => {
+      const collected: ScopeEntry[] = [];
+      const seenIds = new Set<string>();
+      const seenCursors = new Set<string>();
+      let cursor: string | null = null;
+
+      try {
+        while (!controller.signal.aborted) {
+          const page = await listScopeEntries(access, cursor, controller.signal);
+          if (controller.signal.aborted) return;
+          for (const item of page.items) {
+            if (!seenIds.has(item.id)) {
+              seenIds.add(item.id);
+              collected.push(item);
+            }
+          }
+          if (!page.nextBefore || seenCursors.has(page.nextBefore)) break;
+          seenCursors.add(page.nextBefore);
+          cursor = page.nextBefore;
+        }
+        if (!controller.signal.aborted) {
+          setEntries(collected);
+        }
+      } catch (failure: unknown) {
+        if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          onAccessChange(failure);
+          return;
+        }
+        if (collected.length > 0) setEntries(collected);
+        setError("Program scope entries could not be loaded. Try again.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+
+    return () => controller.abort();
+  }, [access, attempt, isOpen, onAccessChange]);
+
+  return { entries, loading, error, retry };
 }
 
 export type DsrFormDrawerProps = {
@@ -143,7 +194,7 @@ export type DsrFormDrawerProps = {
 };
 
 /**
- * Create and edit form drawer for data subject requests (DESIGN.md Pattern 2 / §1.6).
+ * Create and edit form drawer for data subject requests (DESIGN.md Pattern 2 / §1.6; Astryx `DrawerForm`).
  * Uses `FormDrawer` so footer layout, validation banner, and dirty-close confirmation stay uniform.
  */
 export function DsrFormDrawer(props: DsrFormDrawerProps) {
@@ -170,7 +221,7 @@ function DsrFormDrawerBody({
   const formRef = useRef<HTMLFormElement>(null);
   const idempotencyKey = useRef(dsrRequestId());
   const writeController = useRef<AbortController | null>(null);
-  const scope = useScopeChoices(access, isOpen);
+  const scope = useScopeChoices(access, isOpen, onAccessChange);
 
   useEffect(() => () => writeController.current?.abort(), []);
 
@@ -182,14 +233,14 @@ function DsrFormDrawerBody({
   const scopeOptions = useMemo(() => {
     const byId = new Map<string, { value: string; label: string; description?: string }>();
     for (const entry of scope.entries) {
-      byId.set(entry.id, { value: entry.id, label: entry.name, description: scopeKinds[entry.kind] });
+      byId.set(entry.id, { value: entry.id, label: entry.name, description: scopeKindLabel(entry.kind) });
     }
     for (const existing of request?.affectedSystems ?? []) {
       if (!byId.has(existing.scopeEntryId)) {
         byId.set(existing.scopeEntryId, {
           value: existing.scopeEntryId,
           label: existing.name,
-          description: existing.kind,
+          description: scopeKindLabel(existing.kind),
         });
       }
     }
@@ -205,14 +256,17 @@ function DsrFormDrawerBody({
   const summaryTrimmed = fields.summary.trim();
   const summaryError = !summaryTrimmed
     ? "Enter a short summary of the request."
-    : [...summaryTrimmed].length > SUMMARY_MAX
-      ? `Keep the summary to ${SUMMARY_MAX.toLocaleString("en")} characters or fewer.`
+    : [...summaryTrimmed].length > DSR_TEXT_MAX
+      ? `Keep the summary to ${DSR_TEXT_MAX.toLocaleString("en")} characters or fewer.`
       : "";
   const refTrimmed = fields.requesterRef.trim();
-  const refError = !isEdit && [...refTrimmed].length > REF_MAX
-    ? `Keep the pseudonymous reference to ${REF_MAX} characters or fewer.`
+  const refError = !isEdit && [...refTrimmed].length > DSR_REF_MAX
+    ? `Keep the pseudonymous reference to ${DSR_REF_MAX} characters or fewer.`
     : "";
   const ownerError = !fields.ownerMemberId ? "Choose an owner." : "";
+  const systemsError = fields.affectedSystemIds.length > DSR_MAX_AFFECTED_SYSTEMS
+    ? `Select ${DSR_MAX_AFFECTED_SYSTEMS} affected systems or fewer.`
+    : "";
 
   const isDirty =
     fields.requesterRef !== opened.requesterRef
@@ -242,7 +296,7 @@ function DsrFormDrawerBody({
 
   async function submit() {
     setSubmitted(true);
-    if (receivedDateError || rightsError || summaryError || refError || ownerError) {
+    if (receivedDateError || rightsError || summaryError || refError || ownerError || systemsError) {
       focusInvalid();
       return;
     }
@@ -351,6 +405,7 @@ function DsrFormDrawerBody({
             isOptional
             description="Leave blank to generate a reference automatically. Never enter a name or email here."
             value={fields.requesterRef}
+            maxLength={DSR_REF_MAX}
             onChange={set("requesterRef")}
             status={submitted && refError ? { type: "error", message: refError } : undefined}
             isDisabled={busy}
@@ -379,7 +434,7 @@ function DsrFormDrawerBody({
         onChange={set("summary")}
         onBlur={() => setTouchedSummary(true)}
         rows={3}
-        maxLength={SUMMARY_MAX}
+        maxLength={DSR_TEXT_MAX}
         status={(submitted || touchedSummary) && summaryError ? { type: "error", message: summaryError } : undefined}
         isDisabled={busy}
       />
@@ -447,11 +502,22 @@ function DsrFormDrawerBody({
             isOptional
             description="How identity will be or was verified (for example authenticated session or account email)."
             value={fields.identityVerificationMethod}
+            maxLength={DSR_TEXT_MAX}
             onChange={set("identityVerificationMethod")}
             isDisabled={busy}
             width="100%"
           />
         </>
+      )}
+
+      {scope.error && (
+        <Banner
+          status="warning"
+          role="status"
+          title="Could not load program scope"
+          description={scope.error}
+          endContent={<Button type="button" label="Retry" variant="secondary" onClick={scope.retry} />}
+        />
       )}
 
       <MultiSelector
@@ -465,6 +531,7 @@ function DsrFormDrawerBody({
         hasClear
         isLoading={scope.loading}
         isDisabled={busy || (scope.loading && scopeOptions.length === 0)}
+        status={submitted && systemsError ? { type: "error", message: systemsError } : undefined}
         width="100%"
       />
 
@@ -473,7 +540,7 @@ function DsrFormDrawerBody({
           <Divider />
           <VStack gap={1}>
             <Heading level={3} accessibilityLevel={2}>Restricted requester details</Heading>
-            <Text type="supporting" color="secondary">
+            <Text color="secondary">
               {request?.anonymisedAt
                 ? "Identifying details for this closed request have been anonymised and cannot be restored."
                 : "Visible only to members with privacy access. Excluded from list views, auditor views, and exports."}
@@ -485,6 +552,7 @@ function DsrFormDrawerBody({
                 label="Full name"
                 isOptional
                 value={fields.fullName}
+                maxLength={DSR_TITLE_MAX}
                 onChange={set("fullName")}
                 isDisabled={busy}
                 width="100%"
@@ -494,6 +562,7 @@ function DsrFormDrawerBody({
                 isOptional
                 type="email"
                 value={fields.contactEmail}
+                maxLength={DSR_EMAIL_MAX}
                 onChange={set("contactEmail")}
                 isDisabled={busy}
                 width="100%"
@@ -503,6 +572,7 @@ function DsrFormDrawerBody({
                 isOptional
                 description="Postal address, support handle, or preferred response channel if different from email."
                 value={fields.contactDetails}
+                maxLength={DSR_TEXT_MAX}
                 onChange={set("contactDetails")}
                 isDisabled={busy}
                 width="100%"
@@ -514,7 +584,7 @@ function DsrFormDrawerBody({
                 value={fields.identifyingNotes}
                 onChange={set("identifyingNotes")}
                 rows={2}
-                maxLength={2000}
+                maxLength={DSR_TEXT_MAX}
                 isDisabled={busy}
               />
             </>

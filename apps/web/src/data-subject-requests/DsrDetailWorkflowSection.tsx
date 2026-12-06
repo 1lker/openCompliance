@@ -1,13 +1,9 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Divider } from "@astryxdesign/core/Divider";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -15,14 +11,15 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { scopeKinds } from "../program-scope/transport";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
-import { Panel } from "../ui/Panel";
+import { formatDate } from "../ui/format";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { DsrApiError, dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
@@ -31,6 +28,7 @@ import {
   ART19_STATUS_LABELS,
   DSR_ART19_STATUSES,
   DSR_SYSTEM_EXECUTION_STATUSES,
+  DSR_TEXT_MAX,
   isDsrClosed,
   SYSTEM_EXECUTION_LABELS,
   todayUtcDate,
@@ -94,7 +92,37 @@ type SystemDraft = {
   note: string;
 };
 
-function UpdateWorkflowDialog({
+type WorkflowDraft = {
+  steps: DsrWorkflowSteps;
+  art19Status: DsrArt19Status;
+  art19NotifiedOn: string;
+  art19RecipientsNote: string;
+  thirdPartyRedacted: boolean;
+  systems: SystemDraft[];
+};
+
+function initialWorkflowDraft(request: DataSubjectRequestDetail): WorkflowDraft {
+  return {
+    steps: { ...request.steps },
+    art19Status: request.art19NoticeStatus,
+    art19NotifiedOn: request.art19NotifiedOn ?? "",
+    art19RecipientsNote: request.art19RecipientsNote ?? "",
+    thirdPartyRedacted: request.thirdPartyRightsRedacted,
+    systems: request.affectedSystems.map((system) => ({
+      scopeEntryId: system.scopeEntryId,
+      name: system.name,
+      executionStatus: system.executionStatus,
+      completedOn: system.completedOn ?? "",
+      note: system.note ?? "",
+    })),
+  };
+}
+
+/**
+ * Multi-field workflow editor hosted in `FormDrawer` (DESIGN.md §1.1 & §1.6) with dirty-close
+ * confirmation, clearable Art. 19 fields, and per-system completion tracking.
+ */
+function UpdateWorkflowDrawer({
   access,
   request,
   onClose,
@@ -107,29 +135,46 @@ function UpdateWorkflowDialog({
   onSaved: (detail: DataSubjectRequestDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [steps, setSteps] = useState<DsrWorkflowSteps>(() => ({ ...request.steps }));
-  const [art19Status, setArt19Status] = useState<DsrArt19Status>(request.art19NoticeStatus);
-  const [art19NotifiedOn, setArt19NotifiedOn] = useState(request.art19NotifiedOn ?? "");
-  const [art19RecipientsNote, setArt19RecipientsNote] = useState(request.art19RecipientsNote ?? "");
-  const [thirdPartyRedacted, setThirdPartyRedacted] = useState(request.thirdPartyRightsRedacted);
-  const [systems, setSystems] = useState<SystemDraft[]>(() =>
-    request.affectedSystems.map((system) => ({
-      scopeEntryId: system.scopeEntryId,
-      name: system.name,
-      executionStatus: system.executionStatus,
-      completedOn: system.completedOn ?? "",
-      note: system.note ?? "",
-    })),
-  );
+  const [opened] = useState<WorkflowDraft>(() => initialWorkflowDraft(request));
+  const [steps, setSteps] = useState<DsrWorkflowSteps>(opened.steps);
+  const [art19Status, setArt19Status] = useState<DsrArt19Status>(opened.art19Status);
+  const [art19NotifiedOn, setArt19NotifiedOn] = useState(opened.art19NotifiedOn);
+  const [art19RecipientsNote, setArt19RecipientsNote] = useState(opened.art19RecipientsNote);
+  const [thirdPartyRedacted, setThirdPartyRedacted] = useState(opened.thirdPartyRedacted);
+  const [systems, setSystems] = useState<SystemDraft[]>(opened.systems);
+  const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const close = () => {
-    if (!busy) onClose();
-  };
+  const isDirty =
+    steps.intakeDone !== opened.steps.intakeDone
+    || steps.verificationDone !== opened.steps.verificationDone
+    || steps.assessmentDone !== opened.steps.assessmentDone
+    || steps.executionDone !== opened.steps.executionDone
+    || steps.deliveryDone !== opened.steps.deliveryDone
+    || art19Status !== opened.art19Status
+    || art19NotifiedOn !== opened.art19NotifiedOn
+    || art19RecipientsNote !== opened.art19RecipientsNote
+    || thirdPartyRedacted !== opened.thirdPartyRedacted
+    || systems.some((item, index) => {
+      const prior = opened.systems[index];
+      return !prior
+        || item.executionStatus !== prior.executionStatus
+        || item.completedOn !== prior.completedOn
+        || item.note !== prior.note;
+    });
+
+  const art19DateError = request.art19Applicable && art19Status === "sent" && art19NotifiedOn !== ""
+    ? !asIsoDate(art19NotifiedOn)
+      ? "Enter a valid UTC notification date."
+      : art19NotifiedOn < request.receivedOn
+        ? `Notification date cannot be before receipt (${formatDate(request.receivedOn)}).`
+        : ""
+    : "";
 
   function updateSystem(scopeEntryId: string, patch: Partial<SystemDraft>) {
     setSystems((current) =>
@@ -138,9 +183,9 @@ function UpdateWorkflowDialog({
     setError("");
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
+  async function submit() {
+    setSubmitted(true);
+    if (busy || art19DateError) return;
     setBusy(true);
     setError("");
     const next = new AbortController();
@@ -162,7 +207,7 @@ function UpdateWorkflowDialog({
               scopeEntryId: system.scopeEntryId,
               executionStatus: system.executionStatus,
               completedOn: system.executionStatus === "completed"
-                ? (asIsoDate(system.completedOn) ? system.completedOn : todayUtcDate())
+                ? (asIsoDate(system.completedOn) ? system.completedOn : (todayUtcDate() >= request.receivedOn ? todayUtcDate() : request.receivedOn))
                 : null,
               note: system.note.trim() || null,
             })),
@@ -186,146 +231,130 @@ function UpdateWorkflowDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Update workflow progress"
-              subtitle={request.requesterRef}
-              onOpenChange={(open) => { if (!open) close(); }}
+    <FormDrawer
+      title="Update workflow progress"
+      subtitle={request.requesterRef}
+      size="wide"
+      isOpen
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Save workflow"
+      isSubmitting={busy}
+      isDirty={isDirty}
+      error={error || undefined}
+      formRef={formRef}
+    >
+      <VStack gap={2}>
+        <Heading level={3} accessibilityLevel={2}>Five-step DSR workflow</Heading>
+        {WORKFLOW_STEP_DEFS.map((step) => (
+          <CheckboxInput
+            key={step.key}
+            label={step.title}
+            description={step.guidance}
+            value={steps[step.key]}
+            onChange={(checked) => {
+              setSteps((current) => ({ ...current, [step.key]: checked }));
+              setError("");
+            }}
+            isDisabled={busy}
+          />
+        ))}
+      </VStack>
+
+      <Divider />
+
+      <CheckboxInput
+        label="Third-party rights and personal data redacted"
+        description="Confirm other individuals' personal data and secrets were redacted (GDPR Art. 15(4))."
+        value={thirdPartyRedacted}
+        onChange={(checked) => { setThirdPartyRedacted(checked); setError(""); }}
+        isDisabled={busy}
+      />
+
+      {request.art19Applicable && (
+        <>
+          <Selector
+            label="Article 19 recipient notice"
+            value={art19Status}
+            options={DSR_ART19_STATUSES.map((value) => ({
+              value,
+              label: ART19_STATUS_LABELS[value],
+            }))}
+            onChange={(value) => {
+              if (value) {
+                setArt19Status(value as DsrArt19Status);
+                setError("");
+              }
+            }}
+            isDisabled={busy}
+            width="100%"
+          />
+          {art19Status === "sent" && (
+            <DateField
+              label="Recipients notified on (UTC)"
+              isOptional
+              presentation="native"
+              value={asIsoDate(art19NotifiedOn)}
+              onChange={(value) => { setArt19NotifiedOn(value ?? ""); setError(""); }}
+              status={submitted && art19DateError ? { type: "error", message: art19DateError } : undefined}
+              isDisabled={busy}
             />
           )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                <VStack gap={2}>
-                  <Heading level={3} accessibilityLevel={2}>Five-step DSR workflow</Heading>
-                  {WORKFLOW_STEP_DEFS.map((step) => (
-                    <CheckboxInput
-                      key={step.key}
-                      label={step.title}
-                      description={step.guidance}
-                      value={steps[step.key]}
-                      onChange={(checked) => {
-                        setSteps((current) => ({ ...current, [step.key]: checked }));
-                        setError("");
-                      }}
-                      isDisabled={busy}
-                    />
-                  ))}
-                </VStack>
+          <TextArea
+            label="Article 19 recipient note"
+            isOptional
+            description="Subprocessors or recipients notified of rectification, erasure, or restriction."
+            value={art19RecipientsNote}
+            onChange={(value) => { setArt19RecipientsNote(value); setError(""); }}
+            rows={2}
+            maxLength={DSR_TEXT_MAX}
+            isDisabled={busy}
+          />
+        </>
+      )}
 
-                <Divider />
-
-                <CheckboxInput
-                  label="Third-party rights and personal data redacted"
-                  description="Confirm other individuals' personal data and secrets were redacted (GDPR Art. 15(4))."
-                  value={thirdPartyRedacted}
-                  onChange={(checked) => { setThirdPartyRedacted(checked); setError(""); }}
+      {systems.length > 0 && (
+        <>
+          <Divider />
+          <VStack gap={3}>
+            <Heading level={3} accessibilityLevel={2}>Affected system execution</Heading>
+            {systems.map((system) => (
+              <VStack key={system.scopeEntryId} gap={2}>
+                <Selector
+                  label={system.name}
+                  value={system.executionStatus}
+                  options={DSR_SYSTEM_EXECUTION_STATUSES.map((value) => ({
+                    value,
+                    label: SYSTEM_EXECUTION_LABELS[value],
+                  }))}
+                  onChange={(value) => {
+                    if (value) {
+                      updateSystem(system.scopeEntryId, {
+                        executionStatus: value as DsrSystemExecutionStatus,
+                        completedOn: value === "completed"
+                          ? (system.completedOn || (todayUtcDate() >= request.receivedOn ? todayUtcDate() : request.receivedOn))
+                          : "",
+                      });
+                    }
+                  }}
                   isDisabled={busy}
+                  width="100%"
                 />
-
-                {request.art19Applicable && (
-                  <>
-                    <Selector
-                      label="Article 19 recipient notice"
-                      value={art19Status}
-                      options={DSR_ART19_STATUSES.map((value) => ({
-                        value,
-                        label: ART19_STATUS_LABELS[value],
-                      }))}
-                      onChange={(value) => {
-                        if (value) {
-                          setArt19Status(value as DsrArt19Status);
-                          setError("");
-                        }
-                      }}
-                      isDisabled={busy}
-                      width="100%"
-                    />
-                    {art19Status === "sent" && (
-                      <DateField
-                        label="Recipients notified on (UTC)"
-                        isOptional
-                        presentation="native"
-                        value={asIsoDate(art19NotifiedOn)}
-                        onChange={(value) => { setArt19NotifiedOn(value ?? ""); setError(""); }}
-                        isDisabled={busy}
-                      />
-                    )}
-                    <TextArea
-                      label="Article 19 recipient note"
-                      isOptional
-                      description="Subprocessors or recipients notified of rectification, erasure, or restriction."
-                      value={art19RecipientsNote}
-                      onChange={(value) => { setArt19RecipientsNote(value); setError(""); }}
-                      rows={2}
-                      maxLength={2000}
-                      isDisabled={busy}
-                    />
-                  </>
-                )}
-
-                {systems.length > 0 && (
-                  <>
-                    <Divider />
-                    <VStack gap={3}>
-                      <Heading level={3} accessibilityLevel={2}>Affected system execution</Heading>
-                      {systems.map((system) => (
-                        <VStack key={system.scopeEntryId} gap={2}>
-                          <Selector
-                            label={system.name}
-                            value={system.executionStatus}
-                            options={DSR_SYSTEM_EXECUTION_STATUSES.map((value) => ({
-                              value,
-                              label: SYSTEM_EXECUTION_LABELS[value],
-                            }))}
-                            onChange={(value) => {
-                              if (value) {
-                                updateSystem(system.scopeEntryId, {
-                                  executionStatus: value as DsrSystemExecutionStatus,
-                                  completedOn: value === "completed" ? (system.completedOn || todayUtcDate()) : "",
-                                });
-                              }
-                            }}
-                            isDisabled={busy}
-                            width="100%"
-                          />
-                          <TextInput
-                            label={`${system.name} execution note`}
-                            isOptional
-                            value={system.note}
-                            onChange={(value) => updateSystem(system.scopeEntryId, { note: value })}
-                            isDisabled={busy}
-                            width="100%"
-                          />
-                        </VStack>
-                      ))}
-                    </VStack>
-                  </>
-                )}
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Save workflow"
-                  variant="primary"
-                  isLoading={busy}
+                <TextInput
+                  label={`${system.name} execution note`}
+                  isOptional
+                  value={system.note}
+                  maxLength={DSR_TEXT_MAX}
+                  onChange={(value) => updateSystem(system.scopeEntryId, { note: value })}
                   isDisabled={busy}
+                  width="100%"
                 />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+              </VStack>
+            ))}
+          </VStack>
+        </>
+      )}
+    </FormDrawer>
   );
 }
 
@@ -340,13 +369,12 @@ export type DsrDetailWorkflowSectionProps = {
 
 /**
  * 5-step GDPR DSR workflow checklist, Art. 19 recipient notification check,
- * third-party redaction safeguard, and affected program scope systems.
+ * third-party redaction safeguard, and affected program scope systems (unframed, aligned on left edge).
  */
 export function DsrDetailWorkflowSection({
   access,
   request,
   canManage,
-  narrow,
   onSaved,
   onAccessChange,
 }: DsrDetailWorkflowSectionProps) {
@@ -364,96 +392,90 @@ export function DsrDetailWorkflowSection({
       meta={`${completedSteps} of ${WORKFLOW_STEP_DEFS.length} steps done`}
       actions={actions}
     >
-      <Panel>
-        <VStack gap={4}>
-          <List aria-label="DSR workflow steps" hasDividers>
-            {WORKFLOW_STEP_DEFS.map((step) => {
-              const done = request.steps[step.key];
-              return (
-                <ListItem
-                  key={step.key}
-                  label={
-                    <StatusMark
-                      form={done ? "done" : "plain"}
-                      label={step.title}
-                      detail={done ? "Done" : "Pending"}
-                    />
-                  }
-                  description={<Text type="supporting" color="secondary">{step.guidance}</Text>}
-                />
-              );
-            })}
-          </List>
-
-          <Divider />
-
-          <VStack gap={2}>
-            <Heading level={3}>Article 19 recipient notice and safeguards</Heading>
-            <MetadataList
-              orientation={narrow ? "vertical" : "horizontal"}
-              columns={narrow ? undefined : "multi"}
-              label={narrow ? { position: "top" } : undefined}
-            >
-              <MetadataListItem label="Article 19 notice">
-                <DsrArt19Text status={request.art19NoticeStatus} />
-              </MetadataListItem>
-              {request.art19Applicable && request.art19NotifiedOn && (
-                <MetadataListItem label="Notified on">
-                  <DateText value={request.art19NotifiedOn} />
-                </MetadataListItem>
-              )}
-              <MetadataListItem label="Third-party redaction">
-                <StatusMark
-                  form={request.thirdPartyRightsRedacted ? "on" : "plain"}
-                  label={request.thirdPartyRightsRedacted ? "Confirmed" : "Not confirmed"}
-                />
-              </MetadataListItem>
-            </MetadataList>
-            {request.art19Applicable && request.art19RecipientsNote && (
-              <WrittenText type="body">{request.art19RecipientsNote}</WrittenText>
-            )}
-          </VStack>
-
-          <Divider />
-
-          <VStack gap={2}>
-            <Heading level={3}>Affected systems</Heading>
-            {request.affectedSystems.length === 0 ? (
-              <Text type="body" color="secondary">
-                No program scope systems linked yet. Link in-scope systems via Edit request to track execution.
-              </Text>
-            ) : (
-              <List aria-label="Affected systems" hasDividers>
-                {request.affectedSystems.map((system) => (
-                  <ListItem
-                    key={system.scopeEntryId}
-                    label={
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <Text type="body">{system.name}</Text>
-                        <DsrSystemExecutionText status={system.executionStatus} />
-                      </HStack>
-                    }
-                    description={(
-                      <VStack gap={1}>
-                        <Text type="supporting" color="secondary" className="oc-facts-line">
-                          <Fact>{scopeKindLabel(system.kind)}</Fact>
-                          {system.completedOn && (
-                            <Fact>Completed <DateText value={system.completedOn} /></Fact>
-                          )}
-                        </Text>
-                        {system.note && <WrittenText type="body">{system.note}</WrittenText>}
-                      </VStack>
-                    )}
+      <VStack gap={4}>
+        <List aria-label="DSR workflow steps" hasDividers edge="flush">
+          {WORKFLOW_STEP_DEFS.map((step) => {
+            const done = request.steps[step.key];
+            return (
+              <ListItem
+                key={step.key}
+                label={
+                  <StatusMark
+                    form={done ? "done" : "plain"}
+                    label={step.title}
+                    detail={done ? "Done" : "Pending"}
                   />
-                ))}
-              </List>
+                }
+                description={<Text color="secondary">{step.guidance}</Text>}
+              />
+            );
+          })}
+        </List>
+
+        <VStack gap={2}>
+          <Heading level={3}>Article 19 recipient notice and safeguards</Heading>
+          <MetadataList
+            columns="multi"
+            orientation="vertical"
+            label={{ position: "top" }}
+          >
+            <MetadataListItem label="Article 19 notice">
+              <DsrArt19Text status={request.art19NoticeStatus} />
+            </MetadataListItem>
+            {request.art19Applicable && request.art19NotifiedOn && (
+              <MetadataListItem label="Notified on">
+                <DateText value={request.art19NotifiedOn} />
+              </MetadataListItem>
             )}
-          </VStack>
+            <MetadataListItem label="Third-party redaction">
+              <StatusMark
+                form={request.thirdPartyRightsRedacted ? "on" : "plain"}
+                label={request.thirdPartyRightsRedacted ? "Confirmed" : "Not confirmed"}
+              />
+            </MetadataListItem>
+          </MetadataList>
+          {request.art19Applicable && request.art19RecipientsNote && (
+            <WrittenText>{request.art19RecipientsNote}</WrittenText>
+          )}
         </VStack>
-      </Panel>
+
+        <VStack gap={2}>
+          <Heading level={3}>Affected systems</Heading>
+          {request.affectedSystems.length === 0 ? (
+            <Text color="secondary">
+              No program scope systems linked yet. Link in-scope systems via Edit request to track execution.
+            </Text>
+          ) : (
+            <List aria-label="Affected systems" hasDividers edge="flush">
+              {request.affectedSystems.map((system) => (
+                <ListItem
+                  key={system.scopeEntryId}
+                  label={
+                    <HStack gap={2} wrap="wrap" vAlign="center">
+                      <Text>{system.name}</Text>
+                      <DsrSystemExecutionText status={system.executionStatus} />
+                    </HStack>
+                  }
+                  description={(
+                    <VStack gap={1}>
+                      <Text type="supporting" color="secondary" className="oc-facts-line">
+                        <Fact>{scopeKindLabel(system.kind)}</Fact>
+                        {system.completedOn && (
+                          <Fact>Completed <DateText value={system.completedOn} /></Fact>
+                        )}
+                      </Text>
+                      {system.note && <WrittenText>{system.note}</WrittenText>}
+                    </VStack>
+                  )}
+                />
+              ))}
+            </List>
+          )}
+        </VStack>
+      </VStack>
 
       {editing && (
-        <UpdateWorkflowDialog
+        <UpdateWorkflowDrawer
           access={access}
           request={request}
           onClose={() => setEditing(false)}
