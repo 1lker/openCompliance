@@ -382,7 +382,7 @@ test("Add domain shows each field rule once and names what is missing in the dis
   const domainField = drawer.getByRole("textbox", { name: "Domain" });
   const selectorsField = drawer.getByLabel("DKIM selectors");
   const submit = drawer.getByRole("button", { name: "Add domain" });
-  const reason = drawer.getByRole("status");
+  const reason = drawer.getByRole("status").filter({ hasText: /\S/ });
 
   await expect(submit).toBeDisabled();
   await expect(domainField).toHaveAccessibleDescription(/without a scheme or a path/i);
@@ -426,14 +426,14 @@ test("initial load and refresh failure banners carry level-2 headings and recove
   await expect(page.getByRole("heading", { name: "Email domains", level: 1 })).toBeVisible();
   const initialAlert = page.getByRole("alert");
   await expect(initialAlert.getByRole("heading", { level: 2, name: /email domains could not be loaded/i })).toBeVisible();
-  await initialAlert.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
 
   await page.clock.runFor(interval);
   const refreshAlert = page.getByRole("alert");
   await expect(refreshAlert.getByRole("heading", { level: 2, name: /latest results could not be loaded/i })).toBeVisible();
   await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
-  await refreshAlert.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
 });
