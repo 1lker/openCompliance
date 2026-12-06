@@ -52,7 +52,8 @@ export function SigningKeySection({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const {
-    keys, loadedAt, loading, failure, unavailable, page, hasMore, settled, busy, retry, goTo, rotate, forgetRequest,
+    keys, loadedAt, loading, failure, unavailable, isFetching, page, hasMore, settled, busy,
+    retry, goTo, rotate, forgetRequest,
   } = useSigningKeys(access, onAccessChange);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
@@ -83,7 +84,7 @@ export function SigningKeySection({ access, onAccessChange }: {
     }
   }
 
-  const retryButton = <Button label="Retry" variant="secondary" onClick={retry} />;
+  const retryButton = <Button label="Retry" variant="secondary" isLoading={isFetching && failure !== null} onClick={retry} />;
 
   return (
     <VStack
