@@ -180,7 +180,7 @@
     },
     {
       "identifier": "ISM-1700",
-      "title": "A vulnerability scanner is used at least fortnightly for missing patches or updates in applications other than office suites, browsers, email, PDF and security",
+      "title": "A vulnerability scanner is used at least fortnightly for missing patches or updates in apps other than office suites, browsers, email, PDF and security products",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML2",
