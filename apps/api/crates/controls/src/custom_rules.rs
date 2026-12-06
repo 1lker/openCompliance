@@ -19,7 +19,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
-use utoipa::ToSchema;
+use std::borrow::Cow;
+use utoipa::{
+    PartialSchema, ToSchema,
+    openapi::{
+        RefOr,
+        schema::{AdditionalProperties, ObjectBuilder, OneOfBuilder, Schema, Type},
+    },
+};
 
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -323,16 +330,56 @@ impl ReportedOutcome {
     }
 }
 
-/// Whether the script read everything the rule covers for the subject.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, ToSchema)]
-#[serde(tag = "state", rename_all = "snake_case")]
-#[schema(as = CustomCoverageStatement)]
+/// Whether the script read everything the rule covers for the subject. A statement with any other
+/// member is refused.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CoverageStatement {
-    Complete,
+    Complete {},
     /// Part of what the rule covers was not read; the reason says what and why.
     Incomplete {
         reason: String,
     },
+}
+
+/// In the contract, one object per state, each refusing any other member.
+impl PartialSchema for CoverageStatement {
+    fn schema() -> RefOr<Schema> {
+        let state = |value: &str| {
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .enum_values(Some([value.to_owned()]))
+        };
+        let closed = || Some(AdditionalProperties::<Schema>::FreeForm(false));
+        OneOfBuilder::new()
+            .item(
+                ObjectBuilder::new()
+                    .property("state", state("complete"))
+                    .required("state")
+                    .additional_properties(closed()),
+            )
+            .item(
+                ObjectBuilder::new()
+                    .description(Some(
+                        "Part of what the rule covers was not read; the reason says what and why.",
+                    ))
+                    .property("reason", ObjectBuilder::new().schema_type(Type::String))
+                    .property("state", state("incomplete"))
+                    .required("reason")
+                    .required("state")
+                    .additional_properties(closed()),
+            )
+            .description(Some(
+                "Whether the script read everything the rule covers for the subject.",
+            ))
+            .into()
+    }
+}
+
+impl ToSchema for CoverageStatement {
+    fn name() -> Cow<'static, str> {
+        Cow::Borrowed("CustomCoverageStatement")
+    }
 }
 
 /// The coverage rule every connector result follows, applied to a pushed result: only complete
@@ -400,7 +447,7 @@ impl PushResult {
     fn validate(self) -> Option<ValidResult> {
         let (coverage, coverage_reason) = match self.coverage {
             None => (ResultCoverage::NotStated, None),
-            Some(CoverageStatement::Complete) => (ResultCoverage::Complete, None),
+            Some(CoverageStatement::Complete {}) => (ResultCoverage::Complete, None),
             Some(CoverageStatement::Incomplete { reason }) => (
                 ResultCoverage::Incomplete,
                 Some(bounded(&reason, TEXT_MAX)?),
@@ -645,6 +692,25 @@ mod tests {
             settle(ResultCoverage::Incomplete, Failed),
             CheckStatus::Failed
         );
+    }
+
+    #[test]
+    fn a_coverage_statement_with_any_other_member_is_refused() {
+        let statement =
+            |value: serde_json::Value| serde_json::from_value::<CoverageStatement>(value);
+        assert_eq!(
+            statement(serde_json::json!({ "state": "complete" })).unwrap(),
+            CoverageStatement::Complete {}
+        );
+        for refused in [
+            serde_json::json!({ "state": "complete", "reason": "Two shards timed out." }),
+            serde_json::json!({ "state": "incomplete", "reason": "Two shards.", "shards": 2 }),
+        ] {
+            assert!(
+                statement(refused.clone()).is_err(),
+                "{refused} was accepted"
+            );
+        }
     }
 
     #[test]

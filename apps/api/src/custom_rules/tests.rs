@@ -1099,3 +1099,39 @@ async fn a_later_result_for_the_same_rule_and_subject_clears_the_earlier_failure
         vec![pushed[1].clone()]
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_coverage_statement_with_an_unknown_member_is_refused_before_anything_is_stored() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let refused = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "complete-with-reason",
+        &result(
+            "orders-db",
+            "passed",
+            Some(json!({ "state": "complete", "reason": "Two shards timed out." })),
+            1,
+        ),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+    assert_eq!(refused.error(), "invalid_result");
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
+}
