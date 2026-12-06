@@ -264,10 +264,13 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               </HStack>
             )}
             {event.exceptionDecision !== null && (
-              <HStack gap={1} vAlign="center">
-                <Text type="supporting">Proposed by</Text>
-                {people(event.exceptionDecision.proposedBy)}
-              </HStack>
+              <>
+                <HStack gap={1} vAlign="center">
+                  <Text type="supporting">Proposed by</Text>
+                  {people(event.exceptionDecision.proposedBy)}
+                </HStack>
+                <ActivityText label="Rule" value={exceptionDecisionRule(event.exceptionDecision)} />
+              </>
             )}
             {event.auditItemId !== null && reviewerEventKinds.has(event.kind) && (
               <HStack gap={1} vAlign="center" className="oc-person">
@@ -291,9 +294,6 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
           )}
           {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
-          {event.exceptionDecision !== null && (
-            <ActivityText label="Rule" value={exceptionDecisionRule(event.exceptionDecision)} />
-          )}
         </VStack>
       )}
     />
