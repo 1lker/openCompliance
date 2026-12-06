@@ -411,7 +411,7 @@ pub(crate) async fn execute_import(
         }
         for digest in blobs_to_write.keys() {
             if let Err(failure) =
-                evidence_documents::lock_evidence_object_shared(&mut *tx, digest).await
+                evidence_documents::lock_evidence_object_shared(&mut tx, digest).await
             {
                 let _ = tx.rollback().await;
                 return Err(failure);
