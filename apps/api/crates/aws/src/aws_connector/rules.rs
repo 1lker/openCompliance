@@ -421,8 +421,107 @@ pub(crate) const PUBLIC_DOCUMENTS: RuleIdentity = identity(
     "No Systems Manager document the account owns is shared with every AWS account, and block public sharing is on in every selected Region.",
 );
 
+pub(crate) const EFS_ENCRYPTED: RuleIdentity = identity(
+    "aws-efs-encrypted",
+    "aws-efs-encrypted@1",
+    "aws-efs-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "elasticfilesystem:DescribeFileSystems",
+    ],
+    "EFS file systems encrypted at rest",
+    "Every EFS file system of the account is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const ELASTICACHE_ENCRYPTED: RuleIdentity = identity(
+    "aws-elasticache-replication-group-encrypted-at-rest",
+    "aws-elasticache-replication-group-encrypted-at-rest@1",
+    "aws-elasticache-replication-group-encrypted-at-rest",
+    &[
+        "ec2:DescribeRegions",
+        "elasticache:DescribeReplicationGroups",
+    ],
+    "ElastiCache replication groups encrypted at rest",
+    "Every ElastiCache replication group of the account is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const OPENSEARCH_ENCRYPTED: RuleIdentity = identity(
+    "aws-opensearch-encrypted-at-rest",
+    "aws-opensearch-encrypted-at-rest@1",
+    "aws-opensearch-encrypted-at-rest",
+    &[
+        "ec2:DescribeRegions",
+        "es:ListDomainNames",
+        "es:DescribeDomain",
+    ],
+    "OpenSearch domains encrypted at rest",
+    "Every OpenSearch and Elasticsearch domain of the account is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const REDSHIFT_ENCRYPTED: RuleIdentity = identity(
+    "aws-redshift-encrypted-at-rest",
+    "aws-redshift-encrypted-at-rest@1",
+    "aws-redshift-encrypted-at-rest",
+    &["ec2:DescribeRegions", "redshift:DescribeClusters"],
+    "Redshift clusters encrypted at rest",
+    "Every provisioned Redshift cluster of the account is encrypted at rest in every selected Region.",
+);
+
+pub(crate) const DAX_ENCRYPTED: RuleIdentity = identity(
+    "aws-dax-encryption",
+    "aws-dax-encryption@1",
+    "aws-dax-encryption",
+    &["ec2:DescribeRegions", "dax:DescribeClusters"],
+    "DAX clusters encrypted at rest and in transit",
+    "Every DAX cluster of the account is encrypted at rest and its endpoint uses TLS in every selected Region.",
+);
+
+pub(crate) const RECOVERY_POINTS_ENCRYPTED: RuleIdentity = identity(
+    "aws-backup-recovery-points-encrypted",
+    "aws-backup-recovery-points-encrypted@1",
+    "aws-backup-recovery-points-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListBackupVaults",
+        "backup:ListRecoveryPointsByBackupVault",
+    ],
+    "AWS Backup recovery points encrypted",
+    "Every recovery point in every backup vault of the account is encrypted in every selected Region.",
+);
+
+pub(crate) const REDSHIFT_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-redshift-not-public",
+    "aws-redshift-not-public@1",
+    "aws-redshift-not-public",
+    &["ec2:DescribeRegions", "redshift:DescribeClusters"],
+    "No publicly accessible Redshift cluster",
+    "No provisioned Redshift cluster of the account is publicly accessible in any selected Region.",
+);
+
+pub(crate) const REDSHIFT_PORT_NOT_OPEN: RuleIdentity = identity(
+    "aws-redshift-port-not-open-to-internet",
+    "aws-redshift-port-not-open-to-internet@1",
+    "aws-redshift-port-not-open-to-internet",
+    &[
+        "ec2:DescribeRegions",
+        "redshift:DescribeClusters",
+        "ec2:DescribeSecurityGroupRules",
+    ],
+    "No Redshift cluster port open to the internet",
+    "No security group of a provisioned Redshift cluster allows the cluster's port from the whole internet in any selected Region.",
+);
+
+pub(crate) const REDSHIFT_SERVERLESS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-redshiftserverless-not-public",
+    "aws-redshiftserverless-not-public@1",
+    "aws-redshiftserverless-not-public",
+    &["ec2:DescribeRegions", "redshift-serverless:ListWorkgroups"],
+    "No publicly accessible Redshift Serverless workgroup",
+    "No Redshift Serverless workgroup of the account is publicly accessible in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 33] = [
+pub const ALL: [RuleIdentity; 42] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -456,6 +555,15 @@ pub const ALL: [RuleIdentity; 33] = [
     FUNCTION_URL_AUTH,
     REPOSITORY_POLICY,
     PUBLIC_DOCUMENTS,
+    EFS_ENCRYPTED,
+    ELASTICACHE_ENCRYPTED,
+    OPENSEARCH_ENCRYPTED,
+    REDSHIFT_ENCRYPTED,
+    DAX_ENCRYPTED,
+    RECOVERY_POINTS_ENCRYPTED,
+    REDSHIFT_NOT_PUBLIC,
+    REDSHIFT_PORT_NOT_OPEN,
+    REDSHIFT_SERVERLESS_NOT_PUBLIC,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -969,5 +1077,127 @@ pub const CATALOG_PUBLIC_DOCUMENTS: CatalogRule = catalog(
         passes_when: "No document the account owns is shared with every AWS account, and the setting is Disable, which blocks public sharing, in every selected Region.",
         fails_when: "A document is shared with every AWS account, or the setting is not Disable. Turning the block on does not unshare a document that is already public. The result names each public document.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, for example DescribeDocumentPermission for a document shared through AWS RAM; or the Region has no public sharing setting. The result names the call, the document and every Region that could not be read.",
+    }],
+);
+
+/// When a data at rest test cannot settle a Region.
+const AT_REST_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or the service did not report a resource's encryption state or reported a value its API reference does not document. The result names the call, the resource and every Region that could not be read.";
+
+pub const CATALOG_EFS_ENCRYPTED: CatalogRule = catalog(
+    EFS_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption at rest can only be turned on when a file system is created: create an encrypted file system, copy the data into it, and retire the plain one.",
+    &[RuleVersion {
+        version: "aws-efs-encrypted@1",
+        checks: "The Encrypted flag of every file system EFS DescribeFileSystems lists in each selected Region (Security Hub CSPM EFS.1 and EFS.8).",
+        passes_when: "Every file system is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A file system is not encrypted at rest; the result names it.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_ELASTICACHE_ENCRYPTED: CatalogRule = catalog(
+    ELASTICACHE_ENCRYPTED,
+    REGION_SCOPE,
+    "Encryption at rest cannot be changed after a replication group is created: create a replication group with encryption at rest, move the data into it, and retire the plain one.",
+    &[RuleVersion {
+        version: "aws-elasticache-replication-group-encrypted-at-rest@1",
+        checks: "The encryption at rest of every Valkey and Redis OSS replication group ElastiCache DescribeReplicationGroups lists in each selected Region (Security Hub CSPM ElastiCache.4). StorageEncryptionType is read first, because ElastiCache names it the effective state and encryption at rest can be on while AtRestEncryptionEnabled is false; without it, only AtRestEncryptionEnabled true settles the group.",
+        passes_when: "Every replication group is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A replication group's StorageEncryptionType is none; the result names it and its engine.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_OPENSEARCH_ENCRYPTED: CatalogRule = catalog(
+    OPENSEARCH_ENCRYPTED,
+    REGION_SCOPE,
+    "Turn on encryption at rest for the domain in its security configuration; a domain whose engine version or instance type cannot turn it on in place needs a new domain with it on and the data moved there.",
+    &[RuleVersion {
+        version: "aws-opensearch-encrypted-at-rest@1",
+        checks: "EncryptionAtRestOptions.Enabled of every OpenSearch and Elasticsearch domain OpenSearch ListDomainNames lists in each selected Region, read with DescribeDomain once for each (Security Hub CSPM Opensearch.1 and ES.1).",
+        passes_when: "Every domain is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A domain reports encryption at rest off; the result names it and its engine.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_REDSHIFT_ENCRYPTED: CatalogRule = catalog(
+    REDSHIFT_ENCRYPTED,
+    REGION_SCOPE,
+    "Change the cluster's encryption to use a KMS key; Redshift encrypts the cluster and its data in place.",
+    &[RuleVersion {
+        version: "aws-redshift-encrypted-at-rest@1",
+        checks: "The Encrypted flag of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.10). Redshift Serverless namespaces are not read.",
+        passes_when: "Every cluster is encrypted at rest, or there is none, in every selected Region.",
+        fails_when: "A cluster is not encrypted at rest; the result names it.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_DAX_ENCRYPTED: CatalogRule = catalog(
+    DAX_ENCRYPTED,
+    REGION_SCOPE,
+    "Neither setting can be changed after a DAX cluster is created: create a cluster with encryption at rest and TLS on its endpoint, move the application to it, and delete the old one.",
+    &[RuleVersion {
+        version: "aws-dax-encryption@1",
+        checks: "SSEDescription.Status and ClusterEndpointEncryptionType of every cluster DAX DescribeClusters lists in each selected Region (Security Hub CSPM DynamoDB.3 and DynamoDB.7).",
+        passes_when: "Every cluster has SSEDescription status ENABLED and endpoint encryption TLS, or there is none, in every selected Region.",
+        fails_when: "A cluster's SSEDescription status is ENABLING, DISABLING or DISABLED, or its endpoint encryption is NONE; the result names the cluster and the setting.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
+    RECOVERY_POINTS_ENCRYPTED,
+    REGION_SCOPE,
+    "Back up into vaults that encrypt their recovery points, and copy each recovery point that is not encrypted into such a vault, so the copy is encrypted; then retire the plain one.",
+    &[RuleVersion {
+        version: "aws-backup-recovery-points-encrypted@1",
+        checks: "IsEncrypted of every recovery point Backup ListRecoveryPointsByBackupVault lists in every vault Backup ListBackupVaults lists, in each selected Region (Security Hub CSPM Backup.1).",
+        passes_when: "Every recovery point is encrypted, or there is none, in every selected Region.",
+        fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault. The SDK reads a missing IsEncrypted as false, so a recovery point without it fails too.",
+        insufficient_when: "A call that lists the vaults of a Region or the recovery points of one vault was denied, for example because the role lacks a permission or a service control policy blocks it, or AWS limited requests, did not answer, or answered with a vault or recovery point without its name or ARN. The result names the call, the vault and every Region that could not be read.",
+    }],
+);
+
+const REDSHIFT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift did not report a cluster's setting. The result names the call, the cluster and every Region that could not be read.";
+
+pub const CATALOG_REDSHIFT_NOT_PUBLIC: CatalogRule = catalog(
+    REDSHIFT_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Modify each listed cluster so it is not publicly accessible, and keep its security groups closed to the internet.",
+    &[RuleVersion {
+        version: "aws-redshift-not-public@1",
+        checks: "The PubliclyAccessible setting of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.1).",
+        passes_when: "No cluster is publicly accessible, or there is none, in every selected Region.",
+        fails_when: "A cluster is publicly accessible; the result names it.",
+        insufficient_when: REDSHIFT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
+    REDSHIFT_PORT_NOT_OPEN,
+    REGION_SCOPE,
+    "Remove or narrow each listed inbound rule so the cluster port is open only to the networks that need it.",
+    &[RuleVersion {
+        version: "aws-redshift-port-not-open-to-internet@1",
+        checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
+        passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, or there is no cluster, in every selected Region.",
+        fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
+        insufficient_when: REDSHIFT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
+    REDSHIFT_SERVERLESS_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Turn off public access in each listed workgroup's network and security settings.",
+    &[RuleVersion {
+        version: "aws-redshiftserverless-not-public@1",
+        checks: "The publiclyAccessible setting of every workgroup Redshift Serverless ListWorkgroups lists in each selected Region (Security Hub CSPM RedshiftServerless.3).",
+        passes_when: "No workgroup is publicly accessible, or there is none, in every selected Region.",
+        fails_when: "A workgroup is publicly accessible; the result names it.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift Serverless did not report a workgroup's setting. The result names the call, the workgroup and every Region that could not be read.",
     }],
 );
