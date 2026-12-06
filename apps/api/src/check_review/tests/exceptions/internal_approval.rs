@@ -613,6 +613,16 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     );
     assert_eq!(read["exception"]["decision"]["decidedAs"], "reviewer");
     assert_eq!(read["exception"]["decision"]["singleOperator"], false);
+    // Only an internal approver or, before the migration, an external reviewer decided one.
+    assert!(
+        sqlx::query(
+            "UPDATE check_exception_decisions SET decided_as = 'tester'
+             WHERE workspace_id = 'legacy'"
+        )
+        .execute(&pool)
+        .await
+        .is_err()
+    );
     pool.close().await;
     // Best effort, as the other scratch databases: a server process still finishing on it (such
     // as autovacuum) may belong to a role this test cannot end.
