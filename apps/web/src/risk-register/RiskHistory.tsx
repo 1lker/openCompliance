@@ -30,7 +30,9 @@ function RevisionEntry({ risk }: { risk: Risk }) {
   const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const summary = [rating, treatment].filter(Boolean).join(", ");
-  const approvedDecision = risk.acceptance?.state === "approved" ? risk.acceptance.decision : null;
+  const governanceDecision = risk.acceptance && risk.acceptance.riskRevision === risk.revision && risk.acceptance.decision
+    ? risk.acceptance.decision
+    : null;
   const ownerAccepted = risk.ownerAcceptance ?? null;
 
   return (
@@ -39,7 +41,11 @@ function RevisionEntry({ risk }: { risk: Risk }) {
         <HStack gap={2} wrap="wrap" vAlign="center">
           <Text type="label">Revision {risk.revision} · {risk.title}</Text>
           {risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) && (
-            <LifecycleText kind="risk_acceptance" state={risk.acceptance ? risk.acceptance.state : "approved"} />
+            <LifecycleText
+              kind="risk_acceptance"
+              state={risk.acceptance ? risk.acceptance.state : "approved"}
+              detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
+            />
           )}
         </HStack>
       )}
@@ -48,17 +54,20 @@ function RevisionEntry({ risk }: { risk: Risk }) {
           <Text type="supporting" color="secondary" className="oc-facts-line">
             <Fact>Owner {personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive)}</Fact>
             <Fact>{actor} <DateText value={timestamp} withTime /></Fact>
-            {ownerAccepted ? (
+            {ownerAccepted && (
               <Fact>
-                Accepted by {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}{" "}
+                Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}{" "}
                 <DateText value={ownerAccepted.acceptedAt} withTime />
               </Fact>
-            ) : approvedDecision ? (
+            )}
+            {governanceDecision && (
               <Fact>
-                Approved by {personInSentence(approvedDecision.decidedBy ?? approvedDecision.decidedByMemberId)}{" "}
-                <DateText value={approvedDecision.decidedAt} withTime />
+                {governanceDecision.decision === "approved" ? "Approved by" : "Rejected by"}{" "}
+                {personInSentence(governanceDecision.decidedBy ?? governanceDecision.decidedByMemberId)}{" "}
+                <DateText value={governanceDecision.decidedAt} withTime />
               </Fact>
-            ) : summary ? (
+            )}
+            {!ownerAccepted && !governanceDecision && summary ? (
               <Fact>{summary}</Fact>
             ) : null}
           </Text>

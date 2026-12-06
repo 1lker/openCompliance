@@ -38,35 +38,41 @@ export function riskAcceptanceSummary(risk: Risk): string | undefined {
 
 /**
  * Quiet status mark for a risk: uses the acceptance lifecycle when the risk is treated by accepting it
- * (naming who accepted and when for owner residual-risk acceptance or approved acceptance),
+ * (keeping independent governance acceptance and owner residual-risk sign-off explicitly distinguished),
  * and the neutral active record mark otherwise. Never draws a Badge.
  */
 export function RiskStatusCell({ risk }: { risk: Risk }) {
   if (risk.treatment?.strategy === "accept") {
     const ownerAccepted = risk.ownerAcceptance ?? null;
     if (risk.acceptance) {
-      const { decision } = risk.acceptance;
+      const { state, decision } = risk.acceptance;
+      const decisionLine = (state === "approved" || state === "rejected") && decision ? (
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact>
+            {decision.decision === "approved" ? "Approved by" : "Rejected by"}{" "}
+            {personInSentence(decision.decidedBy ?? decision.decidedByMemberId)}
+          </Fact>
+          <Fact><DateText value={decision.decidedAt} /></Fact>
+        </Text>
+      ) : null;
+      const ownerLine = ownerAccepted ? (
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact>Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
+          <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
+        </Text>
+      ) : null;
       return (
         <VStack gap={0.5}>
-          <LifecycleText kind="risk_acceptance" state={risk.acceptance.state} />
-          {ownerAccepted ? (
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
-              <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
-            </Text>
-          ) : risk.acceptance.state === "approved" && decision ? (
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{personInSentence(decision.decidedBy ?? decision.decidedByMemberId)}</Fact>
-              <Fact><DateText value={decision.decidedAt} /></Fact>
-            </Text>
-          ) : null}
+          <LifecycleText kind="risk_acceptance" state={state} />
+          {decisionLine}
+          {ownerLine}
         </VStack>
       );
     }
     if (ownerAccepted) {
       return (
         <VStack gap={0.5}>
-          <LifecycleText kind="risk_acceptance" state="approved" />
+          <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />
           <Text type="supporting" color="secondary" className="oc-facts-line">
             <Fact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
             <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>

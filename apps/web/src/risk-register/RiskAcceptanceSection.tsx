@@ -74,24 +74,21 @@ function AcceptanceRecord({ acceptance, narrow }: { acceptance: RiskAcceptance; 
 /** Recorded risk-owner sign-off on the residual risk for the current revision. */
 function OwnerAcceptanceRecord({ ownerAcceptance, narrow }: { ownerAcceptance: RiskOwnerAcceptance; narrow: boolean }) {
   return (
-    <VStack gap={2}>
-      <LifecycleText kind="risk_acceptance" state="approved" />
-      <MetadataList
-        orientation={narrow ? "vertical" : "horizontal"}
-        columns={narrow ? undefined : "multi"}
-        label={{ position: "top" }}
-      >
-        <MetadataListItem label="Accepted by">
-          <MemberPerson person={ownerAcceptance.acceptedBy} inline />
-        </MetadataListItem>
-        <MetadataListItem label="Accepted at">
-          <DateText value={ownerAcceptance.acceptedAt} withTime />
-        </MetadataListItem>
-        <MetadataListItem label="Revision">
-          <Text hasTabularNumbers>Revision {ownerAcceptance.riskRevision}</Text>
-        </MetadataListItem>
-      </MetadataList>
-    </VStack>
+    <MetadataList
+      orientation={narrow ? "vertical" : "horizontal"}
+      columns={narrow ? undefined : "multi"}
+      label={{ position: "top" }}
+    >
+      <MetadataListItem label="Accepted by">
+        <MemberPerson person={ownerAcceptance.acceptedBy} inline />
+      </MetadataListItem>
+      <MetadataListItem label="Accepted at">
+        <DateText value={ownerAcceptance.acceptedAt} withTime />
+      </MetadataListItem>
+      <MetadataListItem label="Revision">
+        <Text hasTabularNumbers>Revision {ownerAcceptance.riskRevision}</Text>
+      </MetadataListItem>
+    </MetadataList>
   );
 }
 
@@ -132,12 +129,16 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
 
   return (
     <VStack gap={5}>
-      <ActionRegion title="Residual risk acceptance" actions={ownerActionButton || undefined}>
+      <ActionRegion
+        title="Residual risk acceptance"
+        description="Owner sign-off on the residual risk for this revision."
+        actions={ownerActionButton || undefined}
+      >
         {vm.ownerAcceptance ? (
           <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} narrow={narrow} />
         ) : vm.isOwner ? (
           <Text as="p" color="secondary">
-            Accept the residual risk for revision {risk.revision} to record your sign-off as risk owner.
+            Accept the residual risk for revision {risk.revision} to record your owner sign-off.
           </Text>
         ) : (
           <Text as="p" color="secondary">
@@ -146,10 +147,14 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
         )}
       </ActionRegion>
 
-      <ActionRegion title="Acceptance" actions={actionButton}>
+      <ActionRegion
+        title="Acceptance"
+        description="Independent governance approval with a review date."
+        actions={actionButton}
+      >
         {acceptance && <LifecycleText kind="risk_acceptance" state={acceptance.state} />}
         {acceptanceOpen(acceptance) && (
-          <Text as="p" color="secondary">An approver must accept this risk, with a date to review it again.</Text>
+          <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
         )}
         {acceptance && <AcceptanceRecord acceptance={acceptance} narrow={narrow} />}
       </ActionRegion>
