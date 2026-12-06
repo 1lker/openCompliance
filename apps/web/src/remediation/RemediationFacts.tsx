@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -31,7 +32,7 @@ export function TaskActor({ person, at, selfVerified = false }: {
   );
 }
 
-export type FixDocument = { id: string; version: number; title: string };
+export type FixDocument = { id: string; version: number; title: string; uploadedThrough?: string };
 
 /** The document a fix was recorded with, at its version: a link to it for a member who opens evidence documents. */
 export function FixDocumentFact({ document, access }: { document: FixDocument; access: WorkspaceAccess }) {
@@ -43,7 +44,10 @@ export function FixDocumentFact({ document, access }: { document: FixDocument; a
       ) : (
         <Text type="body">{document.title}</Text>
       )}
-      <Text type="supporting" color="secondary">Version {document.version}</Text>
+      <Text type="supporting" color="secondary" dir="auto">
+        Version {document.version}
+        {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
+      </Text>
     </VStack>
   );
 }

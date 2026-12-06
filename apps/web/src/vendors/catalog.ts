@@ -4,6 +4,7 @@ import {
   type CatalogVendor,
   type Vendor,
   type VendorCategory,
+  type VendorQuery,
 } from "./transport";
 
 /** The category names the catalog's 14 category tokens stand for. */
@@ -29,7 +30,7 @@ export const certificationAccessLabels = {
   public: "Public",
   "trust-portal": "Trust portal",
   "on-request": "On request",
-  gated: "Gated",
+  gated: "Sign-in or NDA required",
 } as const;
 
 /** The connector whose mark a catalog vendor shares, by catalog ID. A vendor with no connector has no mark. */
@@ -106,21 +107,40 @@ function linkOrEmpty(href: string | null): string {
   return href && isHttpsLink(href) ? href : "";
 }
 
+/** Whether two valid https links name the same page after normalizing scheme, host and trailing slashes. */
+function sameHttpsLink(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  try {
+    const first = new URL(a);
+    const second = new URL(b);
+    return first.origin === second.origin
+      && first.pathname.replace(/\/+$/, "") === second.pathname.replace(/\/+$/, "")
+      && first.search === second.search
+      && first.hash === second.hash;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What picking a vendor puts in the form: its name, its service, its first legal entity, its website and its trust
- * page, agreement and subprocessor list links and, only when every legal entity it lists is in one country, that
- * country. A vendor with entities in several countries, or with one that states none, leaves the country empty for
- * the operator, because the catalog does not pick one for them.
+ * page, security page (when distinct from the trust page), agreement and subprocessor list links and, only when every
+ * legal entity it lists is in one country, that country. A vendor with entities in several countries, or with one that
+ * states none, leaves the country empty for the operator, because the catalog does not pick one for them.
  */
 export function catalogFill(vendor: CatalogVendor) {
   const country = soleCountry(vendor);
+  const trustPageUrl = linkOrEmpty(vendor.trustPageUrl);
+  const securityPageUrl = linkOrEmpty(vendor.securityPageUrl);
   return {
     name: vendor.name,
     service: vendor.service,
     country: country ? countryName(country) : "",
     legalEntity: vendor.legalEntities[0]?.name ?? "",
     website: linkOrEmpty(vendor.website),
-    trustPageUrl: linkOrEmpty(vendor.trustPageUrl),
+    trustPageUrl,
+    securityPageUrl: sameHttpsLink(trustPageUrl, securityPageUrl) ? "" : securityPageUrl,
     dpaUrl: linkOrEmpty(vendor.dpaUrl),
     subprocessorsUrl: linkOrEmpty(vendor.subprocessorsUrl),
   };
@@ -172,17 +192,20 @@ function sameName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-/**
- * The register's vendor of this name that is still on the register, or `null`. The register keeps no catalog
- * ID, so a vendor is the same when its name is; an ended vendor does not count, and the operator may add the
- * vendor again.
- */
-export async function findRegisteredVendor(name: string, signal: AbortSignal): Promise<Vendor | null> {
+function sameCatalogId(a: string | null | undefined, b: string): boolean {
+  return typeof a === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+async function scanVendors(
+  query: VendorQuery,
+  match: (vendor: Vendor) => boolean,
+  signal: AbortSignal,
+): Promise<Vendor | null> {
   const seen = new Set<string>();
   let before: string | null = null;
   for (;;) {
-    const page = await listVendors({ view: "all", search: name }, before, signal);
-    const found = page.vendors.find((vendor) => vendor.status !== "ended" && sameName(vendor.name, name));
+    const page = await listVendors(query, before, signal);
+    const found = page.vendors.find(match);
     if (found) return found;
     if (!page.nextBefore) return null;
     // A cursor the register gave before would read the same pages again: the answer cannot be trusted.
@@ -190,4 +213,26 @@ export async function findRegisteredVendor(name: string, signal: AbortSignal): P
     seen.add(page.nextBefore);
     before = page.nextBefore;
   }
+}
+
+/**
+ * The register's vendor that matches this catalog entry and is still on the register, or `null`. Checks the stored
+ * catalog ID first so a vendor renamed in the register is still recognised, then falls back to exact-name matching for
+ * records created without one. An ended vendor does not count, and the operator may add the vendor again.
+ */
+export async function findRegisteredVendor(
+  vendor: Pick<CatalogVendor, "id" | "name">,
+  signal: AbortSignal,
+): Promise<Vendor | null> {
+  const byCatalogId = await scanVendors(
+    { view: "all", search: "", catalogVendorId: vendor.id },
+    (entry) => entry.status !== "ended" && sameCatalogId(entry.catalogVendorId, vendor.id),
+    signal,
+  );
+  if (byCatalogId) return byCatalogId;
+  return scanVendors(
+    { view: "all", search: vendor.name },
+    (entry) => entry.status !== "ended" && entry.catalogVendorId === null && sameName(entry.name, vendor.name),
+    signal,
+  );
 }

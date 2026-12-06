@@ -3,6 +3,7 @@ import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import type { DocumentVersionChoice } from "../controls/DocumentPinDrawer";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 
 /** A form field that holds one exact document version and opens the document picker to change it. */
 export function DocumentField({ id, label, description, value, status, isDisabled, onChoose, onClear }: {
@@ -21,8 +22,13 @@ export function DocumentField({ id, label, description, value, status, isDisable
     <Field label={label} inputID={id} labelID={labelId} isGroupLabel isOptional description={description}
       status={status} isDisabled={isDisabled}>
       <HStack role="group" aria-labelledby={labelId} aria-describedby={describedBy || undefined} gap={2} vAlign="center" wrap="wrap">
-        <Text color={value ? undefined : "secondary"}>
-          {value ? `${value.title}, version ${value.version}` : "No document chosen"}
+        <Text color={value ? undefined : "secondary"} dir="auto">
+          {value ? (
+            <>
+              {value.title}, version {value.version}
+              {value.uploadedThrough && <> · Uploaded<ThroughApiToken name={value.uploadedThrough} /></>}
+            </>
+          ) : "No document chosen"}
         </Text>
         <Button id={id} label={value ? "Change" : "Choose document"} aria-label={`${value ? "Change" : "Choose"} ${label.toLowerCase()}`}
           variant="secondary" onClick={onChoose} isDisabled={isDisabled} />

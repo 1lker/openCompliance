@@ -673,7 +673,7 @@ test("an administrator creates a push token for the custom rules it reports", as
     writes.push(body);
     const token: TokenRow = {
       id: "8", name: body.name, scopes: body.scopes, hint: value.slice(0, 20), state: "active",
-      customRules: [{ id: restore.id, title: restore.title }],
+      customRules: [{ id: restore.id, title: restore.title }], controls: [], evidenceRequests: [],
       createdBy: priya, createdAt: "2026-12-06T10:00:00Z", expiresAt: `${body.expiresOn}T00:00:00Z`, lastUsedAt: null,
       revokedAt: null, revokedBy: null,
     };

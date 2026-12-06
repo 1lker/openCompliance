@@ -96,6 +96,34 @@ function documentApi(page: Page) {
   };
 }
 
+test("a version a token uploaded names the token, and a member's upload does not", async ({ page }) => {
+  await sessions(page, operator);
+  const version = (number: number, extra: Partial<DocumentVersion>): DocumentVersion => ({
+    version: number, digest: `sha256:${String(number).repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf",
+    fileName: `register-v${number}.pdf`, uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"),
+    uploadedAt: `2026-12-0${number + 1}T09:00:00Z`, ...extra,
+  });
+  const byScript = version(1, { uploadedThrough: "Backup script" });
+  const byMember = version(2, {});
+  const document: EvidenceDocument = {
+    id: "7", title: "Access register", classification: "internal", ownerMemberId: operator.memberId,
+    owner: person(operator.memberId, "Priya Shah"), createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"), createdAt: byScript.uploadedAt, versionCount: 2, currentVersion: byMember,
+  };
+  await page.route(documentsPath, (route) => route.fulfill({
+    json: { access: operator, limits, documents: [document], total: 1, nextBefore: null },
+  }));
+  await page.route(/\/api\/documents\/7(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, limits, document, versions: [byMember, byScript], nextBefore: null },
+  }));
+  await page.goto("/?view=evidence&section=documents&document=7");
+  const versions = page.getByRole("table", { name: "Versions" });
+  await expect(versions.getByRole("row").filter({ hasText: byScript.fileName })).toContainText("Backup script");
+  const member = versions.getByRole("row").filter({ hasText: byMember.fileName });
+  await expect(member).toContainText("Priya Shah");
+  await expect(member).not.toContainText(/API token/);
+});
+
 test("uploads a document, adds a version and keeps the first version downloadable with its hash", { tag: "@matrix" }, async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);

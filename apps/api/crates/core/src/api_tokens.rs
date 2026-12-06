@@ -29,8 +29,11 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, api_error,
+    ApiError, ApiFailure, AppState,
+    access::Member,
+    api_error,
     config::{Lookup, setting},
+    route_guard,
 };
 
 /// What every token value starts with, so a secret scanner can recognise one.
@@ -55,16 +58,20 @@ pub enum Scope {
     /// Report results for the custom rules the token names, and for no other rule. No read of
     /// status, evidence or any record.
     PushResults,
+    /// Upload evidence files to the controls and evidence requests the token names, and to no
+    /// other. No read of status, evidence or any record.
+    UploadEvidence,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 2] = [Scope::ReadStatus, Scope::PushResults];
+pub const SCOPES: [Scope; 3] = [Scope::ReadStatus, Scope::PushResults, Scope::UploadEvidence];
 
 impl Scope {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
+            Self::UploadEvidence => "upload_evidence",
         }
     }
 
@@ -72,6 +79,29 @@ impl Scope {
     pub fn parse(value: &str) -> Option<Self> {
         SCOPES.into_iter().find(|scope| scope.as_str() == value)
     }
+}
+
+/// A control a token with the upload scope may upload evidence files to.
+#[derive(Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenControl)]
+pub struct TokenControl {
+    pub id: String,
+    /// The control's title in its current revision.
+    pub title: String,
+}
+
+/// An evidence request a token with the upload scope may upload evidence files to.
+#[derive(Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenEvidenceRequest)]
+pub struct TokenEvidenceRequest {
+    pub id: String,
+    pub control_id: String,
+    /// The control's title in its current revision.
+    pub control_title: String,
+    /// What the request asks for.
+    pub prompt: String,
 }
 
 /// The setting naming the expiry the create form offers, in days from today.
@@ -253,6 +283,8 @@ pub struct ApiToken {
     pub name: String,
     /// The administrator who created the token, who answers for what it does.
     pub created_by_member_id: String,
+    /// The creator's current membership and presets, read alongside the token.
+    pub creator: Member,
     pub scopes: Vec<Scope>,
 }
 
@@ -279,7 +311,7 @@ impl Stored {
         .is_ok()
     }
 
-    fn token(self) -> ApiToken {
+    fn token(self, creator: Member) -> ApiToken {
         ApiToken {
             scopes: self
                 .scopes
@@ -290,6 +322,7 @@ impl Stored {
             id: self.id,
             name: self.name,
             created_by_member_id: self.created_by_member_id,
+            creator,
         }
     }
 
@@ -308,39 +341,97 @@ fn lapse(revoked: bool, expired: bool) -> Option<Lapse> {
     }
 }
 
-/// Finds the token by its public part and checks the presented secret. A secret that does not
-/// match is refused like a token that does not exist.
+/// Whether the token's creator still holds the workspace-level rights the token was made with.
+/// Target-level rights (control ownership or evidence-request assignment) are checked on the
+/// target itself.
+fn creator_holds_rights(creator: &Member, scopes: &[Scope]) -> bool {
+    route_guard::ADMINISTER.admits(creator)
+        && (!scopes.contains(&Scope::UploadEvidence) || route_guard::ASSIGNED_WORK.admits(creator))
+}
+
+/// Finds the token by its public part, checks the presented secret, and reads the creator's
+/// current membership. A secret that does not match, a deactivated creator, or a creator who lost
+/// the right the token was made with is refused like a token that does not exist, so nothing
+/// leaks.
+///
+/// When `lock` is true (write transactions), locks the creator's membership row `FOR SHARE`
+/// before locking the token row `FOR SHARE` (matching the lock order of membership and token
+/// administration) and re-reads the token so a concurrent deactivation, role change or revocation
+/// cannot commit between this check and the route's writes.
 async fn found(
     connection: &mut PgConnection,
     presented: &Presented<'_>,
     lock: bool,
-) -> Result<Stored, TokenRefusal> {
-    let statement = format!(
-        "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
-                revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired
-         FROM api_tokens WHERE public_id = $1{}",
-        if lock { " FOR SHARE" } else { "" }
-    );
-    let stored = sqlx::query_as::<_, Stored>(&statement)
+) -> Result<(Stored, Member), TokenRefusal> {
+    let read_token = "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
+                             revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired
+                      FROM api_tokens WHERE public_id = $1";
+    let stored = sqlx::query_as::<_, Stored>(read_token)
         .bind(presented.public_id)
-        .fetch_optional(connection)
+        .fetch_optional(&mut *connection)
         .await
         .map_err(TokenRefusal::unavailable)?;
-    match stored {
-        Some(stored) if stored.proves(presented) => Ok(stored),
+    let stored = match stored {
+        Some(stored) if stored.proves(presented) => stored,
         Some(stored) => {
             tracing::warn!(
                 workspace = %stored.workspace_id,
                 token = stored.id,
                 "An API token was refused: the secret part does not match"
             );
-            Err(TokenRefusal::invalid())
+            return Err(TokenRefusal::invalid());
         }
         None => {
             tracing::warn!("An API token was refused: no token has its public part");
-            Err(TokenRefusal::invalid())
+            return Err(TokenRefusal::invalid());
         }
+    };
+    let member_sql = format!(
+        "SELECT workspace_id, member_id, role, presets FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2{}",
+        if lock { " FOR SHARE" } else { "" }
+    );
+    let Some(creator) = sqlx::query_as::<_, Member>(&member_sql)
+        .bind(&stored.workspace_id)
+        .bind(&stored.created_by_member_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(TokenRefusal::unavailable)?
+    else {
+        tracing::warn!(
+            workspace = %stored.workspace_id,
+            token = stored.id,
+            "An API token was refused: its creator is no longer an active member"
+        );
+        return Err(TokenRefusal::invalid());
+    };
+    let stored = if lock {
+        let locked = sqlx::query_as::<_, Stored>(&format!("{read_token} FOR SHARE"))
+            .bind(presented.public_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(TokenRefusal::unavailable)?;
+        match locked {
+            Some(locked) if locked.id == stored.id && locked.proves(presented) => locked,
+            _ => return Err(TokenRefusal::invalid()),
+        }
+    } else {
+        stored
+    };
+    let scopes: Vec<Scope> = stored
+        .scopes
+        .iter()
+        .filter_map(|scope| Scope::parse(scope))
+        .collect();
+    if !creator_holds_rights(&creator, &scopes) {
+        tracing::warn!(
+            workspace = %stored.workspace_id,
+            token = stored.id,
+            "An API token was refused: its creator no longer holds the rights it was made with"
+        );
+        return Err(TokenRefusal::invalid());
     }
+    Ok((stored, creator))
 }
 
 /// Why a token that proved itself was refused anyway.
@@ -398,7 +489,7 @@ impl TokenRefusal {
         Self::unauthorized("api_token_required")
     }
 
-    fn invalid() -> Self {
+    pub fn invalid() -> Self {
         Self::unauthorized("api_token_invalid")
     }
 
@@ -533,9 +624,9 @@ pub(crate) async fn admit(
         .acquire()
         .await
         .map_err(TokenRefusal::unavailable)?;
-    let stored = found(&mut connection, &presented, false).await?;
+    let (stored, creator) = found(&mut connection, &presented, false).await?;
     let counted = count(&mut connection, &stored).await?;
-    let token = stored.token();
+    let token = stored.token(creator);
     let within_limit = counted.requests <= settings.requests_per_minute;
     if let Some(lapse) = lapse(counted.revoked, counted.expired) {
         if within_limit {
@@ -578,9 +669,9 @@ pub async fn guard(
         .begin()
         .await
         .map_err(TokenRefusal::unavailable)?;
-    let stored = found(&mut tx, &presented, admission.write).await?;
+    let (stored, creator) = found(&mut tx, &presented, admission.write).await?;
     let lapse = stored.lapse();
-    let token = stored.token();
+    let token = stored.token(creator);
     let lapse =
         lapse.or_else(|| (!token.scopes.contains(&admission.scope)).then_some(Lapse::OutOfScope));
     if let Some(lapse) = lapse {

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { listControls, type Control } from "../controls/transport";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
@@ -182,7 +183,7 @@ export default function DocumentVersionPicker({
         <HStack key={pin.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
           <VStack gap={1}>
             <Text weight="semibold">{pin.documentTitle}</Text>
-            <Text type="supporting">Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /></Text>
+            <Text type="supporting">Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /><ThroughApiToken name={pin.uploadedThrough} /></Text>
             {preview.periodValid && <PeriodAnswerText answer={answerOf(pin)} failed={preview.failed} />}
           </VStack>
           <Button label={isHeld(pin) ? "Already added" : isSelected(pin) ? "Selected" : "Select"} variant="secondary"

@@ -443,7 +443,9 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
         [
             ("aicpa-soc2-security", "CC6.1"),
             ("au-essential-eight", "ISM-1679"),
+            ("eu-gdpr", "ART-32"),
             ("iso-iec-27001", "A.8.5"),
+            ("tr-kvkk", "MADDE-12-1"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
