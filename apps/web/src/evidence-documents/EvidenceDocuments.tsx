@@ -167,8 +167,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   }, [storageSetUp, documentUnavailable]);
 
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
-  const stale = !documentUnavailable
-    && ((list.kind === "ready" && list.stale) || (vm.detail.kind === "ready" && vm.detail.stale));
   const peekOpen = vm.selectedId !== null && !documentUnavailable && target === null;
 
   let body;
@@ -263,7 +261,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     <VStack gap={5}>
       <PageHeaderDescription>{DOCUMENTS_DESCRIPTION}</PageHeaderDescription>
       <EvidenceSections current="documents" />
-      {stale && list.kind === "ready" && (
+      {!documentUnavailable && list.kind === "ready" && list.stale && (
         <Banner
           status="warning"
           role="status"
@@ -285,9 +283,10 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         detail={vm.detail}
         isOpen={peekOpen}
         isStorageSetUp={storageSetUp !== false}
+        isRetrying={vm.retryingDetail}
         isLoadingMoreVersions={vm.loadingMoreVersions}
         onClose={() => vm.select(null)}
-        onRetry={vm.reloadDetail}
+        onRetry={vm.retryDetail}
         onLoadMoreVersions={() => void vm.loadMoreVersions()}
         onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
       />

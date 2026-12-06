@@ -39,16 +39,44 @@ function PeekSkeleton() {
   );
 }
 
-function DocumentPeekBody({ detail, isStorageSetUp, isLoadingMoreVersions, narrow, onLoadMoreVersions }: {
+function DocumentPeekBody({
+  detail,
+  stale,
+  loadedAt,
+  isStorageSetUp,
+  isRetrying,
+  isLoadingMoreVersions,
+  narrow,
+  onRetry,
+  onLoadMoreVersions,
+}: {
   detail: DocumentDetail;
+  stale: boolean;
+  loadedAt: string;
   isStorageSetUp: boolean;
+  isRetrying: boolean;
   isLoadingMoreVersions: boolean;
   narrow: boolean;
+  onRetry: () => void;
   onLoadMoreVersions: () => void;
 }) {
   const { document } = detail;
   return (
     <VStack gap={5}>
+      {stale && (
+        <Banner
+          status="warning"
+          role="status"
+          collapsible={false}
+          title={<Heading level={3}>Document could not be refreshed</Heading>}
+          description={(
+            <span className="oc-whole-times">
+              Showing results loaded at <DateText value={loadedAt} withTime />.
+            </span>
+          )}
+          endContent={<Button label="Retry" variant="secondary" isLoading={isRetrying} onClick={onRetry} />}
+        />
+      )}
       <MetadataList>
         <MetadataListItem label="Owner">
           <MemberPerson person={document.owner} />
@@ -132,6 +160,7 @@ export function DocumentPeek({
   detail,
   isOpen,
   isStorageSetUp,
+  isRetrying,
   isLoadingMoreVersions,
   onClose,
   onRetry,
@@ -142,6 +171,7 @@ export function DocumentPeek({
   isOpen: boolean;
   /** False while private storage is not set up: no version can be added or downloaded. */
   isStorageSetUp: boolean;
+  isRetrying: boolean;
   isLoadingMoreVersions: boolean;
   onClose: () => void;
   onRetry: () => void;
@@ -178,9 +208,13 @@ export function DocumentPeek({
       {detail.kind === "ready" && (
         <DocumentPeekBody
           detail={detail.value}
+          stale={detail.stale}
+          loadedAt={detail.loadedAt}
           isStorageSetUp={isStorageSetUp}
+          isRetrying={isRetrying}
           isLoadingMoreVersions={isLoadingMoreVersions}
           narrow={narrow}
+          onRetry={onRetry}
           onLoadMoreVersions={onLoadMoreVersions}
         />
       )}
