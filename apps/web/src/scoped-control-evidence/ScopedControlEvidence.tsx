@@ -32,8 +32,9 @@ export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, e
   return parts.join(" · ");
 }
 
-function checkOutcomesLabel({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes) {
-  return `${passed} passed · ${failed} failed · ${insufficientEvidence} insufficient evidence`;
+function checkOutcomesLabel({ passed, failed, insufficientEvidence, notApplicable }: ScopeCheckOutcomes) {
+  const label = `${passed} passed · ${failed} failed · ${insufficientEvidence} insufficient evidence`;
+  return notApplicable ? `${label} · ${notApplicable} not applicable` : label;
 }
 
 function evidenceDetail(control: ScopeEvidenceControl): string {
@@ -287,7 +288,8 @@ export default function ScopedControlEvidence({
                               <Text type="supporting" color="secondary">
                                 {evidenceDetail(control)}
                               </Text>
-                              {control.hasCurrentCheckEvidence && control.currentCheckOutcomes && (
+                              {control.currentCheckOutcomes
+                                && (control.hasCurrentCheckEvidence || Boolean(control.currentCheckOutcomes.notApplicable)) && (
                                 <Text type="supporting" color="secondary">
                                   Pinned checks: {checkOutcomesLabel(control.currentCheckOutcomes)}
                                 </Text>

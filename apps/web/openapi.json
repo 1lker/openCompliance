@@ -46249,7 +46249,8 @@
         "required": [
           "passed",
           "failed",
-          "insufficientEvidence"
+          "insufficientEvidence",
+          "notApplicable"
         ],
         "properties": {
           "failed": {
@@ -46259,6 +46260,11 @@
           "insufficientEvidence": {
             "type": "integer",
             "format": "int64"
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pinned checks that were not applicable: listed, but never evidence and never a failure."
           },
           "passed": {
             "type": "integer",
@@ -46510,7 +46516,8 @@
             "description": "How recent the evidence on the current revision is under the control's schedule."
           },
           "hasCurrentCheckEvidence": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "A check pinned to this exact control revision passed, failed or lacked evidence; a check that was not applicable is not evidence."
           },
           "hasCurrentManualEvidence": {
             "type": "boolean"

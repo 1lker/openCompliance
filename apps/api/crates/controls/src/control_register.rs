@@ -190,12 +190,14 @@ fn manual_evidence_on(workspace: &str, control: &str, revision: &str) -> String 
     )
 }
 
-/// SQL predicate: a check receipt is pinned to the given control revision.
+/// SQL predicate: a check receipt that is evidence (not a check that was not applicable) is pinned
+/// to the given control revision.
 fn check_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM control_evidence_links check_link
             WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=({workspace},{control},{revision})
+              AND check_link.result<>'not_applicable'
          )"
     )
 }

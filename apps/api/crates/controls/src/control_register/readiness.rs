@@ -59,6 +59,7 @@ struct ScopeEvidenceControl {
     owner: PersonRef,
     evidence_status: RecordedEvidenceStatus,
     has_current_manual_evidence: bool,
+    /// A check pinned to this exact control revision passed, failed or lacked evidence; a check that was not applicable is not evidence.
     has_current_check_evidence: bool,
     /// Recorded outcomes of check receipts pinned to this exact control revision.
     current_check_outcomes: ScopeCheckOutcomes,
@@ -74,6 +75,8 @@ struct ScopeCheckOutcomes {
     passed: i64,
     failed: i64,
     insufficient_evidence: i64,
+    /// Pinned checks that were not applicable: listed, but never evidence and never a failure.
+    not_applicable: i64,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -182,17 +185,18 @@ pub async fn list(
             SELECT control.*,
                    linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
-                   pinned.passed,pinned.failed,pinned.insufficient_evidence,
+                   pinned.passed,pinned.failed,pinned.insufficient_evidence,pinned.not_applicable,
                    freshness.freshness,freshness.freshness_on,
                    freshness.freshness IN ('current','due_soon')
                        AND pinned.failed=0 AND pinned.insufficient_evidence=0 AS evidenced
             FROM applicable control
             {freshness}
             CROSS JOIN LATERAL (
-                SELECT count(*) AS total,
+                SELECT count(*) FILTER (WHERE link.result<>'not_applicable') AS total,
                        count(*) FILTER (WHERE link.result='passed') AS passed,
                        count(*) FILTER (WHERE link.result='failed') AS failed,
-                       count(*) FILTER (WHERE link.result='insufficient_evidence') AS insufficient_evidence
+                       count(*) FILTER (WHERE link.result='insufficient_evidence') AS insufficient_evidence,
+                       count(*) FILTER (WHERE link.result='not_applicable') AS not_applicable
                 FROM control_evidence_links link
                 WHERE control.linked_current AND (link.workspace_id,link.control_id,link.control_revision)=
                     (control.workspace_id,control.id,control.revision)
@@ -227,7 +231,8 @@ pub async fn list(
                     'currentCheckOutcomes',jsonb_build_object(
                         'passed',COALESCE(sum(passed),0),
                         'failed',COALESCE(sum(failed),0),
-                        'insufficientEvidence',COALESCE(sum(insufficient_evidence),0)
+                        'insufficientEvidence',COALESCE(sum(insufficient_evidence),0),
+                        'notApplicable',COALESCE(sum(not_applicable),0)
                     ),
                     'freshness',jsonb_build_object(
                         'current',count(*) FILTER (WHERE linked_current AND freshness='current'),
@@ -250,7 +255,8 @@ pub async fn list(
                     'evidenceStatus',page.evidence_status,'hasCurrentManualEvidence',page.has_manual,
                     'hasCurrentCheckEvidence',page.has_check,
                     'currentCheckOutcomes',jsonb_build_object(
-                        'passed',page.passed,'failed',page.failed,'insufficientEvidence',page.insufficient_evidence
+                        'passed',page.passed,'failed',page.failed,'insufficientEvidence',page.insufficient_evidence,
+                        'notApplicable',page.not_applicable
                     ),
                     'freshness',jsonb_build_object('state',page.freshness,'date',page.freshness_on),
                     'evidenced',page.evidenced

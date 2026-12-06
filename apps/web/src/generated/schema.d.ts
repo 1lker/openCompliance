@@ -9885,6 +9885,11 @@ export interface components {
             failed: number;
             /** Format: int64 */
             insufficientEvidence: number;
+            /**
+             * Format: int64
+             * @description Pinned checks that were not applicable: listed, but never evidence and never a failure.
+             */
+            notApplicable: number;
             /** Format: int64 */
             passed: number;
         };
@@ -9961,6 +9966,7 @@ export interface components {
             evidenced: boolean;
             /** @description How recent the evidence on the current revision is under the control's schedule. */
             freshness: components["schemas"]["Freshness"];
+            /** @description A check pinned to this exact control revision passed, failed or lacked evidence; a check that was not applicable is not evidence. */
             hasCurrentCheckEvidence: boolean;
             hasCurrentManualEvidence: boolean;
             id: string;

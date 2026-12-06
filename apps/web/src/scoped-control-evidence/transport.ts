@@ -11,7 +11,10 @@ type WithOptionalCheckOutcomes<T> = Omit<T, "currentCheckOutcomes"> & {
 };
 // Older self-hosted releases return no freshness; the view then shows evidence presence only.
 type WithOptionalFreshness<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-export type ScopeCheckOutcomes = components["schemas"]["ScopeCheckOutcomes"];
+// Older self-hosted releases do not count pinned checks that were not applicable.
+export type ScopeCheckOutcomes = Omit<components["schemas"]["ScopeCheckOutcomes"], "notApplicable"> & {
+  notApplicable?: number;
+};
 export type Freshness = components["schemas"]["Freshness"];
 export type FreshnessCounts = components["schemas"]["FreshnessCounts"];
 export type ScopeEvidenceControl = WithOptionalFreshness<
@@ -63,16 +66,24 @@ function isRecordedEvidenceStatus(value: unknown): value is RecordedEvidenceStat
 function decodeCheckOutcomes(value: unknown): ScopeCheckOutcomes | undefined {
   // Older self-hosted releases return only evidence presence.
   if (value === undefined) return undefined;
-  const { passed, failed, insufficientEvidence } = record(value);
+  const { passed, failed, insufficientEvidence, notApplicable } = record(value);
   if (
     !isNonNegativeSafeInteger(passed)
     || !isNonNegativeSafeInteger(failed)
     || !isNonNegativeSafeInteger(insufficientEvidence)
-    || !Number.isSafeInteger(passed + failed + insufficientEvidence)
+    || !(notApplicable === undefined || isNonNegativeSafeInteger(notApplicable))
+    || !Number.isSafeInteger(passed + failed + insufficientEvidence + (notApplicable ?? 0))
   ) {
     throw new ControlScopeError();
   }
-  return { passed, failed, insufficientEvidence };
+  return notApplicable === undefined
+    ? { passed, failed, insufficientEvidence }
+    : { passed, failed, insufficientEvidence, notApplicable };
+}
+
+/** Pinned checks that are evidence: a check that was not applicable is counted, but is not evidence. */
+export function evidencingChecks({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes): number {
+  return passed + failed + insufficientEvidence;
 }
 
 const freshnessStates = new Set<Freshness["state"]>(["current", "due_soon", "stale", "never_provided"]);
@@ -122,8 +133,7 @@ function decodeCounts(value: unknown): ScopeEvidenceCounts {
     throw new ControlScopeError();
   }
   const currentCheckOutcomes = decodeCheckOutcomes(rawOutcomes);
-  if (currentCheckOutcomes && currentEvidence + staleEvidence === 0
-    && Object.values(currentCheckOutcomes).some((count) => count > 0)) {
+  if (currentCheckOutcomes && currentEvidence + staleEvidence === 0 && evidencingChecks(currentCheckOutcomes) > 0) {
     throw new ControlScopeError();
   }
   const freshness = decodeFreshnessCounts(rawFreshness);
@@ -178,8 +188,7 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     throw new ControlScopeError();
   }
   const currentCheckOutcomes = decodeCheckOutcomes(rawOutcomes);
-  if (currentCheckOutcomes
-    && hasCurrentCheckEvidence !== Object.values(currentCheckOutcomes).some((count) => count > 0)) {
+  if (currentCheckOutcomes && hasCurrentCheckEvidence !== evidencingChecks(currentCheckOutcomes) > 0) {
     throw new ControlScopeError();
   }
 
@@ -221,16 +230,17 @@ export function checkOutcomesMatchScope(
   complete: boolean,
 ): boolean {
   if (!expected) return controls.every((control) => control.currentCheckOutcomes === undefined);
-  const total: ScopeCheckOutcomes = { passed: 0, failed: 0, insufficientEvidence: 0 };
+  const outcomes = ["passed", "failed", "insufficientEvidence", "notApplicable"] as const;
+  const total = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0 };
   for (const { currentCheckOutcomes } of controls) {
-    if (!currentCheckOutcomes) return false;
-    total.passed += currentCheckOutcomes.passed;
-    total.failed += currentCheckOutcomes.failed;
-    total.insufficientEvidence += currentCheckOutcomes.insufficientEvidence;
+    if (!currentCheckOutcomes
+      || (currentCheckOutcomes.notApplicable === undefined) !== (expected.notApplicable === undefined)) return false;
+    for (const outcome of outcomes) total[outcome] += currentCheckOutcomes[outcome] ?? 0;
   }
-  return (["passed", "failed", "insufficientEvidence"] as const).every((outcome) =>
-    complete ? total[outcome] === expected[outcome] : total[outcome] <= expected[outcome],
-  );
+  return outcomes.every((outcome) => {
+    const scope = expected[outcome] ?? 0;
+    return complete ? total[outcome] === scope : total[outcome] <= scope;
+  });
 }
 
 /** Returns the Controls workspace URL for a scoped control revision. */
