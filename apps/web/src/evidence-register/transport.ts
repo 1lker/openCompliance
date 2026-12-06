@@ -1,0 +1,170 @@
+import type { WorkspaceAccess } from "../api";
+import { isValidMemberId } from "../assignment-members/transport";
+import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
+import type { components } from "../generated/schema";
+import { personOf } from "../people/personRecord";
+import { isProgramRecordId } from "../program-scope/transport";
+import type { PersonRecord } from "../ui/Person";
+import { REGISTER_STATES, registerQuery, type RegisterRoute, type RegisterState } from "./route";
+
+type Schemas = components["schemas"];
+export type RegisterCounts = Schemas["RegisterCounts"];
+export type RegisterOption = { id: string; label: string };
+export type RegisterRequest = Omit<Schemas["RegisterRequest"], "assignee"> & { assignee: PersonRecord };
+export type EvidenceRegister = {
+  asOf: string;
+  counts: RegisterCounts;
+  matching: number;
+  requests: RegisterRequest[];
+  nextAfter: Schemas["RegisterCursor"] | null;
+  owners: PersonRecord[];
+  controls: RegisterOption[];
+  frameworks: RegisterOption[];
+};
+export type RequestKey = Schemas["RegisterRequestKey"];
+export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped">;
+
+/** The key a selection holds for one request: its control and its own ID. */
+export function requestKey(request: Pick<RegisterRequest, "controlId" | "id">): string {
+  return `${request.controlId}:${request.id}`;
+}
+
+function record(value: unknown) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
+  return value as Record<string, unknown>;
+}
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new ControlScopeError();
+  return value;
+}
+
+function text(value: unknown, max: number): string {
+  if (typeof value !== "string" || value.length === 0 || [...value].length > max) throw new ControlScopeError();
+  return value;
+}
+
+function decodeCounts(value: unknown): RegisterCounts {
+  const { collected, dueSoon, overdue, stale, neverProvided, total } = record(value);
+  const counts = {
+    collected: count(collected), dueSoon: count(dueSoon), overdue: count(overdue),
+    stale: count(stale), neverProvided: count(neverProvided), total: count(total),
+  };
+  if (counts.collected + counts.dueSoon + counts.overdue + counts.stale + counts.neverProvided !== counts.total) {
+    throw new ControlScopeError();
+  }
+  return counts;
+}
+
+function decodeRequest(value: unknown): RegisterRequest {
+  const row = record(value);
+  const { id, controlId, controlRevision, assigneeMemberId, assigneeActive, dueOn, state, awaitingSubmission, lastSubmittedAt } = row;
+  if (!isProgramRecordId(id) || !isProgramRecordId(controlId) || typeof controlRevision !== "number"
+    || !Number.isSafeInteger(controlRevision) || controlRevision < 1 || !isValidMemberId(assigneeMemberId)
+    || typeof assigneeActive !== "boolean" || !isControlDate(dueOn) || typeof awaitingSubmission !== "boolean"
+    || !REGISTER_STATES.includes(state as RegisterState)
+    || !(lastSubmittedAt === null || (typeof lastSubmittedAt === "string" && Number.isFinite(Date.parse(lastSubmittedAt))))
+    || !Array.isArray(row.requirements)) {
+    throw new ControlScopeError();
+  }
+  const assignee = personOf(row.assignee, assigneeMemberId);
+  if (!assignee) throw new ControlScopeError();
+  return {
+    id, controlId, controlRevision, controlTitle: text(row.controlTitle, 160), prompt: text(row.prompt, 2000),
+    assigneeMemberId, assigneeActive, assignee, dueOn, state: state as RegisterState, awaitingSubmission,
+    lastSubmittedAt: lastSubmittedAt as string | null,
+    requirements: row.requirements.map((requirement) => {
+      const { packId, framework, identifier } = record(requirement);
+      if (!isProgramRecordId(packId)) throw new ControlScopeError();
+      return { packId, framework: text(framework, 160), identifier: text(identifier, 64) };
+    }),
+  };
+}
+
+function decodeOptions(value: unknown, label: "title" | "name"): RegisterOption[] {
+  if (!Array.isArray(value)) throw new ControlScopeError();
+  return value.map((option) => {
+    const fields = record(option);
+    if (!isProgramRecordId(fields.id)) throw new ControlScopeError();
+    return { id: fields.id, label: text(fields[label], 160) };
+  });
+}
+
+/** One page of the register under the route's filters, earliest due first. */
+export async function listEvidenceRegister(access: WorkspaceAccess, route: RegisterRoute, signal: AbortSignal): Promise<EvidenceRegister> {
+  const query = registerQuery(route).toString();
+  const { payload, status } = await requestControlResponse(
+    `/api/workspace/evidence-requests${query ? `?${query}` : ""}`, access, { signal });
+  const { asOf, matching, requests, nextAfter, owners } = payload;
+  if (status !== 200 || !isControlDate(asOf) || !Array.isArray(requests) || requests.length > 30 || !Array.isArray(owners)) {
+    throw new ControlScopeError();
+  }
+  const rows = requests.map(decodeRequest);
+  let cursor: EvidenceRegister["nextAfter"] = null;
+  if (nextAfter !== null) {
+    const { dueOn, controlId, id } = record(nextAfter);
+    const last = rows.at(-1);
+    if (!isControlDate(dueOn) || !isProgramRecordId(controlId) || !isProgramRecordId(id)
+      || !last || last.dueOn !== dueOn || last.controlId !== controlId || last.id !== id) throw new ControlScopeError();
+    cursor = { dueOn, controlId, id };
+  }
+  const total = count(matching);
+  if (!route.cursor && (cursor ? rows.length >= total : rows.length !== total)) throw new ControlScopeError();
+  return {
+    asOf,
+    counts: decodeCounts(payload.counts),
+    matching: total,
+    requests: rows,
+    nextAfter: cursor,
+    owners: owners.map((owner) => {
+      const memberId = record(owner).id;
+      const person = isValidMemberId(memberId) ? personOf(owner, memberId) : undefined;
+      if (!person) throw new ControlScopeError();
+      return person;
+    }),
+    controls: decodeOptions(payload.controls, "title"),
+    frameworks: decodeOptions(payload.frameworks, "name"),
+  };
+}
+
+function decodeOutcome(payload: Record<string, unknown>, sent: readonly RequestKey[]): BulkOutcome {
+  const { updated, skipped } = payload;
+  if (!Array.isArray(updated) || !Array.isArray(skipped)) throw new ControlScopeError();
+  const known = new Set(sent.map((key) => `${key.controlId}:${key.id}`));
+  const keys = (values: unknown[]) => values.map((value) => {
+    const { controlId, id, reason } = record(value);
+    if (!isProgramRecordId(controlId) || !isProgramRecordId(id) || !known.has(`${controlId}:${id}`)) throw new ControlScopeError();
+    return { controlId, id, reason };
+  });
+  return {
+    updated: keys(updated).map(({ controlId, id }) => ({ controlId, id })),
+    skipped: keys(skipped).map(({ controlId, id, reason }) => {
+      if (reason !== "not_open" && reason !== "unchanged") throw new ControlScopeError();
+      return { controlId, id, reason };
+    }),
+  };
+}
+
+async function bulk(path: string, access: WorkspaceAccess, requests: readonly RequestKey[], body: Record<string, unknown>,
+  requestId: string, signal: AbortSignal): Promise<BulkOutcome> {
+  const { payload, status } = await requestControlResponse(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, requests, ...body }),
+    signal,
+  });
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  return decodeOutcome(payload, requests);
+}
+
+/** Moves every request that waits for a submission to `assigneeMemberId`, with one reason. */
+export function reassignRequests(access: WorkspaceAccess, requests: readonly RequestKey[], assigneeMemberId: string,
+  reason: string, requestId: string, signal: AbortSignal) {
+  return bulk("/api/workspace/evidence-requests/reassign", access, requests, { assigneeMemberId, reason }, requestId, signal);
+}
+
+/** Gives every request that waits for a submission the due date `dueOn`, with one reason. */
+export function changeDueDates(access: WorkspaceAccess, requests: readonly RequestKey[], dueOn: string,
+  reason: string, requestId: string, signal: AbortSignal) {
+  return bulk("/api/workspace/evidence-requests/due-date", access, requests, { dueOn, reason }, requestId, signal);
+}

@@ -55,6 +55,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
     'api_token_status_read', 'rippling_collected', 'rippling_schedule_configured',
+    'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed',
     'test_setting_changed'));
 
 -- A test setting event names the test, the parameter and both states; no other event does.

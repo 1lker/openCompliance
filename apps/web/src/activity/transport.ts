@@ -2,7 +2,7 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
-import { controlEventLabels } from "./controlEventLabels";
+import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 import { decodeState, type SettingState } from "../test-catalog/settings";
 
@@ -10,9 +10,10 @@ type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["c
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
+type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
-  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle | TestSettingDetail
+  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle | TestSettingDetail | DueDateChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -55,6 +56,11 @@ export type ActivityEvent = Omit<
   /** The setting's state before and after the change. */
   testSettingBefore: SettingState | null;
   testSettingAfter: SettingState | null;
+  /** A due date change: the request by its prompt, its earlier and new due dates, and the reason given. */
+  evidenceRequestPrompt: string | null;
+  previousDueOn: string | null;
+  dueOn: string | null;
+  dueChangeReason: string | null;
   /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
   exceptionDecision: ExceptionDecisionDetail | null;
 };
@@ -236,9 +242,12 @@ function decodeEvent(value: unknown): ActivityEvent {
   const actorMemberId = decodeActor(value);
   const reportFileId = decodeReportFile(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
-  if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
+  // A due date change also names the recorded change, as its audit item.
+  const controlTargets = kind === dueDateChanged ? [checkId, externalFindingId, auditEngagementId] : otherTargets;
+  if (control.controlId !== null && controlTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
+  if (kind === dueDateChanged && !isPositiveId(auditItemId)) throw new Error("Invalid activity due date change");
   if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
@@ -275,6 +284,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
     ...decodeTestSetting(value),
+    ...decodeDueDateChange(value),
     exceptionDecision,
   };
 }
@@ -291,6 +301,18 @@ function decodeTestSetting({ testTitle, testSettingLabel, testSettingBefore, tes
   } catch {
     throw new Error("Invalid activity detail");
   }
+}
+
+/** The request, the two due dates and the reason the server adds to a due date change. */
+function decodeDueDateChange({ evidenceRequestPrompt, previousDueOn, dueOn, dueChangeReason }: Record<string, unknown>) {
+  const dates = [optionalText(previousDueOn), optionalText(dueOn)];
+  if (dates.some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date))) throw new Error("Invalid activity detail");
+  return {
+    evidenceRequestPrompt: optionalText(evidenceRequestPrompt),
+    previousDueOn: dates[0] ?? null,
+    dueOn: dates[1] ?? null,
+    dueChangeReason: optionalText(dueChangeReason),
+  };
 }
 
 /** The token name and the refusal reason the server adds to an API token event. */
