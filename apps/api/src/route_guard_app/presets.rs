@@ -1793,7 +1793,7 @@ async fn an_assignee_opens_the_full_view_of_the_check_their_open_task_names_and_
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{review}");
-    let digest = review["review"]["evidenceRevisionDigest"]
+    let digest = review["evidenceRevisionDigest"]
         .as_str()
         .unwrap()
         .to_owned();
