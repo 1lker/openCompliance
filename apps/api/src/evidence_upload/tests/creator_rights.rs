@@ -809,3 +809,209 @@ async fn a_token_stops_working_like_an_unknown_token_when_its_creator_is_deactiv
     assert_eq!(fixture.count("evidence_documents").await, 0);
     assert_eq!(fixture.object_count(), 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_administrator_contributor_token_uploads_to_an_assigned_request_until_reassigned_or_contributor_is_removed()
+ {
+    let fixture = Fixture::new(DocumentLimits::default()).await;
+    let contrib = fixture
+        .member_with_presets("contrib", &[Preset::Administrator, Preset::Contributor])
+        .await;
+    let control = fixture
+        .control_owned_by(
+            "Contributor target control",
+            "operator",
+            "ctrl-contrib-268-23",
+        )
+        .await;
+    let req_upload = fixture
+        .request_for(&control, "contrib", "req-contrib-upload")
+        .await;
+    let req_reassign = fixture
+        .request_for(&control, "contrib", "req-contrib-reassign")
+        .await;
+    let req_demote = fixture
+        .request_for(&control, "contrib", "req-contrib-demote")
+        .await;
+
+    let created = fixture
+        .create_token_as(
+            &contrib,
+            "Contributor upload",
+            json!({
+                "scopes": ["upload_evidence"],
+                "evidenceRequests": [req_upload, req_reassign, req_demote],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let token = created.body["value"].as_str().unwrap().to_owned();
+
+    // 1. Positive upload succeeds (201 Created) and records the contributor as submitter.
+    let stored = upload(
+        &fixture.app,
+        &token,
+        &request_files(&req_upload),
+        &pdf("contrib-first"),
+    )
+    .await;
+    assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.text);
+    assert_eq!(stored.body["controlId"], json!(control));
+    assert_eq!(stored.body["evidenceRequestId"], json!(req_upload));
+    let detail = fixture
+        .get(&format!(
+            "{CONTROLS}/{control}/evidence-requests/{req_upload}"
+        ))
+        .await;
+    assert_eq!(detail["request"]["status"], "submitted");
+    assert_eq!(
+        detail["request"]["submission"]["submittedByMemberId"],
+        "contrib"
+    );
+    assert_eq!(
+        detail["request"]["submission"]["document"]["documentId"],
+        stored.body["documentId"]
+    );
+    assert_eq!(
+        detail["request"]["submission"]["document"]["uploadedThrough"],
+        "Contributor upload"
+    );
+
+    let unknown = unknown_token();
+    let unknown_upload = upload(
+        &fixture.app,
+        &unknown,
+        &request_files(&req_reassign),
+        &pdf("unknown-contrib"),
+    )
+    .await;
+
+    // 2. Reassigning a request stops the token on that request with 401 api_token_invalid.
+    let (status, reassigned) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/evidence-requests/{req_reassign}/reassign"),
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "reassign-contrib-268-23",
+            "assigneeMemberId": "operator", "reason": "Reassigned to operator."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassigned}");
+    let after_reassign = upload(
+        &fixture.app,
+        &token,
+        &request_files(&req_reassign),
+        &pdf("contrib-after-reassign"),
+    )
+    .await;
+    assert_same_as_unknown(
+        &after_reassign,
+        &unknown_upload,
+        "contributor request reassigned",
+    );
+
+    // 3. Removing Contributor leaves the remaining assigned request refused with 401 api_token_invalid.
+    let (status, changed) = call(
+        &fixture.app,
+        "/api/members/contrib/role",
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "remove-contrib-268-23",
+            "role": "operator", "presets": ["administrator"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    let after_demote = upload(
+        &fixture.app,
+        &token,
+        &request_files(&req_demote),
+        &pdf("contrib-after-demote"),
+    )
+    .await;
+    assert_same_as_unknown(&after_demote, &unknown_upload, "contributor preset removed");
+
+    assert_eq!(fixture.count("evidence_documents").await, 1);
+    assert_eq!(fixture.object_count(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_administrator_control_owner_token_uploads_to_an_owned_control_until_ownership_moves() {
+    let fixture = Fixture::new(DocumentLimits::default()).await;
+    let owner = fixture
+        .member_with_presets("ctrl-owner", &[Preset::Administrator, Preset::ControlOwner])
+        .await;
+    let control = fixture
+        .control_owned_by("Owned control", "ctrl-owner", "ctrl-owner-268-23")
+        .await;
+
+    let created = fixture
+        .create_token_as(
+            &owner,
+            "Control owner upload",
+            json!({
+                "scopes": ["upload_evidence"],
+                "controls": [control],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let token = created.body["value"].as_str().unwrap().to_owned();
+
+    // 1. Positive upload succeeds (201 Created) and pins the document to the owned control.
+    let stored = upload(
+        &fixture.app,
+        &token,
+        &control_files(&control),
+        &pdf("owner-first"),
+    )
+    .await;
+    assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.text);
+    assert_eq!(stored.body["controlId"], json!(control));
+    assert_eq!(stored.body["evidenceRequestId"], Value::Null);
+    let pins = fixture
+        .get(&format!("{CONTROLS}/{control}/document-pins"))
+        .await;
+    let pins = pins["pins"].as_array().unwrap();
+    assert_eq!(pins.len(), 1);
+    assert_eq!(pins[0]["documentId"], stored.body["documentId"]);
+    assert_eq!(pins[0]["uploadedThrough"], "Control owner upload");
+
+    let unknown = unknown_token();
+    let unknown_upload = upload(
+        &fixture.app,
+        &unknown,
+        &control_files(&control),
+        &pdf("unknown-owner"),
+    )
+    .await;
+
+    // 2. Moving control ownership away stops the token with 401 api_token_invalid.
+    let (status, revised) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/revisions"),
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "reown-owner-268-23",
+            "expectedRevision": 1, "title": "Owned control",
+            "objective": "Review who can reach production.", "scope": "Production",
+            "ownerMemberId": "operator", "applicability": "applicable", "nextReviewOn": "2030-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    let after_reown = upload(
+        &fixture.app,
+        &token,
+        &control_files(&control),
+        &pdf("owner-after-reown"),
+    )
+    .await;
+    assert_same_as_unknown(&after_reown, &unknown_upload, "control ownership moved");
+
+    assert_eq!(fixture.count("evidence_documents").await, 1);
+    assert_eq!(fixture.object_count(), 1);
+}
