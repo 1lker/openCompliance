@@ -108,10 +108,12 @@ impl Admits {
             Internal::HoldingAny(grants) => grants.iter().any(|(capability, reach)| {
                 member.reach(*capability).is_some_and(|held| held >= *reach)
             }),
-            Internal::HoldingAll(grants) => !grants.is_empty()
-                && grants.iter().all(|(capability, reach)| {
-                    member.reach(*capability).is_some_and(|held| held >= *reach)
-                }),
+            Internal::HoldingAll(grants) => {
+                !grants.is_empty()
+                    && grants.iter().all(|(capability, reach)| {
+                        member.reach(*capability).is_some_and(|held| held >= *reach)
+                    })
+            }
         }
     }
 
@@ -131,8 +133,7 @@ impl Admits {
             PRESETS
                 .into_iter()
                 .filter(|preset| {
-                    capabilities::reach(&[*preset], capability)
-                        .is_some_and(|held| held >= reach)
+                    capabilities::reach(&[*preset], capability).is_some_and(|held| held >= reach)
                 })
                 .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
                 .collect()

@@ -7273,7 +7273,10 @@ export interface components {
             documentId: string;
             fileName: string;
             title: string;
-            /** @description Name of the API token that uploaded this version, absent when a member uploaded it. */
+            /**
+             * @description The name of the API token the examined version was uploaded through; absent when a member
+             *     uploaded it.
+             */
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
@@ -7493,7 +7496,10 @@ export interface components {
         FixDocument: {
             id: string;
             title: string;
-            /** @description Name of the API token that uploaded this version, absent when a member uploaded it. */
+            /**
+             * @description The name of the API token the fix document version was uploaded through; absent when a
+             *     member uploaded it.
+             */
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
@@ -8465,7 +8471,10 @@ export interface components {
              */
             evidenceOn: string;
             title: string;
-            /** @description Name of the API token that uploaded this version, absent when a member uploaded it. */
+            /**
+             * @description The name of the API token the linked version was uploaded through; absent when a member
+             *     uploaded it.
+             */
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
@@ -31933,7 +31942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Missing, invalid, expired or revoked token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -31987,7 +31996,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Rate limited; or the token made more requests this minute than the server allows; retry-after says when to try again */
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -32180,7 +32189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Missing, invalid, expired or revoked token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -32243,7 +32252,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Rate limited; or the token made more requests this minute than the server allows; retry-after says when to try again */
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;

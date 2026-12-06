@@ -814,8 +814,7 @@ async fn attach(
             .await?;
         }
         Some(request_id) => {
-            let prepared =
-                prepared.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            let prepared = prepared.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
             let content_digest = upload
                 .version
                 .digest

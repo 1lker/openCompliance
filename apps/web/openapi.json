@@ -24208,7 +24208,7 @@
             }
           },
           "401": {
-            "description": "Missing, invalid, expired or revoked token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -24268,7 +24268,7 @@
             }
           },
           "429": {
-            "description": "Rate limited; or the token made more requests this minute than the server allows; retry-after says when to try again",
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -24582,7 +24582,7 @@
             }
           },
           "401": {
-            "description": "Missing, invalid, expired or revoked token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -24652,7 +24652,7 @@
             }
           },
           "429": {
-            "description": "Rate limited; or the token made more requests this minute than the server allows; retry-after says when to try again",
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -37630,6 +37630,10 @@
           "title": {
             "type": "string"
           },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the examined version was uploaded through; absent when a member\nuploaded it."
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -38327,6 +38331,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the fix document version was uploaded through; absent when a\nmember uploaded it."
           },
           "version": {
             "type": "integer",
@@ -41837,6 +41845,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "uploadedThrough": {
+            "type": "string",
+            "description": "The name of the API token the linked version was uploaded through; absent when a member\nuploaded it."
           },
           "version": {
             "type": "integer",

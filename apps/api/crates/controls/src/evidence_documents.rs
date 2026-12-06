@@ -1126,9 +1126,7 @@ async fn store_and_finish(
     let upload = match stored {
         Ok(()) => upload_by_request(&mut tx, &member, request_id, None)
             .await
-            .and_then(|upload| {
-                upload.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))
-            }),
+            .and_then(|upload| upload.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))),
         Err(failure) => Err(failure),
     };
     let upload = match upload {
@@ -1155,11 +1153,13 @@ pub(crate) async fn lock_evidence_object_shared(
     connection: &mut PgConnection,
     digest: &str,
 ) -> Result<(), ApiFailure> {
-    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended('evidence-object:' || $1, 0))")
-        .bind(digest)
-        .execute(connection)
-        .await
-        .map_err(access::unavailable)?;
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended('evidence-object:' || $1, 0))",
+    )
+    .bind(digest)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
     Ok(())
 }
 
