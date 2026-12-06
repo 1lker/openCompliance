@@ -162,6 +162,7 @@ function ScheduleSkeleton({ narrow }: { narrow: boolean }) {
 
 function RunRow({ run, narrow, onBackfill }: { run: Run; narrow: boolean; onBackfill?: () => void }) {
   const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
+  const hasDetail = Boolean(explanation) || run.checkIds.length > 0;
   const backfillButton = onBackfill ? (
     <Button
       label="Backfill a shorter window"
@@ -170,10 +171,33 @@ function RunRow({ run, narrow, onBackfill }: { run: Run; narrow: boolean; onBack
       onClick={onBackfill}
     />
   ) : undefined;
+  const summaryLines = (
+    <VStack gap={1}>
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact>Observed <DateText value={run.observedAt} withTime /></Fact>
+        <Fact>
+          Window <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime />
+        </Fact>
+        <Fact>Rule version {run.ruleVersion}</Fact>
+      </Text>
+      {hasDetail && (
+        <Text as="p" type="supporting" color="secondary" className="oc-facts-line">
+          {explanation && <Fact><span>{explanation}</span></Fact>}
+          {run.checkIds.map((id) => (
+            <Fact key={id}>
+              <Link href={evidenceHref(id)} hasUnderline>
+                Check {id}
+              </Link>
+            </Fact>
+          ))}
+        </Text>
+      )}
+    </VStack>
+  );
   return (
     <ListItem
       label={
-        <HStack as="span" gap={2} wrap="wrap" vAlign="center">
+        <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
           <Text weight="semibold">
             Due <DateText value={run.dueAt} withTime />
           </Text>
@@ -182,30 +206,14 @@ function RunRow({ run, narrow, onBackfill }: { run: Run; narrow: boolean; onBack
         </HStack>
       }
       description={
-        <VStack gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>Observed <DateText value={run.observedAt} withTime /></Fact>
-            <Fact>
-              Window <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime />
-            </Fact>
-            <Fact>Rule version {run.ruleVersion}</Fact>
-          </Text>
-          {explanation && (
-            <Text type="supporting" color="secondary">
-              {explanation}
-            </Text>
-          )}
-          {run.checkIds.length > 0 && (
-            <HStack wrap="wrap" gap={2}>
-              {run.checkIds.map((id) => (
-                <Link key={id} href={evidenceHref(id)} hasUnderline>
-                  Check {id}
-                </Link>
-              ))}
-            </HStack>
-          )}
-          {narrow && backfillButton}
-        </VStack>
+        narrow && backfillButton ? (
+          <VStack gap={2}>
+            {summaryLines}
+            {backfillButton}
+          </VStack>
+        ) : (
+          summaryLines
+        )
       }
       endContent={!narrow ? backfillButton : undefined}
     />
