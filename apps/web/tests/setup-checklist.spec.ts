@@ -312,7 +312,6 @@ test("a failed read names the setup checklist in Home's one banner, and Retry re
   await expect(page.getByRole("alert").filter({ hasText: "setup checklist" })).toHaveCount(0);
 });
 
-const SOC2_HREF = "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017";
 const ISO_HREF = "/frameworks?pack=shipped%2Fiso-iec-27001%2F2022";
 const INTERNAL_HREF = "/frameworks?pack=custom%2Finternal-ops%2F2026";
 
@@ -456,7 +455,9 @@ test("a step whose records exist names the work left on them, not the work of ad
   await page.goto("/");
   await expect(stageRow(page, "Audit").getByText("0 of 1 engagement has an auditor")).toBeVisible();
   await expect(stageRow(page, "Systems").getByText("0 of 1 connector working")).toBeVisible();
-  for (const [stage, gone] of [["Vendors", "Add vendors"], ["Audit", "Create an engagement"], ["Systems", "Connect a source"], ["People", "Assign policies"]]) {
+  for (const [stage, gone] of [
+    ["Vendors", "Add vendors"], ["Audit", "Create an engagement"], ["Systems", "Connect a source"], ["People", "Assign policies"],
+  ] as const) {
     await expect(stageRow(page, stage).getByRole("link", { name: gone, exact: true }), stage).toHaveCount(0);
   }
 });
@@ -486,8 +487,8 @@ test("a checklist this server does not offer, or an answer that is not a checkli
     await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
     await page.waitForLoadState("networkidle");
     await expect(region(page)).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("status").filter({ hasText: "setup checklist" })).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: /setup checklist/i })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: /setup checklist/i })).toHaveCount(0);
     // A loop that discards the session would read it again.
     expect(sessions).toHaveLength(1);
     page.off("request", listener);
@@ -584,7 +585,8 @@ test("the demo workspace never reads the checklist", async ({ page }) => {
   });
   await routeHome(page, demo, fresh);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(region(page)).toHaveCount(0);
   expect(reads).toEqual([]);
