@@ -1378,7 +1378,7 @@ async fn rippling_test_settings_refuse_invalid_values_and_unauthorized_roles() {
     let admin = member_with("operator", Role::Operator, &[Preset::Administrator]).await;
     let manager = member_with("manager", Role::Operator, &[Preset::ComplianceManager]).await;
     let owner = member_with("owner", Role::Operator, &[Preset::ControlOwner]).await;
-    let auditor = member_with("auditor", Role::Operator, &[Preset::Auditor]).await;
+    let contributor = member_with("contributor", Role::Operator, &[Preset::Contributor]).await;
     let reviewer = member_with("reviewer", Role::Reviewer, &[]).await;
     let tester = member_with("tester", Role::Tester, &[]).await;
     let participant = member_with("participant", Role::Participant, &[]).await;
@@ -1407,7 +1407,7 @@ async fn rippling_test_settings_refuse_invalid_values_and_unauthorized_roles() {
     // Roles and presets without test_settings are refused with 403.
     for (label, cookie) in [
         ("control_owner", &owner),
-        ("auditor", &auditor),
+        ("contributor", &contributor),
         ("reviewer", &reviewer),
         ("tester", &tester),
         ("participant", &participant),

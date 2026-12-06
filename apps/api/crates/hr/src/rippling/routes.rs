@@ -264,7 +264,7 @@ async fn read_connection(
     let disconnected =
         connector_inventory::collection_state(tx, &workspace, Provider::Rippling, true).await?
             == CollectionState::Disconnected;
-    let settings = test_settings::resolve(&mut **tx, &workspace, &rules::PARAMETERS).await?;
+    let settings = test_settings::resolve(tx, &workspace, &rules::PARAMETERS).await?;
     let parameters = Parameters::from_settings(&settings);
     let latest = latest_receipt(tx, &workspace).await?;
     let mut roster = None;
