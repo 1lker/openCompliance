@@ -299,7 +299,7 @@ test("each navigation label is the title of the page it opens", { tag: "@matrix"
   }
 });
 
-test("the Vendors list places shell banners in the same order relative to the page header as Controls", async ({ page }) => {
+test("the Vendors list places shell banners in the same order relative to the page header as Controls", { tag: "@matrix" }, async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.route("**/api/session", (route) => (
     route.request().method() === "DELETE"
@@ -311,6 +311,10 @@ test("the Vendors list places shell banners in the same order relative to the pa
     await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
     const nav = await openNavigation(page);
     await nav.getByRole("button", { name: "Sign out", exact: true }).click();
+    if ((page.viewportSize()?.width ?? 0) < HEADER_ROW_MIN_WIDTH) {
+      await page.keyboard.press("Escape");
+      await expect(nav).toBeHidden();
+    }
     const alert = page.getByRole("alert").filter({ hasText: /\S/ }).first();
     await expect(alert).toBeVisible();
     const alertHandle = await alert.elementHandle();

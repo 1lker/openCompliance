@@ -200,12 +200,9 @@ test("review documents and linked risks are navigable links for operators and pl
   await expect(finding.getByRole("button", { name: "More actions for the remediation item" })).toBeVisible();
 
   // A reviewer cannot open the document library or risk register, so neither is rendered as a dead link.
+  // Keep riskId populated so the test exercises !isRoleRestricted(access, "risk-register").
   await page.unrouteAll();
-  const reviewerReview: VendorReview = {
-    ...fullReview,
-    findings: [{ ...fullReview.findings[0]!, riskId: null }],
-  };
-  await routeVendorDetail(page, reviewer, () => makeDetail(reviewer, activeVendor, [reviewerReview]));
+  await routeVendorDetail(page, reviewer, () => makeDetail(reviewer, activeVendor, [fullReview]));
   await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
   await expect(reviews.getByText(/SOC 2 Type II report 2026, version 2/)).toBeVisible();
   await expect(reviews.getByText(/SIG Lite questionnaire, version 1/)).toBeVisible();

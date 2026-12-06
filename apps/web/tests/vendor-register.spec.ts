@@ -485,3 +485,77 @@ test("Retry keeps previously loaded vendor rows visible when a refresh fails and
   await expect(alert).toHaveCount(0);
   await expect(table.getByRole("link", { name: "Courier Mail" })).toBeVisible();
 });
+
+test("opening a listed vendor whose detail returns 404 shows Vendor not found without stale summary facts or actions", async ({ page }) => {
+  await mockFilteredRegister(page);
+  await page.route("**/api/vendors/9", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/vendors");
+  await page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" }).click();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)9/);
+
+  const peek = page.getByRole("dialog");
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Vendor not found" })).toBeVisible();
+  await expect(peek.getByRole("term")).toHaveCount(0);
+  await expect(peek.getByText(payroll.service)).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: /Reviews/ })).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: "Details" })).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: /History/ })).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Record review" })).toHaveCount(0);
+
+  // Direct peek URL for a missing vendor also shows Vendor not found with no actions.
+  await page.goto("/vendors?peek=vendor%3A999");
+  await expect(peek.getByRole("heading", { name: "Vendor not found" })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
+});
+
+test("a peek whose detail read fails with 500 shows a retryable error banner and recovers on Retry", async ({ page }) => {
+  await mockFilteredRegister(page);
+  let detailFails = true;
+  let detailCalls = 0;
+  await page.route("**/api/vendors/9", (route) => {
+    detailCalls += 1;
+    if (detailFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: detailOf(payroll) });
+  });
+
+  await page.goto("/vendors");
+  await page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" }).click();
+
+  const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
+  await expect(peek).toBeVisible();
+  const alert = peek.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(alert).toBeVisible();
+  const retry = peek.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
+
+  const callsBeforeRetry = detailCalls;
+  detailFails = false;
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+  expect(detailCalls).toBeGreaterThan(callsBeforeRetry);
+
+  // Direct peek URL without a list summary also shows the error banner on 500 and recovers on Retry.
+  detailFails = true;
+  await page.route(listPath, (route) => route.fulfill({
+    json: { access: operator, tiering, vendors: [courier], total: 1, nextBefore: null, owners: [priya] } satisfies VendorPage,
+  }));
+  await page.goto("/vendors?peek=vendor%3A9");
+  const directPeek = page.getByRole("dialog");
+  await expect(directPeek.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(directPeek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
+
+  const directCallsBeforeRetry = detailCalls;
+  detailFails = false;
+  await directPeek.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(directPeek.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Ledger Payroll" })).toBeVisible();
+  await expect(directPeek.getByRole("link", { name: "Open full record" })).toBeVisible();
+  await expect(directPeek.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+  expect(detailCalls).toBeGreaterThan(directCallsBeforeRetry);
+});
