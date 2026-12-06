@@ -354,7 +354,7 @@ test("creates a security incident without breach fields and closes it without re
   });
 
   await page.goto("/incidents");
-  await page.getByRole("button", { name: "Record incident", exact: true }).click();
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
   await expect(drawer).toBeVisible();
 
@@ -501,7 +501,7 @@ test("refuses closing a personal data breach without notification decision and r
   await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
 
   // Refused with an error banner; drawer stays open and preserves typed root cause.
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Misconfigured bucket ACL.");
   expect(closeCalled).toBe(0);
 
@@ -526,7 +526,7 @@ test("refuses closing a personal data breach without notification decision and r
   await drawer2.getByRole("button", { name: "Close incident", exact: true }).click();
 
   expect(closeCalled).toBe(1);
-  await expect(drawer2.getByRole("alert")).toBeVisible();
+  await expect(drawer2.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer2.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Server check test.");
 });
 
@@ -739,9 +739,9 @@ test("closing an incident with two follow-up actions submits and renders two own
     { title: "Add secret-scanning gate to build pipeline", ownerMemberId: "omar-haddad", dueOn: null },
   ]);
 
-  await expect(page.getByText("Migrate CI jobs to OIDC tokens")).toBeVisible();
-  await expect(page.getByText("Add secret-scanning gate to build pipeline")).toBeVisible();
-  await expect(page.getByText("Omar Haddad")).toBeVisible();
+  await expect(page.getByText("Migrate CI jobs to OIDC tokens", { exact: true })).toBeVisible();
+  await expect(page.getByText("Add secret-scanning gate to build pipeline", { exact: true })).toBeVisible();
+  await expect(page.getByText("Omar Haddad", { exact: true })).toBeVisible();
 });
 
 test("records an exercise separately so real incident totals stay excluded", async ({ page }) => {
@@ -779,7 +779,7 @@ test("records an exercise separately so real incident totals stay excluded", asy
   });
 
   await page.goto("/incidents");
-  await page.getByRole("button", { name: "Record incident", exact: true }).click();
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
 
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Q4 ransomware tabletop drill");
@@ -925,7 +925,7 @@ test("dirty-close confirmation guards typed input while untouched drawers close 
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Network outage");
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Primary edge proxy unavailable.");
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Network outage");
 });
 
@@ -936,7 +936,7 @@ test("record incident form drawer meets WCAG 2.2 AA accessibility across viewpor
   );
 
   await page.goto("/incidents");
-  await page.getByRole("button", { name: "Record incident", exact: true }).click();
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
   await expect(drawer).toBeVisible();
 
