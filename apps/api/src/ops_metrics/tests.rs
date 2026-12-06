@@ -63,12 +63,16 @@ fn lazy_state(public_demo: bool) -> AppState {
     }
 }
 
-fn env_lookup<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+fn env_lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + 'static {
+    let owned: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
     move |key| {
-        pairs
+        owned
             .iter()
-            .find(|(candidate, _)| *candidate == key)
-            .map(|(_, value)| (*value).to_owned())
+            .find(|(candidate, _)| candidate == key)
+            .map(|(_, value)| value.clone())
             .filter(|value| !value.is_empty())
     }
 }
