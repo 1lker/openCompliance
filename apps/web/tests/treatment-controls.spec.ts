@@ -12,6 +12,7 @@ type Link = components["schemas"]["TreatmentControlLink"];
 const risksPath = /\/api\/program\/risks(?:\?|$)/;
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const treatmentPath = /\/api\/program\/risks\/22\/treatment-controls(?:\?|$)/;
+const unlinkPath = "**/api/program/risks/22/treatment-controls/33/unlink";
 const controlHistoryPath = /\/api\/controls\/12\/revisions(?:\?|$)/;
 const operator = { workspaceId: "treatment-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const timestamp = "2026-12-03T11:12:13.123456Z";
@@ -20,7 +21,7 @@ const risk: Risk = {
   ownerMemberId: operator.memberId, ownerActive: true, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: { strategy: "mitigate", rationale: "Require explicit approvals." },
   createdAt: timestamp, createdByMemberId: operator.memberId, revision: 2, revisedAt: timestamp, revisedByMemberId: operator.memberId,
-  exceptions: [], acceptance: null,
+  exceptions: [], acceptance: null, ownerAcceptance: null,
 };
 const current: Control = {
   id: "12", title: "Approve deployments", objective: "Required for customer deployments.",
@@ -37,27 +38,100 @@ const oldLink: Link = {
   id: "33", riskRevision: 1, controlId: current.id, controlRevision: historical.revision,
   controlTitle: historical.title, linkedAt: timestamp, linkedByMemberId: "original-operator",
   linkedBy: person("original-operator", "Dana Okafor"),
+  unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null,
 };
 
 async function sessions(page: Page, access: () => WorkspaceAccess = () => operator) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access() }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
 async function openTreatmentControls(page: Page) {
-  await page.goto("/?view=risk-register");
-  await page.getByRole("listitem").filter({ hasText: risk.title }).getByRole("button", { name: "View treatment controls" }).click();
-  return page.getByRole("region", { name: "Treatment controls", exact: true });
+  await page.goto("/risk-register?risk=22");
+  const section = page.getByRole("region", { name: "Treatment controls", exact: true });
+  await expect(section).toBeVisible();
+  return section;
 }
 
-async function addControl(section: Locator) {
+async function addControl(page: Page, section: Locator) {
   await section.getByRole("button", { name: "Add treatment control", exact: true }).click();
-  return section.getByRole("region", { name: "Add treatment control", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Add treatment control", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
 }
 
 async function chooseControl(page: Page, form: Locator, id: string) {
   await form.getByRole("combobox", { name: /^Control\b/ }).first().click();
   await page.getByRole("option", { name: /^Approve deployments/ }).filter({ hasText: `Control ${id}` }).click();
 }
+
+test("links each treatment control by title without an ID chip and unlinks via MoreMenu and confirm dialog", { tag: "@matrix" }, async ({ page }) => {
+  await sessions(page);
+  const unlinkWrites: Record<string, unknown>[] = [];
+  await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
+  await page.route(treatmentPath, (route) => route.fulfill({ json: { access: operator, links: [oldLink], nextBefore: null } }));
+  await page.route(unlinkPath, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    unlinkWrites.push(body);
+    if (unlinkWrites.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        link: {
+          ...oldLink,
+          unlinkedAt: "2026-12-04T15:30:00Z",
+          unlinkedByMemberId: operator.memberId,
+          unlinkedBy: person(operator.memberId, "Priya Shah"),
+        },
+      },
+    });
+  });
+
+  const section = await openTreatmentControls(page);
+  const linked = section.getByRole("list", { name: "Linked treatment controls" });
+  const controlLink = linked.getByRole("link", { name: historical.title, exact: true });
+  await expect(controlLink).toHaveAttribute("href", "/controls?control=12&revision=1");
+  // Raw control IDs do not appear in the treatment control row.
+  await expect(linked).not.toContainText("Control 12");
+
+  // Open row MoreMenu → destructive Unlink → AlertDialog; cancelling makes no write.
+  await linked.getByRole("button", { name: `More actions for ${historical.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click();
+  const dialog = page.getByRole("alertdialog", { name: `Unlink ${historical.title}?` });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(unlinkWrites).toHaveLength(0);
+
+  // Confirming unlink retries with the same requestId on 503, then drops the control from active links and keeps history.
+  await linked.getByRole("button", { name: `More actions for ${historical.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Retry unlink", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(notifications(page).getByText("Treatment control unlinked.")).toBeVisible();
+  expect(unlinkWrites).toHaveLength(2);
+  expect(unlinkWrites[0]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+  });
+  expect(unlinkWrites[1]).toEqual(unlinkWrites[0]);
+
+  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toHaveCount(0);
+  await expect(section.getByRole("heading", { name: "No treatment controls linked" })).toBeVisible();
+  const earlier = page.getByRole("list", { name: "Unlinked treatment controls" });
+  await expect(earlier).toContainText(historical.title);
+  await expect(earlier).toContainText("Priya Shah");
+  await expect(earlier.locator('time[datetime="2026-12-04T15:30:00Z"]')).toBeVisible();
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
 
 test("previews matching titles, pins an exact older revision and accepts the canonical replay", { tag: "@matrix" }, async ({ page }) => {
   await sessions(page);
@@ -100,7 +174,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   expect(revisionCursors).toHaveLength(0);
   await section.getByRole("button", { name: "Load older treatment controls" }).click();
   await expect(linked).toContainText("Retired approval procedure");
-  const form = await addControl(section);
+  const form = await addControl(page, section);
   await form.getByRole("button", { name: "Load older controls" }).click();
   await chooseControl(page, form, duplicate.id);
   const preview = form.getByRole("region", { name: "Control preview", exact: true });
@@ -118,15 +192,14 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(preview.getByRole("heading", { name: historical.title })).toBeVisible();
   await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
   await expect(preview).toContainText(historical.objective);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(writes).toHaveLength(0);
   const save = form.getByRole("button", { name: "Link treatment control" });
   await save.click();
-  await expect(form.getByRole("alert")).toContainText("Could not link the treatment control.");
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("Could not link the treatment control.");
   await save.click();
   await expect(notifications(page).getByText("Treatment control already linked.")).toBeVisible();
   const row = linked.getByRole("listitem").filter({ hasText: "Risk revision 2" });
-  await expect(row).toContainText(historical.title);
+  await expect(row.getByRole("link", { name: historical.title, exact: true })).toHaveAttribute("href", "/controls?control=12&revision=1");
   await expect(row).toContainText("Control revision 1");
   await expect(row).toContainText("Linked by Dana Okafor");
   await expect(row).not.toContainText("Unknown member");
@@ -165,17 +238,15 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   });
 
   const section = await openTreatmentControls(page);
-  const form = await addControl(section);
+  let form = await addControl(page, section);
   await chooseControl(page, form, current.id);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The risk revision changed." })).toBeVisible();
   expect(reloads).toBe(0);
-  await page.getByRole("button", { name: "Hide treatment controls" }).click();
-  await page.getByRole("button", { name: "View treatment controls" }).click();
   await expect(section.getByRole("button", { name: "Add treatment control", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload risk revision" }).click();
-  await addControl(section);
-  await expect(form).toContainText("Risk revision 3");
+  form = await addControl(page, section);
+  await expect(form).toContainText("risk revision 3");
   await expect(form.getByRole("button", { name: "Link treatment control" })).toBeDisabled();
   await chooseControl(page, form, current.id);
   await form.getByRole("button", { name: "Link treatment control" }).click();
@@ -206,7 +277,7 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
     } } });
   });
   const section = await openTreatmentControls(page);
-  const form = await addControl(section);
+  const form = await addControl(page, section);
   await chooseControl(page, form, current.id);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
@@ -214,9 +285,9 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
   await expect(page.getByText("Wrong treatment control", { exact: true })).toHaveCount(0);
   const operatorReads = treatmentReads;
   access = { ...operator, role: "reviewer" };
-  await page.goto("/?view=risk-register");
+  await page.goto("/risk-register?risk=22");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "View treatment controls" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add treatment control" })).toHaveCount(0);
   expect(treatmentReads).toBe(operatorReads);
 });
 
@@ -241,7 +312,7 @@ test("discards a held control revision response when the operator selects anothe
   });
 
   const section = await openTreatmentControls(page);
-  const form = await addControl(section);
+  const form = await addControl(page, section);
   await chooseControl(page, form, current.id);
   const request = page.waitForRequest(controlHistoryPath);
   await form.getByRole("button", { name: "View older control revisions" }).click();

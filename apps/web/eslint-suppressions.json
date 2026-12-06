@@ -23,20 +23,5 @@
     "no-restricted-syntax": {
       "count": 1
     }
-  },
-  "src/risk-register/RiskRegister.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/risk-register/RiskScopePicker.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/risk-register/RiskSnapshot.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
   }
 }
