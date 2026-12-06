@@ -86,6 +86,7 @@ function fieldRows(tiering: Tiering): FieldRow[] {
     textRow("Legal entity", (vendor) => vendor.legalEntity),
     linkRow("Website", (vendor) => vendor.website),
     linkRow("Trust page", (vendor) => vendor.trustPageUrl),
+    linkRow("Security page", (vendor) => vendor.securityPageUrl),
     linkRow("Data processing agreement link", (vendor) => vendor.dpaUrl),
     linkRow("Subprocessor list", (vendor) => vendor.subprocessorsUrl),
     agreementRow("Contract", (vendor) => vendor.contractReference, (vendor) => vendor.contractSignedOn),
