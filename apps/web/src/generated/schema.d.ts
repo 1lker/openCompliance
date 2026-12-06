@@ -2292,6 +2292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-subject-requests/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDataSubjectRequestEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data-subject-requests/{id}/extension": {
         parameters: {
             query?: never;
@@ -6933,7 +6949,11 @@ export interface components {
             eventsTotal: number;
             /** Format: date */
             extendedDueOn: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Pause-adjusted end of the initial one-month window during which an Art. 12(3) extension
+             *     notification may be sent (`initialDueOn + completedPauseDays`).
+             */
             extensionNoticeDueOn: string;
             /** Format: date */
             extensionNotifiedOn: string | null;
@@ -25220,7 +25240,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Workspace due-soon warning window and retention period updated */
+            /** @description Workspace closed-request retention period updated */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -25629,6 +25649,77 @@ export interface operations {
                 };
             };
             /** @description Engagement removal failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDataSubjectRequestEvents: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 append-only audit trail events for a data subject request, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrEventPage"];
+                };
+            };
+            /** @description Invalid ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read data subject requests; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audit trail events could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -1511,7 +1511,12 @@ async fn overlapping_backdated_and_post_verification_pauses_are_rejected() {
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-pause-overlap", "2026-01-31")),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-pause-overlap",
+            "2026-01-31",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{created}");
@@ -1621,7 +1626,14 @@ async fn overlapping_backdated_and_post_verification_pauses_are_rejected() {
         "expected post-verification pause rejection, got {post_ver_st}: {post_ver_body}"
     );
 
-    let (_, detail) = send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(&cookie), None).await;
+    let (_, detail) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert_eq!(detail["request"]["totalPausedDays"], 9);
     assert_eq!(detail["request"]["effectiveDueOn"], "2026-03-09");
 }
@@ -1647,7 +1659,12 @@ async fn clearing_requester_details_via_put_deletes_restricted_pii_while_omissio
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-clear-pii", "2026-02-01")),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-clear-pii",
+            "2026-02-01",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{created}");
@@ -1711,7 +1728,10 @@ async fn clearing_requester_details_via_put_deletes_restricted_pii_while_omissio
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(pii_rows, 0, "expected restricted requester row to be deleted");
+    assert_eq!(
+        pii_rows, 0,
+        "expected restricted requester row to be deleted"
+    );
 }
 
 #[tokio::test]
@@ -1867,7 +1887,14 @@ async fn retention_has_no_default_returns_noop_when_unset_and_accepts_days_above
     assert_eq!(run_resp["anonymisedCount"], 0);
     assert_eq!(run_resp["anonymisedIds"], json!([]));
 
-    let (_, detail) = send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(&cookie), None).await;
+    let (_, detail) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert_eq!(
         detail["request"]["requesterDetails"]["fullName"],
         "Jane Confidential"
@@ -1949,7 +1976,12 @@ async fn reused_limits_accept_main_note_length_and_events_page_without_truncatio
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-limits-paging", "2026-02-01")),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-limits-paging",
+            "2026-02-01",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{created}");
@@ -2007,14 +2039,28 @@ async fn reused_limits_accept_main_note_length_and_events_page_without_truncatio
         assert_eq!(own_st, StatusCode::OK, "{own_resp}");
     }
 
-    let (det_st, det) = send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(&cookie), None).await;
+    let (det_st, det) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert_eq!(det_st, StatusCode::OK, "{det}");
     let first_events = det["request"]["events"].as_array().unwrap();
-    assert_eq!(first_events.len(), 30, "expected PAGE_SIZE (30) events on first page");
+    assert_eq!(
+        first_events.len(),
+        30,
+        "expected PAGE_SIZE (30) events on first page"
+    );
     let mut cursor = det["request"]["eventsNextBefore"]
         .as_str()
         .map(str::to_owned);
-    assert!(cursor.is_some(), "expected eventsNextBefore cursor when > 30 events exist");
+    assert!(
+        cursor.is_some(),
+        "expected eventsNextBefore cursor when > 30 events exist"
+    );
 
     let mut all_kinds: Vec<String> = first_events
         .iter()
@@ -2055,15 +2101,7 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
         &[Preset::ComplianceManager],
     )
     .await;
-    let _reviewer = sign_in_as(
-        &pool,
-        &app,
-        &workspace,
-        "rev-1",
-        Role::Reviewer,
-        &[],
-    )
-    .await;
+    let _reviewer = sign_in_as(&pool, &app, &workspace, "rev-1", Role::Reviewer, &[]).await;
 
     // Seed a Program scope system and an erasure request (art19Applicable = true).
     let (scope_st, scope_resp) = send_json(
@@ -2106,7 +2144,10 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{id_set}");
-    assert_eq!(id_set["request"]["identityVerificationMethod"], "Signed portal message");
+    assert_eq!(
+        id_set["request"]["identityVerificationMethod"],
+        "Signed portal message"
+    );
 
     let (st, id_cleared) = send_json(
         &app,
@@ -2199,7 +2240,10 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{wf_set}");
-    assert_eq!(wf_set["request"]["art19RecipientsNote"], "Notified Stripe and Mailgun");
+    assert_eq!(
+        wf_set["request"]["art19RecipientsNote"],
+        "Notified Stripe and Mailgun"
+    );
     assert_eq!(wf_set["request"]["art19NotifiedOn"], "2026-03-15");
 
     let (st, wf_cleared) = send_json(
@@ -2341,7 +2385,10 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(sel_events, 1, "expected idempotent selection to record exactly 1 event");
+    assert_eq!(
+        sel_events, 1,
+        "expected idempotent selection to record exactly 1 event"
+    );
 
     let (rev_st, _) = send_json(
         &app,
@@ -2358,7 +2405,12 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-305-12-b", "2026-03-11")),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-305-12-b",
+            "2026-03-11",
+        )),
     )
     .await;
     assert_eq!(st2, StatusCode::CREATED);
@@ -2387,7 +2439,12 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-305-12-maxdate", "9999-11-15")),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-305-12-maxdate",
+            "9999-11-15",
+        )),
     )
     .await;
     assert_eq!(near_st, StatusCode::CREATED, "{near_dsr}");
@@ -2422,7 +2479,14 @@ async fn clearable_optional_fields_date_order_and_revoked_engagement_invariants(
     .await;
     assert_eq!(res_st, StatusCode::BAD_REQUEST);
 
-    let (get_st, _) = send_json(&app, Method::GET, &format!("{BASE}/{near_id}"), Some(&cookie), None).await;
+    let (get_st, _) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{near_id}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert_eq!(get_st, StatusCode::OK);
 }
 
@@ -2453,7 +2517,10 @@ async fn concurrent_identical_create_replay_returns_200_not_409() {
         let send_once = || send_json(&app, Method::POST, BASE, Some(&cookie), Some(body.clone()));
         let (r1, r2, r3, r4) = tokio::join!(send_once(), send_once(), send_once(), send_once());
         let results = [r1, r2, r3, r4];
-        let created_count = results.iter().filter(|(s, _)| *s == StatusCode::CREATED).count();
+        let created_count = results
+            .iter()
+            .filter(|(s, _)| *s == StatusCode::CREATED)
+            .count();
         let ok_count = results.iter().filter(|(s, _)| *s == StatusCode::OK).count();
         assert_eq!(
             created_count, 1,

@@ -13992,7 +13992,7 @@
         },
         "responses": {
           "200": {
-            "description": "Workspace due-soon warning window and retention period updated",
+            "description": "Workspace closed-request retention period updated",
             "content": {
               "application/json": {
                 "schema": {
@@ -14510,6 +14510,97 @@
           }
         },
         "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/data-subject-requests/{id}/events": {
+      "get": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "listDataSubjectRequestEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 append-only audit trail events for a data subject request, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read data subject requests; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request not found in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Audit trail events could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer"
       }
     },
     "/api/data-subject-requests/{id}/extension": {
@@ -38468,6 +38559,7 @@
               "extensionReason",
               "extensionNotifiedOn",
               "extendedDueOn",
+              "extensionNoticeDueOn",
               "deadlineRuleSummary",
               "pauses",
               "activePause",
@@ -38485,7 +38577,9 @@
               "updatedBy",
               "affectedSystems",
               "selectedEngagementIds",
-              "events"
+              "events",
+              "eventsTotal",
+              "eventsNextBefore"
             ],
             "properties": {
               "activePause": {
@@ -38556,12 +38650,27 @@
                   "$ref": "#/components/schemas/DsrAuditEvent"
                 }
               },
+              "eventsNextBefore": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "eventsTotal": {
+                "type": "integer",
+                "format": "int64"
+              },
               "extendedDueOn": {
                 "type": [
                   "string",
                   "null"
                 ],
                 "format": "date"
+              },
+              "extensionNoticeDueOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Pause-adjusted end of the initial one-month window during which an Art. 12(3) extension\nnotification may be sent (`initialDueOn + completedPauseDays`)."
               },
               "extensionNotifiedOn": {
                 "type": [
@@ -39784,7 +39893,7 @@
             "type": "string"
           },
           "kind": {
-            "type": "string"
+            "$ref": "#/components/schemas/DsrEventKind"
           },
           "occurredAt": {
             "type": "string",
@@ -39855,13 +39964,52 @@
           }
         }
       },
-      "DsrDueSoonSource": {
+      "DsrEventKind": {
         "type": "string",
         "enum": [
-          "workspace",
-          "server_env",
-          "default"
+          "created",
+          "edited",
+          "owner_changed",
+          "identity_updated",
+          "clock_paused",
+          "clock_resumed",
+          "deadline_extended",
+          "workflow_updated",
+          "closed",
+          "anonymised",
+          "engagement_selected",
+          "engagement_removed"
         ]
+      },
+      "DsrEventPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "events",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrAuditEvent"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "DsrExportRow": {
         "type": "object",
@@ -40165,12 +40313,19 @@
             }
           },
           "cutoffDate": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date"
           },
           "retentionDays": {
-            "type": "integer",
-            "format": "int32"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -40192,20 +40347,26 @@
         "required": [
           "dueSoonDays",
           "retentionDays",
-          "dueSoonSource",
           "updatedAt"
         ],
         "properties": {
           "dueSoonDays": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "dueSoonSource": {
-            "$ref": "#/components/schemas/DsrDueSoonSource"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.",
+            "minimum": 0
           },
           "retentionDays": {
-            "type": "integer",
-            "format": "int32"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Workspace-configured retention period in days after closure, or `null` when not set.",
+            "minimum": 0
           },
           "updatedAt": {
             "type": [
@@ -60239,20 +60400,17 @@
         "type": "object",
         "required": [
           "workspaceId",
-          "memberId",
-          "dueSoonDays",
-          "retentionDays"
+          "memberId"
         ],
         "properties": {
-          "dueSoonDays": {
-            "type": "integer",
-            "format": "int32"
-          },
           "memberId": {
             "type": "string"
           },
           "retentionDays": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32"
           },
           "workspaceId": {

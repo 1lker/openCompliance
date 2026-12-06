@@ -1139,7 +1139,7 @@ test("scope picker follows nextBefore pages, retries on error, and formats off-p
         entries: [
           {
             id: "52",
-            kind: "vendor",
+            kind: "environment",
             name: "Support desk provider",
             description: "Ticket history.",
             createdAt: "2026-01-01T00:00:00Z",

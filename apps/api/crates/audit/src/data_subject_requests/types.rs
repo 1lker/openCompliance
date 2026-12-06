@@ -8,9 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use super::deadline::{
-    DeadlineError, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, valid_calendar_date,
-};
+use super::deadline::{DeadlineError, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, valid_calendar_date};
 use crate::{
     ApiFailure,
     access::Member,

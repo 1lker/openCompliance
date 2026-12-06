@@ -1634,10 +1634,7 @@ pub async fn pause_clock(
         locked.identity_verification_status.as_str(),
         "verified" | "not_needed"
     ) {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "identity_already_verified",
-        ));
+        return Err(api_error(StatusCode::CONFLICT, "identity_already_verified"));
     }
     if paused_on < locked.received_on {
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_pause_date"));
