@@ -16,6 +16,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+/// The most bytes the body of one change on a test's page holds. A value is accepted only when
+/// it would fit in such a body, so no stored value is larger than one change can carry.
+pub const BODY_LIMIT: usize = 16 * 1024;
+
 /// The type of a parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -34,13 +38,17 @@ pub enum Kind {
 /// A parameter's value. Its kind matches the parameter's.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[schema(as = TestParameterValue)]
-pub enum Value {
+pub enum TestParameterValue {
     Days { days: u16 },
     Names { names: Vec<String> },
     Range { min: u16, max: u16 },
     Label { label: String },
 }
+
+/// [`TestParameterValue`] by its short name. A field the published contract describes names
+/// the type itself: the contract generator reads any type named `Value` as an arbitrary JSON
+/// value.
+pub type Value = TestParameterValue;
 
 impl Value {
     pub fn kind(&self) -> Kind {
@@ -144,9 +152,14 @@ impl Parameter {
     }
 
     /// Whether `value` can be this parameter's: the same kind, each name valid, a range in
-    /// order, a label that is not blank.
+    /// order, a label that is not blank. A list or a label is also no longer than the body of one
+    /// change holds ([`BODY_LIMIT`]): that bounds how many names a list has, and a label, which
+    /// names nothing with a documented length of its own. Each name is bounded by `valid_name`,
+    /// by the documented length of what it names.
     pub fn accepts(&self, value: &Value) -> bool {
-        if value.kind() != self.kind {
+        if value.kind() != self.kind
+            || !serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= BODY_LIMIT)
+        {
             return false;
         }
         match value {
@@ -184,10 +197,10 @@ pub enum State {
     /// The operator confirmed the list is empty. A set value.
     None,
     /// The operator's value.
-    Operator { value: Value },
+    Operator { value: TestParameterValue },
     /// A default a published source states for this exact parameter.
     Default {
-        value: Value,
+        value: TestParameterValue,
         source: String,
         version: String,
     },
@@ -275,6 +288,29 @@ impl Settings {
 
     pub fn get(&self, key: &str) -> Option<&Setting> {
         self.0.iter().find(|setting| setting.key == key)
+    }
+
+    /// Whether these are values of exactly `parameters`, as a run records them: each parameter
+    /// once, unset only when it has no default, "none" only for a list, and every value one the
+    /// parameter accepts.
+    pub fn conforms(&self, parameters: &[Parameter]) -> bool {
+        self.0.len() == parameters.len()
+            && parameters.iter().all(|parameter| {
+                self.0
+                    .iter()
+                    .filter(|setting| setting.key == parameter.key)
+                    .count()
+                    == 1
+                    && self
+                        .get(parameter.key)
+                        .is_some_and(|setting| match &setting.state {
+                            State::Unset => parameter.default.is_none(),
+                            State::None => parameter.kind == Kind::Names,
+                            State::Operator { value } | State::Default { value, .. } => {
+                                parameter.accepts(value)
+                            }
+                        })
+            })
     }
 
     /// The number of days `key` holds, or `None` while it is unset.
@@ -415,7 +451,7 @@ pub async fn resolve(
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 #[schema(as = TestSettingChange)]
 pub enum Change {
-    Operator { value: Value },
+    Operator { value: TestParameterValue },
     None,
     Cleared,
 }
@@ -428,7 +464,9 @@ pub enum Refusal {
 }
 
 /// Applies `change` to `parameter` of `rule_id` and returns the state before and after it.
-/// Writes nothing when the state does not change.
+/// Writes nothing when the state does not change, except that clearing removes a stored value
+/// the parameter no longer accepts. Changes of one workspace's settings run one at a time, so
+/// the state read before is the one the change replaces.
 pub async fn change(
     connection: &mut PgConnection,
     workspace: &str,
@@ -437,7 +475,8 @@ pub async fn change(
     change: Change,
     member: &str,
 ) -> Result<Result<(State, State), Refusal>, sqlx::Error> {
-    let before = sqlx::query_scalar::<_, sqlx::types::Json<serde_json::Value>>(
+    crate::access::lock_workspace(&mut *connection, workspace).await?;
+    let stored = sqlx::query_scalar::<_, sqlx::types::Json<serde_json::Value>>(
         "SELECT value FROM test_settings
          WHERE workspace_id = $1 AND rule_id = $2 AND parameter = $3 FOR UPDATE",
     )
@@ -445,10 +484,12 @@ pub async fn change(
     .bind(rule_id)
     .bind(parameter.key)
     .fetch_optional(&mut *connection)
-    .await?
-    .and_then(|value| serde_json::from_value::<Value>(value.0).ok())
-    .filter(|value| parameter.accepts(value))
-    .map_or_else(|| State::of_default(parameter), State::of_operator);
+    .await?;
+    let had_row = stored.is_some();
+    let before = stored
+        .and_then(|value| serde_json::from_value::<Value>(value.0).ok())
+        .filter(|value| parameter.accepts(value))
+        .map_or_else(|| State::of_default(parameter), State::of_operator);
     let value = match change {
         Change::Operator { value } => Some(value),
         Change::None => Some(Value::Names { names: Vec::new() }),
@@ -463,7 +504,9 @@ pub async fn change(
     let after = value
         .clone()
         .map_or_else(|| State::of_default(parameter), State::of_operator);
-    if after == before {
+    // A stored value the parameter no longer accepts reads as the default; clearing still
+    // removes it, and records nothing, because the state does not change.
+    if after == before && (value.is_some() || !had_row) {
         return Ok(Ok((before, after)));
     }
     match value {

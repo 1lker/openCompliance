@@ -176,6 +176,15 @@ pub const ADMINISTER_OR_MANAGE_PROGRAM: Admits = Admits {
     ]),
     external: &[],
 };
+/// Reads of the test catalogue and each test's page: contribution that reads every control, test
+/// settings, whose holders change a test's settings on its page, and external reviewers.
+pub const READ_TESTS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::Contribution, Reach::OwnControls),
+        (Capability::TestSettings, Reach::Workspace),
+    ]),
+    external: &[Role::Reviewer],
+};
 /// Every member, each reading only their own.
 pub const ANY_MEMBER: Admits = Admits {
     internal: Internal::Anyone,

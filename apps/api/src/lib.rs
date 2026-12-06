@@ -402,7 +402,7 @@ use checks::{
 use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -2595,22 +2595,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/test-catalog",
-            route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
-                test_catalog_routes::list,
-            ),
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::list),
         )
         .route(
             "/test-catalog/{ruleId}",
-            route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
-                test_catalog_routes::read,
-            ),
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::read),
         )
         .route(
             "/test-catalog/{ruleId}/settings/{parameter}",
-            route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change).layer(
+                DefaultBodyLimit::max(open_compliance_connectors::test_settings::BODY_LIMIT),
+            ),
         )
         .route(
             "/connector-coverage",

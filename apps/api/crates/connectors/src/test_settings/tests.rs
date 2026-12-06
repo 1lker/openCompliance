@@ -131,11 +131,7 @@ fn names_are_recorded_trimmed_sorted_and_once() {
 #[test]
 fn names_whose_case_means_nothing_are_stored_once_in_lower_case() {
     let names = || Value::Names {
-        names: vec![
-            "Octo/App".into(),
-            "octo/app".into(),
-            " OCTO/web".into(),
-        ],
+        names: vec!["Octo/App".into(), "octo/app".into(), " OCTO/web".into()],
     };
     let folded = Parameter {
         ignore_case: true,
@@ -284,4 +280,81 @@ fn replay_judges_again_with_the_recorded_settings_never_other_ones() {
     let bare = result(Outcome::Failed, Settings::defaults(&[DAYS]), None);
     assert!(bundle(&bare).replay_judged([RULE], &JUDGES).is_err());
     assert!(bundle(&failed).replay([RULE]).is_err());
+}
+
+#[test]
+fn a_list_or_a_label_holds_no_more_than_one_change_body() {
+    let names = |count: usize| Value::Names {
+        names: (0..count).map(|n| format!("octo/r{n:05}")).collect(),
+    };
+    let fits = |count: usize| serde_json::to_vec(&names(count)).unwrap().len() <= BODY_LIMIT;
+    let most = (1..).take_while(|count| fits(*count)).last().unwrap();
+    assert!(REPOSITORIES.accepts(&names(most)));
+    assert!(!REPOSITORIES.accepts(&names(most + 1)));
+    let label = Parameter {
+        kind: Kind::Label,
+        ..DAYS
+    };
+    let empty = serde_json::to_vec(&Value::Label {
+        label: String::new(),
+    })
+    .unwrap()
+    .len();
+    let longest = BODY_LIMIT - empty;
+    assert!(label.accepts(&Value::Label {
+        label: "a".repeat(longest)
+    }));
+    assert!(!label.accepts(&Value::Label {
+        label: "a".repeat(longest + 1)
+    }));
+}
+
+#[test]
+fn recorded_settings_conform_only_with_each_parameter_once_and_a_value_it_accepts() {
+    let parameters = [DAYS, REPOSITORIES, RANGE];
+    let defaults = Settings::defaults(&parameters);
+    assert!(defaults.conforms(&parameters));
+    let set = defaults
+        .clone()
+        .with("days", Value::Days { days: 7 })
+        .with("repositories", Value::Names { names: vec![] });
+    assert!(set.conforms(&parameters));
+    let mut settings = set.clone().into_vec();
+    settings.pop();
+    assert!(!Settings::new(settings).conforms(&parameters));
+    let mut settings = set.clone().into_vec();
+    settings.push(settings[0].clone());
+    assert!(!Settings::new(settings).conforms(&parameters));
+    for (key, state) in [
+        (
+            "days",
+            State::Operator {
+                value: Value::Names { names: vec![] },
+            },
+        ),
+        ("days", State::None),
+        (
+            "repositories",
+            State::Operator {
+                value: Value::Names {
+                    names: vec!["octo".into()],
+                },
+            },
+        ),
+        ("range", State::Unset),
+        (
+            "range",
+            State::Operator {
+                value: Value::Range { min: 4, max: 3 },
+            },
+        ),
+    ] {
+        let mut settings = set.clone().into_vec();
+        settings
+            .iter_mut()
+            .find(|setting| setting.key == key)
+            .unwrap()
+            .state = state;
+        assert!(!Settings::new(settings).conforms(&parameters), "{key}");
+    }
 }

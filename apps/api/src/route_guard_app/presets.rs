@@ -794,6 +794,7 @@ enum Pinned {
 
 const DUE_DATES: &str = "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent";
 const TEST_CATALOG: &str = "/api/test-catalog";
+const TEST_RULE: &str = "/api/test-catalog/google-workspace.super-admin-count";
 const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
 const ENTRA: &str = "/api/connectors/entra";
@@ -808,7 +809,7 @@ const TEST_SETTING: &str =
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 40] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 42] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -818,10 +819,13 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 40] = [
     ),
     (Preset::ControlOwner, "GET", DUE_DATES, Pinned::Refused),
     (Preset::Contributor, "GET", DUE_DATES, Pinned::Refused),
-    // Control owners read the test catalogue that names the tests of their controls.
-    (Preset::Administrator, "GET", TEST_CATALOG, Pinned::Refused),
+    // Control owners read the test catalogue that names the tests of their controls, and the
+    // administrator, who changes a test's settings, opens the catalogue and each test's page.
+    (Preset::Administrator, "GET", TEST_CATALOG, Pinned::Admitted),
     (Preset::ControlOwner, "GET", TEST_CATALOG, Pinned::Admitted),
     (Preset::Contributor, "GET", TEST_CATALOG, Pinned::Refused),
+    (Preset::Administrator, "GET", TEST_RULE, Pinned::Admitted),
+    (Preset::Contributor, "GET", TEST_RULE, Pinned::Refused),
     // Program management reads the GitHub schedule and coverage it follows up; changing the
     // schedule stays with workspace administration.
     (

@@ -58,7 +58,10 @@ ALTER TABLE access_events ADD CHECK (kind IN (
 
 -- A test setting event names the test, the parameter and both states; no other event does.
 ALTER TABLE access_events ADD CONSTRAINT access_events_test_setting_check CHECK (
-    (kind = 'test_setting_changed')
-    = (test_rule_id IS NOT NULL AND test_setting IS NOT NULL
-       AND test_setting_before IS NOT NULL AND test_setting_after IS NOT NULL)
+    CASE WHEN kind = 'test_setting_changed'
+        THEN test_rule_id IS NOT NULL AND test_setting IS NOT NULL
+            AND test_setting_before IS NOT NULL AND test_setting_after IS NOT NULL
+        ELSE test_rule_id IS NULL AND test_setting IS NULL
+            AND test_setting_before IS NULL AND test_setting_after IS NULL
+    END
 );

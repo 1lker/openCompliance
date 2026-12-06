@@ -29,6 +29,7 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    capabilities::Preset,
     google_routes::{Config, grant::TokenSeal},
     google_schedule,
     server_secret::EncryptionSecret,
@@ -391,7 +392,7 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
     assert_eq!(record["coverage"]["state"], "complete");
     assert_eq!(
         record["rule"]["version"],
-        "google-workspace.all-users-2sv@1"
+        "google-workspace.all-users-2sv@2"
     );
     assert_eq!(record["target"]["id"], fake_google::CUSTOMER);
     let facts = keys(&record);
@@ -685,7 +686,7 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
     assert_eq!(record["coverage"]["state"], "complete");
     assert_eq!(
         record["rule"]["version"],
-        "google-workspace.2sv-enforced-policy@1"
+        "google-workspace.2sv-enforced-policy@2"
     );
     let facts = keys(&record);
     for target in ["orgUnits/root", "orgUnits/sales", "orgUnits/engineering"] {
@@ -1088,5 +1089,515 @@ async fn settings_set_on_the_test_page_judge_the_next_run_are_recorded_and_repla
         .unwrap();
     assert_eq!(range["current"]["state"], "default");
     assert_eq!(range["setBy"], Value::Null);
+    setup.assert_no_secret_leaked();
+}
+
+/// A member of the setup's workspace with `role` and `presets`, signed in.
+async fn member(setup: &Setup, id: &str, role: Role, presets: &[Preset]) -> String {
+    let code = crate::members::codes::issue_code(&setup.pool, &setup.workspace, id, role, None)
+        .await
+        .unwrap();
+    if !presets.is_empty() {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&setup.workspace)
+        .bind(id)
+        .bind(presets)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+    }
+    let response = setup
+        .app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// Selects `check` in a released engagement assigned to the reviewer `reviewer`.
+async fn share_with(setup: &Setup, reviewer: &str, check: &str) {
+    const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let engagement = access::random_token().unwrap();
+    for statement in [
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+              created_by_member_id, request_id, request_digest, released_at, released_by_member_id)
+         VALUES ($1, $2, 'Northwind 2026 SOC 2 audit', '2026-01-01', '2027-01-01', $3,
+                 'owner', $2, decode(repeat('a', 64), 'hex'), statement_timestamp(), 'owner')",
+        "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
+         VALUES ($1, $2, $3)",
+    ] {
+        sqlx::query(statement)
+            .bind(&setup.workspace)
+            .bind(&engagement)
+            .bind(reviewer)
+            .execute(&setup.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, $2, $3, '{}') ON CONFLICT DO NOTHING",
+    )
+    .bind(&setup.workspace)
+    .bind(check)
+    .bind(DIGEST)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_checks
+             (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
+         VALUES ($1, $2, $3, $4, '2026-06-01')",
+    )
+    .bind(&setup.workspace)
+    .bind(&engagement)
+    .bind(check)
+    .bind(DIGEST)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+}
+
+/// The test's page as `cookie` reads it.
+async fn rule_page(setup: &Setup, cookie: &str, rule: &str) -> (StatusCode, Value) {
+    setup
+        .client
+        .send("GET", &format!("/api/test-catalog/{rule}"), cookie, None)
+        .await
+}
+
+/// Each recorded setting change of `workspace`, oldest first: the test, the setting, the state
+/// before and after.
+async fn setting_events(pool: &PgPool, workspace: &str) -> Vec<(String, String, Value, Value)> {
+    sqlx::query_as::<
+        _,
+        (
+            String,
+            String,
+            sqlx::types::Json<Value>,
+            sqlx::types::Json<Value>,
+        ),
+    >(
+        "SELECT test_rule_id, test_setting, test_setting_before, test_setting_after
+         FROM access_events WHERE workspace_id = $1 AND kind = 'test_setting_changed' ORDER BY id",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|(rule, key, before, after)| (rule, key, before.0, after.0))
+    .collect()
+}
+
+fn names(ids: &[&str]) -> Value {
+    json!({"state": "operator", "value": {"kind": "names", "names": ids}})
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn whoever_may_change_a_setting_reads_every_test_and_a_reviewer_reads_no_live_settings() {
+    let setup = setup(excluding(&["5005"]), &[("5001", user(true, "/Sales"))]).await;
+    setup.client.consent(&setup.operator).await;
+    let (check, _, _) = setup.latest(ALL_USERS).await;
+
+    // A member holding only the administrator preset opens the catalogue and the test's page,
+    // and changes a setting there.
+    let administrator = member(&setup, "admin", Role::Operator, &[Preset::Administrator]).await;
+    let (status, catalog) = setup
+        .client
+        .send("GET", "/api/test-catalog", &administrator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    assert!(
+        catalog["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["ruleId"] == ALL_USERS)
+    );
+    let (status, page) = rule_page(&setup, &administrator, ALL_USERS).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(
+        page["settings"][0]["current"]["value"]["names"],
+        json!(["5005"])
+    );
+    let (status, body) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("/api/test-catalog/{ALL_USERS}/settings/excluded_accounts"),
+            &administrator,
+            Some(json!({"state": "none"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // A control owner reads the settings and who set them, and changes none.
+    let owner = member(
+        &setup,
+        "control-owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let (status, page) = rule_page(&setup, &owner, ALL_USERS).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["settings"][0]["current"], json!({"state": "none"}));
+    assert!(
+        page["settings"][0]["setBy"]["displayName"].is_string(),
+        "{page}"
+    );
+    let (status, _) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("/api/test-catalog/{ALL_USERS}/settings/excluded_accounts"),
+            &owner,
+            Some(names(&["5001"])),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A reviewer reads the test through the result shared with them, whose record carries the
+    // values it was judged with, and never the workspace's live settings.
+    let reviewer = member(&setup, "auditor", Role::Reviewer, &[]).await;
+    share_with(&setup, "auditor", &check).await;
+    let (status, page) = rule_page(&setup, &reviewer, ALL_USERS).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["settings"], json!([]));
+    setup.assert_no_secret_leaked();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn settings_stay_in_their_workspace_and_an_unknown_test_or_setting_is_not_found() {
+    let setup = setup(
+        excluding(&["5005"]),
+        &[
+            ("5001", user(true, "/Sales")),
+            ("5005", user(false, "/Service accounts")),
+        ],
+    )
+    .await;
+    let other = access::random_token().unwrap()[..32].to_owned();
+    let foreign = sign_in(&setup.pool, &setup.app, &other, "owner", Role::Operator).await;
+
+    // Reads: the other workspace sees its own list, unset.
+    let (status, page) = rule_page(&setup, &foreign, ALL_USERS).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["settings"][0]["current"], json!({"state": "unset"}));
+    assert_eq!(page["settings"][0]["setBy"], Value::Null);
+
+    // Writes: its change leaves this workspace's value as it was.
+    let (status, _) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("/api/test-catalog/{ALL_USERS}/settings/excluded_accounts"),
+            &foreign,
+            Some(json!({"state": "none"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        page_settings(&setup, ALL_USERS).await[0]["current"]["value"]["names"],
+        json!(["5005"])
+    );
+
+    // Activity: each workspace records its own changes only.
+    let foreign_events = setting_events(&setup.pool, &other).await;
+    assert_eq!(foreign_events.len(), 1);
+    assert_eq!(foreign_events[0].3, json!({"state": "none"}));
+    let own_events = setting_events(&setup.pool, &setup.workspace).await;
+    let own: Vec<_> = own_events
+        .iter()
+        .filter(|(rule, _, _, _)| rule == ALL_USERS)
+        .collect();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].3["value"]["names"], json!(["5005"]));
+    let (status, activity) = setup
+        .client
+        .send("GET", "/api/workspace/activity", &foreign, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let listed: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "test_setting_changed")
+        .collect();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["testRuleId"], ALL_USERS);
+
+    // Runs: this workspace judges with its own list, so the service account stays excluded.
+    setup.client.consent(&setup.operator).await;
+    let (_, outcome, record) = setup.latest(ALL_USERS).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(
+        recorded(&record, "excluded_accounts")["value"]["names"],
+        json!(["5005"])
+    );
+
+    // A test that is not in the catalogue, one without settings, and a setting the test does
+    // not have are not found.
+    for path in [
+        "/api/test-catalog/no-such.rule/settings/excluded_accounts",
+        "/api/test-catalog/google-workspace.selected-super-admin-2sv/settings/excluded_accounts",
+        "/api/test-catalog/google-workspace.all-users-2sv/settings/break_glass_accounts",
+    ] {
+        let (status, _) = setup
+            .client
+            .send("PUT", path, &setup.operator, Some(json!({"state": "none"})))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+    setup.assert_no_secret_leaked();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn changes_made_at_once_record_each_exact_transition_and_one_event_for_the_same_value() {
+    let setup = setup(Vec::new(), &[("5001", user(true, "/Sales"))]).await;
+    let (first, second) = change_at_once(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        names(&["5001"]),
+        names(&["5002"]),
+    )
+    .await;
+    assert_eq!(first.0, StatusCode::OK, "{}", first.1);
+    assert_eq!(second.0, StatusCode::OK, "{}", second.1);
+    let events = setting_events(&setup.pool, &setup.workspace).await;
+    assert_eq!(events.len(), 2, "{events:?}");
+    // The later change replaces the earlier one's value, not the state both started from.
+    assert_eq!(events[0].2, json!({"state": "unset"}));
+    assert_eq!(events[1].2, events[0].3);
+
+    // The same first value sent twice at once is one change.
+    let (first, second) = change_at_once(
+        &setup,
+        ENFORCEMENT,
+        "excluded_accounts",
+        names(&["5003"]),
+        names(&["5003"]),
+    )
+    .await;
+    assert_eq!((first.0, second.0), (StatusCode::OK, StatusCode::OK));
+    let events = setting_events(&setup.pool, &setup.workspace).await;
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(events[2].2, json!({"state": "unset"}));
+}
+
+/// Sends `first` and `second` to the `key` setting of `rule` at once. An uncommitted value of
+/// that setting makes both wait until each waits, so both start from the same stored state.
+async fn change_at_once(
+    setup: &Setup,
+    rule: &str,
+    key: &str,
+    first: Value,
+    second: Value,
+) -> ((StatusCode, Value), (StatusCode, Value)) {
+    let mut holder = setup.pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, $3, '{\"kind\": \"names\", \"names\": []}', 'owner')",
+    )
+    .bind(&setup.workspace)
+    .bind(rule)
+    .bind(key)
+    .execute(&mut *holder)
+    .await
+    .unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    let release = async move {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let waiting: i64 = sqlx::query_scalar(
+                    "WITH RECURSIVE waiting(pid) AS (
+                         SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+                         UNION
+                         SELECT activity.pid FROM pg_stat_activity activity
+                         JOIN waiting ON waiting.pid = ANY(pg_blocking_pids(activity.pid))
+                     )
+                     SELECT count(*) FROM waiting",
+                )
+                .bind(pid)
+                .fetch_one(&setup.pool)
+                .await
+                .unwrap();
+                if waiting >= 2 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("both changes should wait for the uncommitted value");
+        holder.rollback().await.unwrap();
+    };
+    let path = format!("/api/test-catalog/{rule}/settings/{key}");
+    let client = &setup.client;
+    let (first, second, ()) = tokio::join!(
+        client.send("PUT", &path, &setup.operator, Some(first)),
+        client.send("PUT", &path, &setup.operator, Some(second)),
+        release,
+    );
+    (first, second)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn clearing_removes_a_stored_value_the_setting_no_longer_accepts_and_records_nothing() {
+    let setup = setup(Vec::new(), &[("5001", user(true, "/Sales"))]).await;
+    // A value stored before its parameter refused it: a name that cannot be a user ID.
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, 'excluded_accounts', $3, 'owner')",
+    )
+    .bind(&setup.workspace)
+    .bind(ALL_USERS)
+    .bind(sqlx::types::Json(
+        json!({"kind": "names", "names": ["user one"]}),
+    ))
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        page_settings(&setup, ALL_USERS).await[0]["current"],
+        json!({"state": "unset"})
+    );
+    let (status, body) = change(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM test_settings WHERE workspace_id = $1 AND rule_id = $2",
+    )
+    .bind(&setup.workspace)
+    .bind(ALL_USERS)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 0);
+    assert!(
+        setting_events(&setup.pool, &setup.workspace)
+            .await
+            .is_empty()
+    );
+
+    // Only a test setting event names a test or a setting.
+    let event = |columns: &str, values: &str| {
+        let statement = format!(
+            "INSERT INTO access_events (workspace_id, member_id, kind{columns})
+             VALUES ($1, 'owner', 'signed_in'{values})"
+        );
+        let (pool, workspace) = (setup.pool.clone(), setup.workspace.clone());
+        async move {
+            sqlx::query(&statement)
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+        }
+    };
+    event("", "").await.unwrap();
+    for (columns, values) in [
+        (", test_rule_id", ", 'google-workspace.all-users-2sv'"),
+        (", test_setting", ", 'excluded_accounts'"),
+        (", test_setting_after", ", '{\"state\": \"none\"}'"),
+    ] {
+        assert!(event(columns, values).await.is_err(), "{columns}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_longest_list_one_change_carries_is_saved_and_each_next_record_still_exports() {
+    let setup = setup(
+        Vec::new(),
+        &[
+            ("5001", user(true, "/Sales")),
+            ("5005", user(false, "/Service accounts")),
+        ],
+    )
+    .await;
+    // As many user IDs as the body of one change holds, none of them in the user list.
+    let mut ids: Vec<String> = Vec::new();
+    for n in 0.. {
+        let mut next = ids.clone();
+        next.push(format!("u{n:04}"));
+        let body = json!({"state": "operator", "value": {"kind": "names", "names": next}});
+        if serde_json::to_vec(&body).unwrap().len()
+            > open_compliance_connectors::test_settings::BODY_LIMIT
+        {
+            break;
+        }
+        ids = next;
+    }
+    let list = json!({"state": "operator", "value": {"kind": "names", "names": ids}});
+    for (rule, key) in [
+        (ALL_USERS, "excluded_accounts"),
+        (SUPER_ADMIN_COUNT, "break_glass_accounts"),
+        (ENFORCEMENT, "excluded_accounts"),
+    ] {
+        let (status, body) = change(&setup, rule, key, list.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{rule}: {body}");
+    }
+    // A name longer than a Directory user ID can be is refused.
+    let (status, body) = change(
+        &setup,
+        ALL_USERS,
+        "excluded_accounts",
+        names(&[&"a".repeat(129)]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "invalid_test_setting");
+
+    setup.client.consent(&setup.operator).await;
+    for (rule, key) in [
+        (ALL_USERS, "excluded_accounts"),
+        (SUPER_ADMIN_COUNT, "break_glass_accounts"),
+        (ENFORCEMENT, "excluded_accounts"),
+    ] {
+        let (check, outcome, record) = setup.latest(rule).await;
+        assert_eq!(
+            recorded(&record, key)["value"]["names"]
+                .as_array()
+                .unwrap()
+                .len(),
+            ids.len()
+        );
+        assert_eq!(
+            setup.replay(&check).await.outcome.as_str(),
+            outcome,
+            "{rule}"
+        );
+    }
     setup.assert_no_secret_leaked();
 }
