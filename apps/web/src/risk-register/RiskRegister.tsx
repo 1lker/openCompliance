@@ -17,7 +17,7 @@ import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
-import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
+import { buildRiskSearch, parseRiskRoute, type RiskRoute, type RiskTab } from "./route";
 import { readRisk, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
@@ -35,6 +35,9 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLDivElement>(null);
   const wasReceipt = useRef(false);
+  const peekOpenedFromList = useRef(false);
+  const previousRoute = useRef<RiskRoute | null>(null);
+  const closingPeek = useRef(false);
   const formOpen = vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
   const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
@@ -73,12 +76,34 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         : "loading";
 
   useLayoutEffect(() => {
+    closingPeek.current = false;
+    const prev = previousRoute.current;
+    if (route.peekId !== null && route.riskId === null) {
+      if (prev && prev.peekId === null && prev.riskId === null) {
+        peekOpenedFromList.current = true;
+      } else if (prev && prev.peekId !== null && prev.peekId !== route.peekId) {
+        peekOpenedFromList.current = false;
+      }
+    } else if (route.peekId === null && route.riskId === null) {
+      peekOpenedFromList.current = false;
+    }
+    previousRoute.current = route;
+  }, [route]);
+
+  useLayoutEffect(() => {
+    let frame: number | undefined;
     if ((previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving)) {
-      if (openerId.current) document.getElementById(openerId.current)?.focus();
+      const targetId = openerId.current;
+      if (targetId) {
+        const focusOpener = () => document.getElementById(targetId)?.focus();
+        focusOpener();
+        frame = window.requestAnimationFrame(focusOpener);
+      }
     }
     if (!wasReceipt.current && receiving) savedHeading.current?.focus();
     previouslyOpen.current = formOpen;
     wasReceipt.current = receiving;
+    return () => { if (frame !== undefined) window.cancelAnimationFrame(frame); };
   }, [formOpen, receiving]);
 
   function edit(risk: "new" | Risk, id: string) {
@@ -87,7 +112,14 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function closePeek() {
-    onNavigateSearch(buildRiskSearch({}));
+    if (closingPeek.current) return;
+    closingPeek.current = true;
+    if (peekOpenedFromList.current) {
+      peekOpenedFromList.current = false;
+      window.history.back();
+    } else {
+      onNavigateSearch(buildRiskSearch({}), { replace: true });
+    }
   }
 
   function selectTab(tab: RiskTab) {
