@@ -69,6 +69,8 @@ async function routeBase(page: Page) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [] } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: memberPage(operator, [[priya.id, priya.displayName], [omar.id, omar.displayName]]),
   }));
@@ -183,21 +185,29 @@ test("malformed filter, cursor and peek URL parameters load the register unfilte
   expect(last.get("before")).toBeNull();
 });
 
-test("vendor title links open a side peek with Open full record, survive reload, and close with Escape and Back", { tag: "@matrix" }, async ({ page }) => {
+test("vendor title links open a side peek with Open full record, survive reload, and close with Back, Escape or Close without leaving duplicate history", { tag: "@matrix" }, async ({ page }) => {
   await mockFilteredRegister(page);
   const wide = (page.viewportSize()?.width ?? 1440) >= 640;
+
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
 
   await page.goto("/vendors?status=proposed");
   const link = page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Courier Mail" });
   await expect(link).toBeVisible();
 
   if (!wide) {
-    // Below 640 px a heavy record title links straight to its page; direct peek links still open the peek.
+    // Below 640 px a heavy record title links straight to its page; direct peek links still open the peek
+    // and close back to the filtered list without leaving the app.
     await expect(link).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
     await page.goto("/vendors?status=proposed&peek=vendor%3A12");
     const peek = page.getByRole("dialog", { name: "Courier Mail" });
     await expect(peek).toBeVisible();
     await expect(peek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+    await expect(page).toHaveURL(/\/vendors\?status=proposed$/);
+    await expect(link).toBeVisible();
     return;
   }
 
@@ -216,7 +226,15 @@ test("vendor title links open a side peek with Open full record, survive reload,
   const dialogScan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
   expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
 
-  // Reloading reopens the same peek over the filtered list.
+  // Browser Back with a peek open closes the peek to the filtered list.
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/vendors\?status=proposed$/);
+  await expect(link).toBeVisible();
+
+  // Reopen the peek; reloading reopens the same peek over the filtered list.
+  await link.click();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
 
@@ -227,11 +245,161 @@ test("vendor title links open a side peek with Open full record, survive reload,
   await page.goBack();
   await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
 
-  // Escape closes the peek and keeps the filtered list mounted.
+  // Escape closes the peek without leaving a duplicate list entry: Back returns to Controls.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Courier Mail" })).toHaveCount(0);
-  await expect(page).not.toHaveURL(/peek=/);
+  await expect(page).toHaveURL(/\/vendors\?status=proposed$/);
   await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Courier Mail" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+
+  // The Close button also closes an in-app peek without duplicating the list entry.
+  await page.goto("/vendors?status=proposed");
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Close" }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/vendors\?status=proposed$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+
+  // Closing a directly opened peek (with no in-app list behind it) returns to the filtered list without leaving the app.
+  await page.goto("/vendors?status=proposed&peek=vendor%3A12");
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/vendors\?status=proposed$/);
+  await expect(link).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+});
+
+test("J and K step the side peek through adjacent vendors, update the address, and keep one Back step to the list", async ({ page }) => {
+  await mockFilteredRegister(page);
+
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+
+  await page.goto("/vendors");
+  const table = page.getByRole("table", { name: "Vendors" });
+  await expect(table.getByRole("link", { name: "Courier Mail" })).toBeVisible();
+
+  await table.getByRole("link", { name: "Courier Mail" }).click();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)12/);
+
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Ledger Payroll" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)9/);
+
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Docs Vault" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)7/);
+
+  await page.keyboard.press("k");
+  await expect(page.getByRole("dialog", { name: "Ledger Payroll" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)9/);
+
+  await page.keyboard.press("k");
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)12/);
+
+  // Stepping replaces the peek history entry, so Back closes the peek straight to the list.
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Ledger Payroll" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/vendors$/);
+
+  // Closing with Escape after stepping also leaves no duplicate list entry before Controls.
+  await table.getByRole("link", { name: "Courier Mail" }).click();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Ledger Payroll" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/vendors$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+});
+
+test("keeps one page heading and waits for session verification before fetching a vendor record on Open full record", { tag: "@matrix" }, async ({ page }) => {
+  await mockFilteredRegister(page);
+  const wide = (page.viewportSize()?.width ?? 1440) >= 640;
+
+  let completedSessions = 0;
+  let holdNextSession = false;
+  let releaseSession: (() => void) | null = null;
+  let markSessionHeld!: () => void;
+  const sessionHeld = new Promise<void>((resolve) => { markSessionHeld = resolve; });
+  await page.route("**/api/session", async (route) => {
+    if (holdNextSession) {
+      holdNextSession = false;
+      markSessionHeld();
+      await new Promise<void>((resolve) => { releaseSession = resolve; });
+    }
+    await route.fulfill({ json: operator });
+    completedSessions += 1;
+  });
+
+  let detailRequests = 0;
+  await page.route("**/api/vendors/9", (route) => {
+    detailRequests += 1;
+    return route.fulfill({ json: detailOf(payroll) });
+  });
+
+  await page.goto("/vendors");
+  const table = page.getByRole("table", { name: "Vendors" });
+  const payrollLink = table.getByRole("link", { name: "Ledger Payroll" });
+  await expect(payrollLink).toBeVisible();
+  await expect.poll(() => completedSessions).toBeGreaterThanOrEqual(1);
+
+  // Filter and tab updates inside the list stay settled without re-verifying the session or remounting VendorList.
+  const sessionsBeforeFilters = completedSessions;
+  const searchbox = page.getByRole("searchbox", { name: "Search vendors" });
+  await searchbox.focus();
+  await page.keyboard.type("Ledger");
+  await expect(searchbox).toHaveValue("Ledger");
+  await expect(searchbox).toBeFocused();
+  await expect(page).toHaveURL(/q=Ledger/);
+  await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
+  await expect(page).toHaveURL(/list=subprocessors/);
+  await page.getByRole("tab", { name: "All vendors", exact: true }).click();
+  await searchbox.fill("");
+  await expect(payrollLink).toBeVisible();
+  expect(completedSessions).toBe(sessionsBeforeFilters);
+
+  const headings = page.getByRole("heading", { level: 1 });
+  let detailBeforeOpen: number;
+  if (wide) {
+    const sessionsBeforePeek = completedSessions;
+    await payrollLink.click();
+    const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
+    await expect(peek).toBeVisible();
+    await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
+    await expect.poll(() => completedSessions).toBeGreaterThan(sessionsBeforePeek);
+
+    detailBeforeOpen = detailRequests;
+    holdNextSession = true;
+    await peek.getByRole("link", { name: "Open full record" }).click();
+  } else {
+    detailBeforeOpen = detailRequests;
+    holdNextSession = true;
+    await payrollLink.click();
+  }
+
+  await sessionHeld;
+  await expect(page).toHaveURL(/\/vendors\?vendor=9$/);
+  await expect(headings).toHaveCount(1);
+  await expect(headings).toHaveText(["Vendors"]);
+  expect(detailRequests).toBe(detailBeforeOpen);
+
+  releaseSession!();
+  await expect(headings).toHaveText(["Ledger Payroll"]);
+  await expect(headings).toHaveCount(1);
+  await expect.poll(() => detailRequests).toBe(detailBeforeOpen + 1);
 });
 
 test("pages with Pagination using getPageHref links and never renders Show more", async ({ page }) => {
