@@ -413,14 +413,15 @@ mod tests {
                 .is_empty()
         );
         // Checks next to a measure of the guide that do not read it: GuardDuty and the Defender
-        // plans detect threats but are no log analysis tool (3.1.8.7), a block volume snapshot or
-        // a machine image is not a database or data store (3.2.7.3), and a network named
-        // "default" says nothing of what it exposes to the internet (3.1.6.8).
+        // plans detect threats but are no log analysis tool (3.1.8.7), a block volume snapshot, a
+        // machine image or a message queue is not a database or data store (3.2.7.3), and a
+        // network named "default" says nothing of what it exposes to the internet (3.1.6.8).
         for (rule, code) in [
             ("aws-guardduty-enabled", "3.1.8.7"),
             ("azure-defender-plans-enabled", "3.1.8.7"),
             ("aws-ec2-ebs-snapshots-not-public", "3.2.7.3"),
             ("aws-ec2-no-public-amis", "3.2.7.3"),
+            ("aws-sqs-queue-policy-not-public", "3.2.7.3"),
             ("google-cloud.no-default-network", "3.1.6.8"),
         ] {
             let guide = ("tr-big-rehberi".to_owned(), code.to_owned());
