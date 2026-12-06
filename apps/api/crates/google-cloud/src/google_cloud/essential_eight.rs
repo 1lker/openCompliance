@@ -2802,6 +2802,128 @@ fn parse_cloud_logging_severity(raw: &str) -> Option<u16> {
     }
 }
 
+enum ProbeFieldValue<'a> {
+    LogName {
+        log_id: &'a str,
+        log_name_suffix: &'a str,
+    },
+    Str(&'a str),
+    Severity(u16),
+}
+
+enum ProbeField<'a> {
+    /// Explicitly present on this probe (`logName`, `resource.type`, or `jsonPayload.Channel`
+    /// when the probe carries an Ops Agent Windows Event Log channel).
+    Present(ProbeFieldValue<'a>),
+    /// Modeled `LogEntry` field whose comparison value is known (`severity`), but whose explicit
+    /// presence (`:*`) stays undecided because real entries may rely on protobuf default values.
+    Defaultable(ProbeFieldValue<'a>),
+    /// Payload field guaranteed absent on this probe (`protoPayload`, `protoPayload.<path>`, or
+    /// `jsonPayload.Channel` when `probe.channel` is `None`).
+    Missing,
+    /// Unmodeled field (`labels.*`, other `jsonPayload.*`, `resource.labels.*`), defaulted
+    /// `LogEntry` field (`httpRequest.*`, `trace`, `operation.*`, `insertId`, `textPayload`,
+    /// etc.), or malformed/undefined path.
+    Unknown,
+}
+
+// Cloud Logging query language field-path and missing-fields rules:
+// - `LogEntry` protobuf field names (`logName`, `resource.type`, `severity`, `protoPayload`,
+//   `protoPayload.*`) are case-insensitive; `jsonPayload` is a protobuf Struct whose nested keys
+//   must preserve letter case (`jsonPayload.Channel` != `jsonPayload.channel`).
+// - All comparisons on missing payload fields — including `!=`, `<`, `<=`, `>`, `>=`, `=~`, `!~`,
+//   `:`, and `:*` — fail silently (`FALSE`); only Boolean `NOT` / `-` turns `FALSE` into `TRUE`.
+// - Unmodeled fields and `LogEntry` defaulted fields stay `Unknown` so the sink reports
+//   insufficient evidence rather than passing.
+// Reference: https://cloud.google.com/logging/docs/view/logging-query-language#missing_fields
+fn lookup_probe_field<'a>(field: &str, probe: &'a LogProbe) -> ProbeField<'a> {
+    let trimmed = field.trim();
+    if let Some((prefix, rest)) = trimmed.split_once('.')
+        && prefix.eq_ignore_ascii_case("jsonpayload")
+    {
+        return if rest == "Channel" {
+            match probe.channel {
+                Some(channel) => ProbeField::Present(ProbeFieldValue::Str(channel)),
+                None => ProbeField::Missing,
+            }
+        } else {
+            ProbeField::Unknown
+        };
+    }
+
+    let field_lower = trimmed.to_ascii_lowercase();
+    match field_lower.as_str() {
+        "logname" => ProbeField::Present(ProbeFieldValue::LogName {
+            log_id: probe.log_id,
+            log_name_suffix: probe.log_name_suffix,
+        }),
+        "resource.type" => ProbeField::Present(ProbeFieldValue::Str(probe.resource_type)),
+        "severity" => ProbeField::Defaultable(ProbeFieldValue::Severity(probe.severity_level)),
+        "protopayload" => ProbeField::Missing,
+        name => match name.strip_prefix("protopayload.") {
+            Some(rest) if !rest.split('.').any(str::is_empty) && !rest.contains('*') => {
+                ProbeField::Missing
+            }
+            _ => ProbeField::Unknown,
+        },
+    }
+}
+
+fn eval_field_compare(
+    field_value: ProbeFieldValue<'_>,
+    op: FilterOp,
+    value: &str,
+    project_id: &str,
+) -> Tri {
+    match field_value {
+        ProbeFieldValue::LogName {
+            log_id,
+            log_name_suffix,
+        } => {
+            let full_log_name = format!(
+                "projects/{}/logs/{}",
+                project_id.to_ascii_lowercase(),
+                log_name_suffix
+            );
+            let decoded_full = normalize_log_id(&full_log_name);
+            let decoded_val = normalize_log_id(value);
+            let decoded_id = normalize_log_id(log_id);
+            match op {
+                FilterOp::Eq => Tri::from_bool(decoded_val == decoded_full),
+                FilterOp::Ne => Tri::from_bool(decoded_val != decoded_full),
+                FilterOp::Has => Tri::from_bool(
+                    decoded_full.contains(&decoded_val) || decoded_id.contains(&decoded_val),
+                ),
+                _ => Tri::Unknown,
+            }
+        }
+        ProbeFieldValue::Str(actual) => {
+            let val_lower = value.trim().to_ascii_lowercase();
+            let actual_lower = actual.to_ascii_lowercase();
+            match op {
+                FilterOp::Eq => Tri::from_bool(val_lower == actual_lower),
+                FilterOp::Ne => Tri::from_bool(val_lower != actual_lower),
+                FilterOp::Has => Tri::from_bool(actual_lower.contains(&val_lower)),
+                _ => Tri::Unknown,
+            }
+        }
+        ProbeFieldValue::Severity(actual) => {
+            let Some(rhs) = parse_cloud_logging_severity(value) else {
+                return Tri::Unknown;
+            };
+            match op {
+                FilterOp::Eq | FilterOp::Has => Tri::from_bool(actual == rhs),
+                FilterOp::Ne => Tri::from_bool(actual != rhs),
+                FilterOp::Ge => Tri::from_bool(actual >= rhs),
+                FilterOp::Gt => Tri::from_bool(actual > rhs),
+                FilterOp::Le => Tri::from_bool(actual <= rhs),
+                FilterOp::Lt => Tri::from_bool(actual < rhs),
+                _ => Tri::Unknown,
+            }
+        }
+    }
+}
+
 fn eval_log_filter(expr: &FilterExpr, probe: &LogProbe, project_id: &str) -> Tri {
     match expr {
         FilterExpr::And(items) => items.iter().fold(Tri::True, |acc, item| {
@@ -2815,78 +2937,13 @@ fn eval_log_filter(expr: &FilterExpr, probe: &LogProbe, project_id: &str) -> Tri
         FilterExpr::LogId(raw) => {
             Tri::from_bool(normalize_log_id(raw) == normalize_log_id(probe.log_id))
         }
-        FilterExpr::Compare { field, op, value } => {
-            let field_lower = field.trim().to_ascii_lowercase();
-            match field_lower.as_str() {
-                "logname" => {
-                    let full_log_name = format!(
-                        "projects/{}/logs/{}",
-                        project_id.to_ascii_lowercase(),
-                        probe.log_name_suffix
-                    );
-                    let decoded_full = normalize_log_id(&full_log_name);
-                    let decoded_val = normalize_log_id(value);
-                    let decoded_id = normalize_log_id(probe.log_id);
-                    match op {
-                        FilterOp::Eq => Tri::from_bool(decoded_val == decoded_full),
-                        FilterOp::Ne => Tri::from_bool(decoded_val != decoded_full),
-                        FilterOp::Has => Tri::from_bool(
-                            decoded_full.contains(&decoded_val)
-                                || decoded_id.contains(&decoded_val),
-                        ),
-                        _ => Tri::Unknown,
-                    }
-                }
-                "resource.type" => {
-                    let val_lower = value.trim().to_ascii_lowercase();
-                    match op {
-                        FilterOp::Eq => Tri::from_bool(val_lower == probe.resource_type),
-                        FilterOp::Ne => Tri::from_bool(val_lower != probe.resource_type),
-                        FilterOp::Has => Tri::from_bool(probe.resource_type.contains(&val_lower)),
-                        _ => Tri::Unknown,
-                    }
-                }
-                "jsonpayload.channel" => {
-                    let val_lower = value.trim().to_ascii_lowercase();
-                    match probe.channel {
-                        Some(channel) => {
-                            let ch_lower = channel.to_ascii_lowercase();
-                            match op {
-                                FilterOp::Eq => Tri::from_bool(val_lower == ch_lower),
-                                FilterOp::Ne => Tri::from_bool(val_lower != ch_lower),
-                                FilterOp::Has => Tri::from_bool(ch_lower.contains(&val_lower)),
-                                _ => Tri::Unknown,
-                            }
-                        }
-                        None => match op {
-                            FilterOp::Eq | FilterOp::Has => Tri::False,
-                            FilterOp::Ne => Tri::True,
-                            _ => Tri::Unknown,
-                        },
-                    }
-                }
-                "severity" => {
-                    let Some(rhs) = parse_cloud_logging_severity(value) else {
-                        return Tri::Unknown;
-                    };
-                    match op {
-                        FilterOp::Eq | FilterOp::Has => Tri::from_bool(probe.severity_level == rhs),
-                        FilterOp::Ne => Tri::from_bool(probe.severity_level != rhs),
-                        FilterOp::Ge => Tri::from_bool(probe.severity_level >= rhs),
-                        FilterOp::Gt => Tri::from_bool(probe.severity_level > rhs),
-                        FilterOp::Le => Tri::from_bool(probe.severity_level <= rhs),
-                        FilterOp::Lt => Tri::from_bool(probe.severity_level < rhs),
-                        _ => Tri::Unknown,
-                    }
-                }
-                name if name == "protopayload" || name.starts_with("protopayload.") => match op {
-                    FilterOp::Eq | FilterOp::Has => Tri::False,
-                    FilterOp::Ne => Tri::True,
-                    _ => Tri::Unknown,
-                },
-                _ => Tri::Unknown,
+        FilterExpr::Compare { field, op, value } => match lookup_probe_field(field, probe) {
+            ProbeField::Present(field_value) | ProbeField::Defaultable(field_value) => {
+                eval_field_compare(field_value, *op, value, project_id)
             }
-        }
+            ProbeField::Missing => Tri::False,
+            ProbeField::Unknown => Tri::Unknown,
+        },
     }
 }
 
@@ -2901,30 +2958,16 @@ fn is_required_sink(sink: &Value) -> bool {
 enum SinkAppControlStatus {
     Routes,
     DoesNotRoute,
-    UndecidableExclusion,
+    Undecidable,
 }
 
 enum ParsedSinkFilter {
     MatchAll,
     Expr(FilterExpr),
-}
-
-impl ParsedSinkFilter {
-    fn eval(&self, probe: &LogProbe, project_id: &str) -> Tri {
-        match self {
-            Self::MatchAll => Tri::True,
-            Self::Expr(expr) => eval_log_filter(expr, probe, project_id),
-        }
-    }
-}
-
-enum ParsedSinkExclusion {
-    MatchAll,
-    Expr(FilterExpr),
     Unparseable,
 }
 
-impl ParsedSinkExclusion {
+impl ParsedSinkFilter {
     fn eval(&self, probe: &LogProbe, project_id: &str) -> Tri {
         match self {
             Self::MatchAll => Tri::True,
@@ -2934,7 +2977,7 @@ impl ParsedSinkExclusion {
     }
 }
 
-fn parse_active_sink_exclusions(sink: &Value) -> Vec<ParsedSinkExclusion> {
+fn parse_active_sink_exclusions(sink: &Value) -> Vec<ParsedSinkFilter> {
     let Some(raw_exclusions) = sink.get("exclusions") else {
         return Vec::new();
     };
@@ -2942,22 +2985,22 @@ fn parse_active_sink_exclusions(sink: &Value) -> Vec<ParsedSinkExclusion> {
         return Vec::new();
     }
     let Some(items) = raw_exclusions.as_array() else {
-        return vec![ParsedSinkExclusion::Unparseable];
+        return vec![ParsedSinkFilter::Unparseable];
     };
     items
         .iter()
         .filter(|exclusion| exclusion["disabled"] != Value::Bool(true))
         .map(|exclusion| {
             let Some(filter) = exclusion["filter"].as_str() else {
-                return ParsedSinkExclusion::Unparseable;
+                return ParsedSinkFilter::Unparseable;
             };
             let trimmed = filter.trim();
             if trimmed.is_empty() {
-                return ParsedSinkExclusion::MatchAll;
+                return ParsedSinkFilter::MatchAll;
             }
             match parse_log_filter(trimmed) {
-                Some(expr) => ParsedSinkExclusion::Expr(expr),
-                None => ParsedSinkExclusion::Unparseable,
+                Some(expr) => ParsedSinkFilter::Expr(expr),
+                None => ParsedSinkFilter::Unparseable,
             }
         })
         .collect()
@@ -2985,31 +3028,29 @@ fn evaluate_sink_app_control(sink: &Value, project_id: &str) -> SinkAppControlSt
             } else {
                 match parse_log_filter(trimmed) {
                     Some(expr) => ParsedSinkFilter::Expr(expr),
-                    None => return SinkAppControlStatus::DoesNotRoute,
+                    None => ParsedSinkFilter::Unparseable,
                 }
             }
         }
-        Some(_) => return SinkAppControlStatus::DoesNotRoute,
+        Some(_) => ParsedSinkFilter::Unparseable,
     };
 
     let exclusions = parse_active_sink_exclusions(sink);
-    let mut saw_undecidable_exclusion = false;
+    let mut saw_undecidable = false;
     for probe in APP_CONTROL_PROBES {
-        if inclusion.eval(probe, project_id) != Tri::True {
-            continue;
-        }
+        let included = inclusion.eval(probe, project_id);
         let excluded = exclusions.iter().fold(Tri::False, |acc, exclusion| {
             acc.or(exclusion.eval(probe, project_id))
         });
-        match excluded {
-            Tri::False => return SinkAppControlStatus::Routes,
-            Tri::True => {}
-            Tri::Unknown => saw_undecidable_exclusion = true,
+        match included.and(excluded.not()) {
+            Tri::True => return SinkAppControlStatus::Routes,
+            Tri::False => {}
+            Tri::Unknown => saw_undecidable = true,
         }
     }
 
-    if saw_undecidable_exclusion {
-        SinkAppControlStatus::UndecidableExclusion
+    if saw_undecidable {
+        SinkAppControlStatus::Undecidable
     } else {
         SinkAppControlStatus::DoesNotRoute
     }
@@ -3110,7 +3151,7 @@ fn cloud_logging_app_control_events(
         for sink in listed(&snapshot.logging_sinks) {
             match evaluate_sink_app_control(sink, &snapshot.project.id) {
                 SinkAppControlStatus::Routes => active_sinks += 1,
-                SinkAppControlStatus::UndecidableExclusion => {
+                SinkAppControlStatus::Undecidable => {
                     undecidable_sinks.push(sink_display_name(sink));
                 }
                 SinkAppControlStatus::DoesNotRoute => {}
@@ -3129,10 +3170,10 @@ fn cloud_logging_app_control_events(
                 undecided = true;
                 for (index, sink_name) in undecidable_sinks.into_iter().enumerate() {
                     facts.push(Fact {
-                        key: format!("undecidable-app-control-sink-exclusion-{index}"),
-                        label: "Log sink exclusion could not be evaluated",
+                        key: format!("undecidable-app-control-sink-{index}"),
+                        label: "Log sink filter could not be evaluated",
                         detail: format!(
-                            "Cloud Logging sink {sink_name} includes application control logs, but one or more active exclusions could not be parsed or decided (ISM-1660)."
+                            "Cloud Logging sink {sink_name} filter or active exclusions could not be parsed or decided for application control logs (ISM-1660)."
                         ),
                         source: LOGGING_SOURCE,
                     });
