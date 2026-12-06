@@ -397,8 +397,9 @@ async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Respon
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut resource = user_resource(&directory, &id, user);
-    // A single account read asks for no organizational unit or sign-in time.
+    // A single account read asks for no organizational unit, sign-in time or aliases.
     resource.as_object_mut().unwrap().remove("orgUnitPath");
     resource.as_object_mut().unwrap().remove("lastLoginTime");
+    resource.as_object_mut().unwrap().remove("aliases");
     Json(resource).into_response()
 }
