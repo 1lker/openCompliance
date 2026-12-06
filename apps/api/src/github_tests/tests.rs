@@ -108,6 +108,12 @@ fn facts(
             default_setup: Ok(true),
             analyses: None,
         },
+        alerts: crate::github_tests::alerts::OpenAlerts {
+            dependabot: Some(Ok(Vec::new())),
+            code_scanning: Some(Ok(Vec::new())),
+            secret_scanning: Some(Ok(Vec::new())),
+        },
+        visibility: Some("private".to_owned()),
     }
 }
 
@@ -707,7 +713,11 @@ fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept(
 #[test]
 fn every_rule_is_in_the_shipped_catalog_and_mapped_to_a_starter_control() {
     let library = crate::control_register::starter_controls::library::require_valid().unwrap();
-    for rule in REPOSITORY_RULES.iter().chain(&rules::ORGANIZATION_RULES) {
+    for rule in REPOSITORY_RULES
+        .iter()
+        .chain(&rules::JUDGED_RULES)
+        .chain(&rules::ORGANIZATION_RULES)
+    {
         let entry = test_catalog::rule_of(rule.version).expect("the rule is shipped");
         assert!(
             entry.starter_entries(library).next().is_some(),
@@ -788,6 +798,14 @@ struct GitHub {
     /// The endpoints that are never answered (`members`, `outside_collaborators` and
     /// `access_tokens`), so a read of one runs into its time limit.
     stalled: BTreeSet<&'static str>,
+    /// The open alerts each listing returns; Dependabot's two to a page, by cursor.
+    dependabot_open: Vec<Value>,
+    code_scanning_open: Vec<Value>,
+    secret_open: Vec<Value>,
+    /// Whether the Dependabot listing's next link names a page number instead of a cursor.
+    broken_cursor: bool,
+    /// The repository's `visibility`.
+    visibility: &'static str,
 }
 
 #[derive(Clone)]
@@ -831,6 +849,7 @@ impl Synthetic {
                 (12, "jonas-weber", "enabled"),
             ],
             accounts_per_page: 2,
+            visibility: "private",
             ..GitHub::default()
         })))
     }
@@ -868,6 +887,18 @@ impl Synthetic {
             .route(
                 "/repos/{owner}/{name}/code-scanning/analyses",
                 get(code_scanning_analyses),
+            )
+            .route(
+                "/repos/{owner}/{name}/dependabot/alerts",
+                get(dependabot_alerts),
+            )
+            .route(
+                "/repos/{owner}/{name}/code-scanning/alerts",
+                get(code_scanning_alerts),
+            )
+            .route(
+                "/repos/{owner}/{name}/secret-scanning/alerts",
+                get(secret_scanning_alerts),
             )
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
@@ -935,11 +966,13 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
     if id != REPOSITORY {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let security_and_analysis = source.with(|github| github.security_and_analysis.clone());
+    let (security_and_analysis, visibility) =
+        source.with(|github| (github.security_and_analysis.clone(), github.visibility));
     Json(json!({
         "id": REPOSITORY,
         "name": "payments-api",
         "full_name": "northwind/payments-api",
+        "visibility": visibility,
         "owner": {"login": "northwind"},
         "default_branch": "main",
         "security_and_analysis": security_and_analysis
@@ -1085,6 +1118,80 @@ async fn code_scanning_analyses(
         )
         .into_response(),
     }
+}
+
+/// The repository's open Dependabot alerts, two to a page, paged by the `after` cursor.
+async fn dependabot_alerts(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let state = query.get("state").cloned().unwrap_or_default();
+    let after = query.get("after").cloned().unwrap_or_default();
+    let path =
+        format!("/repos/northwind/payments-api/dependabot/alerts?state={state}&after={after}");
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
+        return refused;
+    }
+    let (alerts, broken) =
+        source.with(|github| (github.dependabot_open.clone(), github.broken_cursor));
+    let start: usize = after
+        .strip_prefix('c')
+        .and_then(|start| start.parse().ok())
+        .unwrap_or(0);
+    let items: Vec<Value> = alerts.iter().skip(start).take(2).cloned().collect();
+    let mut response = Json(items).into_response();
+    if start + 2 < alerts.len() {
+        let host = headers[header::HOST].to_str().unwrap().to_owned();
+        let next = if broken {
+            format!("page={}", start / 2 + 2)
+        } else {
+            format!("after=c{}", start + 2)
+        };
+        let link = format!(
+            "<http://{host}/repositories/{REPOSITORY}/dependabot/alerts?per_page=100&{next}>; rel=\"next\""
+        );
+        response
+            .headers_mut()
+            .insert(header::LINK, link.parse().unwrap());
+    }
+    response
+}
+
+async fn code_scanning_alerts(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    let state = query.get("state").cloned().unwrap_or_default();
+    let path = format!("/repos/northwind/payments-api/code-scanning/alerts?state={state}");
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    if let Some(refused) = not_accessible(&source, "security_events") {
+        return refused;
+    }
+    Json(source.with(|github| github.code_scanning_open.clone())).into_response()
+}
+
+async fn secret_scanning_alerts(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    let state = query.get("state").cloned().unwrap_or_default();
+    let hidden = query.get("hide_secret").cloned().unwrap_or_default();
+    let path = format!(
+        "/repos/northwind/payments-api/secret-scanning/alerts?state={state}&hide_secret={hidden}"
+    );
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    if let Some(refused) = not_accessible(&source, "secret_scanning_alerts") {
+        return refused;
+    }
+    Json(source.with(|github| github.secret_open.clone())).into_response()
 }
 
 /// GitHub's answer to a read whose permission the token does not carry.
@@ -1233,6 +1340,18 @@ const ALL: [&str; 6] = [
     ORGANIZATION_ADMINISTRATION,
     MEMBERS,
     SECURITY_EVENTS,
+];
+
+/// Every permission the GitHub rules read with, the alert listings' included.
+const EVERY: [&str; 8] = [
+    "metadata",
+    ADMINISTRATION,
+    CONTENTS,
+    ORGANIZATION_ADMINISTRATION,
+    MEMBERS,
+    SECURITY_EVENTS,
+    rules::VULNERABILITY_ALERTS,
+    rules::SECRET_SCANNING_ALERTS,
 ];
 
 async fn read(
@@ -2101,7 +2220,10 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     let repository = &report["repositories"][0];
     assert_eq!(repository["targetId"], REPOSITORY.to_string());
     let outcomes = outcome_by_rule(repository);
-    assert_eq!(outcomes.len(), REPOSITORY_RULES.len());
+    assert_eq!(
+        outcomes.len(),
+        REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()
+    );
     assert_eq!(outcomes["github.production-branch-protected"], "passed");
     assert_eq!(
         outcomes["github.dependabot-alerts-enabled"],
@@ -2124,7 +2246,10 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     .unwrap();
     assert_eq!(
         checks,
-        i64::try_from(REPOSITORY_RULES.len() + rules::ORGANIZATION_RULES.len()).unwrap()
+        i64::try_from(
+            REPOSITORY_RULES.len() + rules::JUDGED_RULES.len() + rules::ORGANIZATION_RULES.len()
+        )
+        .unwrap()
     );
 
     // Once the owner accepts the permission, the next run reads the settings.
@@ -2132,7 +2257,13 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         github
             .accepted
             .insert(ADMINISTRATION.to_owned(), "read".to_owned());
-        for permission in [ORGANIZATION_ADMINISTRATION, MEMBERS, SECURITY_EVENTS] {
+        for permission in [
+            ORGANIZATION_ADMINISTRATION,
+            MEMBERS,
+            SECURITY_EVENTS,
+            rules::VULNERABILITY_ALERTS,
+            rules::SECRET_SCANNING_ALERTS,
+        ] {
             github
                 .accepted
                 .insert(permission.to_owned(), "read".to_owned());
@@ -2155,7 +2286,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offline() {
-    let source = Synthetic::new(&ALL);
+    let source = Synthetic::new(&EVERY);
     source.with(|github| {
         github.members[1].2 = "disabled";
         github.default_setup = "not-configured";
@@ -2256,7 +2387,7 @@ async fn a_scheduled_job_runs_the_settings_tests_for_each_selected_repository() 
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(
         outcome_by_rule(&report["repositories"][0]).len(),
-        REPOSITORY_RULES.len(),
+        REPOSITORY_RULES.len() + rules::JUDGED_RULES.len(),
         "{report}"
     );
     assert_eq!(
@@ -2445,8 +2576,11 @@ async fn selected_repository_targets_use_the_immutable_id() {
     let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     let connection =
         Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
-    let results = run::collect(&connection, &[selected]).await;
-    assert_eq!(results.len(), REPOSITORY_RULES.len());
+    let results = run::collect(&connection, &[selected], &run::RunSettings::defaults()).await;
+    assert_eq!(
+        results.len(),
+        REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()
+    );
     for result in &results {
         assert_eq!(result.collection().target.id, REPOSITORY.to_string());
         assert_eq!(result.collection().target.name, "northwind/payments-api");
@@ -2959,3 +3093,6 @@ async fn a_run_disconnected_while_github_was_read_records_nothing() {
     assert_eq!(recorded, 0);
     test.server.abort();
 }
+
+mod alerts;
+mod visibility;

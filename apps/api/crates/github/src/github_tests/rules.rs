@@ -1,5 +1,6 @@
 //! The GitHub settings rules: their identity, the permissions each needs and their catalog text.
 
+use super::{alerts, visibility};
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
     connector_contract::{Provider, RuleIdentity, portable::Judge},
@@ -15,11 +16,22 @@ pub const CONTENTS: &str = "contents";
 pub const ORGANIZATION_ADMINISTRATION: &str = "organization_administration";
 /// Organization "Members": the organization's members and outside collaborators.
 pub const MEMBERS: &str = "members";
-/// Repository "Code scanning alerts": the code scanning analyses.
+/// Repository "Code scanning alerts": the code scanning analyses and alerts.
 pub const SECURITY_EVENTS: &str = "security_events";
+/// Repository "Dependabot alerts": the repository's Dependabot alerts.
+pub const VULNERABILITY_ALERTS: &str = "vulnerability_alerts";
+/// Repository "Secret scanning alerts": the repository's secret scanning alerts.
+pub const SECRET_SCANNING_ALERTS: &str = "secret_scanning_alerts";
 
 /// Repository permissions a repository token asks for, when the installation has accepted them.
-pub const REPOSITORY_PERMISSIONS: [&str; 4] = [METADATA, ADMINISTRATION, CONTENTS, SECURITY_EVENTS];
+pub const REPOSITORY_PERMISSIONS: [&str; 6] = [
+    METADATA,
+    ADMINISTRATION,
+    CONTENTS,
+    SECURITY_EVENTS,
+    VULNERABILITY_ALERTS,
+    SECRET_SCANNING_ALERTS,
+];
 
 const fn rule(
     id: &'static str,
@@ -144,6 +156,95 @@ pub const COLLABORATORS_TWO_FACTOR: RuleIdentity = rule(
     "No outside collaborator of the organization is without two-factor authentication or relies only on an insecure method.",
 );
 
+pub const DEPENDABOT_CRITICAL: RuleIdentity = rule(
+    "github.dependabot-critical-within-sla",
+    "github.dependabot-critical-within-sla@1",
+    &[
+        "metadata:read",
+        "administration:read",
+        "vulnerability_alerts:read",
+    ],
+    "Critical Dependabot alerts fixed in time",
+    "No critical Dependabot alert stays open longer than the days the operator set.",
+);
+
+pub const DEPENDABOT_HIGH: RuleIdentity = rule(
+    "github.dependabot-high-within-sla",
+    "github.dependabot-high-within-sla@1",
+    &[
+        "metadata:read",
+        "administration:read",
+        "vulnerability_alerts:read",
+    ],
+    "High Dependabot alerts fixed in time",
+    "No high severity Dependabot alert stays open longer than the days the operator set.",
+);
+
+pub const DEPENDABOT_MEDIUM_LOW: RuleIdentity = rule(
+    "github.dependabot-medium-low-within-sla",
+    "github.dependabot-medium-low-within-sla@1",
+    &[
+        "metadata:read",
+        "administration:read",
+        "vulnerability_alerts:read",
+    ],
+    "Medium and low Dependabot alerts fixed in time",
+    "No medium or low severity Dependabot alert stays open longer than the days the operator set for its severity.",
+);
+
+pub const CODE_SCANNING_CRITICAL_HIGH: RuleIdentity = rule(
+    "github.code-scanning-critical-high-within-sla",
+    "github.code-scanning-critical-high-within-sla@1",
+    &[
+        "metadata:read",
+        "administration:read",
+        "security_events:read",
+    ],
+    "Critical and high code scanning alerts fixed in time",
+    "No code scanning alert of critical or high security severity stays open longer than the days the operator set.",
+);
+
+pub const SECRET_ALERTS_RESOLVED: RuleIdentity = rule(
+    "github.secret-alerts-resolved",
+    "github.secret-alerts-resolved@1",
+    &[
+        "metadata:read",
+        "administration:read",
+        "secret_scanning_alerts:read",
+    ],
+    "Secret scanning alerts resolved in time",
+    "No secret scanning alert stays open longer than the days the operator set.",
+);
+
+pub const REPOSITORY_VISIBILITY: RuleIdentity = rule(
+    "github.repository-visibility-approved",
+    "github.repository-visibility-approved@1",
+    &["metadata:read"],
+    "Public repositories approved",
+    "Every selected repository that is public is on the operator's list of repositories approved to be public.",
+);
+
+/// Rules that judge each selected repository's open alerts against the days the operator set,
+/// in the order the screen lists them, after [`REPOSITORY_RULES`].
+pub const ALERT_RULES: [RuleIdentity; 5] = [
+    DEPENDABOT_CRITICAL,
+    DEPENDABOT_HIGH,
+    DEPENDABOT_MEDIUM_LOW,
+    CODE_SCANNING_CRITICAL_HIGH,
+    SECRET_ALERTS_RESOLVED,
+];
+
+/// Rules that run once per selected repository and judge with the operator's settings, in the
+/// order the screen lists them, after [`REPOSITORY_RULES`].
+pub const JUDGED_RULES: [RuleIdentity; 6] = [
+    DEPENDABOT_CRITICAL,
+    DEPENDABOT_HIGH,
+    DEPENDABOT_MEDIUM_LOW,
+    CODE_SCANNING_CRITICAL_HIGH,
+    SECRET_ALERTS_RESOLVED,
+    REPOSITORY_VISIBILITY,
+];
+
 /// Rules that run once per selected repository, in the order the screen lists them.
 pub const REPOSITORY_RULES: [RuleIdentity; 9] = [
     BRANCH_PROTECTED,
@@ -166,7 +267,9 @@ pub const ORGANIZATION_RULES: [RuleIdentity; 3] = [
 
 const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in full, for example because the GitHub App has not been granted Members (read), GitHub refused a filter it shows only to organization owners, limited requests, or a page did not arrive; or the listings disagree: a filtered listing returned every account the unfiltered listing did, because a filter GitHub ignored cannot be told from a real answer, or a filtered listing named an account the unfiltered listing did not, because the organization changed while it was read.";
 
-pub const CATALOG: [CatalogRule; 12] = [
+const ALERTS_INSUFFICIENT: &str = "The feature is off or not available on the plan, so an empty list proves nothing; whether it is on, or the open alerts, could not be read in full, for example because the GitHub App has not been granted the permission named, GitHub limited requests or a page did not arrive; or alerts of the judged severity are open and the days for them are not set.";
+
+pub const CATALOG: [CatalogRule; 18] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -311,10 +414,96 @@ pub const CATALOG: [CatalogRule; 12] = [
             insufficient_when: TWO_FACTOR_ACCOUNTS_INSUFFICIENT,
         }],
     },
+    CatalogRule {
+        rule: DEPENDABOT_CRITICAL,
+        resource_scope: "Every repository selected for the GitHub connection.",
+        how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each critical Dependabot alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
+        versions: &[RuleVersion {
+            version: DEPENDABOT_CRITICAL.version,
+            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each critical alert is aged from when GitHub opened it to the end of the run.",
+            passes_when: "Dependabot alerts are on, every open alert was listed, and no critical alert is open longer than the days set. With no critical alert open the test passes even while the days are not set.",
+            fails_when: "Every open alert was listed and a critical alert has been open longer than the days set.",
+            insufficient_when: ALERTS_INSUFFICIENT,
+        }],
+    },
+    CatalogRule {
+        rule: DEPENDABOT_HIGH,
+        resource_scope: "Every repository selected for the GitHub connection.",
+        how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each high severity Dependabot alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
+        versions: &[RuleVersion {
+            version: DEPENDABOT_HIGH.version,
+            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each high severity alert is aged from when GitHub opened it to the end of the run.",
+            passes_when: "Dependabot alerts are on, every open alert was listed, and no high severity alert is open longer than the days set. With no high severity alert open the test passes even while the days are not set.",
+            fails_when: "Every open alert was listed and a high severity alert has been open longer than the days set.",
+            insufficient_when: ALERTS_INSUFFICIENT,
+        }],
+    },
+    CatalogRule {
+        rule: DEPENDABOT_MEDIUM_LOW,
+        resource_scope: "Every repository selected for the GitHub connection.",
+        how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each medium or low severity Dependabot alert open longer than the days set for its severity. Set the days for each severity on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
+        versions: &[RuleVersion {
+            version: DEPENDABOT_MEDIUM_LOW.version,
+            checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each medium alert is judged with the days set for medium alerts and each low alert with the days set for low alerts, aged from when GitHub opened it to the end of the run.",
+            passes_when: "Dependabot alerts are on, every open alert was listed, and no medium or low alert is open longer than the days set for its severity. A severity with no open alert passes even while its days are not set.",
+            fails_when: "Every open alert was listed and a medium or low alert has been open longer than the days set for its severity.",
+            insufficient_when: ALERTS_INSUFFICIENT,
+        }],
+    },
+    CatalogRule {
+        rule: CODE_SCANNING_CRITICAL_HIGH,
+        resource_scope: "The default branch of every repository selected for the GitHub connection.",
+        how_to_fix: "Fix the code, or dismiss the alert with a reason, for each code scanning alert of critical or high security severity open longer than the days set. Set the days on this test's page. When evidence is insufficient, set up code scanning and accept the Administration (read) and Code scanning alerts (read) permissions for the GitHub App; on private and internal repositories code scanning also needs GitHub Code Security.",
+        versions: &[RuleVersion {
+            version: CODE_SCANNING_CRITICAL_HIGH.version,
+            checks: "Whether code scanning runs on the default branch, as the Code scanning on test reads it, and every open code scanning alert of the repository, listed through every page with Code scanning alerts (read). Each alert whose rule has a critical or high security severity is aged from when GitHub opened it to the end of the run.",
+            passes_when: "Code scanning runs, every open alert was listed, and no critical or high alert is open longer than the days set. With no such alert open the test passes even while the days are not set.",
+            fails_when: "Every open alert was listed and a critical or high alert has been open longer than the days set.",
+            insufficient_when: ALERTS_INSUFFICIENT,
+        }],
+    },
+    CatalogRule {
+        rule: SECRET_ALERTS_RESOLVED,
+        resource_scope: "Every repository selected for the GitHub connection.",
+        how_to_fix: "Revoke and rotate the exposed secret, then close the alert, for each secret scanning alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on secret scanning and accept the Administration (read) and Secret scanning alerts (read) permissions for the GitHub App.",
+        versions: &[RuleVersion {
+            version: SECRET_ALERTS_RESOLVED.version,
+            checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record keeps each alert's number, secret type and opening time, never the secret.",
+            passes_when: "Secret scanning is on, every open alert was listed, and no alert is open longer than the days set. With no alert open the test passes even while the days are not set.",
+            fails_when: "Every open alert was listed and an alert has been open longer than the days set.",
+            insufficient_when: ALERTS_INSUFFICIENT,
+        }],
+    },
+    CatalogRule {
+        rule: REPOSITORY_VISIBILITY,
+        resource_scope: "Every repository selected for the GitHub connection.",
+        how_to_fix: "Make the repository private or internal in its settings, or, when it is meant to be public, add its full name to the approved public repositories on this test's page.",
+        versions: &[RuleVersion {
+            version: REPOSITORY_VISIBILITY.version,
+            checks: "The repository's visibility as GitHub shows it, read with Metadata (read), and, for a public repository, whether its full name is on the approved public repositories set on this test's page. Names are compared without regard to case.",
+            passes_when: "The repository is private or internal, or it is public and on the approved list. A repository that is not public passes even while the list is not set.",
+            fails_when: "The repository is public and the approved list, set or confirmed empty, does not name it.",
+            insufficient_when: "GitHub did not show the repository or its visibility, or the repository is public and the approved list is not set.",
+        }],
+    },
 ];
 
 /// The settings the GitHub rules judge with, by rule.
-pub const PARAMETERS: [RuleParameters; 0] = [];
+pub const PARAMETERS: [RuleParameters; 6] = [
+    alerts::PARAMETERS[0],
+    alerts::PARAMETERS[1],
+    alerts::PARAMETERS[2],
+    alerts::PARAMETERS[3],
+    alerts::PARAMETERS[4],
+    visibility::PARAMETERS,
+];
 
 /// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
-pub const JUDGES: [Judge; 0] = [];
+pub const JUDGES: [Judge; 6] = [
+    alerts::JUDGES[0],
+    alerts::JUDGES[1],
+    alerts::JUDGES[2],
+    alerts::JUDGES[3],
+    alerts::JUDGES[4],
+    visibility::JUDGE,
+];

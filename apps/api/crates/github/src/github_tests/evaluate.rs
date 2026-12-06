@@ -56,6 +56,10 @@ pub struct RepositoryFacts {
     pub secret_scanning: Source<(Option<String>, Option<String>)>,
     /// Code scanning on the default branch.
     pub code_scanning: CodeScanning,
+    /// The open Dependabot, code scanning and secret scanning alerts.
+    pub alerts: super::alerts::OpenAlerts,
+    /// `public`, `private` or `internal`, as GitHub shows it; `None` when it does not.
+    pub visibility: Option<String>,
 }
 
 /// What was read about code scanning on a repository's default branch.

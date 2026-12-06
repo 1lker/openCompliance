@@ -240,18 +240,22 @@ fn settings_recorded(settings: &[Setting]) -> bool {
             .all(|setting| !setting.key.is_empty() && !setting.label.is_empty())
 }
 
-/// Whether the export of `result` for `workspace_id`, as `POST /api/checks/{id}/connector-record`
-/// builds it once the result is recorded, stays within the size [`verify`] reads.
+/// The export of `result` for `workspace_id`, as `POST /api/checks/{id}/connector-record` builds
+/// it once the result is recorded.
+pub fn export(workspace_id: &str, result: &CheckResult) -> Result<Bundle, serde_json::Error> {
+    Ok(Bundle {
+        format: FORMAT.into(),
+        workspace_id: workspace_id.to_owned(),
+        check_id: result.check_id()?,
+        record: result.document()?,
+    })
+}
+
+/// Whether the export of `result` for `workspace_id` stays within the size [`verify`] reads.
 pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
-    let bundle = || -> Result<Vec<u8>, serde_json::Error> {
-        serde_json::to_vec(&Bundle {
-            format: FORMAT.into(),
-            workspace_id: workspace_id.to_owned(),
-            check_id: result.check_id()?,
-            record: result.document()?,
-        })
-    };
-    bundle().is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
+    export(workspace_id, result)
+        .and_then(|bundle| serde_json::to_vec(&bundle))
+        .is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
 }
 
 /// Verifies a downloaded export against the digest the server returned with it; `rules` are

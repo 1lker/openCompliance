@@ -7,13 +7,17 @@ use std::{num::NonZeroU64, time::Duration};
 use chrono::{DateTime, Utc};
 use sqlx::{Connection as _, PgConnection};
 
+use crate::test_settings::{self, Settings};
+
 use super::{
+    alerts::{self, AlertSettings},
     collect,
     evaluate::{self, AccountKind, Evaluation, Gap},
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
     },
+    visibility,
 };
 use crate::{
     connector_contract::{
@@ -121,10 +125,42 @@ pub fn result(
     keeping(fitting)
 }
 
-/// Every result of one run, ready to record.
+/// The values the rules that judge with the operator's settings use in one run.
+#[derive(Clone, Debug)]
+pub struct RunSettings {
+    pub alerts: AlertSettings,
+    pub visibility: Settings,
+}
+
+impl RunSettings {
+    /// Every parameter unset, as in a workspace that set nothing.
+    pub fn defaults() -> Self {
+        Self {
+            alerts: AlertSettings::defaults(),
+            visibility: Settings::defaults(visibility::PARAMETERS.parameters),
+        }
+    }
+
+    /// The values as they stand now in `workspace`. A run reads them once and records them in
+    /// each result, so a change applies from the next run only.
+    pub async fn resolve(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            alerts: AlertSettings::resolve(&mut *connection, workspace).await?,
+            visibility: test_settings::resolve(connection, workspace, &visibility::PARAMETERS)
+                .await?,
+        })
+    }
+}
+
+/// Every result of one run, ready to record. The rules that judge with the operator's settings
+/// use `settings`, which the run read before it started and each of their results records.
 pub async fn collect(
     connection: &Connection,
     repositories: &[SelectedRepository],
+    settings: &RunSettings,
 ) -> Vec<CheckResult> {
     let started_at = Utc::now();
     let transport = connection.transport();
@@ -168,6 +204,23 @@ pub async fn collect(
                 finished_at,
             ));
         }
+        let read = facts.as_ref().map_err(|gap| *gap);
+        results.extend(alerts::results(
+            workspace,
+            &target,
+            read,
+            &settings.alerts,
+            started_at,
+            finished_at,
+        ));
+        results.push(visibility::result(
+            workspace,
+            target.clone(),
+            read,
+            &settings.visibility,
+            started_at,
+            finished_at,
+        ));
     }
     if let Ok((credentials, installation)) = &described
         && installation.organization

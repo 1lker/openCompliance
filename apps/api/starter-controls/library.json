@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 13,
+  "version": 14,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -584,6 +584,9 @@
       "scope": "Source code repositories and build pipelines.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.repository-visibility-approved@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -882,7 +885,11 @@
       "connectorTests": [
         "azure-defender-plans-enabled@1",
         "github.dependabot-alerts-enabled@1",
-        "github.code-scanning-enabled@1"
+        "github.code-scanning-enabled@1",
+        "github.dependabot-critical-within-sla@1",
+        "github.dependabot-high-within-sla@1",
+        "github.dependabot-medium-low-within-sla@1",
+        "github.code-scanning-critical-high-within-sla@1"
       ],
       "mappings": [
         {
@@ -1102,6 +1109,7 @@
         "google-cloud.bucket-not-public@1",
         "azure-storage-no-public-blob-access@1",
         "github.secret-scanning-enabled@1",
+        "github.secret-alerts-resolved@1",
         "aws-s3-account-public-access-block@1",
         "aws-access-analyzer-enabled@1",
         "aws-ec2-ebs-snapshots-not-public@1",
