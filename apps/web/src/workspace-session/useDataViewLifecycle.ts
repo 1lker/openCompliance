@@ -37,6 +37,7 @@ export function useDataViewLifecycle({
   clearReviewScope,
   discardScope,
   onFailure,
+  onRefused,
   onInvalidEvidenceCursor,
   landAfterSignIn,
   setAccess,
@@ -71,6 +72,8 @@ export function useDataViewLifecycle({
   clearReviewScope: () => void;
   discardScope: (state: WorkspaceState) => void;
   onFailure: (error: unknown) => void;
+  /** Called when the server refuses this view's read while the session is confirmed: the session stays. */
+  onRefused: (confirmed: WorkspaceAccess) => void;
   /** Called when the server refuses the page cursor in the Evidence URL; the caller drops it from the URL. */
   onInvalidEvidenceCursor: () => void;
   /** Called with the session just read after a code sign-in; true when it opened the role's start screen instead. */
@@ -160,7 +163,14 @@ export function useDataViewLifecycle({
       settleInFlight();
       if (isSuperseded()) return;
       const failure = accessFailure(error);
-      if (failure.kind === "sign_in" || failure.kind === "denied") {
+      const confirmed = accessRef.current ?? admittedForLoad;
+      if (failure.kind === "denied" && confirmed) {
+        if (!accessRef.current) setAccess(confirmed);
+        setSessionResolved(true);
+        setVerifiedNavRevision((current) => Math.max(current, startedNav));
+        setState((current) => current.kind === "loading" ? { kind: "session_ready", loadedAt: new Date().toISOString() } : current);
+        onRefused(confirmed);
+      } else if (failure.kind === "sign_in" || failure.kind === "denied") {
         discardScope(failure);
       } else if (pendingSessionDenialRef.current) {
         const pending = pendingSessionDenialRef.current;
@@ -185,6 +195,8 @@ export function useDataViewLifecycle({
       }
     };
 
+    let admittedForLoad: WorkspaceAccess | undefined;
+
     async function loadData() {
       const known = accessRef.current;
       // A participant has no checks to read, so for them, as before the first read, the session answers for the view.
@@ -197,6 +209,7 @@ export function useDataViewLifecycle({
           if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
         }
         if (isSuperseded()) return;
+        admittedForLoad = admitted;
         if (admitted && (
           landAfterSignIn(admitted, attempt)
           || admitted.role === "participant"
@@ -278,6 +291,7 @@ export function useDataViewLifecycle({
     latestStartedDataSeqRef,
     minGateDataSeqRef,
     onInvalidEvidenceCursor,
+    onRefused,
     pendingSessionDenialRef,
     landAfterSignIn,
     resetScopeWatermarks,

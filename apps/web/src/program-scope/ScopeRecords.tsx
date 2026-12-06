@@ -38,7 +38,7 @@ export function ScopePageActions({
 }) {
   if (status === "error") {
     return <Banner status="error" role="alert" title={`Could not load ${hasOlder ? "older " : ""}${label}.`}
-      endContent={<Button type="button" label={`Retry loading ${label}`} variant="secondary" isDisabled={disabled} onClick={load} />} />;
+      endContent={<Button type="button" label="Retry" variant="secondary" isDisabled={disabled} onClick={load} />} />;
   }
   if (status === "loading") return <Spinner label={`Loading ${label}`} />;
   return hasOlder ? (

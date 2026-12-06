@@ -311,7 +311,7 @@ test("submitting a draft that still has placeholders is refused and the server's
 
 test("a member the server refuses the templates is shown no way to create a draft", async ({ page }) => {
   const { creates } = await fixture(page, { refused: true });
-  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
   expect(creates).toEqual([]);

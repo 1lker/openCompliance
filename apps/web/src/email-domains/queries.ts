@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { shouldRetry, sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../data/queryClient";
 import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { bounded } from "../program-scope/useScopeRecords";
 import { loadEmailDomains } from "./transport";
@@ -22,7 +22,6 @@ export function emailDomainsQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: emailDomainKeys.list(access),
     queryFn: ({ signal }) => loadEmailDomains(access, bounded(signal)),
-    retry: (failureCount: number, failure: unknown) => !isAccessFailure(failure) && shouldRetry(failureCount, failure),
     refetchInterval: (query) => (query.state.data?.running ? REVALIDATE_INTERVAL_MS : false),
   });
 }

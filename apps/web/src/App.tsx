@@ -19,6 +19,7 @@ import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
 import { isEvidenceRequestsRoute } from "./evidence-register/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
+import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
@@ -93,8 +94,12 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
+  const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
   const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [apiTokenCreateRequest, setApiTokenCreateRequest] = useState(0);
+  const [apiTokenCreateReady, setApiTokenCreateReady] = useState(false);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
   const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
@@ -123,6 +128,8 @@ function WorkspaceApp({
   );
   const shellActions = {
     memberAddRequest,
+    apiTokenCreateRequest,
+    onApiTokenCreateReady: setApiTokenCreateReady,
     controlCreateRequest,
     engagementCreateRequested,
     onEngagementCreateHandled,
@@ -135,6 +142,7 @@ function WorkspaceApp({
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
     onAwsHeaderAction: setAwsHeaderAction,
     onOktaHeaderAction: setOktaHeaderAction,
+    onOwnPageHeader: setScreenOwnsHeader,
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -187,12 +195,12 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} refused={refusedConnector} />;
+    content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
   } else if (isProtectedView(view) && hideProtectedContent) {
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    vendorHeader = view === "vendors" && !verifyingNavigation
+    vendorHeader = view === "vendors" && screenOwnsHeader && !verifyingNavigation
       && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo";
   }
 
@@ -236,6 +244,9 @@ function WorkspaceApp({
             onClick={() => setControlCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
+            onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
           <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
             onClick={() => setEngagementCreateRequested(true)} />

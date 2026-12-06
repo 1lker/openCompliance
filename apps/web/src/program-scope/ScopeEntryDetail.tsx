@@ -14,6 +14,7 @@ import type { Ref } from "react";
 import { ScopeRecordTime } from "./ScopeRecords";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates, ScopeDay, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeDetail, type ScopeRevision } from "./transport";
+import { useRecordTitle } from "../ui/documentTitle";
 
 export type DetailState =
   | { status: "loading" }
@@ -70,6 +71,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
   onRetire: () => void;
 }) {
   const canRetire = entry.status === "active";
+  useRecordTitle(entry.name);
   return (
     <>
       <HStack gap={2} vAlign="start" hAlign="between" wrap="wrap">

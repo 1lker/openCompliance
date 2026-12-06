@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -34,6 +34,7 @@ export const views = {
   policies: { label: "Policies", href: workspaceHref("policies") },
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
   members: { label: "Members", href: workspaceHref("members") },
+  "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
   activity: { label: "Activity", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "setup-check": { label: "Setup check", href: workspaceHref("setup-check") },
@@ -70,6 +71,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   members: "People who can sign in to this workspace, and their roles.",
+  "api-tokens": "Tokens that let a script or internal tool read this workspace through the API.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
@@ -106,6 +108,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "applicability-statements",
     "policies",
     "members",
+    "api-tokens",
     "activity",
     "frameworks",
     "notifications",
@@ -151,7 +154,7 @@ export const workflowNavGroups = [
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "activity", "notifications", "setup-check"],
+    items: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "setup-check"],
   },
 ] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
 
@@ -172,6 +175,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   engagements: "checkDouble",
   findings: "search",
   members: MembersIcon,
+  "api-tokens": ApiTokensIcon,
   activity: "clock",
   frameworks: FrameworksIcon,
   "setup-check": SetupCheckIcon,

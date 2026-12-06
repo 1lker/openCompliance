@@ -98,7 +98,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       )}
       {state.kind === "error" && (
         <Banner status="error" role="alert" title="Could not find the verified retest"
-          endContent={<Button label="Retry retest lookup" variant="secondary" className="exception-action"
+          endContent={<Button label="Retry" variant="secondary" className="exception-action"
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "ready" && (

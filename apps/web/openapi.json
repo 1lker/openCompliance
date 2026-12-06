@@ -10,6 +10,259 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/api-tokens": {
+      "get": {
+        "tags": [
+          "api_tokens"
+        ],
+        "operationId": "listApiTokens",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 of the workspace's API tokens, newest first, without their values, and the expiry dates a new token may have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenRegister"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "API tokens are unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "API tokens could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "post": {
+        "tags": [
+          "api_tokens"
+        ],
+        "operationId": "createApiToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, scopes, request ID or expiry: the expiry must be after today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "API tokens are unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The expiry is later than the deployment allows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The token could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/api-tokens/{token_id}/revoke": {
+      "post": {
+        "tags": [
+          "api_tokens"
+        ],
+        "operationId": "revokeApiToken",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "API token ID within the session workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The token is revoked: every later request with it is refused with 401. Recorded in Activity. Revoking a revoked token changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedApiToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such token in the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The token could not be revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/audit-engagements": {
       "get": {
         "tags": [
@@ -22570,6 +22823,82 @@
         "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
+    "/api/v1/status": {
+      "get": {
+        "tags": [
+          "open_compliance_views::api_status"
+        ],
+        "operationId": "getWorkspaceStatus",
+        "responses": {
+          "200": {
+            "description": "How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token routes are unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Status could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:read_status"
+      }
+    },
     "/api/vendors": {
       "get": {
         "tags": [
@@ -24920,6 +25249,20 @@
             ],
             "description": "Operator who made a membership change from the app."
           },
+          "apiTokenName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the API token the event is about. A token's use is recorded under the member who\ncreated it."
+          },
+          "apiTokenRefusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a request with the API token was refused: expired, revoked or out_of_scope."
+          },
           "applicabilityStatementId": {
             "type": [
               "string",
@@ -25506,6 +25849,160 @@
             "type": "string"
           }
         }
+      },
+      "ApiTokenExpiryChoice": {
+        "type": "object",
+        "description": "The expiry dates the create form offers and allows, from the deployment's settings and the\ndatabase's UTC date.",
+        "required": [
+          "defaultExpiresOn",
+          "earliestExpiresOn",
+          "latestExpiresOn"
+        ],
+        "properties": {
+          "defaultExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The expiry the form starts with."
+          },
+          "earliestExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The earliest expiry a new token may have: tomorrow, UTC."
+          },
+          "latestExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The latest expiry a new token may have."
+          }
+        }
+      },
+      "ApiTokenRegister": {
+        "type": "object",
+        "required": [
+          "access",
+          "tokens",
+          "nextAfter",
+          "expiry",
+          "requestsPerMinute"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/ApiTokenExpiryChoice"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestsPerMinute": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many requests one token may make in a minute before it is refused with 429."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenRow"
+            },
+            "description": "Newest first, active, expired and revoked alike."
+          }
+        }
+      },
+      "ApiTokenRow": {
+        "type": "object",
+        "description": "A token as the register shows it. Its value is never part of it.",
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "hint",
+          "state",
+          "createdBy",
+          "createdAt",
+          "expiresAt",
+          "lastUsedAt",
+          "revokedAt",
+          "revokedBy"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the token stops working: the start of its expiry date, UTC."
+          },
+          "hint": {
+            "type": "string",
+            "description": "The start of the token's value, which may be shown: `oct_` and its public part."
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The latest request the token proved itself on while it was current; null before the first."
+          },
+          "name": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenScope"
+            },
+            "description": "What the token may do, least first."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ApiTokenState"
+          }
+        }
+      },
+      "ApiTokenScope": {
+        "type": "string",
+        "description": "What a token may do. Each token route requires one; a token holds one or more.",
+        "enum": [
+          "read_status"
+        ]
+      },
+      "ApiTokenState": {
+        "type": "string",
+        "description": "Whether a token still works, as the server's clock decides it.",
+        "enum": [
+          "active",
+          "expired",
+          "revoked"
+        ]
       },
       "Applicability": {
         "type": "string",
@@ -28804,6 +29301,44 @@
           }
         }
       },
+      "CheckTotals": {
+        "type": "object",
+        "description": "Counts of checks by their result, with no check named.",
+        "required": [
+          "total",
+          "passed",
+          "failed",
+          "insufficientEvidence",
+          "latestCheckedAt"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latestCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest check was checked; null while there is none."
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every check, whatever its result, not applicable included."
+          }
+        }
+      },
       "CitationState": {
         "type": "string",
         "description": "Whether every citation points to a source the model was given.",
@@ -30523,6 +31058,37 @@
           }
         }
       },
+      "CreateApiToken": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "name",
+          "scopes",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The UTC date the token stops working, from its start: after today, and no later than the\ndeployment allows."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the token is for, as people will recognise it in Activity."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenScope"
+            },
+            "description": "At least one."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateApplicabilityStatement": {
         "type": "object",
         "required": [
@@ -31019,6 +31585,29 @@
             "$ref": "#/components/schemas/VendorFields"
           }
         ]
+      },
+      "CreatedApiToken": {
+        "type": "object",
+        "required": [
+          "access",
+          "token",
+          "value"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenRow"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The token's value, present once. Repeating the request ID with the same request replaces it\nwith a new value while the token has never been used and is not revoked; after that, it is\nnull and the value cannot be shown again."
+          }
+        }
       },
       "CreatedGitHubApp": {
         "type": "object",
@@ -44980,6 +45569,21 @@
           }
         }
       },
+      "RevokedApiToken": {
+        "type": "object",
+        "required": [
+          "access",
+          "token"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenRow"
+          }
+        }
+      },
       "RiskException": {
         "type": "object",
         "required": [
@@ -49649,6 +50253,18 @@
           "no_date"
         ]
       },
+      "WorkspaceStatus": {
+        "type": "object",
+        "required": [
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/CheckTotals",
+            "description": "The workspace's checks by their latest recorded result."
+          }
+        }
+      },
       "WriteAuditFeedback": {
         "allOf": [
           {
@@ -49690,6 +50306,13 @@
             "type": "string"
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "apiToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API token a workspace administrator created: `oct_`, its public part, `_` and its secret part"
       }
     }
   }

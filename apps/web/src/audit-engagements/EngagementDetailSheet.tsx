@@ -45,6 +45,7 @@ import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useActionToast } from "../ui/feedback";
+import { useRecordTitle } from "../ui/documentTitle";
 
 type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;
 
@@ -183,6 +184,7 @@ export function EngagementDetailSheet({
     onHeadingFocused();
   }, [detail, detailLoading, focusHeadingOnLoad, headingRef, onHeadingFocused]);
 
+  useRecordTitle(detail?.engagement.title);
   if (detailLoading && !detail) {
     return (
       <VStack gap={4} className="engagements-detail-sheet">

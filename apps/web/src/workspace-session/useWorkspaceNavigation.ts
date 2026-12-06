@@ -25,6 +25,12 @@ function accessScope(search: string): string {
     : view;
 }
 
+export type NavigateSearchOptions = {
+  replace?: boolean;
+  /** The screen only drops a parameter it has consumed, such as an arrival link: its view stays as verified. */
+  settled?: boolean;
+};
+
 export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
   onCrossBoundaryProtectedNav: () => void,
@@ -39,6 +45,8 @@ export function useWorkspaceNavigation(
   searchRef.current = search;
   const navRevisionRef = useRef(navRevision);
   navRevisionRef.current = navRevision;
+  /** The address a screen settles by dropping a parameter it has consumed; reaching it is not a new navigation. */
+  const settledSearchRef = useRef<string | undefined>(undefined);
 
   const view = parseView(search);
   const checkView = isCheckView(view);
@@ -63,6 +71,8 @@ export function useWorkspaceNavigation(
 
   const commitSearch = useCallback((nextSearch: string) => {
     if (nextSearch === searchRef.current) return;
+    const settled = settledSearchRef.current === nextSearch;
+    settledSearchRef.current = undefined;
     const currentSearch = searchRef.current;
     const currentView = parseView(currentSearch);
     const nextView = parseView(nextSearch);
@@ -76,6 +86,9 @@ export function useWorkspaceNavigation(
     }
     if (accessScope(nextSearch) !== accessScope(currentSearch)) {
       onCrossBoundaryRef.current();
+    } else if (settled) {
+      // The same view at the address its screen settled on: the session it verified still holds.
+      return;
     }
     bumpNavRevision();
   }, [bumpNavRevision]);
@@ -86,9 +99,11 @@ export function useWorkspaceNavigation(
     commitSearch(locationViewSearch(router.history.location));
   }, [commitSearch, router]);
 
-  const onNavigateSearch = useCallback((nextSearch: string, options?: { replace?: boolean }) => {
+  const onNavigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
     const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
-    if (canonicalViewSearch(normalized) === searchRef.current) return;
+    const canonical = canonicalViewSearch(normalized);
+    if (canonical === searchRef.current) return;
+    if (options?.settled) settledSearchRef.current = canonical;
     visit(hrefForViewSearch(normalized), options?.replace === true);
   }, [visit]);
 

@@ -19,6 +19,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "policies"
     || requestedView === "assigned-policies"
     || requestedView === "members"
+    || requestedView === "api-tokens"
     || requestedView === "my-work"
     || requestedView === "activity"
     || requestedView === "github"
@@ -45,11 +46,11 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
+  return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage";
+    || view === "connector-coverage" || view === "github";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -101,7 +102,7 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))

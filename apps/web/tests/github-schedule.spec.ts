@@ -431,7 +431,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   active = { workspaceId: "example", memberId: "operator-b", role: "operator" };
   await enableSchedule(page, panel);
   await expectAccountRole(page, "Operator");
-  await expect(page.getByText("Evidence access unavailable")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
 
   // Backfill POST 401 from stale operator B -> replacement operator C in another workspace recovers Overview.
@@ -453,7 +453,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   nextBackfillStatus = 403;
   await form.getByRole("button", { name: "Collect backfill window" }).click();
   await expectAccountRole(page, "Operator");
-  await expect(page.getByText("Evidence access unavailable")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(panel.getByText("Scheduled runs will appear here.")).toBeVisible();
   expect(sessionChecks).toBeGreaterThanOrEqual(3);
 });
@@ -511,7 +511,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   overviewGets = 0;
   scheduleGets = 0;
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   expect(checksGets).toBe(0);
   expect(overviewGets).toBeLessThanOrEqual(2);
   expect(scheduleGets).toBeLessThanOrEqual(2);
@@ -567,7 +567,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
   await expectAccountRole(page, "Operator");
-  await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(0);
   expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThanOrEqual(1);
@@ -583,7 +583,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await expect(form.getByRole("alert")).toHaveText("Could not collect this window. Try again.");
   await expect(field).toBeFocused();
   await expectAccountRole(page, "Operator");
-  await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(0);
   expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);

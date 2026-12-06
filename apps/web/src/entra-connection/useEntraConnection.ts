@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { shouldRetry } from "../data/queryClient";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { useActionToast } from "../ui/feedback";
 import { entraConnectionKeys, entraRunRefetchInterval } from "./queries";
@@ -35,7 +34,6 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     queryFn: ({ signal }) => loadEntraConnection(access, bounded(signal)),
     enabled: !unavailable,
     refetchInterval: (current) => entraRunRefetchInterval(current.state.data),
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
   const runMutation = useMutation({ mutationFn: () => runEntraTest(access) });
   const scheduleMutation = useMutation({
