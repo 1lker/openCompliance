@@ -414,8 +414,10 @@ export async function listActivity(
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   });
+  signal.throwIfAborted();
   if (!response.ok) throw new ApiError(response.status);
   const body = await response.text();
+  signal.throwIfAborted();
   let payload: unknown;
   try {
     payload = JSON.parse(body);

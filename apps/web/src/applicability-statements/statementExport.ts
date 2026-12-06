@@ -27,6 +27,16 @@ async function readArtifact(response: Response) {
   return new Blob(chunks, { type: "application/json" });
 }
 
+async function sha256Digest(bytes: ArrayBuffer): Promise<string | null> {
+  if (typeof crypto === "undefined" || !crypto.subtle) return null;
+  try {
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    return `sha256:${Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function exportStatement(access: WorkspaceAccess, statement: Statement, known: readonly StatementEntry[], signal: AbortSignal) {
   if (!isProgramRecordId(statement.id) || access.role !== "operator" || access.workspaceId === "demo") throw new ControlScopeError();
   const filename = `applicability-statement-${statement.id}.json`;
@@ -56,5 +66,6 @@ export async function exportStatement(access: WorkspaceAccess, statement: Statem
     throw new ControlScopeError();
   }
   verifyStatementExport(text, statement, known);
-  return { blob, filename };
+  const digest = await sha256Digest(bytes);
+  return { blob, filename, size: blob.size, digest };
 }

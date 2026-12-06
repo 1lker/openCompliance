@@ -15,8 +15,8 @@ import { DateText } from "../ui/DateText";
 
 /** The parts of Home that read on their own, in page order, with the name the page banner gives each. */
 const homeParts = {
-  checklist: "the setup checklist",
   queue: "the queue",
+  checklist: "the setup checklist",
   counts: "the framework counts",
   overdue: "the overdue evidence requests",
 } as const;
