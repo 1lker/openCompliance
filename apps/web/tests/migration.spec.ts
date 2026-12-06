@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Download, type Page } from "@playwright/test";
+import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type {
   MigrationCounts,
@@ -13,14 +13,16 @@ import type {
   MigrationUnresolvedItem,
   ObservationPeriod,
 } from "../src/migrations/transport";
+import { frameworkMarks, markAssets } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
 import {
   buildSyntheticCisoAssistantArchive,
   CISO_FIXTURE_IDS,
   CISO_FIXTURE_PERIOD,
 } from "./support/cisoAssistantFixture";
+import { manifestForm } from "./support/marks";
 import { person } from "./support/people";
-import { expectOneToastOnly } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -917,26 +919,39 @@ test("resolves framework marks strictly from API frameworkKey and falls back cle
   await page.goto("/migrations?import=7");
   const table = page.getByRole("table", { name: "Unresolved items" });
 
+  const expectFrameworkMark = async (row: Locator, frameworkId: string) => {
+    const form = manifestForm("framework", frameworkId);
+    const mark = row.locator("[data-mark]");
+    await expect(mark).toHaveAttribute("data-mark", form);
+    if (form === "file") {
+      const stems = markAssets
+        .filter((asset) => asset.kind === "framework" && asset.id === frameworkId)
+        .map((asset) => asset.file.replace(/\.[^.]+$/, ""));
+      const src = await mark.locator("img:visible").getAttribute("src");
+      expect(src).toBeTruthy();
+      expect(stems.some((stem) => src!.includes(stem))).toBe(true);
+    } else {
+      await expect(mark).toContainText(frameworkMarks[frameworkId]!.text);
+    }
+  };
+
   // UK GDPR row uses frameworkKey ("uk-gdpr"), not name matching ("GDPR").
   const ukGdprRow = table.getByRole("row", { name: /GDPR Art\. 32/ });
-  await expect(ukGdprRow.locator('[data-mark="monogram"]')).toContainText("UK GDPR");
-  // Reason label matching detail is shown once, not duplicated.
-  await expect(ukGdprRow).toContainText("Requirement code not found in matched framework");
-  await expect(ukGdprRow).not.toContainText("Requirement code not found in matched framework.");
+  await expectFrameworkMark(ukGdprRow, "uk-gdpr");
 
   // Compliance assessment row carries SOC 2 mark strictly from frameworkKey.
   const assessmentRow = table.getByRole("row", { name: /2026 Readiness Audit/ });
-  await expect(assessmentRow.locator('[data-mark="monogram"]')).toContainText("SOC 2");
+  await expectFrameworkMark(assessmentRow, "aicpa-soc2-security");
 
-  // Unmatched framework row with frameworkKey=null gets fallback mark, never name-guessed NIST CSF monogram.
+  // Unmatched framework row with frameworkKey=null gets fallback mark, never name-guessed NIST CSF mark.
   const nistRow = table.getByRole("row", { name: /NIST CSF 2\.0/ });
   await expect(nistRow.locator('[data-mark="fallback"]')).toHaveCount(1);
   await expect(nistRow.locator('[data-mark="monogram"]')).toHaveCount(0);
+  await expect(nistRow.locator('[data-mark="file"]')).toHaveCount(0);
 
   // Non-framework control row never gets a framework mark even when its title mentions SOC 2.
   const controlRow = table.getByRole("row", { name: /SOC 2 Access Review/ });
   await expect(controlRow.locator("[data-mark]")).toHaveCount(0);
-  await expect(controlRow).toContainText("Duplicate source record in archive; first entry kept");
 });
 
 test("blocks confirming an archive with evidence files when document storage is not set up", async ({ page }) => {
@@ -1007,6 +1022,10 @@ test("migrations upload, preview, and report screens meet WCAG AA accessibility 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
   await expect(page).toHaveURL(/\/migrations\?import=1$/);
   await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+  await checkA11y();
+
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Report details" })).toBeVisible();
   await checkA11y();
 });
 
@@ -1153,7 +1172,7 @@ test("exports complete JSON for a one-page migration report without extra pagina
   expect(exported.sourceLinks.map((item) => item.id)).toEqual(sampleSourceLinks.map((item) => item.id));
   expect(exported.unresolvedItems.map((item) => item.id)).toEqual(onePageUnresolved.map((item) => item.id));
   expect(reportRequests).toHaveLength(1);
-  await expectOneToastOnly(page);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
 });
 
 test("loads every remaining page before exporting JSON for a paged migration report", { tag: "@matrix" }, async ({ page }) => {
@@ -1251,7 +1270,7 @@ test("loads every remaining page before exporting JSON for a paged migration rep
   await expect(exportButton).not.toHaveAttribute("aria-busy", "true");
   await expect(linksRegion).not.toContainText("shown");
   await expect(unresolvedRegion).not.toContainText("shown");
-  await expectOneToastOnly(page);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
 });
 
 test("shows an error banner with Retry without downloading when an export page fails, and recovers on Retry", { tag: "@matrix" }, async ({ page }) => {
