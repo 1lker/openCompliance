@@ -393,11 +393,13 @@ test("a refresh that fails keeps the last readiness under the page's one warning
   expect([reads.requirements, reads.readiness]).toEqual([3, 3]);
 });
 
-/** Answers the ISO readiness read with `status` and `json` instead of a readiness. */
+/** Answers the ISO readiness read with `status` and `json` instead of a readiness, and returns once the answer has come. */
 async function refuseReadiness(page: Page, status: number, json: unknown) {
   await openJudgedIso(page);
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", (route) => route.fulfill({ status, json }));
+  const answered = page.waitForResponse(/\/api\/framework-packs\/shipped\/iso-iec-27001\/2022\/readiness(?:\?|$)/);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await answered;
 }
 
 test("a framework whose readiness is not found says it is unavailable, never a lasting skeleton", async ({ page }) => {
@@ -428,6 +430,8 @@ test("an expired session on the readiness read asks the person to sign in", asyn
 
 test("a refused readiness read leaves neither the requirements nor a skeleton behind", async ({ page }) => {
   await refuseReadiness(page, 403, { error: "forbidden" });
+  // Wait for the refusal itself: a page that is still loading has no tree and no skeleton either.
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("tree")).toHaveCount(0);
   await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
 });
