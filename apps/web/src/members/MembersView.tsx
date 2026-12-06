@@ -23,6 +23,7 @@ import "./members.css";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const NARROW_QUERY = "(width < 48rem)";
+const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
 
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole } }
@@ -113,8 +114,11 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     if (isFailure(result)) {
       if (memberChanged(result, () => setFocusTarget({ kind: "heading" }))) return;
       if (result.message) {
-        const message = result.code ? result.message : "Could not issue a sign-in code. Try again.";
-        toast.failed(message, result.code ? undefined : { retry: () => void reissue(member) });
+        const isRefusal = result.code !== undefined && REISSUE_REFUSALS.has(result.code);
+        toast.failed(
+          isRefusal ? result.message : "Could not issue a sign-in code. Try again.",
+          isRefusal ? undefined : { retry: () => void reissue(member) },
+        );
       }
       return;
     }
