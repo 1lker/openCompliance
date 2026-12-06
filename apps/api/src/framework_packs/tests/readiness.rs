@@ -1827,7 +1827,9 @@ async fn a_backfilled_schedule_does_not_apply_before_its_backfill_day_in_the_sam
     let f = fixture().await;
     let today = f.today().await;
     f.import_pack(1).await;
-    let starter = f.control("Backfilled quarterly starter control", "R1").await;
+    let starter = f
+        .control("Backfilled quarterly starter control", "R1")
+        .await;
     // As 0074 backfills a pre-0074 starter control: periodic_manual/quarterly on the original
     // definition and every revision, with evidence_schedule_since set to the backfill day.
     let quarter = quarter_start(today) - Months::new(3);
