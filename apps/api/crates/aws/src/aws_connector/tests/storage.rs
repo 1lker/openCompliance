@@ -2,8 +2,8 @@
 
 use super::{
     CallError, CoverageReason, CoverageState, DaxCluster, Domain, EU, Fake, FileSystem, Outcome,
-    Page, RedshiftCluster, ReplicationGroup, US, evaluated, healthy, page, region_fact, rules,
-    settled,
+    Page, RecoveryPoint, RedshiftCluster, ReplicationGroup, US, evaluated, healthy, page,
+    region_fact, rules, settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
@@ -15,6 +15,8 @@ const PLAIN_DOMAIN: &str = "legacy-logs";
 const WAREHOUSE: &str = "warehouse";
 const PLAIN_WAREHOUSE: &str = "staging-warehouse";
 const ACCELERATOR: &str = "orders-cache";
+const VAULT: &str = "Default";
+const SECOND_VAULT: &str = "compliance-vault";
 
 fn file_system(id: &str, name: Option<&str>, encrypted: Option<bool>) -> FileSystem {
     FileSystem {
@@ -59,6 +61,14 @@ fn dax_cluster(at_rest: Option<&str>, endpoint: Option<&str>) -> DaxCluster {
     }
 }
 
+fn recovery_point(id: &str, encrypted: bool) -> RecoveryPoint {
+    RecoveryPoint {
+        id: id.to_owned(),
+        resource_type: Some("EBS".to_owned()),
+        encrypted,
+    }
+}
+
 /// Every resource of a Region where each data at rest test passes.
 pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     fake.file_systems.insert(
@@ -88,6 +98,12 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     fake.dax_clusters.insert(
         (region.to_owned(), None),
         page(vec![dax_cluster(Some("ENABLED"), Some("TLS"))]),
+    );
+    fake.backup_vaults
+        .insert((region.to_owned(), None), page(vec![VAULT.to_owned()]));
+    fake.recovery_points.insert(
+        (region.to_owned(), VAULT.to_owned(), None),
+        page(vec![recovery_point("snap-0123456789abcdef0", true)]),
     );
 }
 
@@ -119,6 +135,10 @@ pub(super) fn failing_account(fake: &mut Fake) {
         (US.to_owned(), None),
         page(vec![dax_cluster(Some("DISABLED"), Some("TLS"))]),
     );
+    fake.recovery_points.insert(
+        (US.to_owned(), VAULT.to_owned(), None),
+        page(vec![recovery_point("snap-0fedcba9876543210", false)]),
+    );
 }
 
 /// Every read of the data at rest tests in `region` is denied.
@@ -132,6 +152,8 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
     fake.redshift_clusters
         .insert((region.to_owned(), None), Err(CallError::Denied));
     fake.dax_clusters
+        .insert((region.to_owned(), None), Err(CallError::Denied));
+    fake.backup_vaults
         .insert((region.to_owned(), None), Err(CallError::Denied));
 }
 
@@ -579,6 +601,105 @@ async fn a_dax_setting_dax_did_not_settle_is_a_gap_never_a_pass() {
     );
     assert_eq!(
         settled(&fake, rules::DAX_ENCRYPTED).await.0,
+        Outcome::Failed
+    );
+}
+
+/// Every vault is read to its last page: a recovery point that is not encrypted fails and is
+/// named by its ID, resource type and vault, in the second vault and on a second page too; a
+/// Region whose recovery points are all encrypted says how many it read in how many vaults.
+#[tokio::test]
+async fn an_unencrypted_recovery_point_fails_and_names_it_and_its_vault() {
+    let mut fake = healthy();
+    fake.backup_vaults.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![VAULT.to_owned()],
+            next: Some("token-2".to_owned()),
+        }),
+    );
+    fake.backup_vaults.insert(
+        (US.to_owned(), Some("token-2".to_owned())),
+        page(vec![SECOND_VAULT.to_owned()]),
+    );
+    fake.recovery_points.insert(
+        (US.to_owned(), SECOND_VAULT.to_owned(), None),
+        Ok(Page {
+            items: vec![recovery_point("snap-0123456789abcdef1", true)],
+            next: Some("token-3".to_owned()),
+        }),
+    );
+    fake.recovery_points.insert(
+        (
+            US.to_owned(),
+            SECOND_VAULT.to_owned(),
+            Some("token-3".to_owned()),
+        ),
+        page(vec![recovery_point("snap-0fedcba9876543210", false)]),
+    );
+    assert_eq!(
+        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains(
+            "The recovery point snap-0fedcba9876543210 (EBS) in vault compliance-vault is not encrypted."
+        ),
+        "{us}"
+    );
+    assert!(!us.contains("snap-0123456789abcdef"), "{us}");
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "1 recovery point in 1 backup vault read; each is encrypted."
+    );
+
+    fake.recovery_points
+        .insert((EU.to_owned(), VAULT.to_owned(), None), page(Vec::new()));
+    let evaluation = evaluated(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await;
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "No recovery point in 1 backup vault."
+    );
+    fake.backup_vaults
+        .insert((EU.to_owned(), None), page(Vec::new()));
+    let evaluation = evaluated(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await;
+    assert_eq!(region_fact(&evaluation, EU), "No backup vault.");
+}
+
+/// A vault whose recovery points could not be read is a gap that names the call and the
+/// vault: alone it leaves the test unproven, never passed, and a failure in another vault
+/// still stands.
+#[tokio::test]
+async fn a_vault_whose_recovery_points_were_not_read_is_a_gap_never_a_pass() {
+    let mut fake = healthy();
+    fake.backup_vaults.insert(
+        (US.to_owned(), None),
+        page(vec![VAULT.to_owned(), SECOND_VAULT.to_owned()]),
+    );
+    fake.recovery_points.insert(
+        (US.to_owned(), SECOND_VAULT.to_owned(), None),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await.0,
+        Outcome::InsufficientEvidence
+    );
+    let evaluation = evaluated(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("Backup ListRecoveryPointsByBackupVault for vault compliance-vault"),
+        "{us}"
+    );
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+
+    fake.recovery_points.insert(
+        (US.to_owned(), VAULT.to_owned(), None),
+        page(vec![recovery_point("snap-0fedcba9876543210", false)]),
+    );
+    assert_eq!(
+        settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await.0,
         Outcome::Failed
     );
 }

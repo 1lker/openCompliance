@@ -1017,6 +1017,7 @@ pub(crate) async fn run_all<S: Source>(
     let domains = storage::domains_encrypted(source, regions, deadline).await;
     let redshift = storage::redshift_clusters_encrypted(source, regions, deadline).await;
     let dax = storage::dax_clusters_encrypted(source, regions, deadline).await;
+    let recovery_points = storage::recovery_points_encrypted(source, regions, deadline).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -1081,6 +1082,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::OPENSEARCH_ENCRYPTED, domains),
         (rules::REDSHIFT_ENCRYPTED, redshift),
         (rules::DAX_ENCRYPTED, dax),
+        (rules::RECOVERY_POINTS_ENCRYPTED, recovery_points),
     ]
 }
 

@@ -8,7 +8,8 @@ use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, regional};
 use crate::aws_connector::source::{
-    CallError, DaxCluster, Domain, FileSystem, RedshiftCluster, ReplicationGroup, Source,
+    CallError, DaxCluster, Domain, FileSystem, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+    Source,
 };
 
 const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
@@ -17,6 +18,8 @@ const DOMAINS_CALL: &str = "OpenSearch ListDomainNames";
 const DOMAIN_CALL: &str = "OpenSearch DescribeDomain";
 const REDSHIFT_CLUSTERS_CALL: &str = "Redshift DescribeClusters";
 const DAX_CLUSTERS_CALL: &str = "DAX DescribeClusters";
+const BACKUP_VAULTS_CALL: &str = "Backup ListBackupVaults";
+const RECOVERY_POINTS_CALL: &str = "Backup ListRecoveryPointsByBackupVault";
 
 /// What one Region's reads found for one test: one sentence for each resource that fails, the
 /// reads that left a gap, and whether any read answered.
@@ -379,4 +382,83 @@ pub(crate) async fn dax_clusters_encrypted<S: Source>(
         verdicts.push((region.clone(), found.verdict(passes)));
     }
     regional("DAX clusters", "Amazon DAX DescribeClusters", verdicts)
+}
+
+/// A recovery point in evidence text: its ID, its resource type when Backup named one, and
+/// its vault.
+fn recovery_point(point: &RecoveryPoint, vault: &str) -> String {
+    let id = with_engine(
+        format!("recovery point {}", point.id),
+        point.resource_type.as_deref(),
+    );
+    format!("{id} in vault {vault}")
+}
+
+/// `aws-backup-recovery-points-encrypted`: `IsEncrypted` of every recovery point in every
+/// backup vault of the account, in every selected Region (Security Hub CSPM Backup.1). The
+/// vaults are listed first, because ListRecoveryPointsByBackupVault reads one vault; a vault
+/// whose recovery points could not be read is a gap that names it.
+/// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListBackupVaults.html
+/// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListRecoveryPointsByBackupVault.html
+pub(crate) async fn recovery_points_encrypted<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut found = Found::default();
+        let listing = by(
+            deadline,
+            all_pages(|token| source.backup_vaults(region, token)),
+        )
+        .await;
+        let vaults = found.listed(BACKUP_VAULTS_CALL, listing);
+        let mut points = 0;
+        for vault in &vaults {
+            let listing = by(
+                deadline,
+                all_pages(|token| source.recovery_points(region, vault, token)),
+            )
+            .await;
+            match listing {
+                Ok(listed) => {
+                    points += listed.len();
+                    for point in listed.iter().filter(|point| !point.encrypted) {
+                        found.failures.push(format!(
+                            "The {} is not encrypted.",
+                            recovery_point(point, vault)
+                        ));
+                    }
+                }
+                Err(error) => {
+                    found.gaps.push(Gap::call_for(
+                        RECOVERY_POINTS_CALL,
+                        &format!("vault {vault}"),
+                        error,
+                    ));
+                }
+            }
+        }
+        let passes = if vaults.is_empty() {
+            "No backup vault.".to_owned()
+        } else if points == 0 {
+            format!(
+                "No recovery point in {}.",
+                counted(vaults.len(), "backup vault")
+            )
+        } else {
+            format!(
+                "{} in {} read; each is encrypted.",
+                counted(points, "recovery point"),
+                counted(vaults.len(), "backup vault")
+            )
+        };
+        verdicts.push((region.clone(), found.verdict(passes)));
+    }
+    regional(
+        "AWS Backup recovery points",
+        "AWS Backup ListBackupVaults and ListRecoveryPointsByBackupVault",
+        verdicts,
+    )
 }

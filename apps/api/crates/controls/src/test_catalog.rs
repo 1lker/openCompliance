@@ -289,6 +289,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_OPENSEARCH_ENCRYPTED,
     aws::CATALOG_REDSHIFT_ENCRYPTED,
     aws::CATALOG_DAX_ENCRYPTED,
+    aws::CATALOG_RECOVERY_POINTS_ENCRYPTED,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,

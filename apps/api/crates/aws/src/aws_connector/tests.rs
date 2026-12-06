@@ -19,8 +19,8 @@ use super::{
         CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
         FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
-        RecorderLastStatus, RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots,
-        Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 
@@ -110,6 +110,10 @@ struct Fake {
     redshift_clusters: HashMap<(String, Option<String>), Answer<Page<RedshiftCluster>>>,
     /// DAX clusters by Region and page token.
     dax_clusters: HashMap<(String, Option<String>), Answer<Page<DaxCluster>>>,
+    /// Backup vault names by Region and page token.
+    backup_vaults: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    /// Recovery points by Region, vault and page token.
+    recovery_points: HashMap<(String, String, Option<String>), Answer<Page<RecoveryPoint>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -438,6 +442,8 @@ fn healthy() -> Fake {
         domain_encryption: HashMap::new(),
         redshift_clusters: HashMap::new(),
         dax_clusters: HashMap::new(),
+        backup_vaults: HashMap::new(),
+        recovery_points: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -733,6 +739,20 @@ impl Source for Fake {
     }
     async fn dax_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<DaxCluster>> {
         get(&self.dax_clusters, &(region.to_owned(), token))
+    }
+    async fn backup_vaults(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.backup_vaults, &(region.to_owned(), token))
+    }
+    async fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RecoveryPoint>> {
+        get(
+            &self.recovery_points,
+            &(region.to_owned(), vault.to_owned(), token),
+        )
     }
     async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
         get(
@@ -3813,6 +3833,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::OPENSEARCH_ENCRYPTED,
         rules::REDSHIFT_ENCRYPTED,
         rules::DAX_ENCRYPTED,
+        rules::RECOVERY_POINTS_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4040,6 +4061,17 @@ impl Source for Hanging {
     }
     async fn dax_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<DaxCluster>> {
         self.0.dax_clusters(region, token).await
+    }
+    async fn backup_vaults(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.backup_vaults(region, token).await
+    }
+    async fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RecoveryPoint>> {
+        self.0.recovery_points(region, vault, token).await
     }
 }
 

@@ -36,8 +36,8 @@ use super::{
         CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
         FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
-        RecorderLastStatus, RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots,
-        Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -1814,6 +1814,23 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<DaxCluster>, CallError> {
         storage::dax_clusters(&self.regional(region), token).await
+    }
+
+    async fn backup_vaults(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        storage::backup_vaults(&self.regional(region), token).await
+    }
+
+    async fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> Result<Page<RecoveryPoint>, CallError> {
+        storage::recovery_points(&self.regional(region), vault, token).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

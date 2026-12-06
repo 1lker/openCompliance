@@ -258,6 +258,18 @@ pub(crate) struct RedshiftCluster {
     pub(crate) encrypted: Option<bool>,
 }
 
+/// An AWS Backup recovery point as ListRecoveryPointsByBackupVault lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecoveryPoint {
+    /// The last segment of its ARN, which names it without the account.
+    pub(crate) id: String,
+    /// `ResourceType`, such as EBS or RDS; None when Backup did not say.
+    pub(crate) resource_type: Option<String>,
+    /// `IsEncrypted`. The Backup model gives the field a default of false, so the SDK reads
+    /// a missing value as false.
+    pub(crate) encrypted: bool,
+}
+
 /// A DAX cluster as DescribeClusters lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DaxCluster {
@@ -644,6 +656,20 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<DaxCluster>, CallError>> + Send;
+    /// One page of the names of the account's backup vaults (Backup ListBackupVaults).
+    fn backup_vaults(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the recovery points in one backup vault (Backup
+    /// ListRecoveryPointsByBackupVault).
+    fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<RecoveryPoint>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

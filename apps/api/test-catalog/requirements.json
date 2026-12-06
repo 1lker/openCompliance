@@ -28,6 +28,37 @@
       ]
     },
     {
+      "rule": "aws-backup-recovery-points-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-backup-recovery-points-encrypted"
+      },
+      "review": "Evidences that every AWS Backup recovery point is encrypted.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-cloudtrail-all-regions",
       "source": {
         "file": "tests-aws.json",

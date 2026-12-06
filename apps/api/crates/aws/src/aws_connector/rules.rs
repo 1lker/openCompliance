@@ -476,8 +476,21 @@ pub(crate) const DAX_ENCRYPTED: RuleIdentity = identity(
     "Every DAX cluster of the account is encrypted at rest and its endpoint uses TLS in every selected Region.",
 );
 
+pub(crate) const RECOVERY_POINTS_ENCRYPTED: RuleIdentity = identity(
+    "aws-backup-recovery-points-encrypted",
+    "aws-backup-recovery-points-encrypted@1",
+    "aws-backup-recovery-points-encrypted",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListBackupVaults",
+        "backup:ListRecoveryPointsByBackupVault",
+    ],
+    "AWS Backup recovery points encrypted",
+    "Every recovery point in every backup vault of the account is encrypted in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 38] = [
+pub const ALL: [RuleIdentity; 39] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -516,6 +529,7 @@ pub const ALL: [RuleIdentity; 38] = [
     OPENSEARCH_ENCRYPTED,
     REDSHIFT_ENCRYPTED,
     DAX_ENCRYPTED,
+    RECOVERY_POINTS_ENCRYPTED,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1096,6 +1110,19 @@ pub const CATALOG_DAX_ENCRYPTED: CatalogRule = catalog(
         checks: "SSEDescription.Status and ClusterEndpointEncryptionType of every cluster DAX DescribeClusters lists in each selected Region (Security Hub CSPM DynamoDB.3 and DynamoDB.7).",
         passes_when: "Every cluster has SSEDescription status ENABLED and endpoint encryption TLS, or there is none, in every selected Region.",
         fails_when: "A cluster's SSEDescription status is ENABLING, DISABLING or DISABLED, or its endpoint encryption is NONE; the result names the cluster and the setting.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
+    RECOVERY_POINTS_ENCRYPTED,
+    REGION_SCOPE,
+    "Back up into vaults that encrypt their recovery points, and copy each recovery point that is not encrypted into such a vault, so the copy is encrypted; then retire the plain one.",
+    &[RuleVersion {
+        version: "aws-backup-recovery-points-encrypted@1",
+        checks: "IsEncrypted of every recovery point Backup ListRecoveryPointsByBackupVault lists in every vault Backup ListBackupVaults lists, in each selected Region (Security Hub CSPM Backup.1).",
+        passes_when: "Every recovery point is encrypted, or there is none, in every selected Region.",
+        fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
 );

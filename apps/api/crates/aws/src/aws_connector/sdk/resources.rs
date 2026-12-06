@@ -44,7 +44,7 @@ use crate::aws_connector::source::{
 /// https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ListQueues.html
 const QUEUES_PAGE: i32 = 1000;
 /// The smallest page a listing probe asks for, inside every documented range it uses.
-const PROBE_PAGE: i32 = 1;
+pub(super) const PROBE_PAGE: i32 = 1;
 /// The largest page ListKeys documents for Limit ("between 1 and 1000").
 /// https://docs.aws.amazon.com/kms/latest/APIReference/API_ListKeys.html
 const KEYS_PAGE: i32 = 1000;

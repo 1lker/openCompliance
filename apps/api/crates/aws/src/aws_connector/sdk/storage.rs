@@ -1,6 +1,13 @@
 //! The live reads of the data at rest tests, and the permission probes of those calls.
 
 use aws_config::SdkConfig;
+use aws_sdk_backup::operation::{
+    list_backup_vaults::{ListBackupVaultsOutput, builders::ListBackupVaultsFluentBuilder},
+    list_recovery_points_by_backup_vault::{
+        ListRecoveryPointsByBackupVaultOutput,
+        builders::ListRecoveryPointsByBackupVaultFluentBuilder,
+    },
+};
 use aws_sdk_dax::operation::describe_clusters::{
     DescribeClustersOutput as DaxClustersOutput,
     builders::DescribeClustersFluentBuilder as DaxClustersFluentBuilder,
@@ -19,9 +26,13 @@ use aws_sdk_redshift::operation::describe_clusters::{
     DescribeClustersOutput, builders::DescribeClustersFluentBuilder,
 };
 
-use super::{PROBE_NAME, Session, classify, named, next_page, resources::granted_or_not_found};
+use super::{
+    PROBE_NAME, Session, classify, named, next_page,
+    resources::{PROBE_PAGE, granted_or_not_found},
+};
 use crate::aws_connector::source::{
-    CallError, DaxCluster, Domain, FileSystem, Page, RedshiftCluster, ReplicationGroup,
+    CallError, DaxCluster, Domain, FileSystem, Page, RecoveryPoint, RedshiftCluster,
+    ReplicationGroup,
 };
 
 /// The name a probe gives the one resource it asks for where [`PROBE_NAME`] is too long:
@@ -43,6 +54,13 @@ const REDSHIFT_CLUSTERS_PAGE: i32 = 100;
 /// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_DescribeClusters.html
 const DAX_CLUSTERS_PAGE: i32 = 100;
 
+/// The largest page the Backup listings document for MaxResults ("Valid Range: Minimum value
+/// of 1. Maximum value of 1000"), the same on ListBackupVaults and
+/// ListRecoveryPointsByBackupVault.
+/// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListBackupVaults.html
+/// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListRecoveryPointsByBackupVault.html
+const BACKUP_PAGE: i32 = 1000;
+
 /// The answers that tell a probe of a named resource the read is allowed and the resource does
 /// not exist.
 mod missing {
@@ -58,6 +76,10 @@ mod missing {
     /// DAX DescribeClusters: ClusterNotFoundFault.
     /// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_DescribeClusters.html
     pub(super) const DAX_CLUSTER: &[&str] = &["ClusterNotFoundFault"];
+    /// ListRecoveryPointsByBackupVault: ResourceNotFoundException, for a vault that does not
+    /// exist.
+    /// https://docs.aws.amazon.com/aws-backup/latest/devguide/API_ListRecoveryPointsByBackupVault.html
+    pub(super) const BACKUP_VAULT: &[&str] = &["ResourceNotFoundException"];
 }
 
 /// The harmless read that probes one action of the data at rest tests.
@@ -69,6 +91,8 @@ pub(crate) enum StorageProbe {
     Domain,
     RedshiftClusters,
     DaxClusters,
+    BackupVaults,
+    RecoveryPoints,
 }
 
 impl StorageProbe {
@@ -80,6 +104,8 @@ impl StorageProbe {
             "es:DescribeDomain" => Self::Domain,
             "redshift:DescribeClusters" => Self::RedshiftClusters,
             "dax:DescribeClusters" => Self::DaxClusters,
+            "backup:ListBackupVaults" => Self::BackupVaults,
+            "backup:ListRecoveryPointsByBackupVault" => Self::RecoveryPoints,
             _ => return None,
         })
     }
@@ -360,6 +386,98 @@ pub(super) async fn dax_clusters(
     dax_clusters_listing(&output)
 }
 
+/// One page of ListBackupVaults.
+fn backup_vaults_page(
+    client: &aws_sdk_backup::Client,
+    token: Option<String>,
+) -> ListBackupVaultsFluentBuilder {
+    client
+        .list_backup_vaults()
+        .max_results(BACKUP_PAGE)
+        .set_next_token(token)
+}
+
+/// The vault names of one page of ListBackupVaults; a vault without its name leaves the page
+/// unreadable.
+fn backup_vaults_listing(output: &ListBackupVaultsOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .backup_vault_list()
+            .iter()
+            .map(|vault| named(vault.backup_vault_name()))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// One page of the backup vault names in the Region of `config`.
+pub(super) async fn backup_vaults(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<String>, CallError> {
+    let output = backup_vaults_page(&aws_sdk_backup::Client::new(config), token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    backup_vaults_listing(&output)
+}
+
+/// One page of ListRecoveryPointsByBackupVault for one vault.
+fn recovery_points_page(
+    client: &aws_sdk_backup::Client,
+    vault: &str,
+    token: Option<String>,
+) -> ListRecoveryPointsByBackupVaultFluentBuilder {
+    client
+        .list_recovery_points_by_backup_vault()
+        .backup_vault_name(vault)
+        .max_results(BACKUP_PAGE)
+        .set_next_token(token)
+}
+
+/// A recovery point as the listing gives it, named by the last segment of its ARN, which
+/// holds no account ID; one without an ARN, or whose ARN ends empty, is unreadable.
+fn listed_recovery_point(
+    point: &aws_sdk_backup::types::RecoveryPointByBackupVault,
+) -> Result<RecoveryPoint, CallError> {
+    let arn = named(point.recovery_point_arn())?;
+    Ok(RecoveryPoint {
+        id: named(arn.rsplit([':', '/']).next())?,
+        resource_type: point
+            .resource_type()
+            .filter(|kind| !kind.is_empty())
+            .map(str::to_owned),
+        encrypted: point.is_encrypted(),
+    })
+}
+
+/// The recovery points of one page of ListRecoveryPointsByBackupVault.
+fn recovery_points_listing(
+    output: &ListRecoveryPointsByBackupVaultOutput,
+) -> Result<Page<RecoveryPoint>, CallError> {
+    Ok(Page {
+        items: output
+            .recovery_points()
+            .iter()
+            .map(listed_recovery_point)
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// One page of the recovery points in one vault in the Region of `config`.
+pub(super) async fn recovery_points(
+    config: &SdkConfig,
+    vault: &str,
+    token: Option<String>,
+) -> Result<Page<RecoveryPoint>, CallError> {
+    let output = recovery_points_page(&aws_sdk_backup::Client::new(config), vault, token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    recovery_points_listing(&output)
+}
+
 /// Probes one action. A listing reads only the probe name where the API takes one, and is
 /// granted only by a success or by the documented answer that the named resource does not
 /// exist; a refusal means the permission is missing, and any other answer proves nothing.
@@ -407,6 +525,21 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| granted_or_not_found(&error, missing::DAX_CLUSTER)),
+        StorageProbe::BackupVaults => aws_sdk_backup::Client::new(&config)
+            .list_backup_vaults()
+            .max_results(PROBE_PAGE)
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
+        StorageProbe::RecoveryPoints => {
+            recovery_points_page(&aws_sdk_backup::Client::new(&config), PROBE_NAME, None)
+                .max_results(PROBE_PAGE)
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| granted_or_not_found(&error, missing::BACKUP_VAULT))
+        }
     }
 }
 
@@ -432,6 +565,11 @@ mod tests {
         replication_groups_listing, replication_groups_page, replication_groups_probe,
     };
     use aws_sdk_dax::types::{ClusterEndpointEncryptionType, SseDescription, SseStatus};
+
+    use super::{
+        BACKUP_PAGE, ListBackupVaultsOutput, ListRecoveryPointsByBackupVaultOutput, RecoveryPoint,
+        backup_vaults_listing, backup_vaults_page, recovery_points_listing, recovery_points_page,
+    };
 
     fn elasticache_client() -> aws_sdk_elasticache::Client {
         aws_sdk_elasticache::Client::from_conf(
@@ -881,5 +1019,134 @@ mod tests {
             .clusters(aws_sdk_dax::types::Cluster::builder().build())
             .build();
         assert_eq!(dax_clusters_listing(&unnamed), Err(CallError::Unavailable));
+    }
+
+    fn backup_client() -> aws_sdk_backup::Client {
+        aws_sdk_backup::Client::from_conf(
+            aws_sdk_backup::Config::builder()
+                .behavior_version(aws_sdk_backup::config::BehaviorVersion::latest())
+                .region(aws_sdk_backup::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    /// Both Backup listings ask for the largest documented page and pass the token on; the
+    /// recovery point listing names its vault.
+    #[test]
+    fn the_backup_listings_page_by_token_and_name_their_vault() {
+        let client = backup_client();
+        let vaults = backup_vaults_page(&client, Some("token-2".to_owned()));
+        assert_eq!(*vaults.as_input().get_max_results(), Some(BACKUP_PAGE));
+        assert_eq!(
+            vaults.as_input().get_next_token().as_deref(),
+            Some("token-2")
+        );
+        let points = recovery_points_page(&client, "Default", Some("token-3".to_owned()));
+        assert_eq!(*points.as_input().get_max_results(), Some(BACKUP_PAGE));
+        assert_eq!(
+            points.as_input().get_next_token().as_deref(),
+            Some("token-3")
+        );
+        assert_eq!(
+            points.as_input().get_backup_vault_name().as_deref(),
+            Some("Default")
+        );
+        assert_eq!(
+            StorageProbe::of("backup:ListBackupVaults"),
+            Some(StorageProbe::BackupVaults)
+        );
+        assert_eq!(
+            StorageProbe::of("backup:ListRecoveryPointsByBackupVault"),
+            Some(StorageProbe::RecoveryPoints)
+        );
+    }
+
+    /// Vaults are listed by name; a recovery point is named by the last segment of its ARN,
+    /// so no account ID reaches the evidence, and keeps its resource type and flag. A vault
+    /// or recovery point without its name or ARN leaves the page unreadable.
+    #[test]
+    fn a_recovery_point_is_named_without_the_account() {
+        let vaults = ListBackupVaultsOutput::builder()
+            .backup_vault_list(
+                aws_sdk_backup::types::BackupVaultListMember::builder()
+                    .backup_vault_name("Default")
+                    .build(),
+            )
+            .next_token("token-2")
+            .build();
+        let page = backup_vaults_listing(&vaults).unwrap();
+        assert_eq!(page.items, vec!["Default".to_owned()]);
+        assert_eq!(page.next.as_deref(), Some("token-2"));
+        let unnamed = ListBackupVaultsOutput::builder()
+            .backup_vault_list(aws_sdk_backup::types::BackupVaultListMember::builder().build())
+            .build();
+        assert_eq!(backup_vaults_listing(&unnamed), Err(CallError::Unavailable));
+
+        let point = |arn: &str, kind: Option<&str>, encrypted: bool| {
+            aws_sdk_backup::types::RecoveryPointByBackupVault::builder()
+                .recovery_point_arn(arn)
+                .set_resource_type(kind.map(str::to_owned))
+                .is_encrypted(encrypted)
+                .build()
+        };
+        let output = ListRecoveryPointsByBackupVaultOutput::builder()
+            .recovery_points(point(
+                "arn:aws:backup:us-east-1:111122223333:recovery-point:1EB3B5E7-9EB0-435A-A80B-108B488B0D45",
+                Some("EFS"),
+                true,
+            ))
+            .recovery_points(point(
+                "arn:aws:ec2:us-east-1::snapshot/snap-0123456789abcdef0",
+                Some("EBS"),
+                false,
+            ))
+            .recovery_points(point(
+                "arn:aws:rds:us-east-1:111122223333:snapshot:awsbackup:job-be59cf2a",
+                None,
+                true,
+            ))
+            .build();
+        let page = recovery_points_listing(&output).unwrap();
+        assert_eq!(
+            page.items,
+            vec![
+                RecoveryPoint {
+                    id: "1EB3B5E7-9EB0-435A-A80B-108B488B0D45".to_owned(),
+                    resource_type: Some("EFS".to_owned()),
+                    encrypted: true,
+                },
+                RecoveryPoint {
+                    id: "snap-0123456789abcdef0".to_owned(),
+                    resource_type: Some("EBS".to_owned()),
+                    encrypted: false,
+                },
+                RecoveryPoint {
+                    id: "job-be59cf2a".to_owned(),
+                    resource_type: None,
+                    encrypted: true,
+                },
+            ]
+        );
+        assert!(
+            page.items
+                .iter()
+                .all(|point| !point.id.contains("111122223333"))
+        );
+        assert_eq!(page.next, None);
+        for broken in [
+            ListRecoveryPointsByBackupVaultOutput::builder()
+                .recovery_points(
+                    aws_sdk_backup::types::RecoveryPointByBackupVault::builder().build(),
+                )
+                .build(),
+            ListRecoveryPointsByBackupVaultOutput::builder()
+                .recovery_points(point("arn:aws:backup:us-east-1:111122223333:", None, true))
+                .build(),
+        ] {
+            assert_eq!(
+                recovery_points_listing(&broken),
+                Err(CallError::Unavailable)
+            );
+        }
     }
 }

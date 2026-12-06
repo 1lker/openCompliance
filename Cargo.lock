@@ -175,6 +175,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-backup"
+version = "1.139.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ee7278e317531d9bb6323e36d0cbf887d24e9a2fc39c07b1c906f1b12dd2224"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-cloudtrail"
 version = "1.134.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2944,6 +2967,7 @@ version = "0.1.0"
 dependencies = [
  "aws-config",
  "aws-sdk-accessanalyzer",
+ "aws-sdk-backup",
  "aws-sdk-cloudtrail",
  "aws-sdk-config",
  "aws-sdk-dax",

@@ -37,6 +37,7 @@ aws-sdk-elasticache.workspace = true
 aws-sdk-opensearch.workspace = true
 aws-sdk-redshift.workspace = true
 aws-sdk-dax.workspace = true
+aws-sdk-backup.workspace = true
 aws-smithy-http-client.workspace = true
 csv.workspace = true
 open-compliance-core.workspace = true

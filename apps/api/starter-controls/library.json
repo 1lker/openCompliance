@@ -1051,6 +1051,7 @@
         "aws-opensearch-encrypted-at-rest@1",
         "aws-redshift-encrypted-at-rest@1",
         "aws-dax-encryption@1",
+        "aws-backup-recovery-points-encrypted@1",
         "rippling.device-disk-encryption@1"
       ],
       "mappings": [
@@ -1169,7 +1170,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "azure-keyvault-recoverable@1"
+        "azure-keyvault-recoverable@1",
+        "aws-backup-recovery-points-encrypted@1"
       ],
       "mappings": [
         {
