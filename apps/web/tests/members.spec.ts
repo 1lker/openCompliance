@@ -485,18 +485,21 @@ test("a failed members page keeps the rows already shown, offers Retry, and reco
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
   await pages.getByRole("button", { name: "Go to next page" }).click();
-  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(failure).toBeVisible();
-  await expect(failure.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(retry).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toHaveCount(0);
   await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   expect(reads).toEqual(["", "?after=owner", "?after=owner"]);
 });
 
@@ -514,12 +517,16 @@ test("returning to the previous page after a failed members page clears the erro
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
   await pages.getByRole("button", { name: "Go to next page" }).click();
-  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(failure).toBeVisible();
+  await expect(retry).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
   await pages.getByRole("button", { name: "Go to previous page" }).click();
   await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
 });

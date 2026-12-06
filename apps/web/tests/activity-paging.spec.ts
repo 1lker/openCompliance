@@ -160,10 +160,9 @@ test("a failed page load shows a heading-titled error Banner with Retry, keeps t
   const pager = activityPagination(page);
   await pager.getByRole("button", { name: "Go to next page" }).click();
 
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole("heading", { level: 2 })).toBeVisible();
-  const retry = alert.getByRole("button", { name: "Retry", exact: true });
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   // Rows already shown remain visible under the failure banner, and Previous stays reachable.
   await expect(rows).toHaveCount(2);

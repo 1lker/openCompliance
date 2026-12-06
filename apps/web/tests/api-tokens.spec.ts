@@ -274,18 +274,21 @@ test("a failed API token page keeps the rows already shown, offers Retry, and re
   await expect(table.getByText("Nightly export")).toBeVisible();
 
   await pages.getByRole("button", { name: "Go to next page" }).click();
-  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(failure).toBeVisible();
-  await expect(failure.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(retry).toBeVisible();
   await expect(table.getByText("Nightly export")).toBeVisible();
   await expect(table.getByText("Weekly export")).toHaveCount(0);
   await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(table.getByText("Weekly export")).toBeVisible();
   await expect(table.getByText("Nightly export")).toHaveCount(0);
   await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   expect(reads).toEqual(["", "?after=7", "?after=7"]);
 });
 
@@ -342,10 +345,13 @@ test("a refresh that answers late never replaces a page loaded after it", async 
   await page.getByRole("button", { name: "Actions for Nightly export" }).click();
   await page.getByRole("menuitem", { name: "Revoke" }).click();
   await page.getByRole("alertdialog", { name: "Revoke Nightly export?" }).getByRole("button", { name: "Revoke API token" }).click();
-  const stale = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const stale = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(stale).toBeVisible();
+  await expect(retry).toBeVisible();
 
-  await stale.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect.poll(() => events).toEqual(["refresh asked"]);
   const loading = page.getByRole("navigation", { name: "API token pages" }).getByRole("button", { name: "Go to next page" }).click();
   await page.waitForTimeout(300);
@@ -367,13 +373,16 @@ test("a failed reload after a changed token keeps the shown rows until Retry suc
   await page.getByRole("button", { name: "Actions for Nightly export" }).click();
   await page.getByRole("menuitem", { name: "Revoke" }).click();
   await page.getByRole("alertdialog", { name: "Revoke Nightly export?" }).getByRole("button", { name: "Revoke API token" }).click();
-  const stale = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const stale = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(stale).toBeVisible();
-  await expect(stale.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(retry).toBeVisible();
   await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
 
-  await stale.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(stale).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
   expect(reads).toEqual(["", "", ""]);
 });

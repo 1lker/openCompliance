@@ -73,6 +73,10 @@ function nextActivityPage(page: Page) {
     .getByRole("button", { name: "Go to next page" });
 }
 
+function activityAlert(page: Page) {
+  return page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+}
+
 test("reads activity only after authorization and retries history by exact cursor", { tag: "@matrix" }, async ({ page }) => {
   const session = deferred();
   await mockSession(page, async () => { await session.promise; return operator; });
@@ -105,7 +109,7 @@ test("reads activity only after authorization and retries history by exact curso
   } finally {
     session.resolve();
   }
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(activityAlert(page)).toBeVisible();
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
@@ -126,7 +130,7 @@ test("reads activity only after authorization and retries history by exact curso
   await expect(row).not.toContainText("01:23:45");
   await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
   await nextActivityPage(page).press("Enter");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(activityAlert(page)).toBeVisible();
   await expect(row).toBeVisible();
   olderUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
@@ -308,7 +312,7 @@ test("rejects a test setting change whose state before or after is malformed", a
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
     await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert"), JSON.stringify(invalid)).toBeVisible();
+    await expect(activityAlert(page), JSON.stringify(invalid)).toBeVisible();
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText("invalid-event-member");
   }
@@ -418,7 +422,7 @@ test("lists a report file download with its finding, report and file, and reject
 
   // The page is decoded as a whole: one download without its file refuses its valid neighbour too.
   await nextActivityPage(page).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(activityAlert(page)).toBeVisible();
   await expect(rows).toHaveCount(2);
   await expect(table.getByText("42", { exact: true })).toHaveCount(0);
 });
@@ -461,7 +465,7 @@ test("rejects incomplete, invalid and unexpected control, policy or report file 
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
     await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(activityAlert(page)).toBeVisible();
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText(invalid.memberId);
   }
@@ -527,7 +531,7 @@ test("rejects a vendor read that does not name its engagement and vendor", async
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
     await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(activityAlert(page)).toBeVisible();
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText("invalid-event-member");
   }
@@ -978,7 +982,7 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
     await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(activityAlert(page)).toBeVisible();
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText("Unpatched edge routers");
   }
