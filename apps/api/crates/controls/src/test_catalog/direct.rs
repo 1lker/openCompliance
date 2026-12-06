@@ -402,8 +402,10 @@ mod tests {
                 .collect();
             assert!(leaked.is_empty(), "{}: {leaked:?}", rule.rule.id);
         }
-        // A check that evidences no requirement of a shipped pack supports none.
+        // A check that evidences no requirement of a shipped pack supports none. Where Defender
+        // for Cloud emails its alerts is not monitoring: that is whether its plans run.
         assert!(mappings().of("azure-defender-security-contact").is_empty());
+        assert!(mappings().of("azure-defender-alert-notifications").is_empty());
     }
 
     #[test]

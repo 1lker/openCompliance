@@ -542,23 +542,8 @@
         "file": "tests-azure.json",
         "test": "azure-defender-alert-notifications"
       },
-      "review": "Evidences that Defender for Cloud alerts at the accepted severity reach the security contact and the required roles.",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC7.2"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.8.16"
-          ]
-        }
-      ]
+      "review": "Evidences only where Defender for Cloud emails its alerts and from which severity; it reads no monitoring plan, so no requirement of the three packs asks for exactly that.",
+      "mappings": []
     },
     {
       "rule": "azure-defender-plans-enabled",
