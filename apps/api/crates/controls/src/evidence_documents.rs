@@ -80,6 +80,7 @@ pub struct DocumentVersion {
     /// The name of the API token the version was uploaded through, under its creator; absent
     /// when a member uploaded it.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub uploaded_through: Option<String>,
 }
 

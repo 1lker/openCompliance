@@ -6427,7 +6427,7 @@ export interface components {
              * @description The name of the API token the pinned version was uploaded through; absent when a member
              *     uploaded it.
              */
-            uploadedThrough?: string | null;
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -6460,7 +6460,7 @@ export interface components {
              * @description The name of the API token the version was uploaded through, under its creator; absent
              *     when a member uploaded it.
              */
-            uploadedThrough?: string | null;
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -11352,7 +11352,7 @@ export interface components {
              * @description The name of the API token the version was uploaded through; absent when a member
              *     uploaded it.
              */
-            uploadedThrough?: string | null;
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };

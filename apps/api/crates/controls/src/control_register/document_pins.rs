@@ -85,6 +85,7 @@ pub(crate) struct DocumentPin {
     /// The name of the API token the pinned version was uploaded through; absent when a member
     /// uploaded it.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     uploaded_through: Option<String>,
 }
 

@@ -255,6 +255,7 @@ pub(crate) struct StoredEvidenceFile {
     /// The name of the API token the version was uploaded through; absent when a member
     /// uploaded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub(crate) uploaded_through: Option<String>,
 }
 

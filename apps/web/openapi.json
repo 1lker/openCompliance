@@ -34768,10 +34768,7 @@
             "description": "When the server stored this version."
           },
           "uploadedThrough": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "description": "The name of the API token the pinned version was uploaded through; absent when a member\nuploaded it."
           },
           "version": {
@@ -34877,10 +34874,7 @@
             "type": "string"
           },
           "uploadedThrough": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "description": "The name of the API token the version was uploaded through, under its creator; absent\nwhen a member uploaded it."
           },
           "version": {
@@ -51475,10 +51469,7 @@
             "format": "int64"
           },
           "uploadedThrough": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "description": "The name of the API token the version was uploaded through; absent when a member\nuploaded it."
           },
           "version": {
