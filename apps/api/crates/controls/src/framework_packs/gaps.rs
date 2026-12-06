@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, PathRejection, QueryRejection},
@@ -17,12 +17,15 @@ use utoipa::ToSchema;
 
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
-    format::RequirementDetails, packs,
+    format::RequirementDetails,
+    packs,
+    readiness::{self, ControlEvidence, RequirementReadiness},
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    config::DueSoonWindow,
     control_register::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
@@ -32,6 +35,7 @@ use crate::{
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
+    people::PersonRef,
 };
 
 /// Current owner and applicability of a control, from its latest revision.
@@ -65,6 +69,14 @@ pub(crate) struct MappedControl {
     control_revision: i32,
     mapped_by_member_id: String,
     mapped_at: DateTime<Utc>,
+    /// The control's owner by name.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<PersonRef>,
+    /// The control's evidence today, as readiness judges it.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence: Option<ControlEvidence>,
 }
 
 #[derive(FromRow)]
@@ -92,6 +104,9 @@ pub(crate) struct Requirement {
     #[schema(required = false)]
     details: RequirementDetails,
     state: RequirementState,
+    /// Where the requirement stands under the readiness rule; absent on a section.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    readiness: Option<RequirementReadiness>,
     controls: Vec<MappedControl>,
     /// Starter controls for this requirement the team chose not to adopt.
     not_adopted: Vec<NotAdoptedEntry>,
@@ -160,6 +175,7 @@ pub struct GapQuery {
 pub async fn requirements(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
     query: Result<Query<GapQuery>, QueryRejection>,
 ) -> Result<Json<GapView>, ApiFailure> {
@@ -220,7 +236,11 @@ pub async fn requirements(
     .await
     .map_err(access::unavailable)?;
     let mut policies = policy_links::for_requirements(&mut tx, &member, pack.id).await?;
-    let summary = packs::summary(&mut tx, &member, &path).await?;
+    let window = window.map(|Extension(window)| window);
+    let judged = readiness::compute(&mut tx, &member, pack.id, &path, window).await?;
+    let summary = packs::bare_summary(&mut tx, &member, &path)
+        .await?
+        .with_readiness(Some(judged.report.figure().clone()));
     let mut not_adopted = if path.origin == Origin::Shipped {
         starter_adoption::not_adopted(&mut tx, &member, &path.framework, &path.edition).await?
     } else {
@@ -229,7 +249,13 @@ pub async fn requirements(
     tx.commit().await.map_err(access::unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
-    for mapping in mappings {
+    for mut mapping in mappings {
+        if let Ok(id) = mapping.control_id.parse::<i64>()
+            && let Some((owner, evidence)) = judged.controls.get(&id)
+        {
+            mapping.owner = owner.clone();
+            mapping.evidence = Some(evidence.clone());
+        }
         by_requirement
             .entry(mapping.requirement_id)
             .or_default()
@@ -263,6 +289,7 @@ pub async fn requirements(
                 .map(|details| details.0.clone())
                 .unwrap_or_default(),
             state,
+            readiness: judged.requirements.get(&row.id).copied(),
             controls,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
             policies: policies.remove(&row.id).unwrap_or_default(),

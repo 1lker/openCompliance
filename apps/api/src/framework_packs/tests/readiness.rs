@@ -1,0 +1,1318 @@
+use std::{fs, os::unix::fs::PermissionsExt};
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{Request, header},
+};
+use chrono::{DateTime, Days, Months, NaiveDate, Utc};
+use sha2::{Digest, Sha256};
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+use super::*;
+use crate::{
+    capabilities::UNCHANGED_INTERNAL_MEMBER,
+    config::DueSoonWindow,
+    control_register::starter_controls::library,
+    evidence_store::EvidenceStore,
+    framework_packs::{
+        Origin, catalogue,
+        readiness::{FrameworkReadiness, of_pack},
+    },
+};
+
+const PACK: &str = "/api/framework-packs/custom/readiness-ops/2026";
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const POLICIES: &str = "/api/program/policies";
+const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
+const WINDOW_DAYS: u16 = 14;
+
+fn control_body(workspace: &str, request: &str, title: &str) -> Value {
+    json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":request,
+        "title":title,"objective":"Synthetic objective.","scope":"Synthetic scope",
+        "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+    })
+}
+
+fn requirement<'a>(view: &'a Value, identifier: &str) -> &'a Value {
+    view["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["identifier"] == identifier)
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_excluded_ones() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    let csv = "identifier,title,parent\nR1,Evidenced,\nR2,No evidence,\nR3,Excluded later,\n\
+               R4,Failed check,\nR5,No control,\nR6,Stale evidence,\n";
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"readiness-pack","format":"csv",
+            "content":csv,"framework":"readiness-ops","name":"Readiness operations","edition":"2026",
+            "sourceNote":"Written by the operator","licenceNote":"Internal use"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+
+    let mut controls = Vec::new();
+    for (requirement, title) in [
+        ("R1", "Control A"),
+        ("R2", "Control B"),
+        ("R3", "Control C"),
+        ("R4", "Control D"),
+        ("R6", "Control E"),
+    ] {
+        let (status, created) = call(
+            &app,
+            "/api/controls",
+            Some(&operator),
+            Some(control_body(
+                &workspace,
+                &format!("create-{}", requirement.to_lowercase()),
+                title,
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let id = created["control"]["id"].as_str().unwrap().to_owned();
+        let (status, mapped) = call(
+            &app,
+            &format!("{PACK}/mappings"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId":workspace,"memberId":"operator","requestId":format!("map-{}", requirement.to_lowercase()),
+                "requirementIdentifier":requirement,"controlId":id
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{mapped}");
+        controls.push(id.parse::<i64>().unwrap());
+    }
+    let [a, _b, c, d, e] = controls[..] else {
+        unreachable!()
+    };
+
+    // A and D hold current evidence, E only evidence that is no longer valid; B has none.
+    for (control, request, valid_until) in [
+        (a, "evidence-a", None),
+        (d, "evidence-d", None),
+        (e, "evidence-e", Some(1)),
+    ] {
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+                (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+                 evidence_on,valid_until,submitted_by_member_id,request_id)
+             VALUES ($1,$2,1,'Synthetic record','synthetic-record',$3,
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date - 30,
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date - $4::integer,'operator',$5)",
+        )
+        .bind(&workspace)
+        .bind(control)
+        .bind(format!("sha256:{}", "b".repeat(64)))
+        .bind(valid_until)
+        .bind(request)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // D also carries a pinned check that failed.
+    let digest = format!("sha256:{}", "c".repeat(64));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'readiness-failed','Branch protection','Synthetic check','example/repository',
+                 '2026-01-01T00:00:00Z','failed','rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
+         VALUES ($1,'readiness-failed',$2,jsonb_build_object('title','Branch protection','status','failed'))",
+    )
+    .bind(&workspace)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+            (workspace_id,control_id,control_revision,check_id,check_title,result,checked_at,
+             evidence_revision_digest,linked_by_member_id)
+         VALUES ($1,$2,1,'readiness-failed','Branch protection','failed','2026-01-01T00:00:00Z',$3,'operator')",
+    )
+    .bind(&workspace)
+    .bind(d)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Every requirement applies: only R1 is met; stale evidence leaves R6 not met.
+    let readiness = format!("{PACK}/readiness");
+    let (status, before) = call(&app, &readiness, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    assert_eq!(
+        before["readiness"]["figure"],
+        json!({"met":1,"applicable":6,"percent":16,"dueSoon":0,"notMet":5,"notApplicable":0})
+    );
+
+    // Excluding C, as the Statement of Applicability records it, takes R3 out of the denominator.
+    let mut excluded = control_body(&workspace, "exclude-c", "Control C");
+    excluded["applicability"] = json!("excluded");
+    excluded["applicabilityRationale"] = json!("Synthetic rationale: not in scope.");
+    excluded["expectedRevision"] = json!(1);
+    let (status, revised) = call(
+        &app,
+        &format!("/api/controls/{c}/revisions"),
+        Some(&operator),
+        Some(excluded),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    let (status, view) = call(&app, &readiness, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let report = &view["readiness"];
+    let figure =
+        json!({"met":1,"applicable":5,"percent":20,"dueSoon":0,"notMet":4,"notApplicable":1});
+    assert_eq!(report["figure"], figure);
+    assert_eq!(view["pack"]["readiness"], figure);
+
+    // Each part reads n of m and lists exactly what it is missing.
+    assert_eq!(
+        (&report["controls"]["met"], &report["controls"]["total"]),
+        (&json!(2), &json!(4))
+    );
+    let missing: Vec<(&str, &str, &Value)> = report["controls"]["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| {
+            (
+                gap["title"].as_str().unwrap(),
+                gap["freshness"]["state"].as_str().unwrap(),
+                &gap["requirements"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        missing,
+        [
+            ("Control B", "never_provided", &json!(["R2"])),
+            ("Control E", "stale", &json!(["R6"])),
+        ]
+    );
+    assert_eq!(report["controls"]["missing"][0]["owner"]["id"], "operator");
+    assert_eq!(
+        (&report["checks"]["met"], &report["checks"]["total"]),
+        (&json!(0), &json!(1))
+    );
+    assert_eq!(
+        report["checks"]["missing"][0]["checkId"],
+        "readiness-failed"
+    );
+    assert_eq!(report["checks"]["missing"][0]["result"], "failed");
+    assert_eq!(
+        report["checks"]["missing"][0]["requirements"],
+        json!(["R4"])
+    );
+    assert_eq!(report["policies"], json!({"met":0,"total":0,"missing":[]}));
+    assert_eq!(
+        report["evidenceDocuments"],
+        json!({"met":0,"total":0,"missing":[]})
+    );
+    assert_eq!(
+        report["requirements"],
+        json!([
+            {"identifier":"R2","title":"No evidence","state":"not_met"},
+            {"identifier":"R4","title":"Failed check","state":"not_met"},
+            {"identifier":"R5","title":"No control","state":"not_met"},
+            {"identifier":"R6","title":"Stale evidence","state":"not_met"}
+        ])
+    );
+
+    // The requirement view and the framework list read the same judgement.
+    let (status, gaps) = call(&app, &format!("{PACK}/requirements"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{gaps}");
+    assert_eq!(gaps["pack"]["readiness"], figure);
+    assert_eq!(requirement(&gaps, "R1")["readiness"], "met");
+    assert_eq!(requirement(&gaps, "R3")["readiness"], "not_applicable");
+    let no_evidence = requirement(&gaps, "R2");
+    assert_eq!(no_evidence["state"], "mapped");
+    assert_eq!(no_evidence["readiness"], "not_met");
+    assert_eq!(no_evidence["controls"][0]["owner"]["id"], "operator");
+    assert_eq!(
+        no_evidence["controls"][0]["evidence"]["freshness"]["state"],
+        "never_provided"
+    );
+    assert_eq!(
+        requirement(&gaps, "R4")["controls"][0]["evidence"]["checks"],
+        json!({"passed":0,"failed":1,"insufficientEvidence":0})
+    );
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let listed = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pack| pack["framework"] == "readiness-ops")
+        .unwrap();
+    assert_eq!(listed["readiness"], figure);
+    assert!(
+        list["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|pack| pack["active"] == false)
+            .all(|pack| pack.get("readiness").is_none())
+    );
+
+    // Another workspace reads no such pack; an inactive pack has no readiness to read.
+    assert_eq!(
+        call(&app, &readiness, Some(&foreign), None).await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    let (_, deactivated) = call(
+        &app,
+        &format!("{PACK}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "deactivate", false)),
+    )
+    .await;
+    assert_eq!(deactivated["pack"]["active"], false, "{deactivated}");
+    assert!(deactivated["pack"].get("readiness").is_none());
+    assert_eq!(
+        call(&app, &readiness, Some(&operator), None).await,
+        (StatusCode::CONFLICT, json!({"error":"pack_inactive"}))
+    );
+}
+
+/// Unwraps a domain result; the failure's status is the panic message.
+fn ok<T>(result: Result<T, crate::ApiFailure>) -> T {
+    match result {
+        Ok(value) => value,
+        Err((status, _)) => panic!("{status}"),
+    }
+}
+
+/// What [`of_pack`] reads for the pack, on a connection of its own.
+async fn readiness_of(
+    pool: &PgPool,
+    member: &access::Member,
+    origin: Origin,
+    framework: &str,
+    edition: &str,
+) -> Option<FrameworkReadiness> {
+    let mut connection = pool.acquire().await.unwrap();
+    ok(of_pack(&mut connection, member, origin, framework, edition, None).await)
+}
+
+fn when(value: &Value) -> DateTime<Utc> {
+    serde_json::from_value(value.clone()).unwrap()
+}
+
+struct Fixture {
+    _evidence_root: TempDir,
+    pool: PgPool,
+    app: Router,
+    /// The same app with the deployment's due-soon window set.
+    windowed: Router,
+    workspace: String,
+    operator: String,
+    approver: String,
+}
+
+async fn fixture() -> Fixture {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let state = |evidence_store| AppState {
+        pool: pool.clone(),
+        evidence_store,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(
+        state(Some(
+            EvidenceStore::open(root.path().to_path_buf()).unwrap(),
+        )),
+        Path::new("unused"),
+    );
+    let windowed = crate::app(state(None), Path::new("unused"))
+        .layer(Extension(DueSoonWindow::of(WINDOW_DAYS)));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    Fixture {
+        _evidence_root: root,
+        pool,
+        app,
+        windowed,
+        workspace,
+        operator,
+        approver,
+    }
+}
+
+impl Fixture {
+    fn actor(&self, member: &str, request: &str) -> Value {
+        json!({"workspaceId":self.workspace,"memberId":member,"requestId":request})
+    }
+
+    /// The database's UTC date, which readiness judges freshness on.
+    async fn today(&self) -> NaiveDate {
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    /// Imports the custom pack with requirements R1 to R`count`.
+    async fn import_pack(&self, count: usize) {
+        let mut csv = String::from("identifier,title,parent\n");
+        for number in 1..=count {
+            csv.push_str(&format!("R{number},Requirement {number},\n"));
+        }
+        let (status, imported) = call(
+            &self.app,
+            &format!("{PACKS}/imports"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId":self.workspace,"memberId":"operator","requestId":"readiness-pack","format":"csv",
+                "content":csv,"framework":"readiness-ops","name":"Readiness operations","edition":"2026",
+                "sourceNote":"Written by the operator","licenceNote":"Internal use"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+    }
+
+    /// Creates a control and maps it to `requirement`.
+    async fn control(&self, title: &str, requirement: &str) -> i64 {
+        let slug = requirement.to_lowercase();
+        let (status, created) = call(
+            &self.app,
+            "/api/controls",
+            Some(&self.operator),
+            Some(control_body(
+                &self.workspace,
+                &format!("create-{slug}"),
+                title,
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let id = created["control"]["id"].as_str().unwrap().to_owned();
+        let (status, mapped) = call(
+            &self.app,
+            &format!("{PACK}/mappings"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId":self.workspace,"memberId":"operator","requestId":format!("map-{slug}"),
+                "requirementIdentifier":requirement,"controlId":id
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{mapped}");
+        id.parse().unwrap()
+    }
+
+    /// A control record that does not lapse, recorded on `revision`: the control has evidence.
+    async fn evidence(&self, control: i64, revision: i32) {
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+                (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+                 evidence_on,submitted_by_member_id,request_id)
+             VALUES ($1,$2,$3,'Synthetic record','synthetic-record',$4,
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date - 30,'operator',$5)",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(format!("sha256:{}", "b".repeat(64)))
+        .bind(format!("evidence-{control}-{revision}"))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn read(&self, app: &Router) -> Value {
+        let (status, view) = call(
+            app,
+            &format!("{PACK}/readiness"),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        view
+    }
+
+    async fn requirement_view(&self, app: &Router) -> Value {
+        let (status, view) = call(
+            app,
+            &format!("{PACK}/requirements"),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        view
+    }
+
+    /// Records one check result for `control` as the control stood at `revision`; each title is
+    /// its own receipt. Returns when it was checked.
+    async fn pin(
+        &self,
+        control: i64,
+        revision: i32,
+        check: &str,
+        title: &str,
+        result: &str,
+        days_ago: i32,
+    ) -> DateTime<Utc> {
+        let digest = format!("sha256:{:x}", Sha256::digest(title.as_bytes()));
+        sqlx::query(
+            "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+             VALUES ($1,$2,$2,'Synthetic check','example/repository',statement_timestamp(),'passed','rule')
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&self.workspace)
+        .bind(check)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
+             VALUES ($1,$2,$3,jsonb_build_object('title',$4::text,'status',$5::text))",
+        )
+        .bind(&self.workspace)
+        .bind(check)
+        .bind(&digest)
+        .bind(title)
+        .bind(result)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query_scalar(
+            "INSERT INTO control_evidence_links
+                (workspace_id,control_id,control_revision,check_id,check_title,result,checked_at,
+                 evidence_revision_digest,linked_by_member_id)
+             VALUES ($1,$2,$3,$4,$5,$6::check_status,statement_timestamp() - make_interval(days => $7),$8,'operator')
+             RETURNING checked_at",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(check)
+        .bind(title)
+        .bind(result)
+        .bind(days_ago)
+        .bind(&digest)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// A new draft policy; returns its ID.
+    async fn policy(&self, request: &str, title: &str) -> String {
+        let mut body = self.actor("operator", request);
+        body["title"] = json!(title);
+        body["content"] =
+            json!("Changes to production are approved by someone other than the author.");
+        let (status, created) = call(&self.app, POLICIES, Some(&self.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["revision"]["policyId"].as_str().unwrap().to_owned()
+    }
+
+    /// Approves the policy's first revision, in force from today.
+    async fn approve(&self, policy: &str, request: &str) {
+        let mut body = self.actor("approver", request);
+        body["decision"] = json!("approved");
+        body["reason"] = json!("Ready.");
+        body["effectiveFrom"] = json!(self.today().await);
+        let (status, approved) = call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/revisions/1/review"),
+            Some(&self.approver),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{approved}");
+    }
+
+    /// Links the policy to the control; returns the link's ID.
+    async fn link(&self, policy: &str, request: &str, control: i64) -> String {
+        let mut body = self.actor("operator", request);
+        body["controlIds"] = json!([control.to_string()]);
+        let (status, linked) = call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/controls"),
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{linked}");
+        linked["links"][0]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn unlink(&self, policy: &str, link: &str, request: &str) {
+        let (status, ended) = call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/controls/{link}/unlink"),
+            Some(&self.operator),
+            Some(self.actor("operator", request)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{ended}");
+    }
+
+    async fn retire(&self, policy: &str, request: &str) {
+        let (status, retired) = call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/retire"),
+            Some(&self.operator),
+            Some(self.actor("operator", request)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{retired}");
+    }
+
+    /// Adds an evidence item to the control; returns it.
+    async fn item(
+        &self,
+        control: i64,
+        request: &str,
+        name: &str,
+        need: &str,
+        cadence: &str,
+        interval: Option<&str>,
+    ) -> Value {
+        let (status, added) = call(
+            &self.app,
+            &format!("/api/controls/{control}/evidence-items"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace, "memberId": "operator", "requestId": request,
+                "name": name, "description": "Synthetic item.", "type": "record",
+                "cadence": cadence, "interval": interval, "providingRole": "Engineering",
+                "need": need, "requiredWhen": null, "rule": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{added}");
+        added["item"].clone()
+    }
+
+    /// Revises the item with `change` laid over its current definition.
+    async fn revise_item(&self, control: i64, item: &Value, request: &str, change: Value) {
+        let mut body = json!({
+            "workspaceId": self.workspace, "memberId": "operator", "requestId": request,
+            "expectedRevision": item["revision"], "status": item["status"],
+            "notApplicableReason": item["notApplicableReason"],
+            "name": item["name"], "description": item["description"], "type": item["type"],
+            "cadence": item["cadence"], "interval": item["interval"],
+            "providingRole": item["providingRole"], "need": item["need"],
+            "requiredWhen": item["requiredWhen"], "rule": item["rule"],
+        });
+        for (key, value) in change.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        let (status, revised) = call(
+            &self.app,
+            &format!(
+                "/api/controls/{control}/evidence-items/{}/revisions",
+                item["id"].as_str().unwrap()
+            ),
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{revised}");
+    }
+
+    /// Uploads a document; returns its ID.
+    async fn upload(&self, name: &str) -> String {
+        let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
+        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/api/documents?workspaceId={}&memberId=operator&requestId=upload-{name}&title={name}\
+                     &classification=confidential&ownerMemberId=operator&fileName={name}.pdf&sha256={digest}",
+                    self.workspace
+                ))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &self.operator)
+                .header(header::CONTENT_TYPE, "application/pdf")
+                .body(Body::from(bytes))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["document"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Links a document to the item as evidence for `evidence_on`.
+    async fn collect(
+        &self,
+        control: i64,
+        item: &Value,
+        request: &str,
+        document: &str,
+        evidence_on: NaiveDate,
+    ) {
+        let (status, linked) = call(
+            &self.app,
+            &format!(
+                "/api/controls/{control}/evidence-items/{}/documents",
+                item["id"].as_str().unwrap()
+            ),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace, "memberId": "operator", "requestId": request,
+                "documentId": document, "version": 1, "evidenceOn": evidence_on,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{linked}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn of_pack_reads_the_route_figure_of_an_active_pack_and_nothing_for_any_other() {
+    let f = fixture().await;
+    f.import_pack(2).await;
+    let control = f.control("Control A", "R1").await;
+    f.evidence(control, 1).await;
+    let figure =
+        json!({"met":1,"applicable":2,"percent":50,"dueSoon":0,"notMet":1,"notApplicable":0});
+
+    let view = f.read(&f.app).await;
+    assert_eq!(view["readiness"]["figure"], figure);
+    let member = access::Member::new(
+        &f.workspace,
+        "operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let active = readiness_of(&f.pool, &member, Origin::Custom, "readiness-ops", "2026")
+        .await
+        .expect("an active pack has a readiness");
+    assert_eq!(serde_json::to_value(active.figure()).unwrap(), figure);
+    let now: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert!(when(&view["readiness"]["asOf"]) <= active.as_of());
+    assert!(active.as_of() <= now);
+
+    // Another workspace has no such pack, and a shipped pack never recorded here is not active.
+    let foreign = access::Member::new(
+        &access::random_token().unwrap(),
+        "operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    assert!(
+        readiness_of(&f.pool, &foreign, Origin::Custom, "readiness-ops", "2026")
+            .await
+            .is_none()
+    );
+    assert!(
+        readiness_of(&f.pool, &member, Origin::Shipped, "iso-iec-27001", "2022")
+            .await
+            .is_none()
+    );
+
+    // Deactivated, the same pack has no readiness.
+    let (status, deactivated) = call(
+        &f.app,
+        &format!("{PACK}/activation"),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "deactivate", false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deactivated}");
+    assert!(
+        readiness_of(&f.pool, &member, Origin::Custom, "readiness-ops", "2026")
+            .await
+            .is_none()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pinned_check_counts_once_by_its_worst_outcome_and_only_this_revisions_applicable_results()
+ {
+    let f = fixture().await;
+    f.import_pack(3).await;
+    let a = f.control("Control A", "R1").await;
+    let b = f.control("Control B", "R2").await;
+    let c = f.control("Control C", "R3").await;
+    // Revising C makes revision 2 its current one.
+    let mut revised = control_body(&f.workspace, "revise-c", "Control C");
+    revised["scope"] = json!("Synthetic scope, revised");
+    revised["expectedRevision"] = json!(1);
+    let (status, body) = call(
+        &f.app,
+        &format!("/api/controls/{c}/revisions"),
+        Some(&f.operator),
+        Some(revised),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    f.evidence(a, 1).await;
+    f.evidence(b, 1).await;
+    f.evidence(c, 2).await;
+
+    // X failed twice and then passed, on one revision of A: it reads failed, by the newest failure.
+    f.pin(a, 1, "check-x", "Reviews were not required", "failed", 4)
+        .await;
+    let failed_at = f
+        .pin(
+            a,
+            1,
+            "check-x",
+            "Reviews are not required on one branch",
+            "failed",
+            3,
+        )
+        .await;
+    f.pin(a, 1, "check-x", "Reviews are required", "passed", 1)
+        .await;
+    // Y lacked evidence on B.
+    let insufficient_at = f
+        .pin(
+            b,
+            1,
+            "check-y",
+            "Scan did not finish",
+            "insufficient_evidence",
+            2,
+        )
+        .await;
+    // On C's current revision Z passed and W does not apply; V failed on revision 1 only.
+    f.pin(c, 2, "check-z", "Backups restore", "passed", 2).await;
+    f.pin(c, 2, "check-w", "Offboarding runs", "not_applicable", 2)
+        .await;
+    f.pin(c, 1, "check-v", "Old revision check", "failed", 5)
+        .await;
+
+    let view = f.read(&f.app).await;
+    let report = &view["readiness"];
+    assert_eq!(
+        report["figure"],
+        json!({"met":1,"applicable":3,"percent":33,"dueSoon":0,"notMet":2,"notApplicable":0})
+    );
+    assert_eq!(
+        (&report["checks"]["met"], &report["checks"]["total"]),
+        (&json!(1), &json!(3))
+    );
+    let missing = report["checks"]["missing"].as_array().unwrap();
+    assert_eq!(missing.len(), 2);
+    let failed = &missing[0];
+    assert_eq!(failed["controlId"], a.to_string());
+    assert_eq!(failed["controlTitle"], "Control A");
+    assert_eq!(failed["checkId"], "check-x");
+    assert_eq!(failed["title"], "Reviews are not required on one branch");
+    assert_eq!(failed["result"], "failed");
+    assert_eq!(when(&failed["checkedAt"]), failed_at);
+    assert_eq!(failed["requirements"], json!(["R1"]));
+    let insufficient = &missing[1];
+    assert_eq!(insufficient["controlId"], b.to_string());
+    assert_eq!(insufficient["checkId"], "check-y");
+    assert_eq!(insufficient["result"], "insufficient_evidence");
+    assert_eq!(when(&insufficient["checkedAt"]), insufficient_at);
+    assert_eq!(insufficient["requirements"], json!(["R2"]));
+    assert_eq!(
+        report["requirements"],
+        json!([
+            {"identifier":"R1","title":"Requirement 1","state":"not_met"},
+            {"identifier":"R2","title":"Requirement 2","state":"not_met"}
+        ])
+    );
+
+    // The requirement view counts the same checks, and C stays met with every result it holds.
+    let gaps = f.requirement_view(&f.app).await;
+    for (identifier, counts) in [
+        (
+            "R1",
+            json!({"passed":0,"failed":1,"insufficientEvidence":0}),
+        ),
+        (
+            "R2",
+            json!({"passed":0,"failed":0,"insufficientEvidence":1}),
+        ),
+        (
+            "R3",
+            json!({"passed":1,"failed":0,"insufficientEvidence":0}),
+        ),
+    ] {
+        assert_eq!(
+            requirement(&gaps, identifier)["controls"][0]["evidence"]["checks"],
+            counts,
+            "{identifier}"
+        );
+    }
+    assert_eq!(requirement(&gaps, "R3")["readiness"], "met");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_linked_policy_counts_when_in_force_and_a_draft_one_holds_its_requirements_back() {
+    let f = fixture().await;
+    f.import_pack(4).await;
+    let mut controls = Vec::new();
+    for (requirement, title) in [
+        ("R1", "Control A"),
+        ("R2", "Control B"),
+        ("R3", "Control C"),
+        ("R4", "Control D"),
+    ] {
+        let id = f.control(title, requirement).await;
+        f.evidence(id, 1).await;
+        controls.push(id);
+    }
+    let [a, b, c, d] = controls[..] else {
+        unreachable!()
+    };
+
+    // A's policy is in force. B's is a draft.
+    let in_force = f.policy("policy-a", "Backup policy").await;
+    f.approve(&in_force, "approve-a").await;
+    f.link(&in_force, "link-a", a).await;
+    let draft = f.policy("policy-b", "Vendor policy").await;
+    f.link(&draft, "link-b", b).await;
+    // C's draft policy was unlinked; D's policy was retired. Neither counts any more.
+    let unlinked = f.policy("policy-c", "Retention policy").await;
+    let link = f.link(&unlinked, "link-c", c).await;
+    f.unlink(&unlinked, &link, "unlink-c").await;
+    let retired = f.policy("policy-d", "Encryption policy").await;
+    f.approve(&retired, "approve-d").await;
+    f.link(&retired, "link-d", d).await;
+    f.retire(&retired, "retire-d").await;
+
+    let view = f.read(&f.app).await;
+    let report = &view["readiness"];
+    assert_eq!(
+        (&report["policies"]["met"], &report["policies"]["total"]),
+        (&json!(1), &json!(2))
+    );
+    let missing = report["policies"]["missing"].as_array().unwrap();
+    assert_eq!(missing.len(), 1);
+    let gap = &missing[0];
+    assert_eq!(gap["title"], "Vendor policy");
+    assert_eq!(gap["required"], false);
+    assert_eq!(gap["state"], "not_in_force");
+    assert_eq!(gap["policy"]["policyId"], draft.as_str());
+    assert_eq!(gap["policy"]["state"], "draft");
+    assert_eq!(
+        gap["controls"],
+        json!([{"controlId": b.to_string(), "title": "Control B"}])
+    );
+    assert_eq!(gap["requirements"], json!(["R2"]));
+    assert_eq!(
+        report["figure"],
+        json!({"met":3,"applicable":4,"percent":75,"dueSoon":0,"notMet":1,"notApplicable":0})
+    );
+    assert_eq!(
+        report["requirements"],
+        json!([{"identifier":"R2","title":"Requirement 2","state":"not_met"}])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_required_evidence_document_missing_or_stale_holds_its_control_back_and_other_items_do_not_count()
+ {
+    let f = fixture().await;
+    f.import_pack(3).await;
+    let a = f.control("Control A", "R1").await;
+    let b = f.control("Control B", "R2").await;
+    let c = f.control("Control C", "R3").await;
+    for control in [a, b, c] {
+        f.evidence(control, 1).await;
+    }
+    let today = f.today().await;
+
+    // A has its required document; its suggested, retired and not applicable items count for nothing.
+    let signed = f
+        .item(
+            a,
+            "item-a",
+            "Signed policy",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    let document = f.upload("signed-policy").await;
+    f.collect(a, &signed, "collect-a", &document, today).await;
+    f.item(
+        a,
+        "item-suggested",
+        "Screenshot",
+        "suggested",
+        "when_it_happens",
+        None,
+    )
+    .await;
+    let retired = f
+        .item(
+            a,
+            "item-retired",
+            "Old record",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    f.revise_item(a, &retired, "retire-item", json!({"status":"retired"}))
+        .await;
+    let not_applicable = f
+        .item(
+            a,
+            "item-na",
+            "Exempt record",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    f.revise_item(
+        a,
+        &not_applicable,
+        "na-item",
+        json!({"status":"not_applicable","notApplicableReason":"Synthetic reason."}),
+    )
+    .await;
+    // B's required document was never collected.
+    let uncollected = f
+        .item(
+            b,
+            "item-b",
+            "Access export",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    // C's monthly document is three months old.
+    let monthly = f
+        .item(
+            c,
+            "item-c",
+            "Monthly review",
+            "required",
+            "periodic",
+            Some("monthly"),
+        )
+        .await;
+    let evidence_on = today.checked_sub_months(Months::new(3)).unwrap();
+    let due_on = evidence_on.checked_add_months(Months::new(1)).unwrap();
+    f.collect(c, &monthly, "collect-c", &document, evidence_on)
+        .await;
+
+    let view = f.read(&f.app).await;
+    let report = &view["readiness"];
+    let documents = &report["evidenceDocuments"];
+    assert_eq!(
+        (&documents["met"], &documents["total"]),
+        (&json!(1), &json!(3))
+    );
+    assert_eq!(
+        documents["missing"],
+        json!([
+            {"controlId":b.to_string(),"controlTitle":"Control B","itemId":uncollected["id"],
+             "name":"Access export","state":"missing","evidenceOn":null,"dueOn":null,
+             "requirements":["R2"]},
+            {"controlId":c.to_string(),"controlTitle":"Control C","itemId":monthly["id"],
+             "name":"Monthly review","state":"stale","evidenceOn":evidence_on,"dueOn":due_on,
+             "requirements":["R3"]}
+        ])
+    );
+    // Each control holding an uncollected document is listed, though its evidence is current.
+    assert_eq!(
+        (&report["controls"]["met"], &report["controls"]["total"]),
+        (&json!(1), &json!(3))
+    );
+    let held: Vec<(&str, &str, i64)> = report["controls"]["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| {
+            (
+                gap["title"].as_str().unwrap(),
+                gap["freshness"]["state"].as_str().unwrap(),
+                gap["documentsNotCollected"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [("Control B", "current", 1), ("Control C", "current", 1)]
+    );
+    assert_eq!(
+        report["figure"],
+        json!({"met":1,"applicable":3,"percent":33,"dueSoon":0,"notMet":2,"notApplicable":0})
+    );
+    assert_eq!(
+        report["requirements"],
+        json!([
+            {"identifier":"R2","title":"Requirement 2","state":"not_met"},
+            {"identifier":"R3","title":"Requirement 3","state":"not_met"}
+        ])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_required_document_due_again_within_the_window_counts_as_met_and_reads_due_soon() {
+    let f = fixture().await;
+    f.import_pack(2).await;
+    let soon = f.control("Control A", "R1").await;
+    let later = f.control("Control B", "R2").await;
+    for control in [soon, later] {
+        f.evidence(control, 1).await;
+    }
+    let today = f.today().await;
+    // A's monthly document falls due again in a few days; B's was collected today.
+    let evidence_on = today
+        .checked_add_days(Days::new(5))
+        .unwrap()
+        .checked_sub_months(Months::new(1))
+        .unwrap();
+    let due_on = evidence_on.checked_add_months(Months::new(1)).unwrap();
+    assert!(due_on > today && due_on <= today + Days::new(u64::from(WINDOW_DAYS)));
+    let document = f.upload("monthly-review").await;
+    for (control, request, on) in [(soon, "a", evidence_on), (later, "b", today)] {
+        let item = f
+            .item(
+                control,
+                &format!("item-{request}"),
+                "Monthly review",
+                "required",
+                "periodic",
+                Some("monthly"),
+            )
+            .await;
+        f.collect(control, &item, &format!("collect-{request}"), &document, on)
+            .await;
+    }
+
+    let view = f.read(&f.windowed).await;
+    let report = &view["readiness"];
+    assert_eq!(
+        report["figure"],
+        json!({"met":2,"applicable":2,"percent":100,"dueSoon":1,"notMet":0,"notApplicable":0})
+    );
+    assert_eq!(
+        report["evidenceDocuments"],
+        json!({"met":2,"total":2,"missing":[]})
+    );
+    assert_eq!(
+        (&report["controls"]["met"], &report["controls"]["total"]),
+        (&json!(2), &json!(2))
+    );
+    let gaps = f.requirement_view(&f.windowed).await;
+    assert_eq!(requirement(&gaps, "R1")["readiness"], "due_soon");
+    assert_eq!(requirement(&gaps, "R2")["readiness"], "met");
+
+    // Without a window the same document is simply current.
+    let view = f.read(&f.app).await;
+    assert_eq!(
+        view["readiness"]["figure"],
+        json!({"met":2,"applicable":2,"percent":100,"dueSoon":0,"notMet":0,"notApplicable":0})
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_policies_a_shipped_framework_requires_are_listed_until_adopted_linked_and_in_force() {
+    let f = fixture().await;
+    let (status, activated) = call(
+        &f.app,
+        &format!("{PACKS}/shipped/{}/{}/activation", SOC2.0, SOC2.1),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "activate-soc2", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activated}");
+    let path = format!("{PACKS}/shipped/{}/{}/readiness", SOC2.0, SOC2.1);
+    let listed = catalogue::required_policies(SOC2.0, SOC2.1);
+    assert!(!listed.is_empty());
+    let sorted = |mut requirements: Vec<String>| {
+        requirements.sort();
+        requirements
+    };
+    let mut expected: Vec<Vec<String>> = listed
+        .iter()
+        .map(|item| sorted(item.requirements.clone()))
+        .collect();
+    expected.sort();
+
+    // Nothing is adopted: each required policy is listed with the requirements it answers.
+    let (status, view) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let policies = &view["readiness"]["policies"];
+    assert_eq!(policies["met"], 0);
+    assert_eq!(policies["total"], listed.len());
+    let missing = policies["missing"].as_array().unwrap();
+    assert_eq!(missing.len(), listed.len());
+    for gap in missing {
+        assert_eq!(gap["state"], "control_not_adopted", "{gap}");
+        assert_eq!(gap["required"], true);
+        assert!(gap["policy"].is_null());
+        assert_eq!(gap["controls"], json!([]));
+        assert!(!gap["title"].as_str().unwrap().is_empty());
+    }
+    let mut listed_sets: Vec<Vec<String>> = missing
+        .iter()
+        .map(|gap| {
+            sorted(
+                gap["requirements"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|identifier| identifier.as_str().unwrap().to_owned())
+                    .collect(),
+            )
+        })
+        .collect();
+    listed_sets.sort();
+    assert_eq!(listed_sets, expected);
+
+    // Adopting the starter control that carries one of them names that control.
+    let shipped = library::require_valid().unwrap();
+    let entry = shipped.entry(&listed[0].starter_control).unwrap();
+    let mut adoption = f.actor("operator", "adopt");
+    adoption["libraryVersion"] = json!(shipped.version);
+    adoption["packs"] = json!([{"framework":SOC2.0,"edition":SOC2.1}]);
+    adoption["entryIds"] = json!([entry.id]);
+    adoption["ownerMemberId"] = json!("operator");
+    let (status, adopted) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(adoption),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let control = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let carried = |view: &Value| -> Vec<Value> {
+        view["readiness"]["policies"]["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|gap| gap["controls"][0]["controlId"] == control.as_str())
+            .cloned()
+            .collect()
+    };
+    let (status, view) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let gaps = carried(&view);
+    assert_eq!(gaps.len(), 1, "{view}");
+    assert_eq!(gaps[0]["state"], "no_policy_linked");
+    assert_eq!(gaps[0]["required"], true);
+    assert!(gaps[0]["policy"].is_null());
+    assert_eq!(
+        gaps[0]["controls"],
+        json!([{"controlId": control, "title": entry.title}])
+    );
+    assert_eq!(
+        sorted(
+            gaps[0]["requirements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|identifier| identifier.as_str().unwrap().to_owned())
+                .collect()
+        ),
+        sorted(listed[0].requirements.clone())
+    );
+    assert_eq!(view["readiness"]["policies"]["total"], listed.len());
+    assert_eq!(
+        view["readiness"]["policies"]["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|gap| gap["state"] == "control_not_adopted")
+            .count(),
+        listed.len() - 1
+    );
+
+    // A policy linked to that control that is still a draft is listed as not in force.
+    let policy = f.policy("required-policy", "Required policy").await;
+    f.link(&policy, "link-required", control.parse().unwrap())
+        .await;
+    let (_, view) = call(&f.app, &path, Some(&f.operator), None).await;
+    let gaps = carried(&view);
+    assert_eq!(gaps.len(), 1, "{view}");
+    assert_eq!(gaps[0]["state"], "not_in_force");
+    assert_eq!(gaps[0]["policy"]["policyId"], policy.as_str());
+
+    // Once it is approved and in force, the required policy counts as met and is no longer listed.
+    f.approve(&policy, "approve-required").await;
+    let (status, view) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert!(carried(&view).is_empty(), "{view}");
+    let policies = &view["readiness"]["policies"];
+    assert_eq!(policies["met"], 1);
+    assert_eq!(policies["total"], listed.len());
+    assert_eq!(
+        policies["missing"].as_array().unwrap().len(),
+        listed.len() - 1
+    );
+}
