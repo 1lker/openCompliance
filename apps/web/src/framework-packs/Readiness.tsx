@@ -2,9 +2,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { Selector } from "@astryxdesign/core/Selector";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, Table } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
@@ -14,16 +15,19 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import PolicyStatus from "../policies/PolicyStatus";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
+import { formatDate } from "../ui/format";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
 import { FreshnessText } from "../ui/status/FreshnessText";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { packHref } from "./pack-display";
-import type { FrameworkReadiness, PackKey, ReadinessFigure } from "./transport";
+import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading } from "./transport";
 
 /** The lists a readiness part opens, by their `missing` search value. */
 export const MISSING_PARTS = ["requirements", "controls", "checks", "policies", "documents"] as const;
@@ -46,8 +50,9 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 
 /** The one rule, as the page states it under its readiness heading. */
 export const READINESS_RULE = "A requirement is met when at least one applicable control is mapped to it, each one has "
-  + "current evidence and its required evidence documents collected, no pinned check failed or lacked evidence, and every "
-  + "policy it needs is in force: the policies this framework requires for it and those linked to its controls. "
+  + "current evidence and its required evidence documents collected, every pinned check passed, and every policy it needs "
+  + "is in force: the policies this framework requires for it and those linked to its controls. A passed check of a "
+  + "custom rule counts only while the rule has a result within its cadence. "
   + "Evidence or a document due soon still counts as met and is counted as due soon; stale evidence is not met. "
   + "A policy required only while its control applies drops out when that control is excluded. "
   + "A requirement whose mapped controls are all excluded is not applicable and is not counted.";
@@ -69,8 +74,8 @@ const NOTHING_COUNTED: Record<MissingPart, string> = {
   documents: "No mapped control asks for an evidence document. Add an evidence item to a control to count it.",
 };
 
-function missingHref(pack: PackKey, part: MissingPart) {
-  return packHref(pack, undefined, part);
+function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
+  return packHref(pack, undefined, part, period);
 }
 
 const PART_LABELS = ["Controls with current evidence", "Checks passing", "Policies in force", "Evidence documents collected"] as const;
@@ -79,8 +84,9 @@ const PART_LABELS = ["Controls with current evidence", "Checks passing", "Polici
  * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): no underline, the
  * primary text colour and a heavier weight, where the others stay underlined links.
  */
-function MissingLink({ pack, part, active, label, children }: {
+function MissingLink({ pack, period, part, active, label, children }: {
   pack: PackKey;
+  period: string | null;
   part: MissingPart;
   active?: MissingPart;
   label?: string;
@@ -88,7 +94,7 @@ function MissingLink({ pack, part, active, label, children }: {
 }) {
   const current = part === active;
   return (
-    <Link href={missingHref(pack, part)} hasUnderline={!current} label={label} aria-current={current ? "true" : undefined}
+    <Link href={missingHref(pack, part, period)} hasUnderline={!current} label={label} aria-current={current ? "true" : undefined}
       color={current ? "primary" : undefined} weight={current ? "semibold" : undefined}>
       {children}
     </Link>
@@ -96,8 +102,9 @@ function MissingLink({ pack, part, active, label, children }: {
 }
 
 /** A count with its total and no percent sign, linked to the list of what it is missing. */
-function PartLink({ pack, part, active, met, total, label }: {
+function PartLink({ pack, period, part, active, met, total, label }: {
   pack: PackKey;
+  period: string | null;
   part: MissingPart;
   active?: MissingPart;
   met: number;
@@ -105,19 +112,50 @@ function PartLink({ pack, part, active, met, total, label }: {
   label: string;
 }) {
   return (
-    <MissingLink pack={pack} part={part} active={active} label={`${label}: ${met} of ${total}`}>
+    <MissingLink pack={pack} period={period} part={part} active={active} label={`${label}: ${met} of ${total}`}>
       <Text type="body" hasTabularNumbers weight={part === active ? "semibold" : undefined}>{`${met} of ${total}`}</Text>
     </MissingLink>
   );
 }
 
+/** The selector's value for today's figure: never an audit period's ID, which is letters, digits, `-` and `_`. */
+const TODAY = "@today";
+
+/**
+ * Reads the figure today or as of one closed audit period's last day. Each period is named with that day: the
+ * period's last day for an operating period, the as-of date for a point-in-time engagement.
+ */
+function PeriodSelector({ periods, period, narrow, onReadOn }: {
+  periods: AuditPeriod[];
+  period: string | null;
+  narrow: boolean;
+  onReadOn: (period: string | null) => void;
+}) {
+  const options = [
+    { value: TODAY, label: "Today" },
+    ...periods.map((entry) => ({ value: entry.engagementId, label: `${entry.title} · ${formatDate(entry.lastDay)}` })),
+  ];
+  return (
+    <Selector label="Audit period" isLabelHidden variant="secondary" value={period ?? TODAY} options={options}
+      width={narrow ? "100%" : undefined} onChange={(value) => onReadOn(value === TODAY ? null : value)} />
+  );
+}
+
 /**
  * The framework page's readiness: the one figure, how the rest of the requirements stand, and the four parts, each
- * linked to what it is missing. The rule it counts by is written under the heading.
+ * linked to what it is missing. The rule it counts by is written under the heading. A framework with closed audit
+ * periods reads the figure as of one of their last days, labelled with that date; nothing recorded after it counts.
  */
-export function ReadinessSummary({ pack, readiness, failed, active, narrow, onRetry }: {
+export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, narrow, onRetry, onReadOn }: {
   pack: PackKey;
-  readiness: FrameworkReadiness | undefined;
+  /** This reading, never another period's that stands in while it is read. */
+  reading: ReadinessReading | undefined;
+  /** The framework's closed audit periods, from the last reading while this one is read. */
+  periods: AuditPeriod[];
+  /** The closed audit period read; today's figure without one. */
+  period: string | null;
+  /** The period asked for is not a closed audit period of this framework. */
+  periodUnavailable: boolean;
   /** The read failed. Without a last result the region says so with Retry; with one, the page's refresh banner does. */
   failed: boolean;
   /** The part whose missing list is open. */
@@ -125,9 +163,22 @@ export function ReadinessSummary({ pack, readiness, failed, active, narrow, onRe
   /** Below 768 px the four parts stack, each value beside its label. */
   narrow: boolean;
   onRetry: () => void;
+  onReadOn: (period: string | null) => void;
 }) {
   const orientation = narrow ? "vertical" : "horizontal";
+  const readiness = reading?.readiness;
+  // The selector waits for the closed periods, and a period that is not one of them offers today's figure instead.
+  const selector = periods.length > 0 && !periodUnavailable
+    ? <PeriodSelector periods={periods} period={period} narrow={narrow} onReadOn={onReadOn} />
+    : undefined;
   const body = (): ReactNode => {
+    if (periodUnavailable) {
+      return (
+        <EmptyState title="Audit period not available" isCompact headingLevel={4}
+          description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
+          actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
+      );
+    }
     if (!readiness) {
       return failed ? (
         <Banner status="error" role="alert" title="Could not load readiness."
@@ -159,36 +210,89 @@ export function ReadinessSummary({ pack, readiness, failed, active, narrow, onRe
           {breakdown.length > 0 && (
             <Text type="supporting" color="secondary" hasTabularNumbers>
               {breakdown.map((piece, index) => <Fragment key={piece}>{index > 0 && " · "}{piece}</Fragment>)}
-              {unmet > 0 && <>{" · "}<MissingLink pack={pack} part="requirements" active={active}>Requirements not met</MissingLink></>}
+              {unmet > 0 && <>{" · "}<MissingLink pack={pack} period={period} part="requirements" active={active}>Requirements not met</MissingLink></>}
             </Text>
           )}
         </VStack>
         <MetadataList orientation={orientation} aria-label="Readiness parts">
           <MetadataListItem label="Controls with current evidence">
-            <PartLink pack={pack} part="controls" active={active} label="Controls with current evidence" {...readiness.controls} />
+            <PartLink pack={pack} period={period} part="controls" active={active} label="Controls with current evidence" {...readiness.controls} />
           </MetadataListItem>
           <MetadataListItem label="Checks passing">
-            <PartLink pack={pack} part="checks" active={active} label="Checks passing" {...readiness.checks} />
+            <PartLink pack={pack} period={period} part="checks" active={active} label="Checks passing" {...readiness.checks} />
           </MetadataListItem>
           <MetadataListItem label="Policies in force">
-            <PartLink pack={pack} part="policies" active={active} label="Policies in force" {...readiness.policies} />
+            <PartLink pack={pack} period={period} part="policies" active={active} label="Policies in force" {...readiness.policies} />
           </MetadataListItem>
           <MetadataListItem label="Evidence documents collected">
-            <PartLink pack={pack} part="documents" active={active} label="Evidence documents collected" {...readiness.evidenceDocuments} />
+            <PartLink pack={pack} period={period} part="documents" active={active} label="Evidence documents collected" {...readiness.evidenceDocuments} />
           </MetadataListItem>
         </MetadataList>
       </VStack>
     );
   };
+  const asOf = !reading || periodUnavailable ? undefined
+    : reading.period ? <>As of <DateText value={reading.readiness.judgedOn} /></>
+      : <>As of <DateText value={reading.readiness.asOf} withTime /></>;
   return (
     <Region title="Readiness" level={3} headingId="framework-readiness-heading" description={READINESS_RULE}
-      meta={readiness ? <>As of <DateText value={readiness.asOf} withTime /></> : undefined}>
+      meta={asOf} actions={narrow ? undefined : selector}>
+      {narrow && selector}
       {body()}
     </Region>
   );
 }
 
-/** Requirement identifiers, each linked to its requirement in the tree. */
+/** A schedule period's dates and whether evidence covered it, as the facts of one line. */
+function SchedulePeriods({ periods }: { periods: ControlPeriods["periods"] }) {
+  return (
+    <VStack as="ul" gap={1} className="framework-schedule-periods">
+      {periods.map((entry) => (
+        <li key={entry.start}>
+          <Text type="body" className="oc-facts-line">
+            <Fact><span><DateText value={entry.start} /> – <DateText value={entry.end} /></span></Fact>
+            <Fact><PeriodCoverageText state={entry.state} /></Fact>
+          </Text>
+        </li>
+      ))}
+    </VStack>
+  );
+}
+
+type ControlPeriodsRow = Keyed<ControlPeriods>;
+
+/**
+ * For an operating period (a Type 2 examination): each applicable mapped control with recurring evidence, and each
+ * period of its schedule inside the audit period with whether evidence covered it by the audit period's last day. It is
+ * DESIGN.md pattern 15 in its list form at every width: the controls' schedules differ, so they share no columns.
+ */
+export function EvidencePeriods({ period, controls, narrow }: {
+  period: AuditPeriod;
+  controls: ControlPeriods[];
+  narrow: boolean;
+}) {
+  const range = period.startsOn ? <><DateText value={period.startsOn} /> – <DateText value={period.lastDay} /></> : undefined;
+  const control = (row: ControlPeriodsRow) => <ControlLink id={row.controlId} title={row.title} />;
+  return (
+    <Region title="Evidence by period" level={3} headingId="framework-evidence-periods-heading" meta={range}>
+      <Table data={controls.map((row) => ({ ...row, key: row.controlId }))} idKey="key" verticalAlign="top"
+        emptyState={<EmptyState title="No recurring evidence" isCompact headingLevel={4}
+          description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
+        columns={narrow ? [{
+          key: "control", header: "Control",
+          renderCell: (row) => <VStack gap={1}>{control(row)}<SchedulePeriods periods={row.periods} /></VStack>,
+        }] : [
+          { key: "control", header: "Control", width: proportional(2), renderCell: control },
+          { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
+        ]} />
+    </Region>
+  );
+}
+
+/**
+ * Requirement identifiers, each linked to its requirement in the tree. The tree and a requirement's detail are judged
+ * today, so the link leaves an audit period's reading.
+ */
 function RequirementCodes({ pack, identifiers }: { pack: PackKey; identifiers: string[] }) {
   if (identifiers.length === 0) return <Text type="supporting" color="secondary">No requirement</Text>;
   return (
@@ -196,7 +300,7 @@ function RequirementCodes({ pack, identifiers }: { pack: PackKey; identifiers: s
       {identifiers.map((identifier, index) => (
         <Fragment key={identifier}>
           {index > 0 && ", "}
-          <Link href={packHref(pack, identifier)} hasUnderline><span className="framework-mono">{identifier}</span></Link>
+          <Link href={packHref(pack, identifier, undefined, null)} hasUnderline><span className="framework-mono">{identifier}</span></Link>
         </Fragment>
       ))}
     </Text>
@@ -291,7 +395,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                 key: "identifier", header: "Requirement",
                 renderCell: (row) => (
                   <Text type="body">
-                    <Link href={packHref(pack, row.identifier)} hasUnderline>
+                    <Link href={packHref(pack, row.identifier, undefined, null)} hasUnderline>
                       <span className="framework-mono">{row.identifier}</span> {row.title}
                     </Link>
                   </Text>
@@ -331,7 +435,20 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                 renderCell: (row) => <Text type="body" dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
               },
               { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
-              { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (row) => <CheckResultBadge result={row.result} /> },
+              {
+                // A passed check whose custom rule is not reported does not count as passing, and says why.
+                key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+                renderCell: (row) => (
+                  <VStack gap={0.5}>
+                    <CheckResultBadge result={row.result} />
+                    {row.notReported && <LifecycleText kind="custom_rule" state="not_reported" />}
+                  </VStack>
+                ),
+                renderPieces: (row) => [
+                  <CheckResultBadge key="result" result={row.result} />,
+                  row.notReported && <LifecycleText key="reported" kind="custom_rule" state="not_reported" />,
+                ],
+              },
               {
                 // A check a script reported says so beside when it was checked, as a control's linked evidence does.
                 key: "checkedAt", header: "Checked", narrow: "supporting",

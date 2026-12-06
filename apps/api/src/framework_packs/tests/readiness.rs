@@ -280,7 +280,7 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
     );
     assert_eq!(
         requirement(&gaps, "R4")["controls"][0]["evidence"]["checks"],
-        json!({"passed":0,"failed":1,"insufficientEvidence":0})
+        json!({"passed":0,"failed":1,"insufficientEvidence":0,"notReported":0})
     );
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -337,7 +337,16 @@ async fn readiness_of(
     edition: &str,
 ) -> Option<FrameworkReadiness> {
     let mut connection = pool.acquire().await.unwrap();
-    ok(of_pack(&mut connection, member, origin, framework, edition, None).await)
+    ok(of_pack(
+        &mut connection,
+        member,
+        origin,
+        framework,
+        edition,
+        None,
+        None,
+    )
+    .await)
 }
 
 fn when(value: &Value) -> DateTime<Utc> {
@@ -886,15 +895,15 @@ async fn a_pinned_check_counts_once_by_its_worst_outcome_and_only_this_revisions
     for (identifier, counts) in [
         (
             "R1",
-            json!({"passed":0,"failed":1,"insufficientEvidence":0}),
+            json!({"passed":0,"failed":1,"insufficientEvidence":0,"notReported":0}),
         ),
         (
             "R2",
-            json!({"passed":0,"failed":0,"insufficientEvidence":1}),
+            json!({"passed":0,"failed":0,"insufficientEvidence":1,"notReported":0}),
         ),
         (
             "R3",
-            json!({"passed":1,"failed":0,"insufficientEvidence":0}),
+            json!({"passed":1,"failed":0,"insufficientEvidence":0,"notReported":0}),
         ),
     ] {
         assert_eq!(
@@ -1314,5 +1323,976 @@ async fn the_policies_a_shipped_framework_requires_are_listed_until_adopted_link
     assert_eq!(
         policies["missing"].as_array().unwrap().len(),
         listed.len() - 1
+    );
+}
+
+/// The first day of the calendar quarter holding `day`.
+fn quarter_start(day: NaiveDate) -> NaiveDate {
+    use chrono::Datelike;
+    NaiveDate::from_ymd_opt(day.year(), (day.month() - 1) / 3 * 3 + 1, 1).unwrap()
+}
+
+impl Fixture {
+    /// Records an engagement of this workspace judged against the framework, from `from` to
+    /// `until` (its first excluded day); returns its ID.
+    async fn engagement(
+        &self,
+        request: &str,
+        from: NaiveDate,
+        until: NaiveDate,
+        pack: bool,
+    ) -> String {
+        sqlx::query_scalar(
+            "INSERT INTO audit_engagements
+                (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+                 request_digest, framework_pack_id)
+             VALUES ($1, $2, $3, $4, 'operator', $2, sha256($2::bytea),
+                     (SELECT p.id FROM framework_packs p
+                      WHERE p.workspace_id = $1 AND p.framework = 'readiness-ops' AND $5))
+             RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(request)
+        .bind(from)
+        .bind(until)
+        .bind(pack)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// Moves a column of this workspace's rows to `days` days ago, where `filter` holds.
+    async fn backdate(&self, table: &str, column: &str, days: i32, filter: &str) {
+        sqlx::query(&format!(
+            "UPDATE {table} SET {column} = statement_timestamp() - make_interval(days => $2)
+             WHERE workspace_id = $1 AND ({filter})"
+        ))
+        .bind(&self.workspace)
+        .bind(days)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn read_period(&self, period: &str) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{PACK}/readiness?period={period}"),
+            Some(&self.operator),
+            None,
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_closed_periods_figure_is_judged_on_its_last_day_and_later_records_do_not_change_it() {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(6).await;
+    let a = f.control("Control A", "R1").await;
+    let b = f.control("Control B", "R2").await;
+    let c = f.control("Control C", "R3").await;
+    let e = f.control("Control E", "R4").await;
+    let g = f.control("Control G", "R6").await;
+    for control in [a, b, c, e] {
+        f.evidence(control, 1).await;
+    }
+    // C passed twenty days ago; its failed result arrives today.
+    f.pin(c, 1, "check-c", "Check C passed", "passed", 20).await;
+    f.backdate(
+        "control_evidence_links",
+        "linked_at",
+        20,
+        "result = 'passed'",
+    )
+    .await;
+    f.pin(c, 1, "check-c", "Check C failed", "failed", 0).await;
+    // E's policy was linked twenty days ago as a draft and is approved today.
+    let policy = f.policy("policy-e", "Access policy").await;
+    f.link(&policy, "link-e", e).await;
+    for (table, column) in [
+        ("program_policies", "created_at"),
+        ("program_policy_revisions", "created_at"),
+        ("program_policy_control_links", "linked_at"),
+    ] {
+        f.backdate(table, column, 20, "TRUE").await;
+    }
+    f.approve(&policy, "approve-e").await;
+    // G collects evidence every quarter: the quarter 300 days ago has a record, the quarter
+    // 200 days ago none.
+    sqlx::query(
+        "UPDATE program_controls SET evidence_cadence = 'periodic_manual', evidence_interval = 'quarterly'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(g)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+             evidence_on,submitted_by_member_id,request_id)
+         VALUES ($1,$2,1,'Quarterly record','quarterly-record',$3,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date - 300,'operator','quarterly')",
+    )
+    .bind(&f.workspace)
+    .bind(g)
+    .bind(format!("sha256:{}", "d".repeat(64)))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Everything before today happened long ago, except B's evidence, recorded today; R5 is
+    // mapped today.
+    f.backdate("program_controls", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("framework_requirement_mappings", "mapped_at", 400, "TRUE")
+        .await;
+    f.backdate(
+        "control_manual_evidence",
+        "recorded_at",
+        20,
+        &format!("control_id <> {b}"),
+    )
+    .await;
+    f.control("Control F", "R5").await;
+    f.evidence(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM program_controls WHERE workspace_id = $1 AND title = 'Control F'",
+        )
+        .bind(&f.workspace)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap(),
+        1,
+    )
+    .await;
+
+    // Today: R1 to R5 met; R3 now holds a failed check, so 4 of 6.
+    let now = f.read(&f.app).await;
+    assert_eq!(
+        now["readiness"]["figure"],
+        json!({"met":4,"applicable":6,"percent":66,"dueSoon":0,"notMet":2,"notApplicable":0})
+    );
+    assert_eq!(now["readiness"]["judgedOn"], json!(today));
+    assert_eq!(now["period"], Value::Null);
+    assert_eq!(now["evidencePeriods"], json!([]));
+
+    // A closed period ending ten days ago; an open one, one judged against no framework, a
+    // revoked one and another workspace's are not periods of this framework.
+    let last_day = today - Days::new(10);
+    let closed = f
+        .engagement(
+            "closed",
+            today - Days::new(400),
+            last_day + Days::new(1),
+            true,
+        )
+        .await;
+    let open = f
+        .engagement("open", today - Days::new(30), today + Days::new(10), true)
+        .await;
+    let unbound = f
+        .engagement("unbound", today - Days::new(30), last_day, false)
+        .await;
+    let revoked = f
+        .engagement("revoked", today - Days::new(30), last_day, true)
+        .await;
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(&revoked)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let now = f.read(&f.app).await;
+    let periods: Vec<&str> = now["periods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|period| period["engagementId"].as_str().unwrap())
+        .collect();
+    assert_eq!(periods, [closed.as_str()]);
+    assert_eq!(now["periods"][0]["lastDay"], json!(last_day));
+    assert_eq!(now["periods"][0]["startsOn"], json!(today - Days::new(400)));
+    // Another workspace's engagement.
+    let foreign = fixture()
+        .await
+        .engagement("foreign", today - Days::new(30), last_day, false)
+        .await;
+    for refused in [&open, &unbound, &revoked, &foreign] {
+        assert_eq!(
+            f.read_period(refused).await,
+            (
+                StatusCode::NOT_FOUND,
+                json!({"error":"audit_period_unavailable"})
+            )
+        );
+    }
+    assert_eq!(
+        f.read_period("not%20an%20id").await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // As of its last day: B had no evidence yet, C's check had passed, E's policy was a draft
+    // and R5 had no control. Records made after the day do not count.
+    let (status, then) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    let report = &then["readiness"];
+    assert_eq!(report["judgedOn"], json!(last_day));
+    assert_eq!(then["period"]["engagementId"], closed);
+    assert_eq!(
+        report["figure"],
+        json!({"met":2,"applicable":6,"percent":33,"dueSoon":0,"notMet":4,"notApplicable":0})
+    );
+    let unmet: Vec<&str> = report["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(unmet, ["R2", "R4", "R5", "R6"]);
+    assert_eq!(
+        (&report["checks"]["met"], &report["checks"]["total"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!(
+        (&report["policies"]["met"], &report["policies"]["total"]),
+        (&json!(0), &json!(1))
+    );
+    assert_eq!(report["policies"]["missing"][0]["policy"]["state"], "draft");
+    assert_eq!(
+        report["controls"]["missing"][0]["freshness"]["state"],
+        "never_provided"
+    );
+    assert_eq!(report["controls"]["missing"][0]["title"], "Control B");
+    // The list's figure is still today's.
+    assert_eq!(then["pack"]["readiness"], now["readiness"]["figure"]);
+
+    // Its Type 2 periods: G's quarter with a record is covered, the one without is a gap.
+    let g_periods = &then["evidencePeriods"];
+    assert_eq!(g_periods.as_array().unwrap().len(), 1, "{g_periods}");
+    assert_eq!(g_periods[0]["title"], "Control G");
+    let state_of = |day: NaiveDate| {
+        g_periods[0]["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|period| period["start"] == json!(quarter_start(day)))
+            .map(|period| period["state"].clone())
+    };
+    assert_eq!(state_of(today - Days::new(300)), Some(json!("covered")));
+    assert_eq!(state_of(today - Days::new(200)), Some(json!("gap")));
+
+    // Today's figure is unchanged by the period read.
+    let again = f.read(&f.app).await;
+    for part in ["figure", "requirements", "controls", "checks", "policies"] {
+        assert_eq!(again["readiness"][part], now["readiness"][part], "{part}");
+    }
+}
+
+impl Fixture {
+    /// Records revision `revision` of `control` at `at`, laying `change` over its original
+    /// definition.
+    async fn revise_at(&self, control: i64, revision: i32, at: DateTime<Utc>, change: Value) {
+        sqlx::query(
+            "INSERT INTO program_control_revisions
+                (workspace_id, control_id, revision, definition, revised_by_member_id, request_id,
+                 revised_at)
+             SELECT c.workspace_id, c.id, $3, jsonb_build_object(
+                        'title', c.title, 'objective', c.objective, 'scope', c.scope,
+                        'ownerMemberId', c.owner_member_id, 'applicability', c.applicability,
+                        'nextReviewOn', c.next_review_on, 'evidenceCadence', c.evidence_cadence,
+                        'evidenceInterval', c.evidence_interval) || $4::jsonb,
+                    'operator', 'revise-' || c.id || '-' || $3, $5
+             FROM program_controls c WHERE c.workspace_id = $1 AND c.id = $2",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(change)
+        .bind(at)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// A control record on `revision` that does not lapse, dated `evidence_on` and recorded at
+    /// `recorded_at`.
+    async fn evidence_at(
+        &self,
+        control: i64,
+        revision: i32,
+        evidence_on: NaiveDate,
+        recorded_at: DateTime<Utc>,
+    ) {
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+                (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+                 evidence_on,submitted_by_member_id,request_id,recorded_at)
+             VALUES ($1,$2,$3,'Synthetic record','synthetic-record',$4,$5,'operator',$6,$7)",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(format!("sha256:{}", "e".repeat(64)))
+        .bind(evidence_on)
+        .bind(format!("evidence-{control}-{revision}-{evidence_on}"))
+        .bind(recorded_at)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// Makes `control`'s original definition collect evidence every `interval`.
+    async fn recurring(&self, control: i64, interval: &str) {
+        sqlx::query(
+            "UPDATE program_controls SET evidence_cadence = 'periodic_manual', evidence_interval = $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(interval)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+}
+
+fn noon(day: NaiveDate) -> DateTime<Utc> {
+    day.and_hms_opt(12, 0, 0).unwrap().and_utc()
+}
+
+fn periods_of<'a>(view: &'a Value, title: &str) -> Option<&'a Vec<Value>> {
+    view["evidencePeriods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|control| control["title"] == title)
+        .map(|control| control["periods"].as_array().unwrap())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_definitions_and_evidence_recorded_after_a_closed_periods_last_day_change_nothing_in_it()
+ {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(3).await;
+    let a = f.control("Control A", "R1").await;
+    let b = f.control("Control B", "R2").await;
+    let c = f.control("Control C", "R3").await;
+    f.recurring(b, "quarterly").await;
+    f.backdate("program_controls", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("framework_requirement_mappings", "mapped_at", 400, "TRUE")
+        .await;
+    // The previous calendar quarter, wholly in the past: the audit period's last day is its
+    // eleventh day, and the later records are made on its 21st.
+    let quarter = quarter_start(today) - Months::new(3);
+    let last_day = quarter + Days::new(10);
+    let later = noon(quarter + Days::new(20));
+    for control in [a, c] {
+        f.evidence_at(
+            control,
+            1,
+            quarter - Days::new(30),
+            noon(quarter - Days::new(30)),
+        )
+        .await;
+    }
+    // A asked for no recurring evidence on the day, and was made quarterly after it.
+    f.revise_at(
+        a,
+        2,
+        later,
+        json!({"evidenceCadence":"periodic_manual","evidenceInterval":"quarterly"}),
+    )
+    .await;
+    // B paused its quarterly evidence before the day and resumed it after.
+    f.revise_at(
+        b,
+        2,
+        noon(quarter - Days::new(60)),
+        json!({"evidenceCadence":"event_driven","evidenceInterval":null}),
+    )
+    .await;
+    f.revise_at(
+        b,
+        3,
+        later,
+        json!({"evidenceCadence":"periodic_manual","evidenceInterval":"quarterly"}),
+    )
+    .await;
+    // B's record for a quarter it had no evidence for, recorded after the day.
+    let missed = quarter_start(quarter - Days::new(100));
+    f.evidence_at(b, 1, missed + Days::new(5), later).await;
+    // C was excluded after the day.
+    f.revise_at(c, 2, later, json!({"applicability":"excluded"}))
+        .await;
+    let closed = f
+        .engagement(
+            "closed",
+            quarter - Days::new(200),
+            last_day + Days::new(1),
+            true,
+        )
+        .await;
+
+    let now = f.read(&f.app).await;
+    assert_eq!(now["readiness"]["figure"]["notApplicable"], json!(1));
+    let (status, then) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    // C still applied on the day.
+    assert_eq!(
+        (
+            &then["readiness"]["figure"]["applicable"],
+            &then["readiness"]["figure"]["notApplicable"]
+        ),
+        (&json!(3), &json!(0))
+    );
+    // A had no recurring evidence on the day, so it has no periods in the audit period.
+    assert_eq!(periods_of(&then, "Control A"), None, "{then}");
+    // B's periods end with the quarter its pause began in: the resumed schedule adds none.
+    let b_periods = periods_of(&then, "Control B").expect("B had recurring evidence");
+    let starts: Vec<&Value> = b_periods.iter().map(|period| &period["start"]).collect();
+    assert!(!starts.contains(&&json!(quarter)), "{starts:?}");
+    // The quarter B missed stays a gap: its record came after the day.
+    let state = b_periods
+        .iter()
+        .find(|period| period["start"] == json!(missed))
+        .map(|period| &period["state"]);
+    assert_eq!(state, Some(&json!("gap")), "{b_periods:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_control_whose_schedule_was_filled_in_later_is_not_stale_before_it_existed() {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(1).await;
+    let starter = f.control("Starter control", "R1").await;
+    // As 0074 fills in a starter control's schedule: quarterly on every definition, with periods
+    // from the quarter of the day it was filled in, today.
+    f.recurring(starter, "quarterly").await;
+    sqlx::query(
+        "UPDATE program_controls SET evidence_schedule_since = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(starter)
+    .bind(today)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.backdate("program_controls", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("framework_requirement_mappings", "mapped_at", 400, "TRUE")
+        .await;
+    let quarter = quarter_start(today);
+    let last_day = quarter - Days::new(10);
+    f.evidence_at(
+        starter,
+        1,
+        quarter - Days::new(30),
+        noon(quarter - Days::new(30)),
+    )
+    .await;
+    let closed = f
+        .engagement(
+            "closed",
+            quarter - Days::new(200),
+            last_day + Days::new(1),
+            true,
+        )
+        .await;
+
+    let (status, then) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    // Before its schedule existed, its record was valid evidence: R1 was met.
+    assert_eq!(
+        then["readiness"]["figure"],
+        json!({"met":1,"applicable":1,"percent":100,"dueSoon":0,"notMet":0,"notApplicable":0})
+    );
+    assert_eq!(then["readiness"]["controls"]["missing"], json!([]));
+    assert_eq!(then["evidencePeriods"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_backfilled_schedule_does_not_apply_before_its_backfill_day_in_the_same_period() {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(1).await;
+    let starter = f
+        .control("Backfilled quarterly starter control", "R1")
+        .await;
+    // As 0074 backfills a pre-0074 starter control: periodic_manual/quarterly on the original
+    // definition and every revision, with evidence_schedule_since set to the backfill day.
+    let quarter = quarter_start(today) - Months::new(3);
+    let since = quarter + Days::new(20);
+    f.recurring(starter, "quarterly").await;
+    f.backdate("program_controls", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("framework_requirement_mappings", "mapped_at", 400, "TRUE")
+        .await;
+    f.revise_at(
+        starter,
+        2,
+        noon(quarter - Days::new(60)),
+        json!({"evidenceCadence":"periodic_manual","evidenceInterval":"quarterly"}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE program_controls SET evidence_schedule_since = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(starter)
+    .bind(since)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Valid non-expiring manual evidence on revision 2 from before the quarter began.
+    f.evidence_at(
+        starter,
+        2,
+        quarter - Days::new(30),
+        noon(quarter - Days::new(30)),
+    )
+    .await;
+    // Closed period ending the day before the backfill, inside the same calendar quarter.
+    let before_backfill = f
+        .engagement("before-backfill", quarter - Days::new(200), since, true)
+        .await;
+    // Closed period ending on the backfill day itself, when the schedule does exist.
+    let on_backfill = f
+        .engagement(
+            "on-backfill",
+            quarter - Days::new(200),
+            since + Days::new(1),
+            true,
+        )
+        .await;
+
+    let (status, before) = f.read_period(&before_backfill).await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    // On the day before evidence_schedule_since, the backfilled schedule did not exist yet:
+    // the control stays current and leaks no phantom open period.
+    assert_eq!(
+        before["readiness"]["figure"],
+        json!({"met":1,"applicable":1,"percent":100,"dueSoon":0,"notMet":0,"notApplicable":0}),
+        "{before}"
+    );
+    assert_eq!(before["readiness"]["controls"]["missing"], json!([]));
+    assert_eq!(before["evidencePeriods"], json!([]));
+
+    // On the backfill day itself, the schedule applies and lists the enclosing quarter as open.
+    let (status, on) = f.read_period(&on_backfill).await;
+    assert_eq!(status, StatusCode::OK, "{on}");
+    assert_eq!(
+        on["readiness"]["figure"],
+        json!({"met":0,"applicable":1,"percent":0,"dueSoon":0,"notMet":1,"notApplicable":0}),
+        "{on}"
+    );
+    let listed = periods_of(&on, "Backfilled quarterly starter control")
+        .expect("backfilled schedule applies from evidence_schedule_since");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["start"], json!(quarter));
+    assert_eq!(listed[0]["state"], json!("open"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_other_is_refused() {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(1).await;
+    let quarterly = f.control("Quarterly control", "R1").await;
+    f.recurring(quarterly, "quarterly").await;
+    f.backdate("program_controls", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("framework_requirement_mappings", "mapped_at", 400, "TRUE")
+        .await;
+    // A period that ended yesterday is closed; one ending today is not.
+    let yesterday = f
+        .engagement("yesterday", today - Days::new(90), today, true)
+        .await;
+    let running = f
+        .engagement("running", today - Days::new(90), today + Days::new(1), true)
+        .await;
+    let earlier = f
+        .engagement(
+            "earlier",
+            today - Days::new(300),
+            today - Days::new(100),
+            true,
+        )
+        .await;
+    // A point-in-time engagement, judged on its as-of date only.
+    let as_of = today - Days::new(50);
+    let point: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+             request_digest, framework_pack_id, assurance_type, as_of_on)
+         SELECT $1, 'Type 1 report', $2, $2 + 1, 'operator', 'point', sha256('point'::bytea), p.id,
+                'soc2_type1', $2
+         FROM framework_packs p WHERE p.workspace_id = $1 AND p.framework = 'readiness-ops'
+         RETURNING id",
+    )
+    .bind(&f.workspace)
+    .bind(as_of)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    // A closed engagement judged against another framework of this workspace.
+    let (status, imported) = call(
+        &f.app,
+        &format!("{PACKS}/imports"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"operator","requestId":"second-pack","format":"csv",
+            "content":"identifier,title,parent\nS1,Second requirement,\n","framework":"second-ops",
+            "name":"Second operations","edition":"2026","sourceNote":"Written by the operator",
+            "licenceNote":"Internal use"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let other_framework: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+             request_digest, framework_pack_id)
+         SELECT $1, 'Second audit', $2, $3, 'operator', 'second', sha256('second'::bytea), p.id
+         FROM framework_packs p WHERE p.workspace_id = $1 AND p.framework = 'second-ops'
+         RETURNING id",
+    )
+    .bind(&f.workspace)
+    .bind(today - Days::new(90))
+    .bind(today - Days::new(5))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    // A closed engagement of another workspace, judged against its own pack of this framework.
+    let other = fixture().await;
+    other.import_pack(1).await;
+    let foreign = other
+        .engagement("foreign", today - Days::new(90), today - Days::new(5), true)
+        .await;
+
+    let now = f.read(&f.app).await;
+    let listed: Vec<&str> = now["periods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|period| period["engagementId"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        listed,
+        [yesterday.as_str(), point.as_str(), earlier.as_str()]
+    );
+    assert_eq!(now["periods"][0]["lastDay"], json!(today - Days::new(1)));
+    for refused in [
+        &running,
+        &other_framework,
+        &foreign,
+        &"no-such-period".to_owned(),
+    ] {
+        assert_eq!(
+            f.read_period(refused).await,
+            (
+                StatusCode::NOT_FOUND,
+                json!({"error":"audit_period_unavailable"})
+            ),
+            "{refused}"
+        );
+    }
+
+    // The point-in-time engagement has no first day and no evidence by period, though its
+    // control collects evidence every quarter.
+    let (status, then) = f.read_period(&point).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    assert_eq!(then["period"]["startsOn"], Value::Null);
+    assert_eq!(then["period"]["lastDay"], json!(as_of));
+    assert_eq!(then["readiness"]["judgedOn"], json!(as_of));
+    assert_eq!(then["evidencePeriods"], json!([]));
+    // The operating period that ended yesterday lists the control's quarters.
+    let (status, then) = f.read_period(&yesterday).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    assert_eq!(then["readiness"]["judgedOn"], json!(today - Days::new(1)));
+    assert!(periods_of(&then, "Quarterly control").is_some(), "{then}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_last_day_change_nothing_in_it()
+ {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(6).await;
+    let retired = f.control("Retired policy control", "R1").await;
+    let unlinked = f.control("Unlinked policy control", "R2").await;
+    let future = f.control("Future policy control", "R3").await;
+    let added = f.control("Item added later", "R4").await;
+    let collected = f.control("Document collected later", "R5").await;
+    let dropped = f.control("Item retired later", "R6").await;
+    for control in [retired, unlinked, future, added, collected, dropped] {
+        f.evidence(control, 1).await;
+    }
+    // Three policies approved and linked twenty days ago, the third in force only from today.
+    let mut links = Vec::new();
+    for (request, control) in [
+        ("retire", retired),
+        ("unlink", unlinked),
+        ("future", future),
+    ] {
+        let policy = f.policy(&format!("policy-{request}"), request).await;
+        f.approve(&policy, &format!("approve-{request}")).await;
+        links.push((
+            policy.clone(),
+            f.link(&policy, &format!("link-{request}"), control).await,
+        ));
+    }
+    // Two required documents have items from twenty days ago; neither is collected by the day.
+    let kept = f
+        .item(
+            dropped,
+            "item-dropped",
+            "Signed record",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    let item = f
+        .item(
+            collected,
+            "item-collected",
+            "Access export",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    for (table, column) in [
+        ("program_controls", "created_at"),
+        ("framework_requirement_mappings", "mapped_at"),
+        ("control_manual_evidence", "recorded_at"),
+        ("program_policies", "created_at"),
+        ("program_policy_revisions", "created_at"),
+        ("program_policy_submissions", "submitted_at"),
+        ("program_policy_reviews", "reviewed_at"),
+        ("program_policy_publications", "published_at"),
+        ("program_policy_control_links", "linked_at"),
+        ("control_evidence_items", "created_at"),
+        ("control_evidence_item_revisions", "revised_at"),
+    ] {
+        f.backdate(table, column, 20, "TRUE").await;
+    }
+    sqlx::query(
+        "UPDATE program_policy_publications SET effective_from = $2 - 20
+         WHERE workspace_id = $1 AND policy_id <> $3::bigint",
+    )
+    .bind(&f.workspace)
+    .bind(today)
+    .bind(&links[2].0)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let last_day = today - Days::new(10);
+    let closed = f
+        .engagement(
+            "closed",
+            today - Days::new(100),
+            last_day + Days::new(1),
+            true,
+        )
+        .await;
+    // After the day: one policy is retired and one unlinked, a required item is added to a
+    // control that had none, one item's document is collected and the other item is retired.
+    f.retire(&links[0].0, "retire-policy").await;
+    f.unlink(&links[1].0, &links[1].1, "unlink-policy").await;
+    f.item(
+        added,
+        "item-added",
+        "Signed record",
+        "required",
+        "when_it_happens",
+        None,
+    )
+    .await;
+    let document = f.upload("access-export").await;
+    f.collect(collected, &item, "collect-later", &document, today)
+        .await;
+    f.revise_item(dropped, &kept, "retire-later", json!({"status":"retired"}))
+        .await;
+
+    let (status, then) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    let report = &then["readiness"];
+    // On the day the retired and the unlinked policies were in force and linked, and the third
+    // was approved but not yet in force.
+    assert_eq!(
+        (&report["policies"]["met"], &report["policies"]["total"]),
+        (&json!(2), &json!(3)),
+        "{report}"
+    );
+    assert_eq!(
+        report["policies"]["missing"][0]["policy"]["state"],
+        "approved"
+    );
+    // The item added later did not exist; the document collected later was missing; the item
+    // retired later was still required.
+    let unmet: Vec<&str> = report["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(unmet, ["R3", "R5", "R6"], "{report}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn starter_adoptions_and_carrier_revisions_after_a_closed_period_change_nothing_in_it() {
+    const ISO: (&str, &str) = ("iso-iec-27001", "2022");
+    let f = fixture().await;
+    let today = f.today().await;
+    let (status, activated) = call(
+        &f.app,
+        &format!("{PACKS}/shipped/{}/{}/activation", ISO.0, ISO.1),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "activate-iso", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activated}");
+    let path = format!("{PACKS}/shipped/{}/{}/readiness", ISO.0, ISO.1);
+    let listed = catalogue::required_policies(ISO.0, ISO.1);
+    let shipped = library::require_valid().unwrap();
+    let earlier_policy = listed
+        .iter()
+        .find(|item| item.policy == "acceptable-use-policy")
+        .unwrap();
+    let later_policy = listed
+        .iter()
+        .find(|item| item.policy == "information-security-policy")
+        .unwrap();
+    let earlier_entry = shipped.entry(&earlier_policy.starter_control).unwrap();
+    let later_entry = shipped.entry(&later_policy.starter_control).unwrap();
+
+    // Adopt one required-when-applicable carrier twenty days ago.
+    let mut earlier_adopt = f.actor("operator", "adopt-earlier");
+    earlier_adopt["libraryVersion"] = json!(shipped.version);
+    earlier_adopt["packs"] = json!([{"framework":ISO.0,"edition":ISO.1}]);
+    earlier_adopt["entryIds"] = json!([earlier_entry.id]);
+    earlier_adopt["ownerMemberId"] = json!("operator");
+    let (status, adopted) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(earlier_adopt),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let earlier_id: i64 = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    for (table, column) in [
+        ("control_adoptions", "recorded_at"),
+        ("program_controls", "created_at"),
+        ("framework_requirement_mappings", "mapped_at"),
+    ] {
+        f.backdate(table, column, 20, "TRUE").await;
+    }
+
+    let last_day = today - Days::new(10);
+    let closed: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+             request_digest, framework_pack_id)
+         SELECT $1, 'ISO audit', $2, $3, 'operator', 'iso-closed', sha256('iso-closed'::bytea), p.id
+         FROM framework_packs p
+         WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND p.framework = $4 AND p.edition = $5
+         RETURNING id",
+    )
+    .bind(&f.workspace)
+    .bind(today - Days::new(100))
+    .bind(last_day + Days::new(1))
+    .bind(ISO.0)
+    .bind(ISO.1)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+
+    // After the period's last day: adopt another starter carrier and exclude the earlier one.
+    let mut later_adopt = f.actor("operator", "adopt-later");
+    later_adopt["libraryVersion"] = json!(shipped.version);
+    later_adopt["packs"] = json!([{"framework":ISO.0,"edition":ISO.1}]);
+    later_adopt["entryIds"] = json!([later_entry.id]);
+    later_adopt["ownerMemberId"] = json!("operator");
+    let (status, adopted) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(later_adopt),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let later_id = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.revise_at(
+        earlier_id,
+        2,
+        noon(today - Days::new(1)),
+        json!({"title":"Excluded after period","applicability":"excluded"}),
+    )
+    .await;
+
+    let find_gap = |view: &Value, title: &str| -> Option<Value> {
+        view["readiness"]["policies"]["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|gap| gap["title"] == title)
+            .cloned()
+    };
+
+    // Today: the later starter control is adopted and the earlier one is excluded.
+    let (status, now) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{now}");
+    assert_eq!(now["readiness"]["policies"]["total"], listed.len() - 1);
+    assert!(find_gap(&now, "Acceptable use policy").is_none(), "{now}");
+    let later_now = find_gap(&now, "Information security policy").expect("listed today");
+    assert_eq!(later_now["state"], "no_policy_linked");
+    assert_eq!(
+        later_now["controls"],
+        json!([{"controlId": later_id, "title": later_entry.title}])
+    );
+
+    // As of the closed period's last day: the later adoption did not exist and the earlier
+    // carrier was still applicable under its original title.
+    let (status, then) = call(
+        &f.app,
+        &format!("{path}?period={closed}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    assert_eq!(then["readiness"]["policies"]["total"], listed.len());
+    let later_then = find_gap(&then, "Information security policy").expect("listed on day");
+    assert_eq!(later_then["state"], "control_not_adopted", "{later_then}");
+    assert_eq!(later_then["controls"], json!([]));
+    let earlier_then = find_gap(&then, "Acceptable use policy").expect("still required on day");
+    assert_eq!(earlier_then["state"], "no_policy_linked", "{earlier_then}");
+    assert_eq!(
+        earlier_then["controls"],
+        json!([{"controlId": earlier_id.to_string(), "title": earlier_entry.title}])
     );
 }
