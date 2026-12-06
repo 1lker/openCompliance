@@ -1796,6 +1796,88 @@ async fn a_past_period_offers_a_retired_entry_that_was_in_scope_then_and_not_one
     );
 }
 
+/// An entry retired on the day it came into scope holds no day: the register does not offer it for a
+/// period that encloses that day, no engagement takes it at creation or when its scope is restated,
+/// and the refusal names the stretch that holds no day. An entry retired one day later holds that
+/// day and is still offered and accepted.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_entry_retired_on_its_first_day_is_not_offered_and_no_engagement_takes_it() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let sandbox = w.scope_entry_from("Same-day sandbox", "2026-02-10").await;
+    w.retire(&sandbox, "2026-02-10").await;
+    let trial = w.scope_entry_from("One-day trial", "2026-02-10").await;
+    w.retire(&trial, "2026-02-11").await;
+    let payments = w.scope_entry("Payments API").await;
+    let period = |scope: Value| {
+        json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection], "scopeEntryIds": scope,
+        })
+    };
+    let stored = |id: String| {
+        let (pool, workspace) = (w.pool.clone(), w.id.clone());
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT scope_entry_id FROM audit_engagement_scope_entries
+                 WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY scope_entry_id",
+            )
+            .bind(workspace)
+            .bind(id)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    let (status, offered) = listed_scope(&w, "?periodFrom=2026-01-01&periodUntil=2026-07-01").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(offered, ["One-day trial", "Payments API"]);
+
+    let (status, refused) = w
+        .create("same-day", period(json!([payments, sandbox])))
+        .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{refused}"
+    );
+    assert_eq!(refused_ids(&refused), [sandbox.as_str()]);
+    assert_eq!(
+        refused["scopeEntries"][0]["inScope"],
+        json!([{"inScopeFrom": "2026-02-10", "retiredOn": "2026-02-10"}])
+    );
+    let saved: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_engagements WHERE workspace_id = $1")
+            .bind(&w.id)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(saved, 0);
+
+    let (status, engagement) = w.create("one-day", period(json!([payments, trial]))).await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let id = engagement["id"].as_str().unwrap().to_owned();
+    let (status, body) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/assurance"),
+            json!({"assuranceType": "soc2_type2", "scopeEntryIds": [payments, trial, sandbox]}),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{body}"
+    );
+    assert_eq!(refused_ids(&body), [sandbox.as_str()]);
+    let mut kept = vec![payments.parse::<i64>().unwrap(), trial.parse().unwrap()];
+    kept.sort_unstable();
+    assert_eq!(stored(id).await, kept);
+}
+
 /// The signed handoff carries each change made during fieldwork, with its reason, the values
 /// before and after, the member and the time, and each scope entry's in-scope dates. Once the
 /// engagement is closed, a later change to the register leaves the export byte for byte the same.
