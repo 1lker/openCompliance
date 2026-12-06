@@ -3,12 +3,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
@@ -27,7 +28,9 @@ const eventLabels = new Map([
 
 type ActivityState =
   | { kind: "loading" | "error" | "denied" }
-  | { kind: "ready"; events: ActivityEvent[]; nextBefore: string | null; paging: "idle" | "loading" | "error" };
+  | { kind: "ready"; events: ActivityEvent[]; nextBefore: string | null };
+
+type PageState = { page: number; stack: Array<string | null> };
 
 function actorOf(event: ActivityEvent) {
   if (event.actorMemberId !== null) return event.actor ?? event.actorMemberId;
@@ -100,9 +103,9 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
   const subsectionLevel = useControlSubsectionLevel();
   const narrow = useNarrowViewport();
   const [state, setState] = useState<ActivityState>({ kind: "loading" });
+  const [paging, setPaging] = useState<PageState>({ page: 1, stack: [null] });
   const [attempt, setAttempt] = useState(0);
-  const lifetime = useRef<AbortController | null>(null);
-  const pagePending = useRef(false);
+  const before = paging.stack[paging.page - 1] ?? null;
 
   const handleFailure = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && failure.status === 401) {
@@ -118,37 +121,33 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    lifetime.current = controller;
-    pagePending.current = false;
     setState({ kind: "loading" });
-    void listActivity(access, null, controller.signal).then(
+    void listActivity(access, before, controller.signal).then(
       ({ events, nextBefore }) => {
         if (controller.signal.aborted) return;
         const matching = events.filter((event) => event.controlId === controlId);
-        setState({ kind: "ready", events: matching, nextBefore, paging: "idle" });
+        if (nextBefore !== null) {
+          setPaging((current) => {
+            if (current.stack[current.page] === nextBefore) return current;
+            const stack = current.stack.slice(0, current.page);
+            stack.push(nextBefore);
+            return { ...current, stack };
+          });
+        }
+        setState({ kind: "ready", events: matching, nextBefore });
       },
       (failure: unknown) => {
         if (!controller.signal.aborted && !handleFailure(failure)) setState({ kind: "error" });
       },
     );
     return () => controller.abort();
-  }, [access, controlId, attempt, handleFailure]);
+  }, [access, controlId, before, attempt, handleFailure]);
 
-  async function loadOlder() {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pagePending.current || state.kind !== "ready" || !state.nextBefore) return;
-    pagePending.current = true;
-    setState({ ...state, paging: "loading" });
-    try {
-      const { events, nextBefore } = await listActivity(access, state.nextBefore, signal);
-      if (signal.aborted) return;
-      const matching = events.filter((event) => event.controlId === controlId);
-      setState({ kind: "ready", events: [...state.events, ...matching], nextBefore, paging: "idle" });
-    } catch (failure) {
-      if (!signal.aborted && !handleFailure(failure)) setState({ ...state, paging: "error" });
-    } finally {
-      if (!signal.aborted) pagePending.current = false;
-    }
+  function goTo(nextPage: number) {
+    setPaging((current) => {
+      if (nextPage < 1 || nextPage > current.stack.length) return current;
+      return { ...current, page: nextPage };
+    });
   }
 
   return (
@@ -201,22 +200,20 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
             <EmptyState
               isCompact
               headingLevel={subsectionLevel}
-              title="No activity recorded yet"
-              description="Changes to this control, its evidence and its requests will appear here."
+              title={paging.page > 1 ? "No activity for this control on this page" : "No activity recorded yet"}
+              description={paging.page > 1
+                ? "Older workspace activity pages may contain earlier changes for this control."
+                : "Changes to this control, its evidence and its requests will appear here."}
             />
           )}
-          {state.paging === "error" && (
-            <Banner status="error" role="alert" title="Could not load older activity." />
-          )}
-          {state.nextBefore !== null && (
-            <VStack hAlign="start">
-              <Button
-                label={state.paging === "error" ? "Retry" : "Load older activity"}
-                variant="secondary"
-                isLoading={state.paging === "loading"}
-                onClick={() => void loadOlder()}
-              />
-            </VStack>
+          {(paging.page > 1 || state.nextBefore !== null) && (
+            <Pagination
+              variant="none"
+              label="Control activity pages"
+              page={paging.page}
+              hasMore={state.nextBefore !== null}
+              onChange={goTo}
+            />
           )}
         </>
       )}
