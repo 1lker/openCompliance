@@ -103,6 +103,16 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - The ISO/IEC 27001 access control and backup rows rest on a reading of the control text only: the standard's paid text has not been checked for them.
 - A row counts as in force only through a policy linked to its control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
 
+## Automated tests
+
+- A requirement has an automated test only when a shipped test maps to it directly. `apps/api/test-catalog/requirements.json` holds those mappings. For each shipped test it names the connector research test the mapping was reviewed from (research of 4 December 2026), a one-sentence `review` note saying what the test's check evidences, and the framework requirements it supports. A requirement is listed only where a pass or fail of the test is itself evidence of what the requirement asks: the check reads the very thing the requirement is about. The research's own lists were generated from the starter controls that name each test, so a code that came only because that control also covers other things is left out. A test may support no requirement at all; it then counts for none.
+- Mappings belong to the test, not to one version of it: results of an older version read the same mappings. Google Workspace administrator 2-Step Verification is reviewed from its current research test, which reads every account holding an admin role against the confirmed roster, and its version 1 results read the same list.
+- A test never supports a requirement through a control. A starter control that names the test, or a control mapped to the requirement, does not make the test count for it.
+- The API reads the file at startup and does not start when it names a test the catalog does not hold, a pack or requirement the shipped packs do not hold, a section, the same pack or requirement twice, an empty requirement list, a mapping without its research source or its review note, or a format or version it does not read. A shipped test the file does not list supports no requirement. Each test's requirements are shown in shipped pack order (SOC 2, ISO/IEC 27001, GDPR) and, within a pack, in the pack's own order.
+- Connector coverage keeps two numbers for each active framework. **With an automated test** counts the requirements a shipped test maps to directly. **With a complete test run** counts those whose test belongs to a connected connector and whose latest run read its whole scope, so it is 0 while no connector is connected. A framework that no test maps to shows **No automated test yet**, as does a requirement with none.
+- Under **Supports**, **Tests** lists only a test's direct mappings. A requirement's detail lists its automated tests, then, under **Tests of mapped controls**, the tests of the controls mapped to it that do not map to it directly. Those check a control, not the requirement, and count in neither number. Whoever may open the requirement detail (program management) sees both sections, so Connector coverage is readable with workspace administration or program management.
+- Why the figures dropped: a test used to count for every requirement that a starter control naming it maps to, so a starter control with broad mappings made every one of its tests count for each of them. For example, the email domain DNS checks counted for ISO/IEC 27001 A.8.19 (software installation on production systems) and SOC 2 CC6.8 (preventing unauthorised software) because the configuration management starter control names them. Now a test counts only for what its check evidences. With this release's packs, **With an automated test** drops from 14 to 7 for SOC 2, from 32 to 18 for ISO/IEC 27001, and stays at 1 for GDPR. A starter control that maps to more requirements no longer raises either number.
+
 ## Readiness
 
 Each active framework has one readiness figure, computed by the API and shown the same on the frameworks list, the framework page and Home. It is judged today (UTC) from records the workspace already keeps; it adds no threshold of its own.
@@ -120,7 +130,7 @@ Each active framework has one readiness figure, computed by the API and shown th
 
 ## API
 
-All routes are operator-only. Reviewers, testers, participants and other workspaces get `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
+Every route admits internal members whose capability its registration names: program management for all of them except the requirements mapped to one control, which contribution reaching the member's own controls also reads. A signed-in member the route does not admit (a reviewer, a tester, a participant, or an internal member without that capability) gets `403 role_not_allowed`. Another workspace's pack, requirement or control answers `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -132,5 +142,6 @@ All routes are operator-only. Reviewers, testers, participants and other workspa
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` | Readiness figure, its parts and what each is missing |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |
 
 Writes carry `workspaceId`, `memberId` and `requestId`. Repeating a request ID with the same payload returns the original result; a different payload gets `409 request_id_reused`.

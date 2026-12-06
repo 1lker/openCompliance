@@ -14,7 +14,7 @@ use crate::{
     connector_contract::{CoverageReason, CoverageState},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
-    test_catalog::CatalogRule,
+    test_catalog::{CatalogRule, DirectMappings},
     test_catalog_view::{self as view, ScopeState, Sources, Viewer},
 };
 
@@ -100,14 +100,14 @@ async fn progress(
     sources: &Sources,
     configured: &Configured,
     rules: &[CatalogRule],
-    library: &'static Library,
 ) -> Result<Vec<Progress>, sqlx::Error> {
-    let catalog = view::catalog(connection, viewer, sources, rules, library).await?;
-    Ok(catalog
-        .entries
+    let results = view::results(connection, viewer, sources, rules).await?;
+    Ok(results
+        .rules
         .iter()
         .map(|entry| {
-            let wanted = configured.of(entry.provider, entry.rule_id);
+            let provider = entry.rule.provider();
+            let wanted = configured.of(provider, entry.rule.rule.id);
             let scopes: Vec<&ScopeState> = entry
                 .scopes
                 .iter()
@@ -139,9 +139,9 @@ async fn progress(
                 Scopes::Unlisted => false,
             };
             Progress {
-                rule_id: entry.rule_id,
-                provider: entry.provider,
-                health: entry.connector_health,
+                rule_id: entry.rule.rule.id,
+                provider,
+                health: sources.health(provider),
                 last_complete_run_at: scopes
                     .iter()
                     .filter_map(|scope| scope.last_complete_run_at)
@@ -154,18 +154,29 @@ async fn progress(
         .collect())
 }
 
+/// The controls of every rule, in two reads for the whole catalog.
 async fn controls(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     rules: &'static [CatalogRule],
     library: &'static Library,
 ) -> Result<BTreeMap<&'static str, RuleControls>, sqlx::Error> {
-    let mut by_rule = BTreeMap::new();
-    for rule in rules {
-        let intended = view::intended_controls(connection, viewer, rule).await?;
-        let (starter, _) =
-            view::starter_and_detached_controls(connection, viewer, rule, library).await?;
-        by_rule.insert(rule.rule.id, RuleControls { intended, starter });
+    let mut by_rule: BTreeMap<&'static str, RuleControls> =
+        view::starter_controls_of_rules(&mut *connection, viewer, rules, library)
+            .await?
+            .into_iter()
+            .map(|(rule, starter)| {
+                (
+                    rule,
+                    RuleControls {
+                        intended: Vec::new(),
+                        starter,
+                    },
+                )
+            })
+            .collect();
+    for (rule, control) in view::intended_controls_of_rules(connection, viewer, rules).await? {
+        by_rule.entry(rule).or_default().intended.push(control);
     }
     Ok(by_rule)
 }
@@ -178,15 +189,16 @@ pub(crate) async fn read(
     configured: &Configured,
     rules: &'static [CatalogRule],
     library: &'static Library,
+    direct: &DirectMappings,
 ) -> Result<Coverage, sqlx::Error> {
     let viewer = Viewer {
         workspace: &member.workspace_id,
         reviewer: None,
     };
     let packs = active_packs(connection, viewer.workspace).await?;
-    let progress = progress(connection, viewer, sources, configured, rules, library).await?;
+    let progress = progress(connection, viewer, sources, configured, rules).await?;
     let controls = controls(connection, viewer, rules, library).await?;
-    let Assembled { connectors, codes } = assemble(rules, library, &packs, &progress, controls);
+    let Assembled { connectors, codes } = assemble(rules, direct, &packs, &progress, controls);
     let mut frameworks = Vec::with_capacity(packs.len());
     for (pack, codes) in packs.into_iter().zip(codes) {
         let counts = count(
