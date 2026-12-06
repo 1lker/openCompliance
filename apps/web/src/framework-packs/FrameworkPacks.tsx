@@ -157,7 +157,9 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const name = (pack: PackSummary) => (
     <Mark kind="framework" id={pack.framework}>
-      {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
+      {pack.active
+        ? <Text type="body"><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
+        : <Text weight="semibold">{pack.name}</Text>}
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
