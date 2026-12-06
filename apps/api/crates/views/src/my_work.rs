@@ -494,6 +494,14 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
     )
 }
 
+/// How a queue read scopes GitHub organization checks: HTTP routes bind the workspace's current
+/// GitHub App installation, while background digests (`due_work`, which has no connector state)
+/// skip the installation filter so current-installation items are never silently dropped.
+enum OrganizationScope {
+    Current(Option<NonZeroU64>),
+    Any,
+}
+
 /// Reads the member's queue: the first page of every group, or with `page` the group it names
 /// from the position it gives. `undecidable` names the exception proposals the queue leaves out.
 async fn read_queue(
@@ -503,10 +511,16 @@ async fn read_queue(
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     undecidable: &[i64],
-    github_installation: Option<NonZeroU64>,
+    organization_scope: OrganizationScope,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
-    let organization_rules = github_inventory::organization_rule_ids();
+    let (organization_rules, github_installation) = match organization_scope {
+        OrganizationScope::Current(installation) => (
+            github_inventory::organization_rule_ids(),
+            installation.map(|id| id.to_string()),
+        ),
+        OrganizationScope::Any => (Vec::new(), None),
+    };
     sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -518,7 +532,7 @@ async fn read_queue(
         .bind(cursor.map(|cursor| cursor.id.as_str()))
         .bind(undecidable)
         .bind(&organization_rules)
-        .bind(github_installation.map(|installation| installation.to_string()))
+        .bind(github_installation)
         .fetch_one(connection)
         .await
 }
@@ -570,7 +584,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &[],
-        None,
+        OrganizationScope::Any,
     )
     .await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
@@ -640,7 +654,7 @@ pub async fn list(
         Rows::Grouped,
         None,
         &undecidable,
-        github_installation,
+        OrganizationScope::Current(github_installation),
     )
     .await
     .map_err(access::unavailable)?;
@@ -702,7 +716,7 @@ pub async fn list_group(
         Rows::Grouped,
         Some((group, cursor.as_ref())),
         &undecidable,
-        github_installation,
+        OrganizationScope::Current(github_installation),
     )
     .await
     .map_err(access::unavailable)?;

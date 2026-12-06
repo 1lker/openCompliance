@@ -302,7 +302,10 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     .await;
     assert_eq!(status, StatusCode::OK, "{task_a}");
     let task_a_id = task_a["id"].as_str().unwrap().to_owned();
-    sqlx::query("UPDATE remediation_tasks SET due_on = $3 WHERE workspace_id = $1 AND id = $2")
+    sqlx::query(
+        "UPDATE remediation_tasks SET default_due_on = $3, due_on = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
         .bind(&workspace)
         .bind(task_a_id.parse::<i64>().unwrap())
         .bind(yesterday)
@@ -547,4 +550,21 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     let (status, remediations_none) = call(&app_none, REMEDIATIONS, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{remediations_none}");
     assert_eq!(remediation_ids(&remediations_none), Vec::<String>::new());
+
+    // Digest work (`due_work`, which has no connector state) does not silently drop overdue GitHub
+    // organization remediation items.
+    let priya_member = access::Member::new(
+        &workspace,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let mut connection = pool.acquire().await.unwrap();
+    let due = due_work(&mut connection, &priya_member, None)
+        .await
+        .unwrap();
+    assert!(
+        due.items.iter().any(|item| item.overdue),
+        "expected overdue organization work in due_work digest"
+    );
 }
