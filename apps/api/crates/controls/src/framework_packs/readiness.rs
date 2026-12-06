@@ -1402,7 +1402,14 @@ mod tests {
         assert_eq!(state(6), RequirementReadiness::NotMet);
         let report = &judged.report;
         assert_eq!((report.policies.met, report.policies.total), (1, 4));
-        let missing: Vec<(&str, PolicyGapState, Option<&str>, Vec<&str>, &[String])> = report
+        type Row<'a> = (
+            &'a str,
+            PolicyGapState,
+            Option<&'a str>,
+            Vec<&'a str>,
+            &'a [String],
+        );
+        let missing: Vec<Row> = report
             .policies
             .missing
             .iter()
