@@ -107,6 +107,85 @@ test("a control keeps its pinned version, notes the newer one and pins an exact 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+const throughToken = "Backup script";
+
+test("a version a token uploaded names the token in the pinned list and in the pin form, and a member's upload does not", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  const tokenPin = { ...pin, id: "46", documentId: "9", documentTitle: "Key rotation receipts", uploadedThrough: throughToken };
+  await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
+    json: { access: operator, pins: [tokenPin, pin], nextBefore: null },
+  }));
+  const limits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
+  await page.route((url) => url.pathname === "/api/documents", (route) => route.fulfill({
+    json: { access: operator, documents: [{ id: "7", title: pin.documentTitle }], total: 1, nextBefore: null, limits },
+  }));
+  const version = (number: number, uploadedAt: string, uploadedThrough?: string) => ({
+    version: number, digest: number === 1 ? digestOne : digestTwo, sizeBytes: 48213, contentType: "application/pdf",
+    fileName: `access-review-v${number}.pdf`, uploadedByMemberId: operator.memberId, uploadedAt,
+    ...(uploadedThrough ? { uploadedThrough } : {}),
+  });
+  await page.route((url) => url.pathname === "/api/documents/7", (route) => route.fulfill({ json: {
+    access: operator, document: { id: "7", title: pin.documentTitle }, limits, nextBefore: null,
+    versions: [version(2, "2026-11-02T08:00:00Z", throughToken), version(1, "2026-03-02T08:00:00Z")],
+  } }));
+
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "View manual evidence" }).click();
+  const section = page.getByRole("region", { name: "Pinned documents", exact: true });
+  await expect(section.getByRole("listitem").filter({ hasText: tokenPin.documentTitle })).toContainText(throughToken);
+  const member = section.getByRole("listitem").filter({ hasText: pin.documentTitle });
+  await expect(member).toBeVisible();
+  await expect(member).not.toContainText(/API token/);
+
+  // The version choices of the pin form say the same of each version.
+  await section.getByRole("button", { name: "Pin document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Pin document" });
+  await drawer.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: pin.documentTitle }).click();
+  const versions = drawer.getByRole("combobox", { name: "Version" });
+  await expect(versions).toContainText("Version 2");
+  await expect(versions).toContainText(throughToken);
+  await versions.click();
+  await expect(page.getByRole("option", { name: /^Version 1/ })).not.toContainText(/API token/);
+});
+
+test("the engagement picker names the token that uploaded a pinned version, and not a member's upload", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockPeriodPreview(page, { "41": { date: pin.evidenceOn, kind: "evidence_dated" }, "47": { date: pin.evidenceOn, kind: "evidence_dated" } });
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
+  }));
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
+    json: { access: operator, pins: [
+      { ...pin, id: "47", documentTitle: "Key rotation receipts", uploadedThrough: throughToken }, pin,
+    ], nextBefore: null },
+  }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
+  await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
+  const picker = form.getByRole("region", { name: "Documents", exact: true });
+  await picker.getByRole("button", { name: "Browse documents" }).click();
+  await picker.getByRole("combobox", { name: "Control" }).click();
+  await page.getByRole("option", { name: control.title }).click();
+  const rows = picker.locator(".engagements-picker-row");
+  await expect(rows.filter({ hasText: "Key rotation receipts" })).toContainText(throughToken);
+  const member = rows.filter({ hasText: pin.documentTitle });
+  await expect(member).toBeVisible();
+  await expect(member).not.toContainText(/API token/);
+});
+
 test("the reviewer downloads only the selected version and sees a withdrawn one with who and when", async ({ page }) => {
   await mockSession(page, reviewer);
   await page.route("**/api/audit-engagements", (route) =>

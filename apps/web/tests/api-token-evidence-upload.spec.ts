@@ -1,0 +1,438 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { discardDialog } from "./support/discard";
+import { fieldError } from "./support/fields";
+
+type Row = components["schemas"]["ApiTokenRow"];
+type Create = components["schemas"]["CreateApiToken"];
+type Control = components["schemas"]["ApiTokenControl"];
+type EvidenceRequest = components["schemas"]["ApiTokenEvidenceRequest"];
+
+const tokensPath = /\/api\/api-tokens(?:\?|$)/;
+const requestTargetsPath = /\/api\/api-tokens\/upload-targets\/evidence-requests(?:\?|$)/;
+const controlTargetsPath = /\/api\/api-tokens\/upload-targets\/controls(?:\?|$)/;
+const operator = { workspaceId: "token-upload-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
+const olivia = { id: "owner", displayName: "Olivia Operator", active: true };
+const expiry = { defaultExpiresOn: "2027-01-05", earliestExpiresOn: "2026-12-07", latestExpiresOn: "2027-12-07" };
+const value = `oct_9f8e7d6c5b4a3921_${"c".repeat(64)}`;
+
+const access: Control = { id: "12", title: "Quarterly access review" };
+const keys: Control = { id: "15", title: "Signing key rotation" };
+const backups: Control = { id: "18", title: "Backup restore testing" };
+const accessRequest: EvidenceRequest = {
+  id: "21", controlId: access.id, controlTitle: access.title, prompt: "Upload the signed March access review.",
+};
+const keysRequest: EvidenceRequest = {
+  id: "22", controlId: keys.id, controlTitle: keys.title, prompt: "Upload the receipt of the December key rotation.",
+};
+const keysSecondRequest: EvidenceRequest = {
+  id: "23", controlId: keys.id, controlTitle: keys.title, prompt: "Upload the approval of the January key rotation.",
+};
+
+type Answer<T> = { status: number } | { items: T[]; nextAfter: string | null };
+type Refusal = { status: number; error: string };
+
+async function signIn(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+/** Answers each read of one list of upload targets; `read` counts them from 1, and `reads` keeps each cursor. */
+async function mockTargets<T>(page: Page, path: RegExp, key: "controls" | "evidenceRequests",
+  answer: (after: string | null, read: number) => Answer<T>) {
+  const reads: Array<string | null> = [];
+  await page.route(path, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    reads.push(after);
+    const result = answer(after, reads.length);
+    if ("status" in result) return route.fulfill({ status: result.status, json: { error: "failed" } });
+    return route.fulfill({ json: { access: operator, [key]: result.items, nextAfter: result.nextAfter } });
+  });
+  return reads;
+}
+
+const mockRequests = (page: Page, answer: (after: string | null, read: number) => Answer<EvidenceRequest>) =>
+  mockTargets(page, requestTargetsPath, "evidenceRequests", answer);
+const mockControls = (page: Page, answer: (after: string | null, read: number) => Answer<Control>) =>
+  mockTargets(page, controlTargetsPath, "controls", answer);
+
+function token(id: string, name: string, over: Partial<Row>): Row {
+  return {
+    id, name, scopes: ["upload_evidence"], hint: value.slice(0, 20), state: "active", customRules: [], controls: [],
+    evidenceRequests: [], createdBy: olivia, createdAt: "2026-12-06T10:00:00Z", expiresAt: "2027-01-05T00:00:00Z",
+    lastUsedAt: null, revokedAt: null, revokedBy: null, ...over,
+  };
+}
+
+/**
+ * The register and the creates it is sent. A created token names the controls and requests it was sent, as the server
+ * reads them back; `refusals` answers the first creates, in order, before one is taken.
+ */
+async function mockTokens(page: Page, known: { controls: Control[]; requests: EvidenceRequest[] }, existing: Row[] = [],
+  refusals: Refusal[] = []) {
+  let tokens: Row[] = [...existing];
+  const writes: Create[] = [];
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Create = route.request().postDataJSON();
+      writes.push(body);
+      const refusal = refusals.shift();
+      if (refusal) return route.fulfill({ status: refusal.status, json: { error: refusal.error } });
+      const created = token("8", body.name, {
+        scopes: body.scopes,
+        controls: (body.controls ?? []).map((id) => known.controls.find((control) => control.id === id)!),
+        evidenceRequests: (body.evidenceRequests ?? []).map((id) => known.requests.find((request) => request.id === id)!),
+        expiresAt: `${body.expiresOn}T00:00:00Z`,
+      });
+      tokens = [created, ...tokens];
+      return route.fulfill({ json: { access: operator, token: created, value } });
+    }
+    return route.fulfill({ json: { access: operator, tokens, nextAfter: null, expiry, requestsPerMinute: 60 } });
+  });
+  return writes;
+}
+
+/** The create form with the upload scope ticked in place of the default one. */
+async function openUploadForm(page: Page, name?: string) {
+  await page.goto("/tokens");
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  if (name) await drawer.getByRole("textbox", { name: /Name/ }).fill(name);
+  await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).check();
+  return drawer;
+}
+
+/** The banner that carries a message: the drawer also holds an empty live region with the same role. */
+function banner(drawer: Locator) {
+  return drawer.getByRole("alert").filter({ hasText: /\S/ });
+}
+
+/** One of the two lists; a control's title also names its evidence requests, so a box is found inside its list. */
+function requestBox(drawer: Locator, request: EvidenceRequest) {
+  return drawer.getByRole("group", { name: /^Evidence requests/ }).getByRole("checkbox", { name: new RegExp(request.controlTitle) });
+}
+
+function controlBox(drawer: Locator, control: Control) {
+  return drawer.getByRole("group", { name: /^Controls/ }).getByRole("checkbox", { name: new RegExp(control.title) });
+}
+
+function createButton(drawer: Locator) {
+  return drawer.getByRole("button", { name: "Create API token" });
+}
+
+async function finish(page: Page) {
+  const valueDialog = page.getByRole("alertdialog", { name: "New API token" });
+  await valueDialog.getByRole("checkbox", { name: "I stored this API token" }).check();
+  await valueDialog.getByRole("button", { name: "Done" }).click();
+  await expect(valueDialog).toBeHidden();
+}
+
+test("a token that uploads evidence is created for the evidence requests and controls chosen", { tag: "@matrix" }, async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access, keys], requests: [accessRequest, keysRequest] });
+  await mockRequests(page, () => ({ items: [accessRequest, keysRequest], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access, keys], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  // A request names its control and what it asks for; neither list shows an identifier.
+  await expect(requestBox(drawer, accessRequest)).toBeVisible();
+  await expect(drawer.getByText(accessRequest.prompt)).toBeVisible();
+  await expect(drawer).not.toContainText(accessRequest.id);
+  await expect(controlBox(drawer, access)).toBeVisible();
+  const scan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
+  expect(scan.violations).toEqual([]);
+
+  await requestBox(drawer, keysRequest).check();
+  await controlBox(drawer, access).check();
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    name: "Evidence uploader", scopes: ["upload_evidence"], evidenceRequests: [keysRequest.id], controls: [access.id],
+  });
+  expect(writes[0]).not.toHaveProperty("customRules");
+});
+
+test("a token that uploads evidence is not created until a request or a control is chosen", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access], requests: [accessRequest] });
+  await mockRequests(page, () => ({ items: [accessRequest], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await createButton(drawer).click();
+  // The refusal names the field, and nothing is sent.
+  await expect(fieldError(drawer, /\S/)).toHaveCount(1);
+  await expect(drawer).toBeVisible();
+  expect(writes).toEqual([]);
+
+  // Either list is enough, and choosing clears the refusal.
+  await controlBox(drawer, access).check();
+  await expect(fieldError(drawer, /\S/)).toHaveCount(0);
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ scopes: ["upload_evidence"], controls: [access.id] });
+});
+
+test("a token with no scope to upload sends neither list, also after targets were chosen", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access], requests: [accessRequest] });
+  await mockRequests(page, () => ({ items: [accessRequest], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Status dashboard");
+  await requestBox(drawer, accessRequest).check();
+  await controlBox(drawer, access).check();
+  await drawer.getByRole("checkbox", { name: /Read status/ }).check();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).uncheck();
+  await expect(drawer.getByRole("group", { name: /^Controls/ })).toHaveCount(0);
+  await expect(drawer.getByRole("group", { name: /^Evidence requests/ })).toHaveCount(0);
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ name: "Status dashboard", scopes: ["read_status"] });
+  expect(writes[0]).not.toHaveProperty("controls");
+  expect(writes[0]).not.toHaveProperty("evidenceRequests");
+});
+
+test("the next page of evidence requests and of controls is read on demand, keeping what was chosen", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access, keys], requests: [accessRequest, keysRequest] });
+  const requestReads = await mockRequests(page, (after) => after
+    ? { items: [keysRequest], nextAfter: null } : { items: [accessRequest], nextAfter: accessRequest.id });
+  const controlReads = await mockControls(page, (after) => after
+    ? { items: [keys], nextAfter: null } : { items: [access], nextAfter: access.id });
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await requestBox(drawer, accessRequest).check();
+  await controlBox(drawer, access).check();
+  await expect(requestBox(drawer, keysRequest)).toHaveCount(0);
+  await expect(controlBox(drawer, keys)).toHaveCount(0);
+
+  await drawer.getByRole("button", { name: "Load more evidence requests" }).click();
+  await expect(requestBox(drawer, keysRequest)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Load more evidence requests" })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Load more controls" }).click();
+  await expect(controlBox(drawer, keys)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Load more controls" })).toHaveCount(0);
+  expect(requestReads).toEqual([null, accessRequest.id]);
+  expect(controlReads).toEqual([null, access.id]);
+  await expect(requestBox(drawer, accessRequest)).toBeChecked();
+  await expect(controlBox(drawer, access)).toBeChecked();
+
+  // A choice on a later page is sent with the ones made before it.
+  await requestBox(drawer, keysRequest).check();
+  await controlBox(drawer, keys).check();
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes[0]).toMatchObject({
+    evidenceRequests: [accessRequest.id, keysRequest.id], controls: [access.id, keys.id],
+  });
+});
+
+test("a failed read of the evidence requests shows a Retry that reads them again, with the controls still chosen", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access], requests: [accessRequest] });
+  const requestReads = await mockRequests(page, (_after, read) => read === 1
+    ? { status: 500 } : { items: [accessRequest], nextAfter: null });
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  const failure = banner(drawer);
+  await expect(failure).toBeVisible();
+  await expect(requestBox(drawer, accessRequest)).toHaveCount(0);
+  await controlBox(drawer, access).check();
+  expect(writes).toEqual([]);
+
+  await drawer.getByRole("button", { name: "Retry" }).click();
+  await expect(requestBox(drawer, accessRequest)).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  expect(requestReads).toEqual([null, null]);
+  await expect(controlBox(drawer, access)).toBeChecked();
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Evidence uploader");
+});
+
+test("a failed read of the next controls keeps those shown and a Retry loads the rest", async ({ page }) => {
+  await signIn(page);
+  await mockTokens(page, { controls: [access, keys], requests: [] });
+  await mockRequests(page, () => ({ items: [], nextAfter: null }));
+  const controlReads = await mockControls(page, (after, read) => {
+    if (!after) return { items: [access], nextAfter: access.id };
+    return read === 2 ? { status: 500 } : { items: [keys], nextAfter: null };
+  });
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await controlBox(drawer, access).check();
+  await drawer.getByRole("button", { name: "Load more controls" }).click();
+  const failure = banner(drawer);
+  await expect(failure).toBeVisible();
+  await expect(controlBox(drawer, access)).toBeChecked();
+  await expect(controlBox(drawer, keys)).toHaveCount(0);
+
+  await drawer.getByRole("button", { name: "Retry" }).click();
+  await expect(controlBox(drawer, keys)).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(controlBox(drawer, access)).toBeChecked();
+  expect(controlReads).toEqual([null, access.id, access.id]);
+});
+
+test("a list of requests the server answers in the wrong shape is a failed read, not a broken list", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access], requests: [] });
+  await mockRequests(page, () => ({ items: [{ ...accessRequest, id: "not-an-identifier" }], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await expect(banner(drawer)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(requestBox(drawer, accessRequest)).toHaveCount(0);
+  // The controls read on their own, and the token can still be made for one of them.
+  await controlBox(drawer, access).check();
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]!.controls).toEqual([access.id]);
+});
+
+test("a token that uploads evidence is not created while there is nothing to choose, and says so", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [], requests: [] });
+  const requestReads = await mockRequests(page, () => ({ items: [], nextAfter: null }));
+  const controlReads = await mockControls(page, () => ({ items: [], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await expect(drawer.getByRole("heading", { level: 3 })).toHaveCount(2);
+  const submit = createButton(drawer);
+  await expect(submit).toBeDisabled();
+  // The footer says why the primary does not act.
+  await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(1);
+  await drawer.getByRole("textbox", { name: /Name/ }).press("Enter");
+  await expect(drawer).toBeVisible();
+  expect(writes).toEqual([]);
+  expect(requestReads).toEqual([null]);
+  expect(controlReads).toEqual([null]);
+
+  // Reading status needs no target: the primary acts again once that scope is back.
+  await drawer.getByRole("checkbox", { name: /Read status/ }).check();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).uncheck();
+  await expect(submit).toBeEnabled();
+});
+
+test("targets the member can no longer read are withdrawn from the form, and none of them is sent", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, { controls: [access], requests: [accessRequest, keysRequest] });
+  await mockRequests(page, (after) => after
+    ? { status: 404 } : { items: [accessRequest], nextAfter: accessRequest.id });
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await requestBox(drawer, accessRequest).check();
+  await controlBox(drawer, access).check();
+  await drawer.getByRole("button", { name: "Load more evidence requests" }).click();
+  await expect(requestBox(drawer, accessRequest)).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(controlBox(drawer, access)).toBeChecked();
+
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]!.evidenceRequests ?? []).toEqual([]);
+  expect(writes[0]!.controls).toEqual([access.id]);
+});
+
+test("a server refusal of the chosen targets is told plainly in the form, which keeps its input", async ({ page }) => {
+  await signIn(page);
+  const refusals: Refusal[] = [
+    { status: 400, error: "invalid_evidence_targets" },
+    { status: 422, error: "unknown_evidence_target" },
+  ];
+  const writes = await mockTokens(page, { controls: [access], requests: [accessRequest] }, [], refusals);
+  await mockRequests(page, () => ({ items: [accessRequest], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page, "Evidence uploader");
+  await requestBox(drawer, accessRequest).check();
+  await controlBox(drawer, access).check();
+
+  const messages: string[] = [];
+  for (const attempt of [1, 2]) {
+    await createButton(drawer).click();
+    const refusal = banner(drawer);
+    await expect(refusal).toBeVisible();
+    // It says what to do, and shows neither the status nor the code the server answered.
+    await expect(refusal).not.toContainText(/400|422|invalid_evidence_targets|unknown_evidence_target|HTTP/i);
+    messages.push(await refusal.innerText());
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Evidence uploader");
+    await expect(requestBox(drawer, accessRequest)).toBeChecked();
+    await expect(controlBox(drawer, access)).toBeChecked();
+    expect(writes).toHaveLength(attempt);
+    // Choosing again clears the refusal.
+    await controlBox(drawer, access).uncheck();
+    await expect(refusal).toHaveCount(0);
+    await controlBox(drawer, access).check();
+  }
+  expect(messages[0]).not.toBe(messages[1]);
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(3);
+});
+
+test("what was chosen counts as input: closing the form asks first, and the choices stay while the scope is off", async ({ page }) => {
+  await signIn(page);
+  await mockTokens(page, { controls: [access], requests: [accessRequest] });
+  await mockRequests(page, () => ({ items: [accessRequest], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access], nextAfter: null }));
+  const drawer = await openUploadForm(page);
+  await controlBox(drawer, access).check();
+
+  // Back on the scope the form opened with, the choice is still input.
+  await drawer.getByRole("checkbox", { name: /Read status/ }).check();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(discardDialog(page)).toBeVisible();
+  await discardDialog(page).getByRole("button", { name: "Keep editing" }).click();
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).check();
+  await expect(controlBox(drawer, access)).toBeChecked();
+});
+
+test("the register names the controls and evidence requests a token uploads to, then and after a reload", async ({ page }) => {
+  await signIn(page);
+  const known = { controls: [access, keys], requests: [accessRequest, keysRequest] };
+  const writes = await mockTokens(page, known, [
+    token("9", "Key receipts", { evidenceRequests: [keysRequest, keysSecondRequest], controls: [backups] }),
+    token("7", "Nightly export", { scopes: ["read_status"] }),
+  ]);
+  await mockRequests(page, () => ({ items: [accessRequest, keysRequest], nextAfter: null }));
+  await mockControls(page, () => ({ items: [access, keys], nextAfter: null }));
+  await page.goto("/tokens");
+  const table = page.getByRole("table", { name: "API tokens" });
+  const existing = table.getByRole("row").filter({ hasText: "Key receipts" });
+  await expect(existing).toContainText(backups.title);
+  // Two requests of one control read as the control once, with how many; a request's prompt is not repeated.
+  await expect(existing).toContainText(keys.title);
+  await expect(existing).toContainText(/2 requests/);
+  await expect(existing).not.toContainText(keysRequest.prompt);
+  await expect(existing).not.toContainText(keysRequest.id);
+  const status = table.getByRole("row").filter({ hasText: "Nightly export" });
+  await expect(status).not.toContainText(/Upload evidence/);
+
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Evidence uploader");
+  await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
+  await drawer.getByRole("checkbox", { name: /Upload evidence/ }).check();
+  await requestBox(drawer, accessRequest).check();
+  await controlBox(drawer, keys).check();
+  await createButton(drawer).click();
+  await finish(page);
+  expect(writes).toHaveLength(1);
+
+  const created = table.getByRole("row").filter({ hasText: "Evidence uploader" });
+  await expect(created).toContainText(/Upload evidence/);
+  await expect(created).toContainText(access.title);
+  await expect(created).toContainText(keys.title);
+
+  // The register the server answers next carries the same targets.
+  await page.reload();
+  const reloaded = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Evidence uploader" });
+  await expect(reloaded).toContainText(access.title);
+  await expect(reloaded).toContainText(keys.title);
+  expect(writes).toHaveLength(1);
+});

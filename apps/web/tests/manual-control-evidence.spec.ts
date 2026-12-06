@@ -222,6 +222,23 @@ test("discards a held write on control switch and makes no manual evidence reque
   }
 });
 
+test("an accepted file a token uploaded names the token, and a member's file does not", async ({ page }) => {
+  await mockWorkspace(page);
+  const file = { documentId: "81", version: 2, digest: metadata.documentDigest, fileName: "access-register.pdf",
+    contentType: "application/pdf", sizeBytes: 4096 };
+  const base = { ...metadata, controlRevision: 2, recordedAt: "2026-12-02T12:30:00Z", submittedByMemberId: operator.memberId, acceptance: null };
+  await page.route(manualPath, (route) => route.fulfill({ json: { access: operator, nextBefore: null, evidence: [
+    { ...base, id: "32", title: "Uploaded by a script", document: { ...file, uploadedThrough: "Backup script" } },
+    { ...base, id: "31", title: "Uploaded by a member", document: { ...file, documentId: "82", fileName: "member-register.pdf" } },
+  ] } }));
+  await page.goto("/?view=controls");
+  const section = await openManualEvidence(page);
+  await expect(section.getByRole("listitem").filter({ hasText: "Uploaded by a script" })).toContainText("Backup script");
+  const member = section.getByRole("listitem").filter({ hasText: "Uploaded by a member" });
+  await expect(member.getByText("member-register.pdf")).toBeVisible();
+  await expect(member).not.toContainText(/API token/);
+});
+
 test("an accepted upload reads as its file with a download; a reference reads as reference only", async ({ page }) => {
   await mockWorkspace(page);
   const file = { documentId: "81", version: 2, digest: metadata.documentDigest, fileName: "access-register.pdf",

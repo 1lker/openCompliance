@@ -674,6 +674,31 @@ test("a defined custom rule and a pushed result name the rule and the token once
   await expect(rows.nth(1).getByText(rule)).toHaveCount(1);
 });
 
+test("a file, document or evidence event a token caused names the token, and a member's event does not", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first, memberId: "fixture-operator", member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  const controlTarget = { controlId: "9007199254740993", controlTitle: "Quarterly access review", controlRevision: 2 };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...base, id: "9007199254740997", kind: "document_uploaded", documentId: "7", documentTitle: "Access register", documentVersion: 3,
+      apiTokenName: "Backup script" },
+    { ...base, id: "9007199254740996", kind: "control_evidence_attached", ...controlTarget, apiTokenName: "Backup script" },
+    { ...base, id: "9007199254740995", kind: "control_evidence_submitted", ...controlTarget, apiTokenName: "Backup script" },
+    { ...base, id: "9007199254740994", kind: "document_uploaded", documentId: "7", documentTitle: "Access register", documentVersion: 2 },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText("API token: Backup script");
+  await expect(rows.nth(0)).toContainText("Document uploaded");
+  await expect(rows.nth(1)).toContainText("Evidence linked to control");
+  await expect(rows.nth(2)).toContainText("Evidence submitted for control");
+  await expect(rows.nth(3)).toContainText("Document uploaded");
+  await expect(rows.nth(3)).not.toContainText("API token");
+});
+
 test("names the Google administrator, the roster decision and its reason", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const decision = {
