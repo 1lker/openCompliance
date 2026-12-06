@@ -569,7 +569,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     const reads = await routeInventory(page, operatorAccess, () => [item]);
     const start = page.getByRole("button", { name: "Start collection", exact: true });
     const link = page.getByRole("link", { name: "Open Connectors" });
-    const health = page.getByRole("main").getByText("Connected", { exact: true });
+    const health = page.getByRole("main").locator("dt", { hasText: /^Connection$/ });
 
     await page.goto("/?view=google-workspace");
     await expect(start).toBeEnabled();
