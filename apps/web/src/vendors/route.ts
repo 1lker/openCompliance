@@ -1,11 +1,27 @@
+import { isValidMemberId } from "../assignment-members/transport";
+import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
-import type { VendorView } from "./transport";
+import type { VendorStatus, VendorTier, VendorView } from "./transport";
 
 export type VendorTab = "reviews" | "details" | "history";
+
+/** The tier filter value for vendors whose tier questions have not been answered yet. */
+export const NO_TIER = "none";
+export type VendorTierFilter = VendorTier | typeof NO_TIER;
+
+export const VENDOR_STATUSES: readonly VendorStatus[] = ["proposed", "approved", "in_use", "ended"];
+export const VENDOR_TIER_FILTERS: readonly VendorTierFilter[] = ["high", "medium", "low", NO_TIER];
 
 export interface VendorRoute {
   view: VendorView;
   search: string;
+  status: VendorStatus[];
+  tier: VendorTierFilter[];
+  owner: string[];
+  /** Cursor (`nextBefore` from the preceding page); null on the first page. */
+  before: string | null;
+  /** Vendor open in the side peek over the register list. */
+  peekId: string | null;
   vendorId: string | null;
   tab: VendorTab;
   /** The remediation item of a finding to bring into view on the reviews tab. */
@@ -13,15 +29,38 @@ export interface VendorRoute {
 }
 
 const tabs: readonly VendorTab[] = ["reviews", "details", "history"];
+const PEEK_PREFIX = "vendor:";
 
-/** The register's state lives in the URL: `?view=vendors&list=subprocessors&q=mail&vendor=12&tab=history`; `item=41` opens the reviews at that remediation item. */
+function listOf(params: URLSearchParams, key: string): string[] {
+  const values = params.getAll(key).flatMap((entry) => entry.split(",")).filter(Boolean);
+  return [...new Set(values)];
+}
+
+function parsePeek(raw: string | null): string | null {
+  if (!raw) return null;
+  const id = raw.startsWith(PEEK_PREFIX) ? raw.slice(PEEK_PREFIX.length) : raw;
+  return isProgramRecordId(id) ? id : null;
+}
+
+/**
+ * The register's state lives in the URL:
+ * `?view=vendors&list=subprocessors&q=mail&status=in_use&tier=high&owner=priya&before=30&peek=vendor:12`
+ * or `?view=vendors&vendor=12&tab=history`; `item=41` opens the reviews at that remediation item.
+ */
 export function parseVendorRoute(search: string): VendorRoute {
   const params = new URLSearchParams(search);
   const tab = params.get("tab");
+  const before = params.get("before");
+  const vendorId = params.get("vendor");
   return {
     view: params.get("list") === "subprocessors" ? "subprocessors" : "all",
     search: params.get("q") ?? "",
-    vendorId: params.get("vendor"),
+    status: listOf(params, "status").filter((value): value is VendorStatus => VENDOR_STATUSES.includes(value as VendorStatus)),
+    tier: listOf(params, "tier").filter((value): value is VendorTierFilter => VENDOR_TIER_FILTERS.includes(value as VendorTierFilter)),
+    owner: listOf(params, "owner").filter(isValidMemberId),
+    before: isProgramRecordId(before) ? before : null,
+    peekId: vendorId === null ? parsePeek(params.get("peek")) : null,
+    vendorId,
     tab: tabs.includes(tab as VendorTab) ? tab as VendorTab : "reviews",
     item: params.get("item"),
   };
@@ -31,15 +70,39 @@ export function buildVendorSearch(route: VendorRoute): string {
   const params = new URLSearchParams({ view: "vendors" });
   if (route.view !== "all") params.set("list", route.view);
   if (route.search) params.set("q", route.search);
-  if (route.vendorId) {
+  if (route.status.length > 0) params.set("status", route.status.join(","));
+  if (route.tier.length > 0) params.set("tier", route.tier.join(","));
+  if (route.owner.length > 0) params.set("owner", route.owner.join(","));
+  if (route.before) params.set("before", route.before);
+  if (route.vendorId !== null) {
     params.set("vendor", route.vendorId);
     if (route.tab !== "reviews") params.set("tab", route.tab);
     else if (route.item) params.set("item", route.item);
+  } else if (route.peekId) {
+    params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
   }
   return `?${params}`;
 }
 
+/** URL of the vendors list with optional route changes applied. */
+export function vendorListHref(route: VendorRoute, overrides: Partial<VendorRoute> = {}): string {
+  return hrefForViewSearch(buildVendorSearch({ ...route, ...overrides, vendorId: null, item: null }));
+}
+
+/** URL that opens one vendor in the side peek while keeping the current list filters and page. */
+export function vendorPeekHref(route: VendorRoute, id: string): string {
+  return hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null, peekId: id, item: null }));
+}
+
+/** URL of one vendor's full record page (optionally on a named tab), keeping list filters for the breadcrumb. */
+export function vendorRecordHref(route: VendorRoute, id: string, tab: VendorTab = "reviews"): string {
+  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, item: null }));
+}
+
 /** URL of one vendor record, or of one remediation item of its findings. */
 export function vendorHref(id: string, item: string | null = null): string {
-  return hrefForViewSearch(buildVendorSearch({ view: "all", search: "", vendorId: id, tab: "reviews", item }));
+  return hrefForViewSearch(buildVendorSearch({
+    view: "all", search: "", status: [], tier: [], owner: [], before: null, peekId: null,
+    vendorId: id, tab: "reviews", item,
+  }));
 }
