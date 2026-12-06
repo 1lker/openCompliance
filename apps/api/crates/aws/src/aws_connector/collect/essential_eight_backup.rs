@@ -372,18 +372,12 @@ fn principal_is_approved(
     approved: &BTreeSet<String>,
 ) -> bool {
     let name_norm = normalize_token(&principal.name);
-    let arn_kind = match kind {
-        "user" => "user",
-        "group" => "group",
-        "role" => "role",
-        _ => kind,
-    };
-    let kind_and_name = format!("{arn_kind}/{name_norm}");
+    let kind_and_name = format!("{kind}/{name_norm}");
     approved.contains(&name_norm)
         || approved.contains(&kind_and_name)
         || approved
             .iter()
-            .any(|entry| iam_arn_matches_principal(entry, account_id, arn_kind, &name_norm))
+            .any(|entry| iam_arn_matches_principal(entry, account_id, kind, &name_norm))
 }
 
 fn principal_backup_grants(

@@ -1131,7 +1131,7 @@ async fn backup_vault_access_controls_checks_iam_effective_access_and_vault_deni
     // Non-approved IAM role has backup:* -> fails without explicit vault Deny.
     let mut fake = healthy();
     let backup_all_policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"backup:*","Resource":"*"}]}"#;
-    if let Ok(p) = fake.authorization.get_mut(&None) {
+    if let Some(Ok(p)) = fake.authorization.get_mut(&None) {
         p.items.push(Authorization::Role(principal(
             "developer",
             &[],
@@ -1213,7 +1213,7 @@ async fn backup_vault_access_controls_checks_iam_effective_access_and_vault_deni
 
     // Cross-account ARN in approved list must NOT approve a same-named role in this account.
     let mut cross_acct_arn = healthy();
-    if let Ok(p) = cross_acct_arn.authorization.get_mut(&None) {
+    if let Some(Ok(p)) = cross_acct_arn.authorization.get_mut(&None) {
         p.items.push(Authorization::Role(principal(
             "backup-admin",
             &[],
@@ -2269,7 +2269,7 @@ async fn unsupported_online_service_runtimes_evaluates_security_hub_controls() {
     let mut no_std = healthy();
     no_std
         .standards
-        .insert((US.to_owned(), None), page(vec![StandardStatus::Incomplete]));
+        .insert((US.to_owned(), None), page(vec![StandardStatus::NotReady]));
     assert_eq!(
         settled(&no_std, rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).await,
         (

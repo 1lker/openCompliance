@@ -459,10 +459,8 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             let stype = row.scan_type.as_deref().map(normalize_token);
             let status_code = row.status_code.as_deref().map(normalize_token);
             match rtype.as_deref() {
-                Some("aws_ec2_instance") => {
-                    if stype.as_deref() == Some("package") {
-                        ec2_package_cov.insert(normalize_token(&row.resource_id), row);
-                    }
+                Some("aws_ec2_instance") if stype.as_deref() == Some("package") => {
+                    ec2_package_cov.insert(normalize_token(&row.resource_id), row);
                 }
                 Some("aws_ecr_container_image" | "aws_ecr_repository" | "aws_lambda_function") => {
                     let Some(next) = online_checked.checked_add(1) else {
@@ -671,10 +669,10 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                     break;
                 };
                 checked_windows = next;
-                if !inst
+                if inst
                     .ping_status
                     .as_deref()
-                    .is_some_and(|s| normalize_token(s) == "online")
+                    .is_none_or(|s| normalize_token(s) != "online")
                 {
                     unproven.push(format!(
                         "Windows managed instance {} has PingStatus {} instead of Online.",
@@ -1099,10 +1097,10 @@ pub(crate) fn ssm_os_version_and_eol(
                     break;
                 };
                 checked = next;
-                if !inst
+                if inst
                     .ping_status
                     .as_deref()
-                    .is_some_and(|s| normalize_token(s) == "online")
+                    .is_none_or(|s| normalize_token(s) != "online")
                 {
                     unproven.push(format!(
                         "Managed instance {} has PingStatus {} instead of Online.",

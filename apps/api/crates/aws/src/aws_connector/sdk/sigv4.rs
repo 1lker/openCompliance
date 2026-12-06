@@ -174,18 +174,42 @@ fn canonical_query(url: &Url) -> String {
         .join("&")
 }
 
+/// Target endpoint and signing metadata for one AWS JSON `POST` request.
+#[derive(Clone, Copy)]
+pub(super) struct JsonPost<'a> {
+    pub(super) url: &'a Url,
+    pub(super) region: &'a str,
+    pub(super) service: &'a str,
+    pub(super) content_type: &'a str,
+    pub(super) amz_target: Option<&'a str>,
+}
+
+/// Request inputs signed by [`sign_headers`].
+#[derive(Clone, Copy)]
+pub(super) struct SignInput<'a> {
+    pub(super) method: &'a str,
+    pub(super) url: &'a Url,
+    pub(super) region: &'a str,
+    pub(super) service: &'a str,
+    pub(super) body: &'a [u8],
+    pub(super) extra_headers: &'a [(&'a str, &'a str)],
+}
+
 /// Computes the AWS SigV4 signing headers (`x-amz-date`, `x-amz-content-sha256`, optional
 /// `x-amz-security-token`, and `authorization`) for one HTTPS request.
 pub(super) fn sign_headers(
-    method: &str,
-    url: &Url,
-    region: &str,
-    service: &str,
-    body: &[u8],
-    extra_headers: &[(&str, &str)],
+    input: &SignInput<'_>,
     creds: &SigningCredentials,
     now: DateTime<Utc>,
 ) -> Result<HeaderMap, CallError> {
+    let SignInput {
+        method,
+        url,
+        region,
+        service,
+        body,
+        extra_headers,
+    } = *input;
     let host = match (url.host_str(), url.port()) {
         (Some(host), Some(port)) => format!("{host}:{port}"),
         (Some(host), None) => host.to_owned(),
@@ -333,11 +357,7 @@ pub(super) fn classify_http_error(status: u16, code: Option<&str>) -> CallError 
 /// `X-Amz-Target` for CloudWatch Logs).
 pub(super) async fn post_json(
     client: &reqwest::Client,
-    url: &Url,
-    region: &str,
-    service: &str,
-    content_type: &str,
-    amz_target: Option<&str>,
+    request: &JsonPost<'_>,
     body: &serde_json::Value,
     creds: &SigningCredentials,
 ) -> Result<serde_json::Value, AwsHttpError> {
@@ -345,17 +365,24 @@ pub(super) async fn post_json(
         status: 0,
         code: None,
     })?;
-    let mut extra = vec![(CONTENT_TYPE.as_str(), content_type)];
-    if let Some(target) = amz_target {
+    let mut extra = vec![(CONTENT_TYPE.as_str(), request.content_type)];
+    if let Some(target) = request.amz_target {
         extra.push(("x-amz-target", target));
     }
-    let headers = sign_headers("POST", url, region, service, &payload, &extra, creds, Utc::now())
-        .map_err(|_| AwsHttpError {
-            status: 0,
-            code: None,
-        })?;
+    let sign_input = SignInput {
+        method: "POST",
+        url: request.url,
+        region: request.region,
+        service: request.service,
+        body: &payload,
+        extra_headers: &extra,
+    };
+    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| AwsHttpError {
+        status: 0,
+        code: None,
+    })?;
     let response = client
-        .post(url.clone())
+        .post(request.url.clone())
         .headers(headers)
         .body(payload)
         .send()
@@ -393,7 +420,15 @@ pub(super) async fn get_text(
     service: &str,
     creds: &SigningCredentials,
 ) -> Result<String, AwsHttpError> {
-    let headers = sign_headers("GET", url, region, service, b"", &[], creds, Utc::now()).map_err(
+    let sign_input = SignInput {
+        method: "GET",
+        url,
+        region,
+        service,
+        body: b"",
+        extra_headers: &[],
+    };
+    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(
         |_| AwsHttpError {
             status: 0,
             code: None,
@@ -537,12 +572,12 @@ pub(super) fn parse_s3_object_lock_xml(xml: &str) -> Result<S3ObjectLock, CallEr
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
     use reqwest::header::{HeaderMap, HeaderValue};
     use url::Url;
 
     use super::{
-        SigningCredentials, aws_uri_encode, canonical_query, classify_http_error,
+        SignInput, SigningCredentials, aws_uri_encode, canonical_query, classify_http_error,
         extract_error_code, parse_s3_buckets_xml, parse_s3_object_lock_xml, sign_headers,
     };
     use crate::aws_connector::source::{CallError, S3Bucket, S3ObjectLock};
@@ -563,17 +598,15 @@ mod tests {
             session_token: Some("test-session-token".to_owned()),
         };
         let now = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
-        let headers = sign_headers(
-            "GET",
-            &url,
-            "ap-southeast-2",
-            "s3",
-            b"",
-            &[],
-            &creds,
-            now,
-        )
-        .unwrap();
+        let get_input = SignInput {
+            method: "GET",
+            url: &url,
+            region: "ap-southeast-2",
+            service: "s3",
+            body: b"",
+            extra_headers: &[],
+        };
+        let headers = sign_headers(&get_input, &creds, now).unwrap();
         assert_eq!(
             headers["x-amz-date"].to_str().unwrap(),
             "20261206T120000Z"
@@ -594,25 +627,17 @@ mod tests {
             "{auth}"
         );
         // Same input produces an identical 64-hex-char signature; changing body changes it.
-        let again = sign_headers(
-            "GET",
-            &url,
-            "ap-southeast-2",
-            "s3",
-            b"",
-            &[],
-            &creds,
-            now,
-        )
-        .unwrap();
+        let again = sign_headers(&get_input, &creds, now).unwrap();
         assert_eq!(auth, again["authorization"].to_str().unwrap());
         let diff_body = sign_headers(
-            "POST",
-            &url,
-            "ap-southeast-2",
-            "s3",
-            b"{}",
-            &[("content-type", "application/json")],
+            &SignInput {
+                method: "POST",
+                url: &url,
+                region: "ap-southeast-2",
+                service: "s3",
+                body: b"{}",
+                extra_headers: &[("content-type", "application/json")],
+            },
             &creds,
             now,
         )

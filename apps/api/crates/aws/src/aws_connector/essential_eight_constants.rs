@@ -327,7 +327,7 @@ pub(crate) fn s3_retention_days_checked(days: Option<i32>, years: Option<i32>) -
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
 
     use super::{
         BackupResilienceMode, CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,

@@ -241,7 +241,7 @@ impl Session {
         &self.home_region
     }
 
-    pub(super) async fn signing_credentials(&self) -> Result<sigv4::SigningCredentials, CallError> {
+    async fn signing_credentials(&self) -> Result<sigv4::SigningCredentials, CallError> {
         use aws_sdk_sts::config::ProvideCredentials;
         let provider = self
             .config

@@ -15,7 +15,7 @@ use url::Url;
 use super::{
     PROBE_NAME, Session, classify, code, granted_by_dry_run, named, next_page,
     resources::{PROBE_PAGE, granted_or_not_found},
-    sigv4::{self, AwsHttpError},
+    sigv4::{self, AwsHttpError, JsonPost},
 };
 use crate::aws_connector::{
     essential_eight_constants::SECURITY_HUB_RUNTIME_CONTROLS,
@@ -309,18 +309,14 @@ pub(super) async fn inspector_account_status(
     let url = inspector_url(region, "/status/batch/get")?;
     let creds = session.signing_credentials().await?;
     let payload = json!({ "accountIds": [session.account()] });
-    match sigv4::post_json(
-        session.http(),
-        &url,
+    let request = JsonPost {
+        url: &url,
         region,
-        "inspector2",
-        "application/json",
-        None,
-        &payload,
-        &creds,
-    )
-    .await
-    {
+        service: "inspector2",
+        content_type: "application/json",
+        amz_target: None,
+    };
+    match sigv4::post_json(session.http(), &request, &payload, &creds).await {
         Ok(body) => parse_inspector_account_status(&body),
         Err(err) if err.code.as_deref() == Some("ResourceNotFoundException") => {
             Ok(InspectorAccountStatus {
@@ -385,18 +381,16 @@ pub(super) async fn inspector_findings(
     if let Some(next) = token {
         payload["nextToken"] = Value::String(next);
     }
-    let body = sigv4::post_json(
-        session.http(),
-        &url,
+    let request = JsonPost {
+        url: &url,
         region,
-        "inspector2",
-        "application/json",
-        None,
-        &payload,
-        &creds,
-    )
-    .await
-    .map_err(|err| err.classify())?;
+        service: "inspector2",
+        content_type: "application/json",
+        amz_target: None,
+    };
+    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+        .await
+        .map_err(|err| err.classify())?;
     parse_inspector_findings_page(&body)
 }
 
@@ -437,18 +431,16 @@ pub(super) async fn inspector_coverage(
     if let Some(next) = token {
         payload["nextToken"] = Value::String(next);
     }
-    let body = sigv4::post_json(
-        session.http(),
-        &url,
+    let request = JsonPost {
+        url: &url,
         region,
-        "inspector2",
-        "application/json",
-        None,
-        &payload,
-        &creds,
-    )
-    .await
-    .map_err(|err| err.classify())?;
+        service: "inspector2",
+        content_type: "application/json",
+        amz_target: None,
+    };
+    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+        .await
+        .map_err(|err| err.classify())?;
     parse_inspector_coverage_page(&body)
 }
 
@@ -470,18 +462,16 @@ pub(super) async fn inspector_configuration(
 ) -> Result<InspectorConfiguration, CallError> {
     let url = inspector_url(region, "/configuration/get")?;
     let creds = session.signing_credentials().await?;
-    let body = sigv4::post_json(
-        session.http(),
-        &url,
+    let request = JsonPost {
+        url: &url,
         region,
-        "inspector2",
-        "application/json",
-        None,
-        &json!({}),
-        &creds,
-    )
-    .await
-    .map_err(|err| err.classify())?;
+        service: "inspector2",
+        content_type: "application/json",
+        amz_target: None,
+    };
+    let body = sigv4::post_json(session.http(), &request, &json!({}), &creds)
+        .await
+        .map_err(|err| err.classify())?;
     Ok(parse_inspector_configuration(&body))
 }
 
@@ -1007,18 +997,16 @@ pub(super) async fn log_groups(
     if let Some(next) = token {
         payload["nextToken"] = Value::String(next);
     }
-    let body = sigv4::post_json(
-        session.http(),
-        &url,
+    let request = JsonPost {
+        url: &url,
         region,
-        "logs",
-        "application/x-amz-json-1.1",
-        Some("Logs_20140328.DescribeLogGroups"),
-        &payload,
-        &creds,
-    )
-    .await
-    .map_err(|err| err.classify())?;
+        service: "logs",
+        content_type: "application/x-amz-json-1.1",
+        amz_target: Some("Logs_20140328.DescribeLogGroups"),
+    };
+    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+        .await
+        .map_err(|err| err.classify())?;
     parse_log_groups_page(&body)
 }
 
@@ -1037,18 +1025,16 @@ pub(super) async fn has_log_events(
         "endTime": end_ms,
         "limit": 1,
     });
-    let body = sigv4::post_json(
-        session.http(),
-        &url,
+    let request = JsonPost {
+        url: &url,
         region,
-        "logs",
-        "application/x-amz-json-1.1",
-        Some("Logs_20140328.FilterLogEvents"),
-        &payload,
-        &creds,
-    )
-    .await
-    .map_err(|err| err.classify())?;
+        service: "logs",
+        content_type: "application/x-amz-json-1.1",
+        amz_target: Some("Logs_20140328.FilterLogEvents"),
+    };
+    let body = sigv4::post_json(session.http(), &request, &payload, &creds)
+        .await
+        .map_err(|err| err.classify())?;
     let events = body
         .get("events")
         .and_then(Value::as_array)
@@ -1193,13 +1179,16 @@ pub(super) async fn probe(
         EssentialEightProbe::InspectorAccountStatus => {
             let url = inspector_url(region, "/status/batch/get")?;
             let creds = session.signing_credentials().await?;
+            let request = JsonPost {
+                url: &url,
+                region,
+                service: "inspector2",
+                content_type: "application/json",
+                amz_target: None,
+            };
             sigv4::post_json(
                 session.http(),
-                &url,
-                region,
-                "inspector2",
-                "application/json",
-                None,
+                &request,
                 &json!({ "accountIds": [session.account()] }),
                 &creds,
             )
@@ -1210,53 +1199,47 @@ pub(super) async fn probe(
         EssentialEightProbe::InspectorFindings => {
             let url = inspector_url(region, "/findings/list")?;
             let creds = session.signing_credentials().await?;
-            sigv4::post_json(
-                session.http(),
-                &url,
+            let request = JsonPost {
+                url: &url,
                 region,
-                "inspector2",
-                "application/json",
-                None,
-                &json!({ "maxResults": 1 }),
-                &creds,
-            )
-            .await
-            .map(drop)
-            .map_err(|err| err.classify())
+                service: "inspector2",
+                content_type: "application/json",
+                amz_target: None,
+            };
+            sigv4::post_json(session.http(), &request, &json!({ "maxResults": 1 }), &creds)
+                .await
+                .map(drop)
+                .map_err(|err| err.classify())
         }
         EssentialEightProbe::InspectorCoverage => {
             let url = inspector_url(region, "/coverage/list")?;
             let creds = session.signing_credentials().await?;
-            sigv4::post_json(
-                session.http(),
-                &url,
+            let request = JsonPost {
+                url: &url,
                 region,
-                "inspector2",
-                "application/json",
-                None,
-                &json!({ "maxResults": 1 }),
-                &creds,
-            )
-            .await
-            .map(drop)
-            .map_err(|err| err.classify())
+                service: "inspector2",
+                content_type: "application/json",
+                amz_target: None,
+            };
+            sigv4::post_json(session.http(), &request, &json!({ "maxResults": 1 }), &creds)
+                .await
+                .map(drop)
+                .map_err(|err| err.classify())
         }
         EssentialEightProbe::InspectorConfiguration => {
             let url = inspector_url(region, "/configuration/get")?;
             let creds = session.signing_credentials().await?;
-            sigv4::post_json(
-                session.http(),
-                &url,
+            let request = JsonPost {
+                url: &url,
                 region,
-                "inspector2",
-                "application/json",
-                None,
-                &json!({}),
-                &creds,
-            )
-            .await
-            .map(drop)
-            .or_else(|err| http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND))
+                service: "inspector2",
+                content_type: "application/json",
+                amz_target: None,
+            };
+            sigv4::post_json(session.http(), &request, &json!({}), &creds)
+                .await
+                .map(drop)
+                .or_else(|err| http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND))
         }
         EssentialEightProbe::BackupVaultDetails => aws_sdk_backup::Client::new(&config)
             .describe_backup_vault()
@@ -1386,13 +1369,16 @@ pub(super) async fn probe(
         EssentialEightProbe::LogGroups => {
             let url = logs_url(region)?;
             let creds = session.signing_credentials().await?;
+            let request = JsonPost {
+                url: &url,
+                region,
+                service: "logs",
+                content_type: "application/x-amz-json-1.1",
+                amz_target: Some("Logs_20140328.DescribeLogGroups"),
+            };
             sigv4::post_json(
                 session.http(),
-                &url,
-                region,
-                "logs",
-                "application/x-amz-json-1.1",
-                Some("Logs_20140328.DescribeLogGroups"),
+                &request,
                 &json!({ "logGroupNamePrefix": PROBE_NAME, "limit": 1 }),
                 &creds,
             )
@@ -1403,13 +1389,16 @@ pub(super) async fn probe(
         EssentialEightProbe::FilterLogEvents => {
             let url = logs_url(region)?;
             let creds = session.signing_credentials().await?;
+            let request = JsonPost {
+                url: &url,
+                region,
+                service: "logs",
+                content_type: "application/x-amz-json-1.1",
+                amz_target: Some("Logs_20140328.FilterLogEvents"),
+            };
             sigv4::post_json(
                 session.http(),
-                &url,
-                region,
-                "logs",
-                "application/x-amz-json-1.1",
-                Some("Logs_20140328.FilterLogEvents"),
+                &request,
                 &json!({ "logGroupName": PROBE_NAME, "limit": 1 }),
                 &creds,
             )
@@ -1449,7 +1438,7 @@ pub(super) async fn probe(
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
     use serde_json::json;
 
     use super::{

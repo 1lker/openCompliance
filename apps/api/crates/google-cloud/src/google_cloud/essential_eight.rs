@@ -1710,7 +1710,7 @@ fn backupdr_plan_coverage_and_jobs(
                     if let Some(rules) = rules.filter(|list| !list.is_empty()) {
                         for (rule_index, backup_rule) in rules.iter().enumerate() {
                             let days = backup_rule["backupRetentionDays"].as_i64();
-                            if !days.is_some_and(|d| d >= i64::from(min_days)) {
+                            if days.is_none_or(|d| d < i64::from(min_days)) {
                                 failed = true;
                                 facts.push(Fact {
                                     key: format!("short-retention-{assoc_index}-{rule_index}"),
