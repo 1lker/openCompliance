@@ -276,7 +276,7 @@ export function ManagementReviewFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput label="Review title" value={title} onChange={setTitle} isDisabled={busy} width="100%" maxLength={160} />
+      <TextInput label="Review title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
       <DateField
         label="Meeting date (UTC)"
         value={toDateValue(reviewDate)}
@@ -559,7 +559,7 @@ export function AddReviewActionDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput label="Action title" value={title} onChange={setTitle} isDisabled={busy} width="100%" maxLength={160} />
+      <TextInput label="Action title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
       <TextArea
         label="Details"
         value={description}

@@ -303,7 +303,7 @@ export function NonconformityFormDrawer({
           width="100%"
         />
       )}
-      <TextInput label="Title" value={title} onChange={setTitle} isDisabled={busy} width="100%" maxLength={160} />
+      <TextInput label="Title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
       <TextArea
         label="Nonconformity description"
         value={description}

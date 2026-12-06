@@ -284,7 +284,7 @@ export function InternalAuditFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput label="Audit title" value={title} onChange={setTitle} isDisabled={busy} width="100%" maxLength={160} />
+      <TextInput label="Audit title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
       <Selector
         label="Status"
         options={AUDIT_STATUS_OPTIONS}
@@ -377,7 +377,6 @@ export function InternalAuditFormDrawer({
           onChange={setAuditorName}
           isDisabled={busy}
           width="100%"
-          maxLength={160}
         />
         <TextInput
           label="Auditor affiliation"
@@ -387,7 +386,6 @@ export function InternalAuditFormDrawer({
           isOptional
           isDisabled={busy}
           width="100%"
-          maxLength={160}
         />
         <TextArea
           label="Independence note"
@@ -575,7 +573,7 @@ export function RecordFindingDrawer({
         isDisabled={busy}
         width="100%"
       />
-      <TextInput label="Finding title" value={title} onChange={setTitle} isDisabled={busy} width="100%" maxLength={160} />
+      <TextInput label="Finding title" value={title} onChange={setTitle} isDisabled={busy} width="100%" />
       <TextArea
         label="Description"
         value={description}
@@ -603,7 +601,6 @@ export function RecordFindingDrawer({
         isOptional
         isDisabled={busy}
         width="100%"
-        maxLength={64}
       />
     </FormDrawer>
   );

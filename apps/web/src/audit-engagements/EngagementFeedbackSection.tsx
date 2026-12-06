@@ -2,11 +2,13 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { nonconformityHref } from "../internal-audits/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -21,10 +23,13 @@ export function EngagementFeedbackSection({
   loading,
   loadingMore,
   error,
+  operator = false,
+  nonconformitiesByFeedbackId,
   onRetry,
   onLoadOlder,
   onInspectSelection,
   onOpenFollowUp,
+  onRaiseNonconformity,
 }: {
   titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
@@ -32,10 +37,13 @@ export function EngagementFeedbackSection({
   loading: boolean;
   loadingMore: boolean;
   error: string;
+  operator?: boolean;
+  nonconformitiesByFeedbackId?: ReadonlyMap<string, string>;
   onRetry: () => void;
   onLoadOlder: () => void;
   onInspectSelection: (selection: FeedbackSelection) => void;
   onOpenFollowUp: (followUpId: string) => void;
+  onRaiseNonconformity?: (entry: AuditFeedbackEvent) => void;
 }) {
   return (
     <VStack as="section" gap={3} aria-labelledby="feedback-ledger-heading">
@@ -56,6 +64,8 @@ export function EngagementFeedbackSection({
         <List density="balanced" hasDividers edge="flush">
           {entries.map((entry) => {
             const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
+            const isException = entry.kind === "disposition" && entry.disposition === "exception_noted";
+            const linkedNonconformityId = isException ? nonconformitiesByFeedbackId?.get(entry.id) : undefined;
             return (
               <ListItem
                 key={entry.id}
@@ -73,7 +83,7 @@ export function EngagementFeedbackSection({
                     <Text type="supporting" color="secondary">
                       Item: {formatSelectionLabel(entry.selection, titles)} · <CheckTimestamp value={entry.recordedAt} />
                     </Text>
-                    <HStack as="span" gap={2} wrap="wrap">
+                    <HStack as="span" gap={2} wrap="wrap" vAlign="center">
                       <Button
                         label={`Inspect ${formatSelectionLabel(entry.selection, titles)}`}
                         variant="ghost"
@@ -86,6 +96,19 @@ export function EngagementFeedbackSection({
                           variant="secondary"
                           size="sm"
                           onClick={() => onOpenFollowUp(targetThreadId)}
+                        />
+                      )}
+                      {isException && linkedNonconformityId && (
+                        <Link href={nonconformityHref(linkedNonconformityId)} hasUnderline>
+                          View nonconformity
+                        </Link>
+                      )}
+                      {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
+                        <Button
+                          label="Raise nonconformity"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onRaiseNonconformity(entry)}
                         />
                       )}
                     </HStack>

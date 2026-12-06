@@ -22,7 +22,8 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Fact } from "../ui/Fact";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
-import { Person } from "../ui/Person";
+import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
@@ -343,7 +344,7 @@ export default function NonconformityRecord({
                     description={(
                       <VStack gap={1}>
                         <Text type="supporting" color="secondary" className="oc-facts-line">
-                          <Fact>Reviewer: {review.reviewer?.displayName ?? review.reviewerMemberId}</Fact>
+                          <Fact>Reviewer: {review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}</Fact>
                           <Fact><DateText value={review.recordedAt} withTime /></Fact>
                           <Fact>Revision {review.nonconformityRevision}</Fact>
                         </Text>

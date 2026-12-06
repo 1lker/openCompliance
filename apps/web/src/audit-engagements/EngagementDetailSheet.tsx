@@ -10,9 +10,12 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
+import { engagementNonconformitiesQuery, governanceKeys } from "../internal-audits/queries";
+import { nonconformityHref } from "../internal-audits/route";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -28,11 +31,13 @@ import { EngagementTeamSection } from "./EngagementTeamSection";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
+import ExceptionToNonconformityDrawer from "./ExceptionToNonconformityDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
-import { focusNarrowHeading, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
+import { focusNarrowHeading, formatSelectionLabel, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
+import PinnedGovernanceRecords from "./PinnedGovernanceRecords";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
 import PinnedRisks from "./PinnedRisks";
@@ -45,7 +50,7 @@ import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
-import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
+import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useActionToast } from "../ui/feedback";
@@ -146,10 +151,12 @@ export function EngagementDetailSheet({
       secondary={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined} />
     : people(memberId);
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
   const [addingEvidence, setAddingEvidence] = useState(false);
   const [settingType, setSettingType] = useState(false);
+  const [raisingException, setRaisingException] = useState<AuditFeedbackEvent | null>(null);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
   const narrow = useIsNarrow();
   const [exporting, setExporting] = useState(false);
@@ -182,6 +189,22 @@ export function EngagementDetailSheet({
     onEngagementMissing: refreshDetail,
     onAuthFailure,
   });
+
+  const hasExceptionDispositions = useMemo(
+    () => feedbackEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
+    [feedbackEntries],
+  );
+  const engagementNonconformities = useQuery({
+    ...engagementNonconformitiesQuery(access, engagementId, access.role === "operator" && hasExceptionDispositions),
+    retry: false,
+  });
+  const nonconformitiesByFeedbackId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const nc of engagementNonconformities.data?.nonconformities ?? []) {
+      if (nc.auditFeedbackId) map.set(nc.auditFeedbackId, nc.id);
+    }
+    return map;
+  }, [engagementNonconformities.data]);
 
   useEffect(() => {
     if (!focusHeadingOnLoad || detailLoading || !detail) return;
@@ -570,6 +593,14 @@ export function EngagementDetailSheet({
         </>
       )}
 
+      {canReadPinned && (
+        <PinnedGovernanceRecords
+          internalAudits={detail.internalAudits ?? []}
+          managementReviews={detail.managementReviews ?? []}
+          nonconformities={detail.nonconformities ?? []}
+        />
+      )}
+
       {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
         <AssuranceChanges items={engagement.assuranceChanges} />
       )}
@@ -625,10 +656,13 @@ export function EngagementDetailSheet({
         loading={feedbackLoading}
         loadingMore={feedbackLoadingMore}
         error={feedbackError}
+        operator={operator}
+        nonconformitiesByFeedbackId={nonconformitiesByFeedbackId}
         onRetry={refreshLedger}
         onLoadOlder={() => void loadOlderFeedback()}
         onInspectSelection={inspectFeedbackTarget}
         onOpenFollowUp={onOpenFollowUp}
+        onRaiseNonconformity={(entry) => setRaisingException(entry)}
       />}
 
       <EngagementCommandDialogs
@@ -682,9 +716,14 @@ export function EngagementDetailSheet({
           heldPolicyIds={heldPolicyIds}
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
+          heldInternalAuditIds={(detail.internalAudits ?? []).map((item) => item.id)}
+          heldManagementReviewIds={(detail.managementReviews ?? []).map((item) => item.id)}
+          heldNonconformityIds={(detail.nonconformities ?? []).map((item) => item.id)}
           heldCount={selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length
             + heldPolicyIds.length + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
-            + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
+            + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)
+            + (detail.internalAudits?.length ?? 0) + (detail.managementReviews?.length ?? 0)
+            + (detail.nonconformities?.length ?? 0)}
           onAdded={(added) => {
             setAddingEvidence(false);
             refreshDetail();
@@ -727,6 +766,24 @@ export function EngagementDetailSheet({
               }
             });
           }}
+        />
+      )}
+
+      {operator && raisingException && (
+        <ExceptionToNonconformityDrawer
+          access={access}
+          engagementId={engagement.id}
+          engagementTitle={engagement.title}
+          entry={raisingException}
+          selectionLabel={formatSelectionLabel(raisingException.selection, titles)}
+          onCreated={(created) => {
+            setRaisingException(null);
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.engagementNonconformities(access, engagement.id) });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformities(access) });
+            toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });
+          }}
+          onClose={() => setRaisingException(null)}
+          onAccessChange={onAuthFailure}
         />
       )}
 
