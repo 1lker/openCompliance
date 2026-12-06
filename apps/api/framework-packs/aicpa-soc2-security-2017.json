@@ -4,8 +4,8 @@
   "name": "SOC 2 Security (Common Criteria)",
   "edition": "2017",
   "legacyFramework": "soc2",
-  "sourceNote": "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
-  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA. This pack contains identifiers and project-written titles only.",
+  "sourceNote": "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA.",
   "requirements": [
     {
       "identifier": "CC1",
