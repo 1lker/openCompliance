@@ -264,7 +264,10 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
     assert_eq!(foreign_propose, missing_propose);
 
     // A review date must be an ISO 4-digit year after today in UTC; a blank rationale is invalid_reason.
-    for (req, bad_date) in [("today", today.to_string()), ("year10000", "+10000-01-01".to_owned())] {
+    for (req, bad_date) in [
+        ("today", today.to_string()),
+        ("year10000", "+10000-01-01".to_owned()),
+    ] {
         assert_eq!(
             call(
                 &app,
@@ -296,7 +299,10 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
     .bind(risk["id"].as_str().unwrap().parse::<i64>().unwrap())
     .execute(&pool)
     .await;
-    assert!(db_date_err.is_err(), "CHECK constraint must reject year 10000");
+    assert!(
+        db_date_err.is_err(),
+        "CHECK constraint must reject year 10000"
+    );
 
     let mut blank_proposal = proposal(
         &workspace,
@@ -385,14 +391,26 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
         &app,
         &format!("{RISKS}/999999999/acceptances/999999999/decision"),
         &foreign,
-        decision(&foreign_workspace, "approver", "missing_d", "approved", false),
+        decision(
+            &foreign_workspace,
+            "approver",
+            "missing_d",
+            "approved",
+            false,
+        ),
     )
     .await;
     let foreign_decide = raw_post(
         &app,
         &decide,
         &foreign,
-        decision(&foreign_workspace, "approver", "foreign_d", "approved", false),
+        decision(
+            &foreign_workspace,
+            "approver",
+            "foreign_d",
+            "approved",
+            false,
+        ),
     )
     .await;
     let cross_risk_decide = raw_post(
@@ -491,7 +509,10 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
         rejected_event["riskAcceptance"]["reasonCode"],
         "RESIDUAL_RISK_WITHIN_APPETITE"
     );
-    assert_eq!(rejected_event["riskAcceptance"]["reviewOn"], json!(review_on));
+    assert_eq!(
+        rejected_event["riskAcceptance"]["reviewOn"],
+        json!(review_on)
+    );
     assert_eq!(rejected_event["riskAcceptance"]["singleOperator"], false);
     assert!(
         work_items(&app, &approver, "risk_acceptance_decision")
@@ -626,16 +647,20 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{owner_proposed}");
-    let owner_acc_id = owner_proposed["risk"]["acceptance"]["id"]
-        .as_str()
-        .unwrap();
+    let owner_acc_id = owner_proposed["risk"]["acceptance"]["id"].as_str().unwrap();
     let owner_decide = format!("{other_path}/{owner_acc_id}/decision");
     assert_eq!(
         call(
             &app,
             &owner_decide,
             Some(&owner),
-            Some(decision(&workspace, "owner", "owner_plain", "approved", false))
+            Some(decision(
+                &workspace,
+                "owner",
+                "owner_plain",
+                "approved",
+                false
+            ))
         )
         .await,
         (
@@ -647,7 +672,13 @@ async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_e
         &app,
         &owner_decide,
         Some(&owner),
-        Some(decision(&workspace, "owner", "owner_mark", "approved", true)),
+        Some(decision(
+            &workspace,
+            "owner",
+            "owner_mark",
+            "approved",
+            true,
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{owner_approved}");
@@ -1225,7 +1256,10 @@ async fn lapsed_proposals_cross_risk_request_ids_and_engagement_selection_limit(
     let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
 
     // 1. Undecided proposals stay pending through review_on (UTC) and lapse the day after.
-    let risk_a = record_risk(&app, &solo, &workspace, "solo", "lapsed_a", "solo", "accept").await;
+    let risk_a = record_risk(
+        &app, &solo, &workspace, "solo", "lapsed_a", "solo", "accept",
+    )
+    .await;
     let path_a = format!("{RISKS}/{}/acceptances", risk_a["id"].as_str().unwrap());
     let (status, p_a) = call(
         &app,
@@ -1303,7 +1337,9 @@ async fn lapsed_proposals_cross_risk_request_ids_and_engagement_selection_limit(
             &app,
             &decide_a,
             Some(&approver),
-            Some(decision(&workspace, "approver", "late_ind", "approved", false))
+            Some(decision(
+                &workspace, "approver", "late_ind", "approved", false
+            ))
         )
         .await,
         (StatusCode::CONFLICT, json!({"error":"acceptance_lapsed"}))
