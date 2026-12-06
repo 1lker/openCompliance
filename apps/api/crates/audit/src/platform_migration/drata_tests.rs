@@ -46,8 +46,8 @@ use super::{
         },
     },
     plan::{
-        ExistingLinkRow, MigrationOptions, PackKey, PackOriginKey, PackRequirementLookup,
-        WorkspaceSnapshot,
+        ExistingLinkRow, MigrationOptions, MigrationPlan, PackKey, PackOriginKey,
+        PackRequirementLookup, WorkspaceSnapshot,
     },
     test_support::build_tar_gz,
     types::{
@@ -99,6 +99,13 @@ fn build_raw_ustar_gz(entries: &[(&str, u8, &[u8])]) -> Vec<u8> {
 
 fn test_member() -> Member {
     Member::new("ws-northwind", "priya", Role::Operator, &[])
+}
+
+fn unwrap_plan(result: Result<MigrationPlan, crate::ApiFailure>) -> MigrationPlan {
+    match result {
+        Ok(plan) => plan,
+        Err((status, _)) => panic!("expected migration plan, got HTTP {status}"),
+    }
 }
 
 fn empty_workspace_snapshot() -> WorkspaceSnapshot {
@@ -514,9 +521,13 @@ fn plans_recorded_drata_v2_bundle_with_period_filtering_and_strict_no_inferred_p
         period_until: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
     });
 
-    let plan =
-        plan_drata_with_snapshot(&snapshot, &member, &limits, &parsed, &drata_options(period, false))
-            .unwrap();
+    let plan = unwrap_plan(plan_drata_with_snapshot(
+        &snapshot,
+        &member,
+        &limits,
+        &parsed,
+        &drata_options(period, false),
+    ));
 
     // Preserved counts: 2 controls (501 active + 502 excluded), 1 valid evidence doc + 1 version + 1 pin,
     // 1 BUILDER draft policy + 1 policy-control link, 2 requirement mappings (CC6.1 + A.5.15).
@@ -665,9 +676,13 @@ fn plans_recorded_drata_v2_bundle_with_period_filtering_and_strict_no_inferred_p
 
     // `include_outside_period_evidence: true` keeps the 2 outside-period artifacts in the plan
     // while still flagging both in `outside_period_evidence`.
-    let included_plan =
-        plan_drata_with_snapshot(&snapshot, &member, &limits, &parsed, &drata_options(period, true))
-            .unwrap();
+    let included_plan = unwrap_plan(plan_drata_with_snapshot(
+        &snapshot,
+        &member,
+        &limits,
+        &parsed,
+        &drata_options(period, true),
+    ));
     assert_eq!(included_plan.counts.evidence_documents_created, 3);
     assert_eq!(included_plan.counts.outside_period_evidence, 2);
 
@@ -675,9 +690,13 @@ fn plans_recorded_drata_v2_bundle_with_period_filtering_and_strict_no_inferred_p
     let as_of = Some(MigrationObservationPeriod::AsOf {
         as_of_on: NaiveDate::from_ymd_opt(2026, 8, 15).unwrap(),
     });
-    let as_of_plan =
-        plan_drata_with_snapshot(&snapshot, &member, &limits, &parsed, &drata_options(as_of, false))
-            .unwrap();
+    let as_of_plan = unwrap_plan(plan_drata_with_snapshot(
+        &snapshot,
+        &member,
+        &limits,
+        &parsed,
+        &drata_options(as_of, false),
+    ));
     assert_eq!(as_of_plan.counts.evidence_documents_created, 2);
     assert_eq!(as_of_plan.counts.outside_period_evidence, 1);
 }
@@ -796,14 +815,13 @@ fn plans_expand_truncation_missing_policy_expand_digest_mismatch_and_external_di
         (bad_size_path, valid_pdf),
     ]);
     let parsed = parse_drata_snapshot(&bundle).unwrap();
-    let plan = plan_drata_with_snapshot(
+    let plan = unwrap_plan(plan_drata_with_snapshot(
         &empty_workspace_snapshot(),
         &test_member(),
         &DocumentLimits::default(),
         &parsed,
         &drata_options(None, false),
-    )
-    .unwrap();
+    ));
 
     // 4 expand_truncation_detected findings: requirement controls, control owners, evidence controls, evidence artifacts.
     let truncation_count = plan
@@ -886,14 +904,13 @@ fn plans_idempotent_rerun_reuse_when_prior_links_and_digests_exist() {
 
     let bundle = build_minimal_drata_update_bundle(true);
     let parsed = parse_drata_snapshot(&bundle).unwrap();
-    let plan = plan_drata_with_snapshot(
+    let plan = unwrap_plan(plan_drata_with_snapshot(
         &snapshot,
         &test_member(),
         &DocumentLimits::default(),
         &parsed,
         &drata_options(None, false),
-    )
-    .unwrap();
+    ));
 
     assert_eq!(plan.counts.controls_reused, 1);
     assert_eq!(plan.counts.controls_created, 0);
@@ -1406,14 +1423,13 @@ async fn fetches_paginated_drata_snapshot_from_local_mock_http_server_and_redact
     // Round-trip the fetched `.tar.gz` directly through `parse_drata_snapshot` + `plan_drata_with_snapshot`.
     let parsed = parse_drata_snapshot(&fetched.tar_gz_bytes).unwrap();
     assert_eq!(parsed.archive_digest, fetched.archive_digest);
-    let plan = plan_drata_with_snapshot(
+    let plan = unwrap_plan(plan_drata_with_snapshot(
         &empty_workspace_snapshot(),
         &test_member(),
         &DocumentLimits::default(),
         &parsed,
         &drata_options(None, false),
-    )
-    .unwrap();
+    ));
     assert_eq!(plan.counts.controls_created, 2);
     assert_eq!(plan.counts.evidence_documents_created, 1);
     assert_eq!(plan.counts.evidence_versions_created, 1);

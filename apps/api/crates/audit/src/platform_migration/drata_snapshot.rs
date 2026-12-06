@@ -950,26 +950,27 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
         }
     }
 
-    doc.captured_at = opt_single_line(doc.captured_at);
-    doc.workspace.name = opt_single_line(doc.workspace.name).map(|n| truncate_chars(&n, 255));
-    doc.workspace.description = opt_multiline(doc.workspace.description);
-    doc.workspace.url = opt_single_line(doc.workspace.url);
+    sanitize_opt_single_line(&mut doc.captured_at);
+    sanitize_opt_single_line(&mut doc.workspace.name);
+    doc.workspace.name = doc.workspace.name.take().map(|n| truncate_chars(&n, 255));
+    sanitize_opt_multiline(&mut doc.workspace.description);
+    sanitize_opt_single_line(&mut doc.workspace.url);
 
     for user in &mut doc.users {
         sanitize_user(user);
     }
 
     for fw in &mut doc.frameworks {
-        fw.tag = opt_single_line(fw.tag);
-        fw.slug = opt_single_line(fw.slug);
+        sanitize_opt_single_line(&mut fw.tag);
+        sanitize_opt_single_line(&mut fw.slug);
         fw.name = sanitize_single_line(&fw.name);
-        fw.description = opt_multiline(fw.description);
+        sanitize_opt_multiline(&mut fw.description);
         for req in &mut fw.requirements {
             req.code = sanitize_single_line(&req.code);
-            req.name = opt_single_line(req.name);
-            req.description = opt_multiline(req.description);
-            req.category = opt_single_line(req.category);
-            req.additional_info = opt_multiline(req.additional_info);
+            sanitize_opt_single_line(&mut req.name);
+            sanitize_opt_multiline(&mut req.description);
+            sanitize_opt_single_line(&mut req.category);
+            sanitize_opt_multiline(&mut req.additional_info);
             req.custom_fields = req
                 .custom_fields
                 .drain(..)
@@ -982,27 +983,27 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
     }
 
     for ctrl in &mut doc.controls {
-        ctrl.code = opt_single_line(ctrl.code);
-        ctrl.slug = opt_single_line(ctrl.slug);
+        sanitize_opt_single_line(&mut ctrl.code);
+        sanitize_opt_single_line(&mut ctrl.slug);
         ctrl.name = sanitize_single_line(&ctrl.name);
-        ctrl.description = opt_multiline(ctrl.description);
-        ctrl.activity = opt_multiline(ctrl.activity);
-        ctrl.question = opt_multiline(ctrl.question);
-        ctrl.archived_at = opt_single_line(ctrl.archived_at);
-        ctrl.rationale = opt_multiline(ctrl.rationale);
-        ctrl.created_at = opt_single_line(ctrl.created_at);
-        ctrl.updated_at = opt_single_line(ctrl.updated_at);
+        sanitize_opt_multiline(&mut ctrl.description);
+        sanitize_opt_multiline(&mut ctrl.activity);
+        sanitize_opt_multiline(&mut ctrl.question);
+        sanitize_opt_single_line(&mut ctrl.archived_at);
+        sanitize_opt_multiline(&mut ctrl.rationale);
+        sanitize_opt_single_line(&mut ctrl.created_at);
+        sanitize_opt_single_line(&mut ctrl.updated_at);
         if let Some(owners) = &mut ctrl.owners {
             for owner in &mut owners.data {
                 sanitize_user(owner);
             }
         }
         for req in &mut ctrl.requirements {
-            req.name = opt_single_line(req.name);
-            req.code = opt_single_line(req.code);
-            req.framework_tag = opt_single_line(req.framework_tag);
-            req.archived_at = opt_single_line(req.archived_at);
-            req.rationale = opt_multiline(req.rationale);
+            sanitize_opt_single_line(&mut req.name);
+            sanitize_opt_single_line(&mut req.code);
+            sanitize_opt_single_line(&mut req.framework_tag);
+            sanitize_opt_single_line(&mut req.archived_at);
+            sanitize_opt_multiline(&mut req.rationale);
         }
         ctrl.framework_tags = ctrl
             .framework_tags
@@ -1035,16 +1036,16 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
 
     for ev in &mut doc.evidence {
         ev.name = sanitize_single_line(&ev.name);
-        ev.description = opt_multiline(ev.description);
-        ev.implementation_guidance = opt_multiline(ev.implementation_guidance);
-        ev.evidence_template_code = opt_single_line(ev.evidence_template_code);
-        ev.renewal_date = opt_single_line(ev.renewal_date);
-        ev.renewal_schedule_type = opt_single_line(ev.renewal_schedule_type);
-        ev.status = opt_single_line(ev.status);
-        ev.safe_base_sync_status = opt_single_line(ev.safe_base_sync_status);
-        ev.artifact_safe_basesync_status = opt_single_line(ev.artifact_safe_basesync_status);
-        ev.created_at = opt_single_line(ev.created_at);
-        ev.updated_at = opt_single_line(ev.updated_at);
+        sanitize_opt_multiline(&mut ev.description);
+        sanitize_opt_multiline(&mut ev.implementation_guidance);
+        sanitize_opt_single_line(&mut ev.evidence_template_code);
+        sanitize_opt_single_line(&mut ev.renewal_date);
+        sanitize_opt_single_line(&mut ev.renewal_schedule_type);
+        sanitize_opt_single_line(&mut ev.status);
+        sanitize_opt_single_line(&mut ev.safe_base_sync_status);
+        sanitize_opt_single_line(&mut ev.artifact_safe_basesync_status);
+        sanitize_opt_single_line(&mut ev.created_at);
+        sanitize_opt_single_line(&mut ev.updated_at);
         if let Some(owners) = &mut ev.owners {
             for owner in &mut owners.data {
                 sanitize_user(owner);
@@ -1058,12 +1059,13 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
         if let Some(artifacts) = &mut ev.artifacts {
             for artifact in &mut artifacts.data {
                 artifact.artifact_type = sanitize_single_line(&artifact.artifact_type);
-                artifact.artifact_name = opt_single_line(artifact.artifact_name);
-                artifact.extension = opt_single_line(artifact.extension);
-                artifact.filed_at = opt_single_line(artifact.filed_at);
-                artifact.created_at = opt_single_line(artifact.created_at);
-                artifact.archived_at = opt_single_line(artifact.archived_at);
-                artifact.sha256 = opt_single_line(artifact.sha256).map(|h| {
+                sanitize_opt_single_line(&mut artifact.artifact_name);
+                sanitize_opt_single_line(&mut artifact.extension);
+                sanitize_opt_single_line(&mut artifact.filed_at);
+                sanitize_opt_single_line(&mut artifact.created_at);
+                sanitize_opt_single_line(&mut artifact.archived_at);
+                sanitize_opt_single_line(&mut artifact.sha256);
+                artifact.sha256 = artifact.sha256.take().map(|h| {
                     h.trim_start_matches("sha256:")
                         .trim()
                         .to_ascii_lowercase()
@@ -1078,10 +1080,10 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
 
     for pol in &mut doc.policies {
         pol.name = sanitize_single_line(&pol.name);
-        pol.description = opt_multiline(pol.description);
-        pol.disclaimer = opt_multiline(pol.disclaimer);
-        pol.scope = opt_single_line(pol.scope);
-        pol.status = opt_single_line(pol.status);
+        sanitize_opt_multiline(&mut pol.description);
+        sanitize_opt_multiline(&mut pol.disclaimer);
+        sanitize_opt_single_line(&mut pol.scope);
+        sanitize_opt_single_line(&mut pol.status);
         if let Some(owner) = &mut pol.owner {
             sanitize_user(owner);
         }
@@ -1120,13 +1122,13 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
             .collect();
         for ver in &mut pol.versions {
             ver.policy_type = sanitize_single_line(&ver.policy_type);
-            ver.policy_version_status = opt_single_line(ver.policy_version_status);
-            ver.approved_at = opt_single_line(ver.approved_at);
-            ver.published_at = opt_single_line(ver.published_at);
-            ver.renewal_date = opt_single_line(ver.renewal_date);
-            ver.change_summary = opt_multiline(ver.change_summary);
-            ver.changes_explanation = opt_multiline(ver.changes_explanation);
-            ver.original_file_name = opt_single_line(ver.original_file_name);
+            sanitize_opt_single_line(&mut ver.policy_version_status);
+            sanitize_opt_single_line(&mut ver.approved_at);
+            sanitize_opt_single_line(&mut ver.published_at);
+            sanitize_opt_single_line(&mut ver.renewal_date);
+            sanitize_opt_multiline(&mut ver.change_summary);
+            sanitize_opt_multiline(&mut ver.changes_explanation);
+            sanitize_opt_single_line(&mut ver.original_file_name);
             if let Some(raw_html_path) = ver.html_bundle_path.take() {
                 let normalized = normalize_bundle_path(&raw_html_path)?;
                 ver.html_bundle_path = Some(normalized);
@@ -1141,12 +1143,12 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
 
     for test in &mut doc.monitoring_tests {
         test.name = sanitize_single_line(&test.name);
-        test.description = opt_multiline(test.description);
-        test.check_result_status = opt_single_line(test.check_result_status);
-        test.check_status = opt_single_line(test.check_status);
-        test.test_source = opt_single_line(test.test_source);
-        test.last_passed_at = opt_single_line(test.last_passed_at);
-        test.failed_since = opt_single_line(test.failed_since);
+        sanitize_opt_multiline(&mut test.description);
+        sanitize_opt_single_line(&mut test.check_result_status);
+        sanitize_opt_single_line(&mut test.check_status);
+        sanitize_opt_single_line(&mut test.test_source);
+        sanitize_opt_single_line(&mut test.last_passed_at);
+        sanitize_opt_single_line(&mut test.failed_since);
         for ctrl in &mut test.controls {
             sanitize_control_compact(ctrl);
         }
@@ -1154,19 +1156,19 @@ fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocumen
 
     for audit in &mut doc.audits {
         audit.id = sanitize_single_line(&audit.id);
-        audit.framework_type = opt_single_line(audit.framework_type);
-        audit.start_date = opt_single_line(audit.start_date);
-        audit.end_date = opt_single_line(audit.end_date);
-        audit.status = opt_single_line(audit.status);
-        audit.completed_at = opt_single_line(audit.completed_at);
-        audit.audit_type = opt_single_line(audit.audit_type);
+        sanitize_opt_single_line(&mut audit.framework_type);
+        sanitize_opt_single_line(&mut audit.start_date);
+        sanitize_opt_single_line(&mut audit.end_date);
+        sanitize_opt_single_line(&mut audit.status);
+        sanitize_opt_single_line(&mut audit.completed_at);
+        sanitize_opt_single_line(&mut audit.audit_type);
     }
 
     for entity in &mut doc.unsupported_entities {
         entity.entity_type = sanitize_single_line(&entity.entity_type).to_ascii_lowercase();
         entity.id = sanitize_single_line(&entity.id);
-        entity.name = opt_single_line(entity.name);
-        entity.detail = opt_single_line(entity.detail);
+        sanitize_opt_single_line(&mut entity.name);
+        sanitize_opt_single_line(&mut entity.detail);
     }
 
     Ok(doc)
@@ -1189,28 +1191,29 @@ fn build_parsed_snapshot(
 }
 
 fn sanitize_user(user: &mut DrataUser) {
-    user.email = opt_single_line(user.email.take()).map(|e| e.to_ascii_lowercase());
-    user.first_name = opt_single_line(user.first_name.take());
-    user.last_name = opt_single_line(user.last_name.take());
+    sanitize_opt_single_line(&mut user.email);
+    user.email = user.email.take().map(|e| e.to_ascii_lowercase());
+    sanitize_opt_single_line(&mut user.first_name);
+    sanitize_opt_single_line(&mut user.last_name);
 }
 
 fn sanitize_control_compact(ctrl: &mut DrataControlCompact) {
-    ctrl.code = opt_single_line(ctrl.code.take());
-    ctrl.name = opt_single_line(ctrl.name.take());
+    sanitize_opt_single_line(&mut ctrl.code);
+    sanitize_opt_single_line(&mut ctrl.name);
 }
 
-fn opt_single_line(value: Option<String>) -> Option<String> {
-    value
+fn sanitize_opt_single_line(slot: &mut Option<String>) {
+    *slot = slot
         .as_deref()
         .map(sanitize_single_line)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty());
 }
 
-fn opt_multiline(value: Option<String>) -> Option<String> {
-    value
+fn sanitize_opt_multiline(slot: &mut Option<String>) {
+    *slot = slot
         .as_deref()
         .map(sanitize_multiline)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty());
 }
 
 fn normalize_relative_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
