@@ -162,15 +162,6 @@ export function listStatements(access: WorkspaceAccess, before: string | null, s
   return listProgramRecords(statementsPath, "statements", decodeStatement, access, before, signal);
 }
 
-export async function listStatementControls(
-  access: WorkspaceAccess, selected: Statement, before: string | null, acceptedBefore: number, signal: AbortSignal,
-) {
-  const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
-  const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(selected.id)}${query}`, access, { signal });
-  if (status !== 200) throw new ControlScopeError();
-  return decodeStatementControlPage(payload, selected, before, acceptedBefore);
-}
-
 export type StatementDetailPage = {
   statement: Statement;
   items: Array<StatementEntry & { id: string }>;

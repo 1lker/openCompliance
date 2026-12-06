@@ -149,16 +149,22 @@ test("aborts a held export after switching statements and clears detail on a per
       finish();
     }
   });
-  await page.goto("/applicability-statements?statement=48");
-  await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+  await page.goto("/applicability-statements");
+  await openStatementRecord(page, statement);
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export statement" });
   const oldRequest = page.waitForRequest(exportPath);
   await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
   try {
     await oldRequest;
-    await page.goto("/applicability-statements?statement=47");
-    await expect(page.getByRole("heading", { name: second.title, level: 1 })).toBeVisible();
+    await page.goBack();
+    if ((page.viewportSize()?.width ?? 1440) >= 640) {
+      const peek = page.getByRole("dialog", { name: statement.title });
+      await expect(peek).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(peek).toBeHidden();
+    }
+    await openStatementRecord(page, second);
   } finally {
     release();
     await finished;
@@ -166,12 +172,14 @@ test("aborts a held export after switching statements and clears detail on a per
   await expect(page.getByRole("heading", { name: second.title, level: 1 })).toBeVisible();
   await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
 
-  await page.goto("/applicability-statements?statement=48");
-  await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+  await page.getByRole("navigation", { name: "Statement navigation" })
+    .getByRole("link", { name: "Statement of Applicability" }).click();
+  await openStatementRecord(page, statement);
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
   expect(downloads).toBe(0);
 });
 

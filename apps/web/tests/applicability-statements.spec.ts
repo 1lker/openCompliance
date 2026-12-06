@@ -132,6 +132,9 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   const save = drawer.getByRole("button", { name: "Save statement", exact: true });
   await save.click();
   await expect(drawer.getByRole("alert").filter({ hasText: "Could not save the statement." })).toBeVisible();
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill(header.title);
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
   await save.click();
   await expect(notifications(page).getByText("Statement saved.")).toBeVisible();
   await dismissToasts(page);
@@ -193,16 +196,29 @@ test("pages statement headers and aborts a previous detail response when another
   await table.getByRole("link", { name: header.title, exact: true }).click();
   await requested;
   try {
-    await page.goto("/applicability-statements?statement=47");
-    await expect(page.getByRole("heading", { name: earlier.title, level: 1 })).toBeVisible();
+    if ((page.viewportSize()?.width ?? 1440) >= 640) {
+      const peek = page.getByRole("dialog", { name: header.title });
+      await expect(peek).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(peek).toBeHidden();
+    } else {
+      await page.getByRole("navigation", { name: "Statement navigation" })
+        .getByRole("link", { name: "Statement of Applicability" }).click();
+    }
+    await expect(table).toContainText(header.title);
+    await page.getByRole("button", { name: "Go to next page" }).click();
+    await expect(table).toContainText(earlier.title);
+    await expect(table).not.toContainText(header.title);
+    await openStatementFromList(page, earlier.title);
     await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
   } finally {
     release();
     await settled;
   }
-  await expect(page.getByRole("heading", { name: earlier.title, level: 1 })).toBeVisible();
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  await expect(page.getByRole("heading", { name: earlier.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
 });
 
 test("requires the cumulative statement count at the end and below the total when more pages are reported", async ({ page }) => {
