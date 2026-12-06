@@ -69,7 +69,7 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
   const operator = access.role === "operator";
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace });
-  const detail = route.vendorId ? vm.detail.data : null;
+  const detail = route.vendorId !== null ? vm.detail.data : null;
 
   function saved(message: string, vendorId?: string) {
     setTask(null);
@@ -98,7 +98,8 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
     }
   })();
 
-  if (route.vendorId) {
+  // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
+  if (route.vendorId !== null) {
     return (
       <SizeProvider value="lg">
         <VendorRecord route={route} state={vm.detail} access={access} onTask={setTask} onRetry={vm.reload}
