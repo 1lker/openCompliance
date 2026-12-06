@@ -665,7 +665,20 @@ fn try_match_header_kv(input: &str, start: usize) -> Option<(usize, String)> {
     let is_http_header = sep == b':' && matches!(key, "authorization" | "cookie" | "set-cookie");
     let mut val_end = val_start;
     if escaped_quote {
-        while val_end < bytes.len() && !matches!(bytes[val_end], b'\r' | b'\n') {
+        const ESCAPED_BACKSLASH: &[u8] = &[b'\\', b'\\', b'\\', b'\\'];
+        const ESCAPED_INNER_QUOTE: &[u8] = &[b'\\', b'\\', b'\\', b'"'];
+        const DEBUG_BACKSLASH: &[u8] = &[b'\\', b'\\'];
+        while val_end < bytes.len() && !matches!(bytes[val_end], b'\r' | b'\n' | b'"') {
+            if bytes[val_end..].starts_with(ESCAPED_BACKSLASH)
+                || bytes[val_end..].starts_with(ESCAPED_INNER_QUOTE)
+            {
+                val_end += 4;
+                continue;
+            }
+            if bytes[val_end..].starts_with(DEBUG_BACKSLASH) {
+                val_end += 2;
+                continue;
+            }
             if is_escaped_double_quote(bytes, val_end) {
                 break;
             }
