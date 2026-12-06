@@ -1,11 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { HStack } from "@astryxdesign/core/HStack";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Mark } from "../ui/marks/Mark";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -14,7 +16,7 @@ import {
   requirementGroups, type LinkedRequirement, type PolicyNeed, type RequiredPolicy, type RequiredPolicyList,
   type RequiredPolicyNeed, type UnadoptedRequiredPolicy,
 } from "./linksTransport";
-import { stackedRegisterQuery, useNarrowViewport } from "./useNarrowViewport";
+import { useNarrowViewport } from "./useNarrowViewport";
 
 /** A control created from a row's starter entry: once the list shows it, its row is the row that was opened. */
 export type CreatedFromRow = { controlId: string; entryId: string };
@@ -49,28 +51,53 @@ const needLabels: Record<PolicyNeed, string> = {
   required_when_proportionate: "Required when proportionate",
 };
 
-/** The policy, why each active framework lists it, and the control it is linked through. */
-function RequiredFor({ title, needs, control, requirements }: {
+type FrameworkLine = {
+  key: string;
+  framework: string;
+  packName: string;
+  need?: PolicyNeed;
+  identifiers: string[];
+};
+
+/** One entry per active framework that asks for the policy, combining why it asks and its requirement codes. */
+function frameworkLines(needs: RequiredPolicyNeed[], requirements: LinkedRequirement[]): FrameworkLine[] {
+  const groups = new Map<string, FrameworkLine>();
+  for (const item of needs) {
+    const key = `${item.framework}/${item.edition}`;
+    groups.set(key, { key, framework: item.framework, packName: item.packName, need: item.need, identifiers: [] });
+  }
+  for (const requirement of requirements) {
+    const key = `${requirement.framework}/${requirement.edition}`;
+    const group = groups.get(key) ?? {
+      key, framework: requirement.framework, packName: requirement.packName, identifiers: [],
+    };
+    group.identifiers.push(requirement.identifier);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** The policy name and one line per active framework requirement, with its mark. */
+function RequiredFor({ title, needs, requirements }: {
   title: string;
   needs: RequiredPolicyNeed[];
-  /** The adopted control's title, or undefined while its starter control is not adopted. */
-  control: string | undefined;
   requirements: LinkedRequirement[];
 }) {
+  const lines = frameworkLines(needs, requirements);
   return (
     <VStack gap={1}>
       <Text as="span" weight="semibold" dir="auto">{title}</Text>
-      <Text as="span" type="supporting">
-        {needs.map((need, index) => (
-          <span key={`${need.framework}/${need.edition}`}>{index > 0 && " · "}{need.packName}: {needLabels[need.need]}</span>
-        ))}
-      </Text>
-      {control === undefined ? (
-        <Text as="span" type="supporting" color="secondary">Starter control not added</Text>
-      ) : control !== title && (
-        <Text as="span" type="supporting" color="secondary" dir="auto">Control: {control}</Text>
-      )}
-      <RequirementCodes requirements={requirements} />
+      {lines.map((line) => (
+        <Mark key={line.key} kind="framework" id={line.framework}>
+          <Text as="span" type="supporting" color="primary">{line.packName}</Text>
+          {(line.need || line.identifiers.length > 0) && (
+            <Text as="span" type="supporting" color="secondary">
+              {line.need && ` · ${needLabels[line.need]}`}
+              {line.identifiers.length > 0 && ` · ${line.identifiers.join(", ")}`}
+            </Text>
+          )}
+        </Mark>
+      ))}
     </VStack>
   );
 }
@@ -138,8 +165,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   onUseTemplate: (templateId: string, opener: HTMLButtonElement) => void;
   onRetry: () => void;
 }) {
-  const narrow = useNarrowViewport(stackedRegisterQuery);
-  const phone = useNarrowViewport();
+  const narrow = useNarrowViewport();
   const listed: ListedRow[] = state.status === "ready" ? [
     ...state.rows.map((row): ListedRow => ({
       id: row.controlId === createdFromRow?.controlId ? `entry:${createdFromRow.entryId}` : `control:${row.controlId}`, kind: "adopted", row,
@@ -152,35 +178,33 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
     const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
-      ? <Button label="Add control" variant="secondary" size="sm" isDisabled={!canAct}
+      ? <Button label="Add control" variant="ghost" size="sm" isDisabled={!canAct}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
       : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="secondary" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        ? <Button label={actionLabel} variant="ghost" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
         : null;
     if (main === null) return null;
-    // One column of equal buttons: the ghost action takes the row action's width, so their edges line up, and a phone's
-    // stacked row gives both the full width.
     return (
-      <VStack gap={1} hAlign="stretch" width={phone ? "100%" : undefined}>
+      <HStack gap={1} wrap="wrap" vAlign="center">
         {main}
         {templateId !== undefined && (
           <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
             onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
         )}
-      </VStack>
+      </HStack>
     );
   };
   const control = (item: ListedRow) => (item.kind === "adopted"
-    ? <RequiredFor title={item.row.title} needs={item.row.needs} control={item.row.controlTitle} requirements={item.row.requirements} />
-    : <RequiredFor title={item.policy.title} needs={item.policy.needs} control={undefined} requirements={item.policy.requirements} />);
-  // Every column but the action shares the width in proportion, so the table's least width is what the panel holds at
-  // the width the rows stop stacking, and the action column is never pushed out of view.
+    ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
+    : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
+  // Every column shares the width in proportion with minWidth 0 so all five columns fit from 640 px up without
+  // sideways scroll, matching All policies' breakpoint and keeping every action in view.
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(3), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(2), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(2), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: proportional(2), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: pixel(140), renderCell: action },
+    { key: "control", header: "Required policy", width: proportional(4, { minWidth: 0 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: proportional(1.2, { minWidth: 0 }), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "action", header: "Action", width: proportional(2.1, { minWidth: 0 }), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),
