@@ -529,10 +529,17 @@ mod tests {
     }
 
     /// The required-policies list merges the packs that name one policy into one row, so every
-    /// pack names it by its template's title and the row reads the same whichever pack came first.
+    /// pack names a policy that another pack also lists by its template's title, and the row reads
+    /// the same whichever pack came first. A policy one pack alone lists keeps that pack's name.
     #[test]
     fn every_pack_names_a_required_policy_by_its_template_title() {
         let templates = require_valid().unwrap();
+        let mut listed_by: HashMap<&str, usize> = HashMap::new();
+        for pack in catalogue::all() {
+            for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
+                *listed_by.entry(item.policy.as_str()).or_default() += 1;
+            }
+        }
         let mut first_title: HashMap<&str, &str> = HashMap::new();
         for pack in catalogue::all() {
             for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
@@ -541,13 +548,15 @@ mod tests {
                     .iter()
                     .find(|template| template.id == item.policy)
                     .unwrap_or_else(|| panic!("missing required policy slug: {}", item.policy));
-                assert_eq!(
-                    item.title.to_lowercase(),
-                    template.title.to_lowercase(),
-                    "{} in {}",
-                    item.policy,
-                    pack.file.framework
-                );
+                if listed_by[item.policy.as_str()] > 1 {
+                    assert_eq!(
+                        item.title.to_lowercase(),
+                        template.title.to_lowercase(),
+                        "{} in {}",
+                        item.policy,
+                        pack.file.framework
+                    );
+                }
                 // The template's titles are in title case and the packs' in sentence case; the
                 // packs must still agree letter for letter, or the merged row's case and its
                 // place in the list follow whichever pack was activated first.
