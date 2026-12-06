@@ -26960,9 +26960,10 @@ export interface operations {
             cookie?: never;
         };
         /** @description Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided */
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/gzip": number[];
+                "application/gzip": number[] | null;
+                "application/json": unknown;
             };
         };
         responses: {
@@ -27085,9 +27086,10 @@ export interface operations {
             cookie?: never;
         };
         /** @description Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided */
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/gzip": number[];
+                "application/gzip": number[] | null;
+                "application/json": unknown;
             };
         };
         responses: {

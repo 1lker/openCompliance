@@ -380,7 +380,13 @@ pub async fn delete_upload(
         ("defaultNextReviewOn" = Option<NaiveDate>, Query, description = "Next review date assigned to imported controls; defaults to today UTC"),
         ("includeOutsidePeriodEvidence" = Option<bool>, Query, description = "Whether evidence dated outside the observation period would still be imported; defaults to false")
     ),
-    request_body(content = Vec<u8>, description = "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided", content_type = "application/gzip"),
+    request_body(
+        description = "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
+        content(
+            (Option<Vec<u8>> = "application/gzip"),
+            (Option<serde_json::Value> = "application/json")
+        )
+    ),
     responses(
         (status = 200, description = "Dry-run preview naming preserved records, missing links, unsupported fields and files, outside-period evidence, and provenance-only items; zero mutations performed", body = MigrationPreviewResponse),
         (status = 400, description = "Invalid options, empty archive, or malformed/unsafe source archive", body = ApiError),
@@ -469,7 +475,13 @@ pub async fn preview(
         ("includeOutsidePeriodEvidence" = Option<bool>, Query, description = "Whether evidence outside the observation period is still imported; defaults to false"),
         ("expectedArchiveDigest" = Option<String>, Query, description = "Optional sha256:<64-hex> digest from preview; import is refused with 409 if the archive changed")
     ),
-    request_body(content = Vec<u8>, description = "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided", content_type = "application/gzip"),
+    request_body(
+        description = "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
+        content(
+            (Option<Vec<u8>> = "application/gzip"),
+            (Option<serde_json::Value> = "application/json")
+        )
+    ),
     responses(
         (status = 200, description = "Identical archive and options (or exact requestId) were already imported; returns the persisted report with zero duplicate records", body = MigrationReportResponse),
         (status = 201, description = "Migration completed and persisted report recorded", body = MigrationReportResponse),

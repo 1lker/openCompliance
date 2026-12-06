@@ -17368,16 +17368,21 @@
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17582,16 +17587,21 @@
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
