@@ -379,6 +379,12 @@ fn the_record_shows_each_counted_account_its_last_sign_in_and_the_break_glass_ac
     assert!(detail("break-glass-103").contains("not counted"));
     assert!(detail("break-glass-404").contains("does not contain"));
     assert!(detail("summary").starts_with("2 active super admin accounts are counted"));
+    // Only the break-glass account the list contains is left out of the count.
+    assert!(
+        detail("summary").contains(" 1 break-glass accounts are not counted"),
+        "{}",
+        detail("summary")
+    );
     assert!(
         result
             .observations()
@@ -417,19 +423,31 @@ fn a_super_admin_count_over_a_listing_that_did_not_finish_names_the_scope_and_ne
     );
 }
 
+/// A policy of the unit `target`, or of a group in the top unit when `target` starts with
+/// `groups/`, shaped as Google returns it.
 fn policy(target: &str, from: Option<&str>) -> Policy {
+    if target.starts_with("groups/") {
+        scoped(target, "orgUnits/root", target, from, 1.0)
+    } else {
+        scoped(target, &format!("orgUnits/{target}"), "", from, 1.0)
+    }
+}
+
+/// A policy whose query names `org_unit` and `group` as Google does: a unit's policy has an empty
+/// group, and a group's policy names the unit it is scoped to.
+fn scoped(name: &str, org_unit: &str, group: &str, from: Option<&str>, order: f64) -> Policy {
     let mut value = json!({});
     if let Some(from) = from {
         value["enforcedFrom"] = json!(from);
     }
-    let mut query = json!({"sortOrder": 1.0});
-    if let Some(group) = target.strip_prefix("groups/") {
-        query["group"] = json!(format!("groups/{group}"));
-    } else {
-        query["orgUnit"] = json!(format!("orgUnits/{target}"));
-    }
+    let query = json!({
+        "query": format!("target {org_unit} {group}"),
+        "orgUnit": org_unit,
+        "group": group,
+        "sortOrder": order
+    });
     serde_json::from_value(json!({
-        "name": format!("policies/{target}"),
+        "name": format!("policies/{name}"),
         "customer": "customers/Cfixture",
         "type": "ADMIN",
         "setting": {"type": "settings/security.two_step_verification_enforcement", "value": value},
@@ -501,13 +519,10 @@ fn an_enforced_and_an_unenforced_unit_give_the_stated_outcomes_and_replay_offlin
             .detail
             .clone()
     };
-    assert_eq!(
-        detail("policy-orgUnits/sales"),
-        "Organizational unit orgUnits/sales: enforcement is scheduled to start on 1 Mar 2027, so it is not in force yet."
-    );
+    assert!(detail("policy-unit-orgUnits/sales").contains("1 Mar 2027"));
     assert!(
-        detail("policy-groups/contractors")
-            .starts_with("Group groups/contractors: no enforcement start time is set")
+        detail("policy-group-orgUnits/root/groups/contractors")
+            .starts_with("Group groups/contractors in orgUnits/root:")
     );
 }
 
@@ -637,4 +652,233 @@ fn a_user_list_that_failed_cannot_pass_the_rule_but_cannot_hide_a_policy_that_is
     let off = judge(vec![policy("root", Some("2027-03-01T00:00:00Z"))]);
     assert_eq!(off.outcome(), Outcome::Failed);
     assert_eq!(replayed_as(&off, ENFORCEMENT_POLICY), Outcome::Failed);
+}
+
+fn enforcement_with(granted: &[String], reading: Reading) -> CheckResult {
+    enforcement_result(&run(granted), &reading, &Parameters::default())
+}
+
+#[test]
+fn a_group_policy_is_recorded_within_its_unit_and_no_two_policies_share_a_record_key() {
+    let users = vec![user("1", "/", true, false, false)];
+    // A policy whose query names no single unit or group, with the text of a unit's ID.
+    let query: Policy = serde_json::from_value(json!({
+        "name": "policies/query",
+        "customer": "customers/Cfixture",
+        "type": "ADMIN",
+        "setting": {
+            "type": "settings/security.two_step_verification_enforcement",
+            "value": {"enforcedFrom": "2026-01-15T00:00:00Z"}
+        },
+        "policyQuery": {"query": "orgUnits/root", "orgUnit": "", "group": "", "sortOrder": 1.0}
+    }))
+    .unwrap();
+    let policies = vec![
+        scoped(
+            "root",
+            "orgUnits/root",
+            "",
+            Some("2026-01-15T00:00:00Z"),
+            201.0,
+        ),
+        scoped(
+            "contractors",
+            "orgUnits/root",
+            "groups/contractors",
+            None,
+            399.00013,
+        ),
+        scoped(
+            "staff",
+            "orgUnits/root",
+            "groups/staff",
+            Some("2026-01-15T00:00:00Z"),
+            399.00027,
+        ),
+        scoped(
+            "staff-a",
+            "orgUnits/a",
+            "groups/staff",
+            Some("2026-01-15T00:00:00Z"),
+            399.1,
+        ),
+        query,
+    ];
+    let result = enforcement(users, policies);
+    // The group without enforcement is not hidden by its unit or by the other group.
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(replayed_as(&result, ENFORCEMENT_POLICY), Outcome::Failed);
+    let keys: Vec<&str> = result
+        .observations()
+        .iter()
+        .map(|fact| fact.key.as_str())
+        .collect();
+    let unique: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
+    assert_eq!(unique.len(), keys.len(), "{keys:?}");
+    assert_eq!(
+        keys.iter().filter(|key| key.starts_with("policy-")).count(),
+        5,
+        "{keys:?}"
+    );
+    let contractors = result
+        .observations()
+        .iter()
+        .find(|fact| {
+            fact.detail
+                .starts_with("Group groups/contractors in orgUnits/root")
+        })
+        .expect("the group is named with its unit");
+    assert!(contractors.detail.contains("off"), "{}", contractors.detail);
+}
+
+#[test]
+fn a_start_time_at_the_start_of_1970_fails_the_rule_and_replays() {
+    let users = vec![user("1", "/Sales", true, false, false)];
+    let result = enforcement(
+        users,
+        vec![
+            policy("root", Some("2026-01-15T00:00:00Z")),
+            policy("empty", Some("1970-01-01T00:00:00Z")),
+        ],
+    );
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(replayed_as(&result, ENFORCEMENT_POLICY), Outcome::Failed);
+    let unit = result
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "policy-unit-orgUnits/empty")
+        .unwrap();
+    assert!(!unit.detail.contains("in force"), "{}", unit.detail);
+}
+
+#[test]
+fn group_policies_without_a_unit_policy_fail_and_say_so() {
+    let users = vec![
+        user("1", "/Sales", true, false, false),
+        user("2", "/Eng", true, false, false),
+    ];
+    let result = enforcement(
+        users,
+        vec![scoped(
+            "staff",
+            "orgUnits/root",
+            "groups/staff",
+            Some("2026-01-15T00:00:00Z"),
+            399.0,
+        )],
+    );
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(replayed_as(&result, ENFORCEMENT_POLICY), Outcome::Failed);
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "no-unit-policy"),
+        "{:?}",
+        result.observations()
+    );
+}
+
+#[test]
+fn a_policy_list_that_failed_does_not_hide_an_account_without_enforcement() {
+    let mut off = user("2", "/Warehouse", true, false, false);
+    off.enforced = false;
+    let granted = granted();
+    for error in [
+        SourceError::RateLimited,
+        SourceError::Unavailable,
+        SourceError::ScopeDenied,
+    ] {
+        let result = enforcement_with(
+            &granted,
+            Reading {
+                users: Ok(vec![user("1", "/Sales", true, false, false), off.clone()]),
+                policies: Err(error),
+            },
+        );
+        assert_eq!(result.outcome(), Outcome::Failed, "{error:?}");
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Partial,
+            "{error:?}"
+        );
+        assert_eq!(replayed_as(&result, ENFORCEMENT_POLICY), Outcome::Failed);
+        let keys: Vec<&str> = result
+            .observations()
+            .iter()
+            .map(|fact| fact.key.as_str())
+            .collect();
+        assert!(
+            keys.contains(&"evidence-gap-policies") && keys.contains(&"unit-/Warehouse"),
+            "{keys:?}"
+        );
+        // Every account enforced: the unread policies leave the rule undecided, never passed.
+        let result = enforcement_with(
+            &granted,
+            Reading {
+                users: Ok(vec![user("1", "/Sales", true, false, false)]),
+                policies: Err(error),
+            },
+        );
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    }
+}
+
+#[test]
+fn a_gap_names_a_scope_only_when_google_refused_and_names_the_user_scope_it_refused() {
+    // Every scope granted, and Google still refuses the user list.
+    let granted = granted();
+    let refused = all_users_result(
+        &run(&granted),
+        &Reading::unread(SourceError::ScopeDenied),
+        &excluding(&[]),
+    );
+    let gap = &refused.observations()[0];
+    assert!(gap.detail.contains(READ_SCOPE), "{}", gap.detail);
+    assert!(!gap.detail.contains("selected account"), "{}", gap.detail);
+    let enforcement = enforcement_with(
+        &granted,
+        Reading {
+            users: Err(SourceError::ScopeDenied),
+            policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+        },
+    );
+    let gap = enforcement
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "evidence-gap-users")
+        .unwrap();
+    assert!(gap.detail.contains(READ_SCOPE), "{}", gap.detail);
+
+    // A revoked credential has no granted scopes: the gap says the sign-in failed, not that a
+    // scope is missing.
+    let revoked = all_users_result(
+        &run(&[]),
+        &Reading::unread(SourceError::Authentication),
+        &excluding(&[]),
+    );
+    let gap = &revoked.observations()[0];
+    assert!(!gap.detail.contains(READ_SCOPE), "{}", gap.detail);
+    assert_eq!(
+        revoked.collection().coverage.reasons(),
+        [CoverageReason::MissingPermission]
+    );
+    // A connection made before the policy scope existed, when Google is unavailable: the gap
+    // reports the outage, not the scope.
+    let earlier: Vec<String> = SCOPES
+        .iter()
+        .filter(|scope| **scope != POLICY_SCOPE)
+        .map(ToString::to_string)
+        .collect();
+    let outage = enforcement_with(&earlier, Reading::unread(SourceError::Unavailable));
+    let gap = outage
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "evidence-gap-policies")
+        .unwrap();
+    assert!(!gap.detail.contains(POLICY_SCOPE), "{}", gap.detail);
+    assert_eq!(
+        outage.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
 }

@@ -50,7 +50,8 @@ pub struct Setting {
 }
 
 /// Who a policy applies to. Google sets `org_unit` and `group` only when a single unit or group
-/// satisfies the query.
+/// satisfies the query, and gives an empty string for a field that does not apply. A group's
+/// policy also names the unit it is scoped to.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyQuery {
@@ -114,7 +115,9 @@ pub enum Enforcement {
     InForce(DateTime<Utc>),
     /// Enforcement begins at this later time.
     Scheduled(DateTime<Utc>),
-    /// The setting has no start time, which is Google's default and means not enforced.
+    /// Not enforced: the setting has no start time, which is Google's default, or a start time
+    /// at or before the first moment of 1970, the empty timestamp that stands for enforcement
+    /// turned off.
     Unset,
     /// The policy's start time is not one Google documents, or its policies disagree.
     Unreadable,
@@ -134,6 +137,9 @@ pub struct Target {
     pub kind: TargetKind,
     /// As Google names it, such as `orgUnits/03ph8a2z1abc`, `groups/01abc` or the query text.
     pub id: String,
+    /// The unit a group's policy is scoped to, such as `orgUnits/03ph8a2z1abc`. `None` for a unit
+    /// or a query, and for a group's policy that names no unit.
+    pub org_unit: Option<String>,
     /// The policy that decides, the one with the greatest sort order.
     pub policy: String,
     pub enforcement: Enforcement,
@@ -143,7 +149,8 @@ pub struct Target {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnforcementEvaluation {
     pub outcome: Outcome,
-    /// Units and groups with a policy of their own, ordered by ID.
+    /// Units, then groups, then other queries with a policy of their own, each ordered by its
+    /// unit and ID. Empty when the policies were not read.
     pub targets: Vec<Target>,
     /// Google's own default policies, which are not units or groups of the operator's.
     pub defaults: usize,
@@ -161,6 +168,8 @@ fn enforcement_of(policy: &Policy, now: DateTime<Utc>) -> Enforcement {
     match value.get("enforcedFrom") {
         None | Some(serde_json::Value::Null) => Enforcement::Unset,
         Some(serde_json::Value::String(text)) => match DateTime::parse_from_rfc3339(text) {
+            // The empty timestamp, the first moment of 1970, stands for enforcement turned off.
+            Ok(from) if from.timestamp() <= 0 => Enforcement::Unset,
             Ok(from) if from.with_timezone(&Utc) <= now => {
                 Enforcement::InForce(from.with_timezone(&Utc))
             }
@@ -171,33 +180,49 @@ fn enforcement_of(policy: &Policy, now: DateTime<Utc>) -> Enforcement {
     }
 }
 
+/// Which target a policy decides: a group within the unit its policy is scoped to, a unit, or
+/// another query. An empty field counts as absent.
+fn target_of(policy: &Policy) -> (TargetKind, Option<String>, String) {
+    let query = policy.policy_query.as_ref();
+    let named = |field: Option<&String>| field.filter(|value| !value.is_empty()).cloned();
+    let unit = named(query.and_then(|query| query.org_unit.as_ref()));
+    let group = named(query.and_then(|query| query.group.as_ref()));
+    match (unit, group) {
+        (unit, Some(group)) => (TargetKind::Group, unit, group),
+        (Some(unit), None) => (TargetKind::OrgUnit, None, unit),
+        (None, None) => (
+            TargetKind::Query,
+            None,
+            named(query.and_then(|query| query.query.as_ref()))
+                .unwrap_or_else(|| policy.name.clone()),
+        ),
+    }
+}
+
 /// The policies of each target, reduced to the one the greatest sort order selects. Two policies
 /// of the same sort order that disagree leave the target unreadable.
 fn targets(policies: &[Policy], now: DateTime<Utc>) -> (Vec<Target>, usize) {
     let mut defaults = 0;
-    let mut grouped: BTreeMap<(TargetKind, String), Vec<(f64, &Policy)>> = BTreeMap::new();
+    let mut grouped: BTreeMap<(TargetKind, Option<String>, String), Vec<(f64, &Policy)>> =
+        BTreeMap::new();
     for policy in policies {
         if policy.kind.as_deref() == Some(SYSTEM) {
             defaults += 1;
             continue;
         }
-        let query = policy.policy_query.as_ref();
-        let key = match (
-            query.and_then(|query| query.org_unit.as_deref()),
-            query.and_then(|query| query.group.as_deref()),
-            query.and_then(|query| query.query.as_deref()),
-        ) {
-            (Some(unit), _, _) => (TargetKind::OrgUnit, unit.to_owned()),
-            (None, Some(group), _) => (TargetKind::Group, group.to_owned()),
-            (None, None, Some(text)) => (TargetKind::Query, text.to_owned()),
-            (None, None, None) => (TargetKind::Query, policy.name.clone()),
-        };
-        let order = query.and_then(|query| query.sort_order).unwrap_or_default();
-        grouped.entry(key).or_default().push((order, policy));
+        let order = policy
+            .policy_query
+            .as_ref()
+            .and_then(|query| query.sort_order)
+            .unwrap_or_default();
+        grouped
+            .entry(target_of(policy))
+            .or_default()
+            .push((order, policy));
     }
     let targets = grouped
         .into_iter()
-        .map(|((kind, id), candidates)| {
+        .map(|((kind, org_unit, id), candidates)| {
             let top = candidates
                 .iter()
                 .map(|(order, _)| *order)
@@ -220,6 +245,7 @@ fn targets(policies: &[Policy], now: DateTime<Utc>) -> (Vec<Target>, usize) {
             Target {
                 kind,
                 id,
+                org_unit,
                 policy: winners[0].name.clone(),
                 enforcement,
             }
@@ -231,18 +257,18 @@ fn targets(policies: &[Policy], now: DateTime<Utc>) -> (Vec<Target>, usize) {
 /// Every unit and group with an enforcement policy of its own must have enforcement in force at
 /// `now`, and so must every active account's own setting. A unit with no policy of its own takes
 /// the policy of the unit above it, so the accounts' own `isEnforcedIn2Sv`, which Google derives
-/// from every policy that applies to them, shows the units the listing does not name. No policy at
-/// all is the documented default, unset, and fails.
+/// from every policy that applies to them, shows the units the listing does not name. No unit
+/// with a policy of its own leaves the top unit at the documented default, unset, and fails.
 ///
-/// `users` is `None` when the user list was not read: a policy that fails still fails, and nothing
-/// else can pass.
+/// `policies` is `None` when the policy list was not read, and `users` when the user list was
+/// not read: what one list shows to fail still fails, and nothing else can pass.
 pub fn evaluate_enforcement(
-    policies: &[Policy],
+    policies: Option<&[Policy]>,
     users: Option<&[User]>,
     parameters: &Parameters,
     now: DateTime<Utc>,
 ) -> EnforcementEvaluation {
-    let (targets, defaults) = targets(policies, now);
+    let (targets, defaults) = targets(policies.unwrap_or_default(), now);
     let judged: Vec<&User> = users
         .unwrap_or_default()
         .iter()
@@ -262,17 +288,26 @@ pub fn evaluate_enforcement(
     let unreadable = targets
         .iter()
         .any(|target| target.enforcement == Enforcement::Unreadable);
+    let unit_policy = targets
+        .iter()
+        .any(|target| target.kind == TargetKind::OrgUnit);
     let outcome = if failing || !users_not_enforced.is_empty() {
         Outcome::Failed
-    } else if users.is_none() {
-        // Policies alone cannot show that no unit is left without one.
-        if targets.is_empty() {
+    } else if policies.is_none() {
+        Outcome::InsufficientEvidence
+    } else if targets.is_empty() {
+        // No policy at all is the default, unset. Users that all report enforcement contradict
+        // the listing; without them, nothing does.
+        if users.is_none() {
             Outcome::Failed
         } else {
             Outcome::InsufficientEvidence
         }
-    } else if unreadable || judged.is_empty() || targets.is_empty() {
-        // Without a policy, users that all report enforcement contradict the listing.
+    } else if !unit_policy {
+        // Only groups or queries have a policy: every unit keeps the default, unset.
+        Outcome::Failed
+    } else if users.is_none() || unreadable || judged.is_empty() {
+        // Policies alone cannot show that no unit is left without one.
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed

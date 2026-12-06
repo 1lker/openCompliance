@@ -38,15 +38,31 @@ fn all_scopes() -> Vec<String> {
     SCOPES.iter().map(ToString::to_string).collect()
 }
 
-/// A policy of a unit, or of a group when `target` starts with `groups/`. `from` is its
-/// `enforcedFrom`, none for a setting with no start time.
+/// A policy of a unit, or of a group in the top unit when `target` starts with `groups/`, shaped
+/// as Google returns it. `from` is its `enforcedFrom`, none for a setting with no start time.
 fn policy_json(name: &str, target: &str, from: Option<&str>, sort_order: f64) -> Value {
-    let mut query = json!({"query": format!("target {target}"), "sortOrder": sort_order});
-    if let Some(group) = target.strip_prefix("groups/") {
-        query["group"] = json!(format!("groups/{group}"));
+    if target.starts_with("groups/") {
+        scoped_json(name, "orgUnits/root", target, from, sort_order)
     } else {
-        query["orgUnit"] = json!(target);
+        scoped_json(name, target, "", from, sort_order)
     }
+}
+
+/// A policy whose query names `org_unit` and `group` as Google does: a unit's policy has an empty
+/// group, and a group's policy names the unit it is scoped to.
+fn scoped_json(
+    name: &str,
+    org_unit: &str,
+    group: &str,
+    from: Option<&str>,
+    sort_order: f64,
+) -> Value {
+    let query = json!({
+        "query": format!("target {org_unit} {group}"),
+        "orgUnit": org_unit,
+        "group": group,
+        "sortOrder": sort_order
+    });
     let mut value = json!({});
     if let Some(from) = from {
         value["enforcedFrom"] = json!(from);
@@ -62,6 +78,10 @@ fn policy_json(name: &str, target: &str, from: Option<&str>, sort_order: f64) ->
 
 fn policy(name: &str, target: &str, from: Option<&str>, sort_order: f64) -> Policy {
     serde_json::from_value(policy_json(name, target, from, sort_order)).unwrap()
+}
+
+fn scoped(name: &str, org_unit: &str, group: &str, from: Option<&str>, order: f64) -> Policy {
+    serde_json::from_value(scoped_json(name, org_unit, group, from, order)).unwrap()
 }
 
 fn user(id: &str, unit: &str, enforced: bool) -> User {
@@ -225,7 +245,7 @@ async fn a_policy_of_another_customer_or_another_setting_refuses_the_listing() {
 }
 
 fn judged(policies: &[Policy], users: Option<&[User]>) -> super::EnforcementEvaluation {
-    evaluate_enforcement(policies, users, &Parameters::default(), now())
+    evaluate_enforcement(Some(policies), users, &Parameters::default(), now())
 }
 
 #[test]
@@ -326,7 +346,7 @@ fn suspended_archived_and_excluded_accounts_do_not_decide_enforcement() {
         user("4", "/Service", false),
     ];
     let excluding = Parameters::new(vec!["4".into()]).unwrap();
-    let evaluation = evaluate_enforcement(&policies, Some(&users), &excluding, now());
+    let evaluation = evaluate_enforcement(Some(&policies), Some(&users), &excluding, now());
     assert_eq!(evaluation.outcome, Outcome::Passed);
     assert_eq!(evaluation.users_evaluated, 1);
     assert_eq!(
@@ -403,4 +423,233 @@ fn google_defaults_are_counted_and_never_judged_and_policies_alone_never_pass() 
         judged(&[policy("a", "orgUnits/1", Some(IN_FORCE), 1.0)], None).outcome,
         Outcome::InsufficientEvidence
     );
+}
+
+#[test]
+fn a_group_policy_never_overrides_the_policy_of_its_unit_or_of_another_group() {
+    let users = [user("1", "/", true)];
+    // The top unit enforces; of two groups scoped to it, the one with the greater sort order
+    // enforces and the other does not.
+    let groups = judged(
+        &[
+            scoped("root", "orgUnits/root", "", Some(IN_FORCE), 201.0),
+            scoped(
+                "contractors",
+                "orgUnits/root",
+                "groups/contractors",
+                None,
+                399.00013,
+            ),
+            scoped(
+                "staff",
+                "orgUnits/root",
+                "groups/staff",
+                Some(IN_FORCE),
+                399.00027,
+            ),
+        ],
+        Some(&users),
+    );
+    assert_eq!(groups.outcome, Outcome::Failed);
+    let target = |evaluation: &super::EnforcementEvaluation, id: &str| {
+        evaluation
+            .targets
+            .iter()
+            .find(|target| target.id == id)
+            .unwrap_or_else(|| panic!("{id} is not a target: {:?}", evaluation.targets))
+            .clone()
+    };
+    assert_eq!(groups.targets.len(), 3);
+    let root = target(&groups, "orgUnits/root");
+    assert_eq!(root.kind, TargetKind::OrgUnit);
+    assert!(matches!(root.enforcement, Enforcement::InForce(_)));
+    let contractors = target(&groups, "groups/contractors");
+    assert_eq!(contractors.kind, TargetKind::Group);
+    assert_eq!(contractors.org_unit.as_deref(), Some("orgUnits/root"));
+    assert_eq!(contractors.enforcement, Enforcement::Unset);
+
+    // The top unit does not enforce and a group under it does: the unit still fails.
+    let pilot = judged(
+        &[
+            scoped("root", "orgUnits/root", "", None, 201.0),
+            scoped(
+                "pilot",
+                "orgUnits/root",
+                "groups/pilot",
+                Some(IN_FORCE),
+                399.0,
+            ),
+        ],
+        Some(&users),
+    );
+    assert_eq!(pilot.outcome, Outcome::Failed);
+    assert_eq!(
+        target(&pilot, "orgUnits/root").enforcement,
+        Enforcement::Unset
+    );
+    assert_eq!(
+        judged(
+            &[
+                scoped("root", "orgUnits/root", "", None, 201.0),
+                scoped(
+                    "pilot",
+                    "orgUnits/root",
+                    "groups/pilot",
+                    Some(IN_FORCE),
+                    399.0
+                ),
+            ],
+            None,
+        )
+        .outcome,
+        Outcome::Failed
+    );
+}
+
+#[test]
+fn one_group_under_two_units_is_two_targets_and_an_empty_field_counts_as_absent() {
+    let users = [user("1", "/", true)];
+    let evaluation = judged(
+        &[
+            scoped("root", "orgUnits/root", "", Some(IN_FORCE), 1.0),
+            scoped("a", "orgUnits/a", "groups/staff", Some(IN_FORCE), 2.0),
+            scoped("b", "orgUnits/b", "groups/staff", None, 2.0),
+        ],
+        Some(&users),
+    );
+    let staff: Vec<_> = evaluation
+        .targets
+        .iter()
+        .filter(|target| target.id == "groups/staff")
+        .map(|target| (target.org_unit.clone().unwrap(), target.enforcement))
+        .collect();
+    assert_eq!(staff.len(), 2, "{:?}", evaluation.targets);
+    assert!(staff.contains(&("orgUnits/b".to_owned(), Enforcement::Unset)));
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+
+    // Empty unit, group and query fields name no target: the policy stands for itself.
+    let mut empty = scoped_json("blank", "", "", Some(IN_FORCE), 1.0);
+    empty["policyQuery"]["query"] = json!("");
+    let empty: Policy = serde_json::from_value(empty).unwrap();
+    let evaluation = judged(
+        &[
+            scoped("root", "orgUnits/root", "", Some(IN_FORCE), 1.0),
+            empty,
+        ],
+        Some(&users),
+    );
+    let blank = evaluation
+        .targets
+        .iter()
+        .find(|target| target.policy == "policies/blank")
+        .unwrap();
+    assert_eq!(blank.kind, TargetKind::Query);
+    assert_eq!(blank.id, "policies/blank");
+    assert_eq!(blank.org_unit, None);
+}
+
+#[test]
+fn a_start_time_at_the_start_of_1970_is_enforcement_turned_off() {
+    let users = [user("1", "/Sales", true)];
+    for off in ["1970-01-01T00:00:00Z", "1969-12-31T23:59:59Z"] {
+        let evaluation = judged(
+            &[
+                policy("root", "orgUnits/root", Some(IN_FORCE), 1.0),
+                policy("empty", "orgUnits/2", Some(off), 1.0),
+            ],
+            Some(&users),
+        );
+        let target = evaluation
+            .targets
+            .iter()
+            .find(|target| target.id == "orgUnits/2")
+            .unwrap();
+        assert_eq!(target.enforcement, Enforcement::Unset, "{off}");
+        assert_eq!(evaluation.outcome, Outcome::Failed, "{off}");
+        // Without the user list the unit still fails.
+        assert_eq!(
+            judged(&[policy("empty", "orgUnits/2", Some(off), 1.0)], None).outcome,
+            Outcome::Failed
+        );
+    }
+}
+
+#[test]
+fn group_policies_without_a_unit_policy_never_pass() {
+    // Every active account is in the enforced group, yet no unit has a policy of its own.
+    let users = [user("1", "/Sales", true), user("2", "/Eng", true)];
+    let groups_only = [scoped(
+        "staff",
+        "orgUnits/root",
+        "groups/staff",
+        Some(IN_FORCE),
+        399.0,
+    )];
+    assert_eq!(judged(&groups_only, Some(&users)).outcome, Outcome::Failed);
+    assert_eq!(judged(&groups_only, None).outcome, Outcome::Failed);
+    // The same tenant passes once its top unit enforces too.
+    let with_unit = [
+        scoped("root", "orgUnits/root", "", Some(IN_FORCE), 201.0),
+        groups_only[0].clone(),
+    ];
+    assert_eq!(judged(&with_unit, Some(&users)).outcome, Outcome::Passed);
+}
+
+#[test]
+fn an_unread_policy_list_still_fails_an_account_without_enforcement_and_never_passes() {
+    let off = [user("1", "/Sales", true), user("2", "/Warehouse", false)];
+    let failed = evaluate_enforcement(None, Some(&off), &Parameters::default(), now());
+    assert_eq!(failed.outcome, Outcome::Failed);
+    assert_eq!(failed.users_not_enforced.len(), 1);
+    assert!(failed.targets.is_empty());
+    let on = [user("1", "/Sales", true)];
+    assert_eq!(
+        evaluate_enforcement(None, Some(&on), &Parameters::default(), now()).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        evaluate_enforcement(None, None, &Parameters::default(), now()).outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn a_customer_id_that_cannot_be_a_permanent_one_is_refused_before_google_is_asked() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let app = Router::new().fallback(async move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+        StatusCode::OK
+    });
+    let directory = directory_serving(app).await;
+    for customer in ["my_customer", "C1\" || x", ""] {
+        let reading = directory
+            .read(customer, &all_scopes(), "fixture-access")
+            .await;
+        assert_eq!(
+            reading.policies,
+            Err(SourceError::Configuration),
+            "{customer}"
+        );
+        assert_eq!(reading.users, Err(SourceError::Configuration), "{customer}");
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_wait_too_long_to_add_to_the_clock_is_a_rate_limit_not_a_panic() {
+    let app = Router::new().route(
+        POLICIES,
+        get(async || {
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                [("retry-after", u64::MAX.to_string())],
+            )
+        }),
+    );
+    let directory = directory_serving(app).await;
+    let reading = directory
+        .read("Cfixture", &[POLICY_SCOPE.to_owned()], "fixture-access")
+        .await;
+    assert_eq!(reading.policies, Err(SourceError::RateLimited));
 }

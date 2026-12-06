@@ -230,7 +230,7 @@ async fn members(State(directory): State<Shared>, Path(group): Path<String>) -> 
 }
 
 /// One enforcement policy of the unit `org_unit`, with the start time `enforced_from` when it has
-/// one.
+/// one, shaped as Google returns it: a unit's policy names no group.
 pub(super) fn policy(org_unit: &str, enforced_from: Option<&str>) -> Value {
     let mut value = json!({});
     if let Some(from) = enforced_from {
@@ -244,6 +244,7 @@ pub(super) fn policy(org_unit: &str, enforced_from: Option<&str>) -> Value {
         "policyQuery": {
             "query": format!("entity.org_units.exists(org_unit, org_unit.org_unit_id == orgUnitId('{org_unit}'))"),
             "orgUnit": format!("orgUnits/{org_unit}"),
+            "group": "",
             "sortOrder": 1.0
         }
     })

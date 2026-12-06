@@ -66,7 +66,7 @@ impl fmt::Display for SourceError {
         formatter.write_str(match self {
             Self::Configuration => "invalid Google Workspace collection scope",
             Self::Authentication => "Google Directory authentication failed",
-            Self::ScopeDenied => "Google Directory did not grant access to the selected account",
+            Self::ScopeDenied => "Google did not grant access to what the collection reads",
             Self::RateLimited => "Google Directory rate limited the collection",
             Self::Unavailable => "Google Directory collection is unavailable",
             Self::InvalidResponse => {
@@ -286,8 +286,12 @@ impl Directory {
     }
 
     /// Reads the lists the tests over every user judge. A list whose scope was not granted is not
-    /// read and reports [`SourceError::ScopeDenied`].
+    /// read and reports [`SourceError::ScopeDenied`]. A customer ID that cannot be a permanent one
+    /// is refused before Google is asked.
     pub async fn read(&self, customer_id: &str, granted: &[String], access_token: &str) -> Reading {
+        if !valid_customer(customer_id) {
+            return Reading::unread(SourceError::Configuration);
+        }
         let authorization = match bearer(access_token) {
             Ok(authorization) => authorization,
             Err(error) => return Reading::unread(error),
@@ -432,8 +436,10 @@ impl Directory {
                 return Err(SourceError::RateLimited);
             }
             let wait = named_wait.unwrap_or(self.backoff_unit * 2u32.pow(doublings));
-            if tokio::time::Instant::now() + wait >= deadline {
-                return Err(SourceError::RateLimited);
+            // A named wait too long to add to the clock ends past any deadline.
+            match tokio::time::Instant::now().checked_add(wait) {
+                Some(resume) if resume < deadline => {}
+                _ => return Err(SourceError::RateLimited),
             }
             tokio::time::sleep(wait).await;
             doublings += 1;
