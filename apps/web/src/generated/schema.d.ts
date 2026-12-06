@@ -5000,8 +5000,9 @@ export interface components {
         ConnectorCoverageViewFramework: {
             /**
              * Format: int64
-             * @description Requirements covered by a test whose connector is set up and not failing and whose latest
-             *     result read its whole scope in every scope the connector reads now.
+             * @description Requirements covered by a shipped test that maps to them directly, whose connector is set
+             *     up and not failing and whose latest result read its whole scope in every scope the
+             *     connector reads now.
              */
             covered: number;
             edition: string;
@@ -9288,8 +9289,8 @@ export interface components {
          */
         RequirementControlTest: {
             /**
-             * @description The mapped controls whose current revision names the test, or whose starter entry names
-             *     it, in mapping order.
+             * @description The mapped controls whose current revision names the test, or that were adopted from a
+             *     starter entry naming it among its connector tests, in mapping order.
              */
             controls: components["schemas"]["RequirementControlTestControl"][];
             provider: components["schemas"]["ConnectorProvider"];
