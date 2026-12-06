@@ -4,16 +4,15 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Table } from "@astryxdesign/core/Table";
+import { pixel, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { HStack } from "@astryxdesign/core/HStack";
-import { pixel } from "@astryxdesign/core/Table";
 import { Fragment, type ReactNode } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import PolicyStatus from "../policies/PolicyStatus";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -224,15 +223,9 @@ type CheckRow = Keyed<FrameworkReadiness["checks"]["missing"][number]>;
 type PolicyRow = Keyed<FrameworkReadiness["policies"]["missing"][number]>;
 type DocumentRow = Keyed<FrameworkReadiness["evidenceDocuments"]["missing"][number]>;
 
-/** Cells on one line, `·` between them, wrapping when the line is full. */
+/** Cells as the facts of one line, wrapping when the line is full. */
 function Line({ children }: { children: ReactNode[] }) {
-  return (
-    <HStack gap={1.5} wrap="wrap" vAlign="center">
-      {children.map((child, index) => (
-        <Fragment key={index}>{index > 0 && <Text type="body" color="secondary" aria-hidden>·</Text>}{child}</Fragment>
-      ))}
-    </HStack>
-  );
+  return <Text className="oc-facts-line">{children.map((child, index) => <Fact key={index}>{child}</Fact>)}</Text>;
 }
 
 /**
