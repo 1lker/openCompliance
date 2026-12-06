@@ -3428,6 +3428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyRemediationFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -8060,7 +8076,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "verified";
+        HistoryKind: "assigned" | "fixed" | "verified";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -9935,6 +9951,12 @@ export interface components {
             /** Format: date-time */
             failedAt: string;
             fixDocument?: null | components["schemas"]["FixDocument"];
+            /**
+             * Format: date-time
+             * @description When the assignee recorded the fix with its document; absent until then.
+             */
+            fixedAt?: string | null;
+            fixedBy?: null | components["schemas"]["RemediationPerson"];
             /** @description Assignments, owner changes and recorded closures, oldest first. */
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
@@ -9950,8 +9972,9 @@ export interface components {
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
             /**
-             * @description Verified once a later complete passing run of the subject exists (automated sources)
-             *     or an operator recorded the fix with evidence (other sources).
+             * @description Verified once a later complete passing run of the subject exists (automated sources), once
+             *     program management verified the fix its assignee recorded with evidence (findings and noted
+             *     exceptions; `fixed` in between), or once program management closed it by decision.
              */
             status: components["schemas"]["RemediationTaskStatus"];
             targetName?: string | null;
@@ -9969,7 +9992,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        RemediationTaskStatus: "open" | "verified";
+        RemediationTaskStatus: "open" | "fixed" | "verified";
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -11878,6 +11901,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        VerifyRemediationFix: {
+            memberId: string;
+            workspaceId: string;
+        };
         VerifyRequest: {
             memberId: string;
             proofCheckId: string;
@@ -11926,7 +11953,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -30371,7 +30398,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed with the evidence document of the fix */
+            /** @description Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30416,7 +30443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes only by a later complete passing run, or the task closed with other evidence */
+            /** @description The source closes only by a later complete passing run, or the task's fix was recorded with other evidence */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30426,6 +30453,87 @@ export interface operations {
                 };
             };
             /** @description Fix could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyRemediationFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRemediationFix"];
+            };
+        };
+        responses: {
+            /** @description The recorded fix verified, which closes the task, or the task already verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No fix is recorded yet, or the source closes by a passing run or a decision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Verification could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

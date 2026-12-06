@@ -3109,7 +3109,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer | tester"
+        "x-required-capability": "contribution:assigned_work | reviewer | tester"
       }
     },
     "/api/checks/{id}": {
@@ -3179,7 +3179,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer | tester"
+        "x-required-capability": "contribution:assigned_work | reviewer | tester"
       }
     },
     "/api/checks/{id}/bundle": {
@@ -3788,7 +3788,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       },
       "post": {
         "tags": [
@@ -3989,7 +3989,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
@@ -4089,7 +4089,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/decision": {
@@ -4483,7 +4483,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       }
     },
     "/api/checks/{id}/review/disposition": {
@@ -5010,7 +5010,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:assigned_work | reviewer"
       }
     },
     "/api/checks/{id}/review/revisions/{digest}/control-links": {
@@ -22765,7 +22765,7 @@
         },
         "responses": {
           "200": {
-            "description": "Task closed with the evidence document of the fix",
+            "description": "Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it",
             "content": {
               "application/json": {
                 "schema": {
@@ -22815,7 +22815,7 @@
             }
           },
           "409": {
-            "description": "The source closes only by a later complete passing run, or the task closed with other evidence",
+            "description": "The source closes only by a later complete passing run, or the task's fix was recorded with other evidence",
             "content": {
               "application/json": {
                 "schema": {
@@ -22836,6 +22836,108 @@
           }
         },
         "x-required-capability": "contribution:assigned_work"
+      }
+    },
+    "/api/remediations/{id}/verify": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "verifyRemediationFix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRemediationFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The recorded fix verified, which closes the task, or the task already verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No fix is recorded yet, or the source closes by a passing run or a decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Verification could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/session": {
@@ -39990,6 +40092,7 @@
         "type": "string",
         "enum": [
           "assigned",
+          "fixed",
           "verified"
         ]
       },
@@ -46443,6 +46546,25 @@
               }
             ]
           },
+          "fixedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the assignee recorded the fix with its document; absent until then."
+          },
+          "fixedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "The member who recorded the fix."
+              }
+            ]
+          },
           "history": {
             "type": "array",
             "items": {
@@ -46507,7 +46629,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/RemediationTaskStatus",
-            "description": "Verified once a later complete passing run of the subject exists (automated sources)\nor an operator recorded the fix with evidence (other sources)."
+            "description": "Verified once a later complete passing run of the subject exists (automated sources), once\nprogram management verified the fix its assignee recorded with evidence (findings and noted\nexceptions; `fixed` in between), or once program management closed it by decision."
           },
           "targetName": {
             "type": [
@@ -46546,7 +46668,7 @@
               },
               {
                 "$ref": "#/components/schemas/RemediationPerson",
-                "description": "The operator who recorded the closure; absent when a run closed the task."
+                "description": "The member who verified the fix or recorded the closure; absent when a run closed the task."
               }
             ]
           }
@@ -46584,6 +46706,7 @@
         "type": "string",
         "enum": [
           "open",
+          "fixed",
           "verified"
         ]
       },
@@ -52999,6 +53122,22 @@
         },
         "additionalProperties": false
       },
+      "VerifyRemediationFix": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "VerifyRequest": {
         "type": "object",
         "required": [
@@ -53178,7 +53317,8 @@
           "record_vendor_review",
           "review_policy",
           "assign_owner",
-          "open_connection"
+          "open_connection",
+          "verify_fix"
         ]
       },
       "WorkGroup": {
